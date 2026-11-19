@@ -59,7 +59,6 @@ import {
   IoGlobeOutline,
   IoCloseOutline,
   IoDownloadOutline,
-  IoChatbubbleEllipsesOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { AnchoredPopover } from './AnchoredPopover';
@@ -411,7 +410,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     sellerActive: teamModules?.sellerActive ?? true,
     showCampaignsModule: teamModules?.showCampaignsModule ?? true,
     showMiWebModule: teamModules?.showMiWebModule ?? true,
-    showCommentsModule: teamModules?.showCommentsModule ?? false,
   };
 
   const handleToggleTeamModule = (
@@ -893,17 +891,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           },
         ],
       },
-      ...(effectiveTeamModules.showCommentsModule
-        ? [
-            {
-              id: 'comentarios',
-              label: 'Comentarios',
-              icon: <IoChatbubbleEllipsesOutline className="w-[21px] h-[21px]" />,
-              badgeText: 'Pronto',
-              comingSoon: true,
-            } satisfies SidebarEntry,
-          ]
-        : []),
       ...(effectiveTeamModules.showCampaignsModule
         ? [
             {
@@ -2256,35 +2243,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </button>
             </div>
 
-            {/* Row 2: Comentarios (C) */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0">
-                  C
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
-                    Comentarios
-                  </div>
-                  <div className="text-[12px] text-slate-500 truncate mt-0.5">
-                    Responde tus posts
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleToggleTeamModule('showCommentsModule', !effectiveTeamModules.showCommentsModule)}
-                className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-colors ${
-                  effectiveTeamModules.showCommentsModule
-                    ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-                    : 'bg-[#164e43] hover:bg-[#123e35] text-white'
-                }`}
-              >
-                {effectiveTeamModules.showCommentsModule ? 'Quitar' : 'Sumar'}
-              </button>
-            </div>
-
-            {/* Row 3: Campañas (Ca) */}
+            {/* Row 2: Campañas (Ca) */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-amber-50 border border-amber-200/70 text-amber-800 text-xs font-bold flex items-center justify-center shrink-0">
@@ -3710,34 +3669,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                         }`}
                                       >
                                         {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
-                                      </button>
-                                    </div>
-
-                                    <div className="flex items-center justify-between gap-2.5">
-                                      <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="w-8 h-8 rounded-full bg-slate-200/70 text-slate-700 text-[11px] font-bold flex items-center justify-center shrink-0">
-                                          C
-                                        </div>
-                                        <div className="min-w-0">
-                                          <div className="text-xs font-bold text-slate-900 truncate">Comentarios</div>
-                                          <div className="text-[11px] text-slate-500 truncate">Responde tus posts</div>
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleToggleTeamModule(
-                                            'showCommentsModule',
-                                            !effectiveTeamModules.showCommentsModule
-                                          )
-                                        }
-                                        className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
-                                          effectiveTeamModules.showCommentsModule
-                                            ? 'bg-white border border-slate-200 text-slate-700'
-                                            : 'bg-[#164e43] text-white'
-                                        }`}
-                                      >
-                                        {effectiveTeamModules.showCommentsModule ? 'Quitar' : 'Sumar'}
                                       </button>
                                     </div>
 

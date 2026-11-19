@@ -456,12 +456,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
       isStar: true,
       pronto: true,
     },
-    {
-      label: 'Respuestas a comentarios',
-      info: 'Respuestas automáticas a comentarios en redes sociales.',
-      isStar: true,
-      pronto: true,
-    },
   ];
 
   const comercialFeatures: PlanFeatureItem[] = [

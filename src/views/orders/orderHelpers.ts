@@ -207,23 +207,6 @@ export const ORDER_ORIGINS = [
   'Caja',
 ] as const;
 
-export const SHIPPING_OPTIONS = [
-  'Olva Courier',
-  'Motorizado',
-  'Retiro en tienda',
-  'Otro',
-] as const;
-
-export const PAYMENT_METHODS_LIST = [
-  'Efectivo',
-  'Yape',
-  'Plin',
-  'Transferencia bancaria',
-  'Mercado Pago',
-  'Tarjeta',
-  'Pago contra entrega',
-] as const;
-
 const DELIVERY_TEMPLATE_LABELS: Record<ShippingDeliveryTemplate, string> = {
   motorizado: 'Motorizado',
   shalom: 'Shalom',
@@ -271,22 +254,13 @@ export function getMergedShippingOptions(settings?: StoreSettings): string[] {
   const result: string[] = [];
 
   for (const label of configured) {
-    const key = label.trim().toLowerCase();
-    if (!key || key === 'otro' || seen.has(key)) continue;
+    const clean = label.trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key)) continue;
     seen.add(key);
-    result.push(label.trim());
+    result.push(clean);
   }
 
-  for (const fallback of SHIPPING_OPTIONS) {
-    if (fallback === 'Otro') continue;
-    const key = fallback.toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      result.push(fallback);
-    }
-  }
-
-  result.push('Otro');
   return result;
 }
 
@@ -312,21 +286,9 @@ export function getMergedPaymentOptions(settings?: StoreSettings): string[] {
         candidates.push(m.name.trim());
       }
     }
-    if (pc.onlinePaymentEnabled) {
+    if (pc.onlinePaymentEnabled && pc.mercadoPagoConnected) {
       candidates.push('Mercado Pago');
     }
-  }
-
-  const pm = settings?.paymentMethods;
-  if (pm) {
-    if (pm.cash?.isActive) candidates.push('Efectivo');
-    if (pm.yapePlin?.isActive) candidates.push('Yape / Plin');
-    if (pm.transfer?.isActive) candidates.push('Transferencia bancaria');
-    if (pm.coordinate?.isActive) candidates.push('A coordinar');
-  }
-
-  for (const fallback of PAYMENT_METHODS_LIST) {
-    candidates.push(fallback);
   }
 
   const seen = new Set<string>();

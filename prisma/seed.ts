@@ -326,132 +326,90 @@ async function main() {
     });
   }
 
-  // 6. Métodos de Pago
-  const paymentMethodsData = [
-    {
-      storeId: storeDemon1.id,
-      methodKey: 'cash',
-      name: 'Efectivo',
-      isActive: true,
-      adjustmentOption: 'descuento' as const,
-      adjustmentUnit: 'dolar' as const,
-      adjustmentAmount: null,
-      clientNote: 'Abonar exacto si es posible',
-    },
-    {
-      storeId: storeDemon1.id,
-      methodKey: 'transfer',
-      name: 'Transferencia',
-      isActive: true,
-      bankName: 'BCP',
-      accountHolder: 'jhon Doen james (BCP)',
-      accountNumber: '193-94827102-0-44',
-      cciOrAlias: '0021930094827102044',
-      adjustmentOption: 'ninguna_opcion' as const,
-      adjustmentUnit: 'dolar' as const,
-      adjustmentAmount: null,
-      clientNote: '',
-    },
-    {
-      storeId: storeDemon1.id,
-      methodKey: 'coordinate',
-      name: 'A coordinar',
-      isActive: true,
-      adjustmentOption: 'ninguna_opcion' as const,
-      adjustmentUnit: 'dolar' as const,
-      adjustmentAmount: null,
-      clientNote: '',
-    },
-    {
-      storeId: storeDemon1.id,
-      methodKey: 'yapePlin',
-      name: 'Yape / Plin',
-      isActive: true,
-      phone: '+51 987 654 321',
-      accountHolder: 'Lidini Pagos S.A.C.',
-      adjustmentOption: 'ninguna_opcion' as const,
-      adjustmentUnit: 'dolar' as const,
-      adjustmentAmount: null,
-      clientNote: '',
-    },
-  ];
-
-  for (const pm of paymentMethodsData) {
-    await prisma.storePaymentMethod.upsert({
-      where: { storeId_methodKey: { storeId: pm.storeId, methodKey: pm.methodKey } },
-      update: pm,
-      create: pm,
-    });
-  }
-
-  // 7. Campos Adicionales
-  const orderFieldsData = [
-    {
-      storeId: storeDemon1.id,
-      name: 'Nombre completo',
-      systemKey: 'nombre',
-      isActive: true,
-      isRequired: true,
-      type: 'text' as const,
-    },
-    {
-      storeId: storeDemon1.id,
-      name: 'Forma de pago',
-      systemKey: 'pago',
-      isActive: true,
-      isRequired: true,
-      type: 'radio' as const,
-      description: 'Esta opción podrás modificarla desde - métodos de pago -.',
-    },
-    {
-      storeId: storeDemon1.id,
-      name: 'Método de entrega',
-      systemKey: 'entrega',
-      isActive: true,
-      isRequired: false,
-      type: 'radio' as const,
-      options: ['Retiro en el comercio', 'Envío a domicilio'],
-      shippingService: 'costo-fijo',
-      fixedShippingCost: 0,
-    },
-    {
-      storeId: storeDemon1.id,
-      name: 'Dirección de envío',
-      systemKey: 'direccion',
-      isActive: false,
-      isRequired: false,
-      type: 'text' as const,
-    },
-    {
-      storeId: storeDemon1.id,
-      name: 'Aclaraciones del pedido',
-      systemKey: 'aclaraciones',
-      isActive: false,
-      isRequired: false,
-      type: 'textarea' as const,
-    },
-  ];
-
-  for (const of of orderFieldsData) {
-    await prisma.orderField.upsert({
-      where: { storeId_systemKey: { storeId: of.storeId, systemKey: of.systemKey } },
-      update: of,
-      create: of,
-    });
-  }
-
-  // 8. Cupones
-  await prisma.coupon.upsert({
-    where: { storeId_code: { storeId: storeDemon1.id, code: 'DEEDE' } },
+  // 6. Configuración y Métodos de Pago normalizados
+  const payCfg = await prisma.storePaymentConfig.upsert({
+    where: { storeId: storeDemon1.id },
     update: {},
     create: {
+      id: `paycfg_${storeDemon1.id}`,
       storeId: storeDemon1.id,
+      onlinePaymentEnabled: false,
+      mercadoPagoConnected: false,
+      paymentTiming: 'al_confirmar',
+    },
+  });
+
+  const manualMethodsData = [
+    {
+      id: `pm_man_${storeDemon1.id}_cash`,
+      storeId: storeDemon1.id,
+      paymentConfigId: payCfg.id,
+      name: 'Efectivo',
+      instructions: 'Abonar exacto si es posible',
+      category: 'Efectivo',
+      isActive: true,
+      sortOrder: 0,
+    },
+    {
+      id: `pm_man_${storeDemon1.id}_transfer`,
+      storeId: storeDemon1.id,
+      paymentConfigId: payCfg.id,
+      name: 'Transferencia',
+      instructions: 'BCP: 193-94827102-0-44 · CCI: 0021930094827102044 · Titular: jhon Doen james',
+      category: 'Transferencia bancaria',
+      isActive: true,
+      sortOrder: 1,
+    },
+    {
+      id: `pm_man_${storeDemon1.id}_yapeplin`,
+      storeId: storeDemon1.id,
+      paymentConfigId: payCfg.id,
+      name: 'Yape / Plin',
+      instructions: 'Tel: +51 987 654 321 · Lidini Pagos S.A.C.',
+      category: 'Billetera digital',
+      isActive: true,
+      sortOrder: 2,
+    },
+  ];
+
+  for (const mm of manualMethodsData) {
+    await prisma.storeManualPaymentMethod.upsert({
+      where: { id: mm.id },
+      update: mm,
+      create: mm,
+    });
+  }
+
+  // 7. Zona de envío base normalizada
+  const baseZoneId = `sz_${storeDemon1.id}_default`;
+  await prisma.shippingZone.upsert({
+    where: { id: baseZoneId },
+    update: {},
+    create: {
+      id: baseZoneId,
+      storeId: storeDemon1.id,
+      name: 'Zona Principal',
+      isActive: true,
+      regions: ['Lima Metropolitana'],
+      sortOrder: 0,
+    },
+  });
+
+  // 8. Promoción con cupón normalizada
+  await prisma.promotion.upsert({
+    where: { id: `promo_${storeDemon1.id}_deede` },
+    update: {},
+    create: {
+      id: `promo_${storeDemon1.id}_deede`,
+      storeId: storeDemon1.id,
+      name: 'Promo DEEDE',
+      type: 'descuento',
+      discountMode: 'porcentaje',
+      discountValue: 50.0,
+      minPurchase: 0.0,
       code: 'DEEDE',
-      title: 'de',
-      description: 'dsds',
-      type: 'percentage',
-      value: 50.00,
-      minPurchase: 0.00,
+      scope: 'todo_catalogo',
+      tagFilterMode: 'todos',
       isActive: true,
     },
   });

@@ -1,10 +1,6 @@
 import { 
   Product, 
   StoreSettings, 
-  OrderField, 
-  OrderFieldSystemKey,
-  Coupon, 
-  PaymentMethodsConfig, 
   PaymentPageConfig,
   ManualPaymentMethod,
   MinimumOrderConfig, 
@@ -115,221 +111,6 @@ export const normalizeBusinessHoursSchedule = (rawSchedules?: any[] | null): Day
       ranges: mappedRanges.length > 0 ? mappedRanges : def.ranges.map((r) => ({ ...r })),
     };
   });
-};
-
-export const DEFAULT_DELIVERY_OPTIONS = ['Retiro en el comercio', 'Envío a domicilio'];
-
-/**
- * Mantiene ambas opciones de entrega y coloca primero la elegida por defecto
- * (la tienda pública toma `options[0]` como selección inicial).
- */
-export const resolveDeliveryOptionsOrder = (options?: string[] | null): string[] => {
-  const [retiro, envio] = DEFAULT_DELIVERY_OPTIONS;
-  const first = (options?.[0] || '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-  if (first.includes('envio') || first.includes('domicilio')) {
-    return [envio, retiro];
-  }
-  return [retiro, envio];
-};
-
-/** Textos fijos que se muestran bajo el título de cada campo base. */
-export const SYSTEM_FIELD_DESCRIPTIONS: Record<string, string> = {
-  nombre: 'Permite a tus clientes escribir su nombre en el pedido',
-  pago: 'Esta opción podrás modificarla desde - métodos de pago -.',
-  direccion: 'Permite a tus clientes indicar donde desean recibir el pedido',
-  aclaraciones: 'Permite a tus clientes escribir alguna aclaración en su pedido',
-};
-
-const SYSTEM_KEYS = new Set<OrderFieldSystemKey>(['nombre', 'pago', 'entrega', 'direccion', 'aclaraciones']);
-
-const normalizeOrderFieldName = (value?: string | null): string =>
-  (value || '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-
-export const resolveSystemKey = (f: { name?: string; id?: string; systemKey?: string | null }): OrderFieldSystemKey | null => {
-  if (f.systemKey && SYSTEM_KEYS.has(f.systemKey as OrderFieldSystemKey)) {
-    return f.systemKey as OrderFieldSystemKey;
-  }
-  if (f.id === 'f1') return 'nombre';
-  if (f.id === 'f2') return 'pago';
-  if (f.id === 'f3') return 'entrega';
-  if (f.id === 'f4') return 'direccion';
-  if (f.id === 'f5') return 'aclaraciones';
-  const norm = normalizeOrderFieldName(f.name);
-  if (norm === 'nombre completo') return 'nombre';
-  if (norm === 'forma de pago' || norm === 'metodo de pago') return 'pago';
-  if (norm === 'metodo de entrega') return 'entrega';
-  if (norm === 'direccion de envio') return 'direccion';
-  if (norm === 'aclaraciones del pedido') return 'aclaraciones';
-  return null;
-};
-
-export const isDeliveryField = (f: { name?: string; id?: string; systemKey?: string | null }): boolean =>
-  resolveSystemKey(f) === 'entrega';
-
-/**
- * Campo "Forma de pago": está ligado a los métodos de pago de la tienda, por eso no se puede
- * editar (nombre, formato, nota ni eliminar); solo se puede activar y marcar como obligatorio.
- * También reconoce filas antiguas que quedaron guardadas sin systemKey pero con ese nombre.
- */
-export const isPaymentField = (f: { name?: string; id?: string; systemKey?: string | null }): boolean =>
-  resolveSystemKey(f) === 'pago';
-
-export const isSystemOrderField = (f: { name?: string; id?: string; systemKey?: string | null }): boolean =>
-  Boolean(resolveSystemKey(f));
-
-/** Opciones que se guardan en BD para un campo del pedido (el de entrega nunca queda vacío). */
-export const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: string | null; options?: string[] }): string[] => {
-  if (isDeliveryField(f)) return resolveDeliveryOptionsOrder(f.options);
-  return f.options || [];
-};
-
-export const initialOrderFields: OrderField[] = [
-  { id: 'f1', systemKey: 'nombre', name: 'Nombre completo', isActive: true, isRequired: true, type: 'text', description: SYSTEM_FIELD_DESCRIPTIONS.nombre },
-  { id: 'f2', systemKey: 'pago', name: 'Forma de pago', isActive: true, isRequired: true, type: 'radio', description: SYSTEM_FIELD_DESCRIPTIONS.pago },
-  {
-    id: 'f3', systemKey: 'entrega', name: 'Método de entrega', isActive: true, isRequired: false, type: 'radio',
-    options: [...DEFAULT_DELIVERY_OPTIONS], shippingService: 'costo-fijo', description: '',
-  },
-  { id: 'f4', systemKey: 'direccion', name: 'Dirección de envío', isActive: false, isRequired: false, type: 'text', description: SYSTEM_FIELD_DESCRIPTIONS.direccion },
-  { id: 'f5', systemKey: 'aclaraciones', name: 'Aclaraciones del pedido', isActive: false, isRequired: false, type: 'textarea', description: SYSTEM_FIELD_DESCRIPTIONS.aclaraciones },
-];
-
-export const ensureDefaultOrderFields = (fields?: OrderField[] | null): OrderField[] => {
-  if (!fields || fields.length === 0) {
-    return JSON.parse(JSON.stringify(initialOrderFields));
-  }
-  const seenKeys = new Set<OrderFieldSystemKey>();
-  const normalized: OrderField[] = [];
-  for (const raw of fields) {
-    const sysKey = resolveSystemKey(raw);
-    if (sysKey) {
-      if (seenKeys.has(sysKey)) continue;
-      seenKeys.add(sysKey);
-      const def = initialOrderFields.find((d) => d.systemKey === sysKey);
-      normalized.push({
-        ...raw,
-        systemKey: sysKey,
-        name: raw.name?.trim() || def?.name || '',
-        type: sysKey === 'pago' || sysKey === 'entrega' ? 'radio' : sysKey === 'aclaraciones' ? 'textarea' : 'text',
-        description: SYSTEM_FIELD_DESCRIPTIONS[sysKey] ?? raw.description ?? '',
-        options: sysKey === 'entrega' ? resolveDeliveryOptionsOrder(raw.options) : raw.options || [],
-        shippingService: sysKey === 'entrega' ? (raw.shippingService || 'costo-fijo') : raw.shippingService,
-      });
-    } else {
-      normalized.push({ ...raw, systemKey: null });
-    }
-  }
-  const result = [...normalized];
-  for (let idx = 0; idx < initialOrderFields.length; idx++) {
-    const def = initialOrderFields[idx];
-    if (!def.systemKey || seenKeys.has(def.systemKey)) continue;
-    const item: OrderField = { ...def, options: def.options ? [...def.options] : [] };
-    // Insert right after the closest preceding default field present in result,
-    // or right before the closest following default field present in result.
-    let insertAt = -1;
-    for (let prev = idx - 1; prev >= 0; prev--) {
-      const prevKey = initialOrderFields[prev].systemKey;
-      const pos = result.findIndex((r) => r.systemKey === prevKey);
-      if (pos >= 0) {
-        insertAt = pos + 1;
-        break;
-      }
-    }
-    if (insertAt < 0) {
-      for (let next = idx + 1; next < initialOrderFields.length; next++) {
-        const nextKey = initialOrderFields[next].systemKey;
-        const pos = result.findIndex((r) => r.systemKey === nextKey);
-        if (pos >= 0) {
-          insertAt = pos;
-          break;
-        }
-      }
-    }
-    if (insertAt >= 0) {
-      result.splice(insertAt, 0, item);
-    } else {
-      result.push(item);
-    }
-  }
-  return result;
-};
-
-export const initialCoupons: Coupon[] = [];
-
-export const initialPaymentMethods: PaymentMethodsConfig = {
-  cash: {
-    isActive: true,
-    instructions: 'Pago en efectivo al recibir el pedido.',
-    adjustment: {
-      type: 'none',
-      value: 0,
-      clientNote: '',
-    },
-    fieldConfig: {
-      option: 'Ninguna opción',
-      unit: 'S/',
-      amount: '',
-      clientNote: '',
-    },
-  },
-  transfer: {
-    isActive: false,
-    bankName: '',
-    accountHolder: '',
-    accountNumber: '',
-    cciOrAlias: '',
-    adjustment: {
-      type: 'none',
-      value: 0,
-      clientNote: '',
-    },
-    fieldConfig: {
-      option: 'Ninguna opción',
-      unit: 'S/',
-      amount: '',
-      clientNote: '',
-    },
-  },
-  coordinate: {
-    isActive: true,
-    instructions: 'A coordinar.',
-    adjustment: {
-      type: 'none',
-      value: 0,
-      clientNote: '',
-    },
-    fieldConfig: {
-      option: 'Ninguna opción',
-      unit: 'S/',
-      amount: '',
-      clientNote: '',
-    },
-  },
-  yapePlin: {
-    isActive: false,
-    phone: '',
-    accountHolder: '',
-    holderName: '',
-    adjustment: {
-      type: 'none',
-      value: 0,
-      clientNote: '',
-    },
-    fieldConfig: {
-      option: 'Ninguna opción',
-      unit: 'S/',
-      amount: '',
-      clientNote: '',
-    },
-  },
 };
 
 export const initialMinOrder: MinimumOrderConfig = {
@@ -531,47 +312,16 @@ export const createDefaultShippingZones = (): ShippingZone[] => [
   },
 ];
 
-export const createDefaultPaymentPageConfig = (pm?: PaymentMethodsConfig): PaymentPageConfig => {
-  const manualMethods: ManualPaymentMethod[] = [];
-
-  const yapePhone = pm?.yapePlin?.phone?.trim() || '';
-  const yapeHolder = (pm?.yapePlin?.accountHolder || pm?.yapePlin?.holderName || '').trim();
-  const yapeInstructions = yapePhone
-    ? `Yape al número ${yapePhone}${yapeHolder ? ` a nombre de ${yapeHolder}` : ''}.`
-    : '';
-
-  manualMethods.push({
-    id: 'pm-yape-default',
-    name: 'YAPE',
-    instructions: yapeInstructions,
-    category: 'Billetera digital',
-    isActive: Boolean(pm?.yapePlin?.isActive),
-  });
-
-  if (pm?.transfer?.isActive || pm?.transfer?.accountNumber) {
-    const parts = [
-      pm.transfer.accountNumber ? `Cuenta: ${pm.transfer.accountNumber}` : '',
-      pm.transfer.cciOrAlias ? `CCI: ${pm.transfer.cciOrAlias}` : '',
-      pm.transfer.accountHolder ? `Titular: ${pm.transfer.accountHolder}` : '',
-    ].filter(Boolean);
-    manualMethods.push({
-      id: 'pm-transfer-default',
-      name: pm.transfer.bankName?.trim() || 'Transferencia',
-      instructions: parts.join(' · '),
-      category: 'Transferencia bancaria',
-      isActive: Boolean(pm.transfer.isActive),
-    });
-  }
-
-  if (pm?.cash?.isActive) {
-    manualMethods.push({
-      id: 'pm-cash-default',
-      name: 'Efectivo',
-      instructions: pm.cash.instructions || 'Pago en efectivo al recibir el pedido.',
-      category: 'Efectivo',
-      isActive: true,
-    });
-  }
+export const createDefaultPaymentPageConfig = (): PaymentPageConfig => {
+  const manualMethods: ManualPaymentMethod[] = [
+    {
+      id: 'pm-yape-default',
+      name: 'YAPE',
+      instructions: '',
+      category: 'Billetera digital',
+      isActive: false,
+    },
+  ];
 
   return {
     onlinePaymentEnabled: false,
@@ -613,7 +363,7 @@ export const initialSettings: StoreSettings = {
   lastPublishedAt: '',
   shippingZones: createDefaultShippingZones(),
   shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
-  paymentConfig: createDefaultPaymentPageConfig(initialPaymentMethods),
+  paymentConfig: createDefaultPaymentPageConfig(),
   primaryColor: '#1e5144',
   isDarkMode: false,
   hideDecimals: false,
@@ -622,9 +372,6 @@ export const initialSettings: StoreSettings = {
   bannerUrl: '',
   mobileBannerUrl: '',
   logoUrl: '',
-  orderFields: initialOrderFields,
-  paymentMethods: initialPaymentMethods,
-  coupons: [],
   minOrder: initialMinOrder,
   balance: 0,
   transactions: [],

@@ -192,8 +192,10 @@ const RealDataThemeMiniPreview: React.FC<RealDataPreviewProps> = ({
   const topCat2 = topCategories[1];
   const spotlightProd = featuredProds[0] || discountedProds[0] || visibleProds[0] || null;
   const activeCoupons =
-    dbContext?.coupons.codes ||
-    (settings.coupons || []).filter((c) => c.isActive).map((c) => c.code);
+    dbContext?.promotions.codes ||
+    (settings.promotions || [])
+      .filter((p) => p.isActive && p.code)
+      .map((p) => p.code!.trim().toUpperCase());
   const activePromos =
     dbContext?.promotions.items ||
     (settings.promotions || []).filter((p) => p.isActive).map((p) => ({ id: p.id, name: p.name }));

@@ -118,9 +118,9 @@ async function runTests() {
         },
       ],
       categories: ['Bebidas'],
-      paymentMethods: [],
-      orderFields: [],
-      coupons: [],
+      paymentConfig: null,
+      shippingZones: [],
+      promotions: [],
       schedules: [],
       currencyCode: 'PEN',
       currencySymbol: 'S/',
@@ -1615,9 +1615,9 @@ async function runTests() {
             },
           ],
           categories: ['Bebidas'],
-          paymentMethods: [],
-          orderFields: [],
-          coupons: [],
+          paymentConfig: null,
+          shippingZones: [],
+          promoCodes: [],
           storeUrl: 'https://lidini.com/tiendafixes',
           openStatus: { isOpen: true, nextOpeningText: null, summaryLines: [] },
         };
@@ -1750,8 +1750,8 @@ async function runTests() {
         });
         assert.ok(locationTurn.replyText.includes('Av. Principal 123'), 'Store location question must reply with address');
 
-        // M4: Commerce inquiry on very first message ("¿Hacen envíos?") -> auto-escalates when delivery fields are missing,
-        // and answers truthfully from real orderFields when delivery is configured
+        // M4: Commerce inquiry on very first message ("¿Hacen envíos?") -> auto-escalates when shippingZones are missing,
+        // and answers truthfully from real shippingZones when delivery is configured
         const shippingTurn = await runChatbotAiTurn({
           message: '¿Hacen envíos?',
           customerPhone: '51912340014',
@@ -1766,19 +1766,43 @@ async function runTests() {
         const configuredDeliveryCtx = {
           ...testCtx,
           minOrderDelivery: 30,
-          orderFields: [
+          shippingZones: [
             {
-              id: 'field-entrega',
-              systemKey: 'entrega',
-              name: 'Método de entrega',
-              clientNote: 'Entregas en el mismo día',
-              isActive: true,
-              isRequired: true,
-              type: 'options',
-              options: ['Retiro en tienda', 'Envío a domicilio'],
-              optionNotes: ['', 'Lima Metropolitana'],
-              shippingService: 'costo-fijo',
-              fixedShippingCost: 10,
+              id: 'zone-lima',
+              name: 'Lima Metropolitana',
+              regions: ['Lima'],
+              deliveryTypes: [
+                {
+                  id: 'dt-pickup',
+                  template: 'recojo_tienda',
+                  label: 'Retiro en tienda',
+                  costMode: 'gratis',
+                  fixedCost: null,
+                  minCost: null,
+                  maxCost: null,
+                  freeShippingFrom: null,
+                  carrierReference: '',
+                  pickupPointName: 'Tienda Principal',
+                  pickupAddress: '',
+                  requiredFields: ['nombre'],
+                  deliverySchedules: [],
+                },
+                {
+                  id: 'dt-delivery',
+                  template: 'motorizado',
+                  label: 'Envío a domicilio',
+                  costMode: 'fijo',
+                  fixedCost: 10,
+                  minCost: null,
+                  maxCost: null,
+                  freeShippingFrom: null,
+                  carrierReference: '',
+                  pickupPointName: '',
+                  pickupAddress: '',
+                  requiredFields: ['nombre', 'direccion'],
+                  deliverySchedules: [],
+                },
+              ],
             },
           ],
         };
@@ -1795,7 +1819,7 @@ async function runTests() {
           configuredShippingTurn.replyText.includes('Envío a domicilio') &&
             configuredShippingTurn.replyText.includes('S/10') &&
             configuredShippingTurn.replyText.includes('S/30'),
-          'When delivery orderField exists, bot must reply with exact configured options, shipping cost, and minOrderDelivery'
+          'When shippingZones exist, bot must reply with exact configured options, shipping cost, and minOrderDelivery'
         );
 
         const missingLocationTurn = await runChatbotAiTurn({

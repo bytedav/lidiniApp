@@ -10,8 +10,9 @@ import {
 import {
   computeItemsSubtotal,
   formatMoney,
-  PAYMENT_METHODS_LIST,
-  SHIPPING_OPTIONS,
+  getMergedPaymentOptions,
+  getMergedShippingOptions,
+  getShippingOptionDefaultCost,
 } from '../orders/orderHelpers';
 import {
   IoAddOutline,
@@ -135,6 +136,9 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
         !q ? true : p.name.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q)
       );
   }, [products, productSearch]);
+
+  const shippingOptions = useMemo(() => getMergedShippingOptions(settings), [settings]);
+  const paymentOptions = useMemo(() => getMergedPaymentOptions(settings), [settings]);
 
   const itemsSubtotal = useMemo(() => computeItemsSubtotal(cartItems), [cartItems]);
   const shippingCost = Math.max(0, Number(shippingCostStr) || 0);
@@ -370,11 +374,25 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
               <div className="mt-2.5 space-y-3">
                 <select
                   value={shippingCarrier}
-                  onChange={(e) => setShippingCarrier(e.target.value)}
+                  onChange={(e) => {
+                    const nextCarrier = e.target.value;
+                    const prevDefault = getShippingOptionDefaultCost(settings, shippingCarrier);
+                    const nextDefault = getShippingOptionDefaultCost(settings, nextCarrier);
+                    setShippingCarrier(nextCarrier);
+                    if (
+                      nextDefault !== undefined &&
+                      (shippingCostStr === '' ||
+                        (prevDefault !== undefined && Number(shippingCostStr) === prevDefault))
+                    ) {
+                      setShippingCostStr(String(nextDefault));
+                    }
+                  }}
                   className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-700 bg-white outline-none"
                 >
-                  <option value="">Tipo de envío</option>
-                  {SHIPPING_OPTIONS.map((opt) => (
+                  <option value="">
+                    {shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Tipo de envío'}
+                  </option>
+                  {shippingOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>
@@ -616,8 +634,10 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-700 bg-white outline-none"
               >
-                <option value="">Selecciona método</option>
-                {PAYMENT_METHODS_LIST.map((m) => (
+                <option value="">
+                  {paymentOptions.length === 0 ? 'Sin métodos configurados' : 'Selecciona método'}
+                </option>
+                {paymentOptions.map((m) => (
                   <option key={m} value={m}>
                     {m}
                   </option>

@@ -63,7 +63,6 @@ export interface ChatbotConfigRecord {
   sellerActive: boolean;
   showCampaignsModule: boolean;
   showMiWebModule: boolean;
-  showCommentsModule: boolean;
   channels: SellerChannelsState;
   rules: SellerPauseRulesState;
   evolutionInstanceName: string | null;
@@ -522,7 +521,6 @@ export async function getOrCreateChatbotConfig(
         sellerActive: true,
         showCampaignsModule: true,
         showMiWebModule: true,
-        showCommentsModule: false,
         channels: { ...DEFAULT_SELLER_CHANNELS },
         rules: { ...DEFAULT_SELLER_PAUSE_RULES },
         evolutionInstanceName: null,
@@ -554,7 +552,6 @@ export async function getOrCreateChatbotConfig(
     sellerActive: (row as any).sellerActive ?? true,
     showCampaignsModule: (row as any).showCampaignsModule ?? true,
     showMiWebModule: (row as any).showMiWebModule ?? true,
-    showCommentsModule: (row as any).showCommentsModule ?? false,
     channels: sellerSettings.channels,
     rules: sellerSettings.rules,
     evolutionInstanceName: row.evolutionInstanceName,
@@ -577,7 +574,6 @@ export async function updateChatbotConfig(
     sellerActive: boolean;
     showCampaignsModule: boolean;
     showMiWebModule: boolean;
-    showCommentsModule: boolean;
     evolutionInstanceName: string | null;
     connectionStatus: 'disconnected' | 'connecting' | 'qr' | 'connected';
     hasConnectedBefore: boolean;
@@ -611,9 +607,6 @@ export async function updateChatbotConfig(
         : {}),
       ...(sanitizedPatch.showMiWebModule !== undefined
         ? { showMiWebModule: Boolean(sanitizedPatch.showMiWebModule) }
-        : {}),
-      ...(sanitizedPatch.showCommentsModule !== undefined
-        ? { showCommentsModule: Boolean(sanitizedPatch.showCommentsModule) }
         : {}),
       ...(sanitizedPatch.evolutionInstanceName !== undefined
         ? { evolutionInstanceName: sanitizedPatch.evolutionInstanceName }
@@ -658,7 +651,6 @@ export async function updateChatbotConfig(
     sellerActive: (row as any).sellerActive ?? true,
     showCampaignsModule: (row as any).showCampaignsModule ?? true,
     showMiWebModule: (row as any).showMiWebModule ?? true,
-    showCommentsModule: (row as any).showCommentsModule ?? false,
     channels: sellerSettings.channels,
     rules: sellerSettings.rules,
     evolutionInstanceName: row.evolutionInstanceName,

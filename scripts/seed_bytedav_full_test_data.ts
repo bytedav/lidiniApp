@@ -16,18 +16,14 @@ import {
   ChatbotPauseRuleKey,
   ChatbotPlanStatus,
   ContactOptInStatus,
-  CouponType,
   DayOfWeek,
   DayScheduleMode,
   NewsBadge,
   NewsTargetAudience,
   OnlinePaymentTiming,
-  OrderFieldType,
   OrderPaymentCondition,
   OrderStatus,
   OrderWorkflowStage,
-  PaymentAdjustmentOption,
-  PaymentAdjustmentUnit,
   PlanName,
   PrismaClient,
   ShippingCostMode,
@@ -426,21 +422,56 @@ async function main() {
     });
   }
 
-  // 5. Cupones + Promociones normalizadas (PromotionProduct / PromotionCategory / PromotionHistory)
-  const coupons = [
-    { id: 'seed_cp_lidini10', code: 'LIDINI10', title: '10% en toda la tienda', description: 'Válido sin monto mínimo', type: CouponType.percentage, value: 10, minPurchase: 0, expirationDate: '2027-12-31', isActive: true },
-    { id: 'seed_cp_bienvenida', code: 'BIENVENIDA20', title: 'S/ 20 en tu compra', description: 'Desde S/ 120 de compra', type: CouponType.fixed, value: 20, minPurchase: 120, expirationDate: '2027-06-30', isActive: true },
-    { id: 'seed_cp_expirado', code: 'VERANO25', title: 'Promo Verano (Vencido)', description: 'Campaña anterior', type: CouponType.percentage, value: 25, minPurchase: 80, expirationDate: '2026-01-31', isActive: false },
-  ];
-  for (const c of coupons) {
-    await prisma.coupon.upsert({
-      where: { storeId_code: { storeId: STORE_ID, code: c.code } },
-      update: { title: c.title, description: c.description, type: c.type, value: c.value, minPurchase: c.minPurchase, expirationDate: c.expirationDate, isActive: c.isActive },
-      create: { ...c, storeId: STORE_ID },
-    });
-  }
-
+  // 5. Promociones normalizadas (con códigos promocionales + PromotionProduct / PromotionCategory / PromotionHistory)
   const promos = [
+    {
+      id: 'seed_cp_lidini10',
+      name: '10% en toda la tienda',
+      type: 'descuento',
+      discountMode: 'porcentaje',
+      discountValue: 10,
+      minPurchase: 0,
+      scope: 'todo_catalogo',
+      firstPurchaseOnly: false,
+      code: 'LIDINI10',
+      startDate: '2026-01-01',
+      endDate: '2027-12-31',
+      isActive: true,
+      catLinks: [] as string[],
+      prodLinks: [] as Array<{ productId: string; isExcluded: boolean }>,
+    },
+    {
+      id: 'seed_cp_bienvenida',
+      name: 'S/ 20 en tu compra',
+      type: 'descuento',
+      discountMode: 'monto_fijo',
+      discountValue: 20,
+      minPurchase: 120,
+      scope: 'todo_catalogo',
+      firstPurchaseOnly: true,
+      code: 'BIENVENIDA20',
+      startDate: '2026-01-01',
+      endDate: '2027-06-30',
+      isActive: true,
+      catLinks: [] as string[],
+      prodLinks: [] as Array<{ productId: string; isExcluded: boolean }>,
+    },
+    {
+      id: 'seed_cp_expirado',
+      name: 'Promo Verano (Vencido)',
+      type: 'descuento',
+      discountMode: 'porcentaje',
+      discountValue: 25,
+      minPurchase: 80,
+      scope: 'todo_catalogo',
+      firstPurchaseOnly: false,
+      code: 'VERANO25',
+      startDate: '2025-11-01',
+      endDate: '2026-01-31',
+      isActive: false,
+      catLinks: [] as string[],
+      prodLinks: [] as Array<{ productId: string; isExcluded: boolean }>,
+    },
     {
       id: 'seed_promo_cat_tech',
       name: '15% Off Semana Tech',
@@ -449,10 +480,8 @@ async function main() {
       discountValue: 15,
       minPurchase: 100,
       maxDiscountCap: 50,
-      scope: 'categorias',
-      productIds: [],
-      categoryNames: ['Tecnología'],
-      excludedProductIds: [],
+      scope: 'todo_catalogo',
+      tagFilterMode: 'por_categoria',
       firstPurchaseOnly: false,
       code: 'TECH15',
       startDate: '2026-11-01',
@@ -466,15 +495,13 @@ async function main() {
     {
       id: 'seed_promo_pack_prod',
       name: 'Lleva 2 y paga 1 en Audio y Carga',
-      type: 'nxm',
+      type: 'por_cantidad',
       discountMode: 'porcentaje',
       discountValue: 0,
       buyQuantity: 2,
       payQuantity: 1,
-      scope: 'productos',
-      productIds: ['seed_prod_audifonos', 'seed_prod_cargador_bajo'],
-      categoryNames: [],
-      excludedProductIds: ['seed_prod_lampara_agotado'],
+      scope: 'productos_especificos',
+      tagFilterMode: 'excluir_productos',
       firstPurchaseOnly: false,
       code: null,
       isActive: true,
@@ -488,15 +515,12 @@ async function main() {
     {
       id: 'seed_promo_regalo',
       name: 'Cable trenzado de regalo > S/ 180',
-      type: 'regalo',
+      type: 'regalo_compra',
       discountMode: 'monto_fijo',
       discountValue: 0,
       minPurchase: 180,
       giftDescription: 'Cable USB-C 100W trenzado gratis',
       scope: 'todo_catalogo',
-      productIds: [],
-      categoryNames: [],
-      excludedProductIds: [],
       firstPurchaseOnly: true,
       code: null,
       isActive: true,
@@ -511,9 +535,6 @@ async function main() {
       discountValue: 100,
       minPurchase: 80,
       scope: 'todo_catalogo',
-      productIds: [],
-      categoryNames: [],
-      excludedProductIds: [],
       firstPurchaseOnly: false,
       code: 'ENVIOFREE',
       isActive: false,
@@ -556,7 +577,7 @@ async function main() {
     });
   }
 
-  // 6. Pagos normalizados + legacy sincronizados + OrderFields + ShippingZones + Shalom
+  // 6. Pagos normalizados + ShippingZones + Shalom
   const payCfg = await prisma.storePaymentConfig.upsert({
     where: { storeId: STORE_ID },
     update: {
@@ -592,65 +613,6 @@ async function main() {
       { id: `seed_pm_${STORE_ID}_cash`, storeId: STORE_ID, paymentConfigId: payCfg.id, name: 'Efectivo', instructions: 'Pago exacto contra entrega o en tienda', category: 'Efectivo', isActive: true, sortOrder: 3 },
       { id: `seed_pm_${STORE_ID}_pos`, storeId: STORE_ID, paymentConfigId: payCfg.id, name: 'POS Tarjeta', instructions: 'Aceptamos Visa / Mastercard sin recargo', category: 'Otro', isActive: true, sortOrder: 4 },
     ],
-  });
-
-  for (const pm of [
-    { methodKey: 'yapePlin', name: 'Yape / Plin', isActive: true, phone: '963793190', accountHolder: 'Lidini Tech SAC', adjustmentOption: PaymentAdjustmentOption.ninguna_opcion, adjustmentUnit: PaymentAdjustmentUnit.dolar, adjustmentAmount: null, clientNote: 'Envía tu captura para confirmar rápido' },
-    { methodKey: 'transfer', name: 'Transferencia', isActive: true, bankName: 'BCP', accountHolder: 'Lidini Tech SAC', accountNumber: '193-94827102-0-44', cciOrAlias: '0021930094827102044', adjustmentOption: PaymentAdjustmentOption.descuento, adjustmentUnit: PaymentAdjustmentUnit.porcentaje, adjustmentAmount: 3, clientNote: '3% de descuento pagando por transferencia' },
-    { methodKey: 'cash', name: 'Efectivo', isActive: true, instructions: 'Indica con cuánto pagas para llevar vuelto', adjustmentOption: PaymentAdjustmentOption.ninguna_opcion, adjustmentUnit: PaymentAdjustmentUnit.dolar, adjustmentAmount: null, clientNote: '' },
-    { methodKey: 'coordinate', name: 'A coordinar', isActive: false, instructions: 'Coordinamos por WhatsApp', adjustmentOption: PaymentAdjustmentOption.ninguna_opcion, adjustmentUnit: PaymentAdjustmentUnit.dolar, adjustmentAmount: null, clientNote: '' },
-  ]) {
-    await prisma.storePaymentMethod.upsert({
-      where: { storeId_methodKey: { storeId: STORE_ID, methodKey: pm.methodKey } },
-      update: pm,
-      create: { storeId: STORE_ID, ...pm },
-    });
-  }
-
-  // Campos personalizados adicionales (manteniendo los 5 systemKey)
-  await prisma.orderField.upsert({
-    where: { storeId_name: { storeId: STORE_ID, name: 'Comprobante de pago' } },
-    update: {
-      isActive: true,
-      isRequired: true,
-      type: OrderFieldType.radio,
-      options: ['Boleta simple', 'Factura (+RUC)'],
-      optionNotes: ['Emisión con DNI', 'Indica tu RUC y razón social en aclaraciones'],
-      clientNote: 'Elige tu comprobante electrónico',
-      sortOrder: 6,
-    },
-    create: {
-      id: 'seed_of_comprobante',
-      storeId: STORE_ID,
-      name: 'Comprobante de pago',
-      isActive: true,
-      isRequired: true,
-      type: OrderFieldType.radio,
-      options: ['Boleta simple', 'Factura (+RUC)'],
-      optionNotes: ['Emisión con DNI', 'Indica tu RUC y razón social en aclaraciones'],
-      clientNote: 'Elige tu comprobante electrónico',
-      sortOrder: 6,
-    },
-  });
-  await prisma.orderField.upsert({
-    where: { storeId_name: { storeId: STORE_ID, name: 'Garantía y entregas' } },
-    update: {
-      isActive: true,
-      isRequired: false,
-      type: OrderFieldType.note,
-      clientNote: 'Todos los equipos cuentan con 6 meses de garantía directa con Lidini.',
-      sortOrder: 7,
-    },
-    create: {
-      id: 'seed_of_garantia',
-      storeId: STORE_ID,
-      name: 'Garantía y entregas',
-      isActive: true,
-      isRequired: false,
-      type: OrderFieldType.note,
-      clientNote: 'Todos los equipos cuentan con 6 meses de garantía directa con Lidini.',
-      sortOrder: 7,
-    },
   });
 
   // Zonas de envío completas
@@ -1065,7 +1027,6 @@ async function main() {
       connectedPhone: '51963793190',
       showCampaignsModule: true,
       showMiWebModule: true,
-      showCommentsModule: true,
       excludedPhones: ['51999000111'],
     },
     create: {
@@ -1079,7 +1040,6 @@ async function main() {
       connectedPhone: '51963793190',
       showCampaignsModule: true,
       showMiWebModule: true,
-      showCommentsModule: true,
       excludedPhones: ['51999000111'],
     },
   });

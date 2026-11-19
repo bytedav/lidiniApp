@@ -6,6 +6,7 @@ import {
   MiWebProductSort,
   MiWebStorefrontFields,
   Product,
+  ShippingDeliveryTemplate,
   StoreCategoryItem,
   StoreSettings,
 } from '../../types';
@@ -14,6 +15,7 @@ import {
   getBorderRadiusClasses,
   getFontFamilyCss,
 } from './miWebUtils';
+import { computePromotionDiscount } from '../orders/orderHelpers';
 import {
   IoAddOutline,
   IoArrowBackOutline,
@@ -147,7 +149,14 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
     discount: number;
     label: string;
   } | null>(null);
-  const [checkoutFormValues, setCheckoutFormValues] = useState<Record<string, string>>({});
+  const [checkoutName, setCheckoutName] = useState('');
+  const [checkoutPhone, setCheckoutPhone] = useState('');
+  const [checkoutEmail, setCheckoutEmail] = useState('');
+  const [checkoutDoc, setCheckoutDoc] = useState('');
+  const [checkoutAddress, setCheckoutAddress] = useState('');
+  const [checkoutNote, setCheckoutNote] = useState('');
+  const [selectedDeliveryId, setSelectedDeliveryId] = useState('');
+  const [selectedPaymentId, setSelectedPaymentId] = useState('');
 
   const fieldsCfg: MiWebStorefrontFields = {
     ...DEFAULT_STOREFRONT_FIELDS,
@@ -292,17 +301,103 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
     [visibleProducts, sortBy]
   );
 
-  const activeOrderFields = useMemo(() => {
-    const raw =
-      dbContext?.orderFields && dbContext.orderFields.length > 0
-        ? dbContext.orderFields
-        : settings.orderFields || [];
-    return raw.filter((f) => {
-      if (!f.isActive) return false;
-      if (!config.checkout.askDeliveryInStore && f.systemKey === 'direccion') return false;
-      return true;
-    });
-  }, [dbContext?.orderFields, settings.orderFields, config.checkout.askDeliveryInStore]);
+  const deliveryTemplateLabels: Record<ShippingDeliveryTemplate, string> = {
+    motorizado: 'Motorizado',
+    shalom: 'Shalom',
+    olva: 'Olva Courier',
+    recojo_tienda: 'Retiro en tienda',
+    personalizado: 'Personalizado',
+  };
+
+  const configuredDeliveryOptions = useMemo(() => {
+    const out: Array<{
+      id: string;
+      label: string;
+      zoneName: string;
+      template: ShippingDeliveryTemplate;
+      cost: number | null;
+      pickupAddress?: string;
+      pickupPointName?: string;
+      requiredFields: string[];
+    }> = [];
+    for (const z of settings.shippingZones || []) {
+      if (!z || z.isActive === false) continue;
+      for (const dt of z.deliveryTypes || []) {
+        if (!dt || dt.isReady === false) continue;
+        const label = (dt.customName || '').trim() || deliveryTemplateLabels[dt.template] || 'Envío';
+        let cost: number | null = null;
+        if (dt.costMode === 'gratis') {
+          cost = 0;
+        } else if (dt.costMode === 'fijo' && dt.fixedCost !== undefined && dt.fixedCost !== '') {
+          const parsed = Number(dt.fixedCost);
+          if (Number.isFinite(parsed) && parsed >= 0) cost = parsed;
+        }
+        out.push({
+          id: dt.id,
+          label,
+          zoneName: z.name,
+          template: dt.template,
+          cost,
+          pickupAddress: dt.pickupAddress,
+          pickupPointName: dt.pickupPointName,
+          requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields : [],
+        });
+      }
+    }
+    return out;
+  }, [settings.shippingZones]);
+
+  const configuredPaymentOptions = useMemo(() => {
+    const out: Array<{ id: string; name: string; instructions: string; isOnline: boolean }> = [];
+    const pc = settings.paymentConfig;
+    if (!pc) return out;
+    for (const m of pc.manualMethods || []) {
+      if (!m || m.isActive === false || !m.name?.trim()) continue;
+      out.push({
+        id: m.id,
+        name: m.name.trim(),
+        instructions: m.instructions || '',
+        isOnline: false,
+      });
+    }
+    if (pc.onlinePaymentEnabled && pc.mercadoPagoConnected) {
+      out.push({
+        id: 'mercado-pago',
+        name: 'Mercado Pago',
+        instructions: pc.mercadoPagoAccountLabel
+          ? `Link automático (${pc.mercadoPagoAccountLabel})`
+          : 'Pago en línea automático',
+        isOnline: true,
+      });
+    }
+    return out;
+  }, [settings.paymentConfig]);
+
+  useEffect(() => {
+    if (configuredDeliveryOptions.length > 0 && !configuredDeliveryOptions.some((d) => d.id === selectedDeliveryId)) {
+      setSelectedDeliveryId(configuredDeliveryOptions[0].id);
+    } else if (configuredDeliveryOptions.length === 0 && selectedDeliveryId) {
+      setSelectedDeliveryId('');
+    }
+  }, [configuredDeliveryOptions, selectedDeliveryId]);
+
+  useEffect(() => {
+    if (configuredPaymentOptions.length > 0 && !configuredPaymentOptions.some((p) => p.id === selectedPaymentId)) {
+      setSelectedPaymentId(configuredPaymentOptions[0].id);
+    } else if (configuredPaymentOptions.length === 0 && selectedPaymentId) {
+      setSelectedPaymentId('');
+    }
+  }, [configuredPaymentOptions, selectedPaymentId]);
+
+  const selectedDelivery = useMemo(
+    () => configuredDeliveryOptions.find((d) => d.id === selectedDeliveryId) || configuredDeliveryOptions[0] || null,
+    [configuredDeliveryOptions, selectedDeliveryId]
+  );
+
+  const selectedPayment = useMemo(
+    () => configuredPaymentOptions.find((p) => p.id === selectedPaymentId) || configuredPaymentOptions[0] || null,
+    [configuredPaymentOptions, selectedPaymentId]
+  );
 
   const openProductModal = (product: Product) => {
     const defaults: Record<string, string[]> = {};
@@ -390,39 +485,36 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
     [cart]
   );
   const discountValue = appliedCoupon ? Math.min(cartSubtotal, appliedCoupon.discount) : 0;
+  const checkoutShippingCost = selectedDelivery?.cost ?? 0;
   const cartTotal = Math.max(0, cartSubtotal - discountValue);
+  const checkoutFinalTotal = Math.max(0, +(cartTotal + checkoutShippingCost).toFixed(2));
 
   const handleApplyCoupon = () => {
     const clean = couponInput.trim().toUpperCase();
     if (!clean) return;
-    const matchedCoupon = (settings.coupons || []).find(
-      (c) => c.isActive && c.code.trim().toUpperCase() === clean
-    );
-    const matchedPromo = (settings.promotions || []).find(
-      (p) => p.isActive && (p.code || '').trim().toUpperCase() === clean
-    );
-
-    if (matchedCoupon) {
-      const disc =
-        matchedCoupon.type === 'percentage'
-          ? (cartSubtotal * Number(matchedCoupon.value)) / 100
-          : Number(matchedCoupon.value);
-      setAppliedCoupon({
-        code: clean,
-        discount: disc,
-        label:
-          matchedCoupon.type === 'percentage'
-            ? `${matchedCoupon.value}% OFF`
-            : formatPrice(Number(matchedCoupon.value)),
-      });
-      notifyAction(`Cupón ${clean} aplicado`);
-      return;
-    }
+    const nowMs = Date.now();
+    const matchedPromo = (settings.promotions || []).find((p) => {
+      if (!p.isActive) return false;
+      if ((p.code || '').trim().toUpperCase() !== clean) return false;
+      if (p.startDate && new Date(p.startDate).getTime() > nowMs) return false;
+      if (p.endDate && new Date(p.endDate).getTime() < nowMs) return false;
+      return true;
+    });
 
     if (matchedPromo) {
-      const rawVal = Number(matchedPromo.discountValue || 0);
-      const disc =
-        matchedPromo.discountMode === 'monto_fijo' ? rawVal : (cartSubtotal * rawVal) / 100;
+      if (matchedPromo.minPurchase != null && cartSubtotal < Number(matchedPromo.minPurchase)) {
+        notifyAction(
+          `El código "${clean}" requiere compra mínima de ${formatPrice(Number(matchedPromo.minPurchase))}`,
+          'error'
+        );
+        return;
+      }
+      const cartAsOrderItems = cart.map((entry) => ({
+        productId: entry.product.id,
+        price: entry.unitPrice,
+        quantity: entry.quantity,
+      }));
+      const disc = computePromotionDiscount(cartAsOrderItems, matchedPromo, products);
       setAppliedCoupon({
         code: clean,
         discount: disc,
@@ -432,7 +524,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
       return;
     }
 
-    notifyAction(`El cupón "${clean}" no existe o está inactivo en tu BD`, 'error');
+    notifyAction(`El código "${clean}" no existe o está inactivo en tu BD`, 'error');
   };
 
   const pageBg = effectiveDark ? 'bg-[#0b1210] text-slate-100' : 'bg-[#f8fafc] text-slate-900';
@@ -1247,92 +1339,221 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
             {drawerStep === 'checkout' && (
               <>
                 <div className="p-4 space-y-4 flex-1 overflow-y-auto">
-                  {activeOrderFields.length === 0 ? (
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[12px] text-slate-600">
-                      Todos los campos del formulario están desactivados en tu base de datos. Actívalos en Ajustes → Finalizar compra.
+                  {/* Nombre completo */}
+                  <div className="space-y-1">
+                    <label className="block text-[12px] font-bold">
+                      Nombre completo{' '}
+                      <span className="px-1 bg-emerald-50 text-emerald-700 rounded">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={70}
+                      value={checkoutName}
+                      onChange={(e) => setCheckoutName(e.target.value)}
+                      placeholder="Ingresa tu nombre completo..."
+                      className="w-full py-1.5 border-b border-slate-200 focus:border-[#164e43] bg-transparent text-[13px] outline-none"
+                    />
+                    <div className="text-right text-[10.5px] font-semibold" style={{ color: primaryColor }}>
+                      {checkoutName.length}/70
                     </div>
-                  ) : (
-                    activeOrderFields.map((field) => {
-                      const val = checkoutFormValues[field.id] || '';
-                      if (field.type === 'radio' && field.options && field.options.length > 0) {
-                        return (
-                          <div key={field.id} className="space-y-1.5">
-                            <label className="block text-[12px] font-bold">
-                              {field.name}{' '}
-                              {field.isRequired && (
-                                <span className="px-1 bg-emerald-50 text-emerald-700 rounded">*</span>
-                              )}
-                            </label>
-                            <div className="flex flex-wrap gap-1.5">
-                              {field.options.map((opt) => {
-                                const isSel = val === opt;
-                                return (
-                                  <button
-                                    key={opt}
-                                    type="button"
-                                    onClick={() =>
-                                      setCheckoutFormValues((prev) => ({ ...prev, [field.id]: opt }))
-                                    }
-                                    style={
-                                      isSel
-                                        ? {
-                                            borderColor: primaryColor,
-                                            backgroundColor: `${primaryColor}12`,
-                                            color: primaryColor,
-                                          }
-                                        : undefined
-                                    }
-                                    className={`px-3 py-1.5 rounded-lg border text-[11.5px] font-semibold cursor-pointer ${
-                                      isSel ? '' : 'border-slate-200'
-                                    }`}
-                                  >
-                                    {opt}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        );
-                      }
+                  </div>
 
-                      return (
-                        <div key={field.id} className="space-y-1">
-                          <label className="block text-[12px] font-bold">
-                            {field.name}{' '}
-                            {field.isRequired && (
-                              <span className="px-1 bg-emerald-50 text-emerald-700 rounded">*</span>
-                            )}
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={70}
-                            value={val}
-                            onChange={(e) =>
-                              setCheckoutFormValues((prev) => ({
-                                ...prev,
-                                [field.id]: e.target.value,
-                              }))
-                            }
-                            placeholder={`Ingresa ${field.name.toLowerCase()}...`}
-                            className="w-full py-1.5 border-b border-slate-200 focus:border-[#164e43] bg-transparent text-[13px] outline-none"
-                          />
-                          <div className="text-right text-[10.5px] font-semibold" style={{ color: primaryColor }}>
-                            {val.length}/70
-                          </div>
-                        </div>
-                      );
-                    })
+                  {/* Método de entrega desde shippingZones */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-bold">
+                      Método de entrega{' '}
+                      <span className="px-1 bg-emerald-50 text-emerald-700 rounded">*</span>
+                    </label>
+                    {configuredDeliveryOptions.length === 0 ? (
+                      <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                        Sin modalidades de envío activas en Ajustes → Envíos y plazos.
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {configuredDeliveryOptions.map((opt) => {
+                          const isSel = selectedDelivery?.id === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => setSelectedDeliveryId(opt.id)}
+                              style={
+                                isSel
+                                  ? {
+                                      borderColor: primaryColor,
+                                      backgroundColor: `${primaryColor}10`,
+                                    }
+                                  : undefined
+                              }
+                              className={`w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer ${
+                                isSel ? '' : 'border-slate-200'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <p className="text-[12px] font-bold truncate">{opt.label}</p>
+                                <p className={`text-[10.5px] truncate ${mutedText}`}>
+                                  {opt.template === 'recojo_tienda' && opt.pickupAddress
+                                    ? opt.pickupAddress
+                                    : opt.zoneName}
+                                </p>
+                              </div>
+                              <span className="text-[11.5px] font-bold shrink-0 tabular-nums">
+                                {opt.cost === null
+                                  ? 'Por coordinar'
+                                  : opt.cost === 0
+                                    ? 'Gratis'
+                                    : formatPrice(opt.cost)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Teléfono / Documento / Correo según requiredFields de la zona */}
+                  <div className="space-y-1">
+                    <label className="block text-[12px] font-bold">
+                      Teléfono / WhatsApp
+                      {selectedDelivery?.requiredFields.some((f) => /tel|cel|whats/i.test(f)) && (
+                        <span className="ml-1 px-1 bg-emerald-50 text-emerald-700 rounded">*</span>
+                      )}
+                    </label>
+                    <input
+                      type="tel"
+                      maxLength={30}
+                      value={checkoutPhone}
+                      onChange={(e) => setCheckoutPhone(e.target.value)}
+                      placeholder="Ej: 999888777"
+                      className="w-full py-1.5 border-b border-slate-200 focus:border-[#164e43] bg-transparent text-[13px] outline-none"
+                    />
+                  </div>
+
+                  {selectedDelivery?.requiredFields.some((f) => /dni|doc|ruc/i.test(f)) && (
+                    <div className="space-y-1">
+                      <label className="block text-[12px] font-bold">
+                        DNI / Documento <span className="px-1 bg-emerald-50 text-emerald-700 rounded">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={20}
+                        value={checkoutDoc}
+                        onChange={(e) => setCheckoutDoc(e.target.value)}
+                        placeholder="Número de documento..."
+                        className="w-full py-1.5 border-b border-slate-200 focus:border-[#164e43] bg-transparent text-[13px] outline-none"
+                      />
+                    </div>
                   )}
+
+                  {selectedDelivery?.requiredFields.some((f) => /mail|correo/i.test(f)) && (
+                    <div className="space-y-1">
+                      <label className="block text-[12px] font-bold">
+                        Correo electrónico <span className="px-1 bg-emerald-50 text-emerald-700 rounded">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        maxLength={70}
+                        value={checkoutEmail}
+                        onChange={(e) => setCheckoutEmail(e.target.value)}
+                        placeholder="correo@ejemplo.com"
+                        className="w-full py-1.5 border-b border-slate-200 focus:border-[#164e43] bg-transparent text-[13px] outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {(config.checkout.askDeliveryInStore ||
+                    (selectedDelivery && selectedDelivery.template !== 'recojo_tienda')) && (
+                    <div className="space-y-1">
+                      <label className="block text-[12px] font-bold">
+                        Dirección o agencia de entrega{' '}
+                        {selectedDelivery && selectedDelivery.template !== 'recojo_tienda' && (
+                          <span className="px-1 bg-emerald-50 text-emerald-700 rounded">*</span>
+                        )}
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={checkoutAddress}
+                        onChange={(e) => setCheckoutAddress(e.target.value)}
+                        placeholder="Ingresa dirección, distrito o agencia..."
+                        className="w-full py-1.5 border-b border-slate-200 focus:border-[#164e43] bg-transparent text-[13px] outline-none"
+                      />
+                    </div>
+                  )}
+
+                  {/* Forma de pago desde store_payment_configs & store_manual_payment_methods */}
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-bold">
+                      Forma de pago{' '}
+                      <span className="px-1 bg-emerald-50 text-emerald-700 rounded">*</span>
+                    </label>
+                    {configuredPaymentOptions.length === 0 ? (
+                      <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-800">
+                        Sin métodos de pago activos en Ajustes → Métodos de pago.
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {configuredPaymentOptions.map((pm) => {
+                          const isSel = selectedPayment?.id === pm.id;
+                          return (
+                            <button
+                              key={pm.id}
+                              type="button"
+                              onClick={() => setSelectedPaymentId(pm.id)}
+                              style={
+                                isSel
+                                  ? {
+                                      borderColor: primaryColor,
+                                      backgroundColor: `${primaryColor}12`,
+                                      color: primaryColor,
+                                    }
+                                  : undefined
+                              }
+                              className={`px-3 py-1.5 rounded-lg border text-[11.5px] font-semibold cursor-pointer ${
+                                isSel ? '' : 'border-slate-200'
+                              }`}
+                            >
+                              {pm.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {selectedPayment?.instructions && (
+                      <p className={`text-[11px] leading-snug pt-0.5 ${mutedText}`}>
+                        {selectedPayment.instructions}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Aclaraciones */}
+                  <div className="space-y-1">
+                    <label className="block text-[12px] font-bold">Aclaraciones del pedido</label>
+                    <input
+                      type="text"
+                      maxLength={70}
+                      value={checkoutNote}
+                      onChange={(e) => setCheckoutNote(e.target.value)}
+                      placeholder="Referencia, horario preferido u otra indicación..."
+                      className="w-full py-1.5 border-b border-slate-200 focus:border-[#164e43] bg-transparent text-[13px] outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div className="p-4 border-t border-slate-200/80 space-y-2.5">
                   <div className="flex items-center justify-between text-[13.5px] font-bold">
                     <span>Total estimado</span>
-                    <span className="tabular-nums">{formatPrice(cartTotal)}</span>
+                    <span className="tabular-nums">{formatPrice(checkoutFinalTotal)}</span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setDrawerStep('summary')}
+                    onClick={() => {
+                      if (!checkoutName.trim()) {
+                        notifyAction('Ingresa tu nombre completo', 'error');
+                        return;
+                      }
+                      setDrawerStep('summary');
+                    }}
                     style={{ backgroundColor: primaryColor }}
                     className={`w-full py-2.5 text-white text-[13px] font-bold cursor-pointer hover:brightness-110 ${radius.button}`}
                   >
@@ -1388,13 +1609,31 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
                         </span>
                       </div>
                     )}
+                    {selectedDelivery && (
+                      <div className="flex items-center justify-between">
+                        <span className={mutedText}>Entrega ({selectedDelivery.label})</span>
+                        <span className="font-semibold tabular-nums">
+                          {selectedDelivery.cost === null
+                            ? 'Por coordinar'
+                            : selectedDelivery.cost === 0
+                              ? 'Gratis'
+                              : formatPrice(selectedDelivery.cost)}
+                        </span>
+                      </div>
+                    )}
+                    {selectedPayment && (
+                      <div className="flex items-center justify-between">
+                        <span className={mutedText}>Pago</span>
+                        <span className="font-semibold">{selectedPayment.name}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
                 <div className="p-4 border-t border-slate-200/80 space-y-2.5">
                   <div className="flex items-center justify-between text-[14px] font-extrabold">
                     <span>Total estimado</span>
-                    <span className="tabular-nums">{formatPrice(cartTotal)}</span>
+                    <span className="tabular-nums">{formatPrice(checkoutFinalTotal)}</span>
                   </div>
                   <button
                     type="button"

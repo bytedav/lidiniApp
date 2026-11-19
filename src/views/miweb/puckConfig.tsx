@@ -484,8 +484,10 @@ const PromoBannerBlock: React.FC<LidiniPuckProps['PromoBanner']> = ({
         discountValue: p.discountValue,
       }));
   const activeCoupons =
-    dbContext?.coupons.codes ||
-    (settings.coupons || []).filter((c) => c.isActive).map((c) => c.code);
+    dbContext?.promotions.codes ||
+    (settings.promotions || [])
+      .filter((p) => p.isActive && p.code)
+      .map((p) => p.code!.trim().toUpperCase());
 
   const hasAny = activePromos.length > 0 || activeCoupons.length > 0;
   if (autoHideIfEmpty && !hasAny) {

@@ -1028,9 +1028,6 @@ export interface DbOrphansAuditReport {
     orphanDaySchedules: number;
     orphanSubscriptions: number;
     orphanBalanceTransactions: number;
-    orphanCoupons: number;
-    orphanOrderFields: number;
-    orphanStorePaymentMethods: number;
     orphanShippingZones: number;
     orphanStorePaymentConfigs: number;
     orphanPromotions: number;
@@ -1131,9 +1128,6 @@ export async function runDatabaseOrphansAudit(
       orphanDaySchedules: 0,
       orphanSubscriptions: 0,
       orphanBalanceTransactions: 0,
-      orphanCoupons: 0,
-      orphanOrderFields: 0,
-      orphanStorePaymentMethods: 0,
       orphanShippingZones: 0,
       orphanStorePaymentConfigs: 0,
       orphanPromotions: 0,
@@ -1228,9 +1222,6 @@ export async function runDatabaseOrphansAudit(
     cScheds,
     cSubs,
     cTxs,
-    cCoupons,
-    cFields,
-    cPms,
     cShipZones,
     cPayConfigs,
     cPromotions,
@@ -1332,21 +1323,6 @@ export async function runDatabaseOrphansAudit(
     countSql(
       deps.prisma,
       `SELECT COUNT(*)::bigint AS cnt FROM public.balance_transactions bt WHERE ${remainingStoreCheck('bt')}`,
-      ...paramArr
-    ),
-    countSql(
-      deps.prisma,
-      `SELECT COUNT(*)::bigint AS cnt FROM public.coupons cp WHERE ${remainingStoreCheck('cp')}`,
-      ...paramArr
-    ),
-    countSql(
-      deps.prisma,
-      `SELECT COUNT(*)::bigint AS cnt FROM public.order_fields ofd WHERE ${remainingStoreCheck('ofd')}`,
-      ...paramArr
-    ),
-    countSql(
-      deps.prisma,
-      `SELECT COUNT(*)::bigint AS cnt FROM public.store_payment_methods spm WHERE ${remainingStoreCheck('spm')}`,
       ...paramArr
     ),
     countSql(
@@ -1500,9 +1476,6 @@ export async function runDatabaseOrphansAudit(
   report.counts.orphanDaySchedules = cScheds;
   report.counts.orphanSubscriptions = cSubs;
   report.counts.orphanBalanceTransactions = cTxs;
-  report.counts.orphanCoupons = cCoupons;
-  report.counts.orphanOrderFields = cFields;
-  report.counts.orphanStorePaymentMethods = cPms;
   report.counts.orphanShippingZones = cShipZones;
   report.counts.orphanStorePaymentConfigs = cPayConfigs;
   report.counts.orphanPromotions = cPromotions;
@@ -1597,9 +1570,6 @@ export async function runDatabaseOrphansAudit(
     report.counts.orphanDaySchedules +
     report.counts.orphanSubscriptions +
     report.counts.orphanBalanceTransactions +
-    report.counts.orphanCoupons +
-    report.counts.orphanOrderFields +
-    report.counts.orphanStorePaymentMethods +
     report.counts.orphanShippingZones +
     report.counts.orphanStorePaymentConfigs +
     report.counts.orphanPromotions +
@@ -1833,18 +1803,6 @@ export async function runDatabaseOrphansAudit(
       );
       rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.balance_transactions bt WHERE ${remainingStoreCheck('bt')}`,
-        ...paramArr
-      );
-      rowsDeleted += await tx.$executeRawUnsafe(
-        `DELETE FROM public.coupons cp WHERE ${remainingStoreCheck('cp')}`,
-        ...paramArr
-      );
-      rowsDeleted += await tx.$executeRawUnsafe(
-        `DELETE FROM public.order_fields ofd WHERE ${remainingStoreCheck('ofd')}`,
-        ...paramArr
-      );
-      rowsDeleted += await tx.$executeRawUnsafe(
-        `DELETE FROM public.store_payment_methods spm WHERE ${remainingStoreCheck('spm')}`,
         ...paramArr
       );
       rowsDeleted += await tx.$executeRawUnsafe(

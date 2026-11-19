@@ -349,8 +349,10 @@ export function buildPersonalizedThemeDeck(
       .filter((p) => p.isActive)
       .map((p) => ({ id: p.id, name: p.name }));
   const activeCoupons =
-    dbContext?.coupons.codes ||
-    (settings.coupons || []).filter((c) => c.isActive).map((c) => c.code);
+    dbContext?.promotions.codes ||
+    (settings.promotions || [])
+      .filter((p) => p.isActive && p.code)
+      .map((p) => p.code!.trim().toUpperCase());
   const activeZones = (settings.shippingZones || []).filter((z) => z.isActive);
   const manualMethods = (settings.paymentConfig?.manualMethods || []).filter((m) => m.isActive);
   const paymentLabels = [
@@ -1653,8 +1655,7 @@ export function evaluateBlockDbStatus(
     dbContext?.products.discounted ??
     visibleProds.filter((p) => p.previousPrice && p.previousPrice > p.price).length;
   const promoCount =
-    (dbContext?.promotions.activeCount ?? (settings.promotions || []).filter((p) => p.isActive).length) +
-    (dbContext?.coupons.activeCount ?? (settings.coupons || []).filter((c) => c.isActive).length);
+    dbContext?.promotions.activeCount ?? (settings.promotions || []).filter((p) => p.isActive).length;
   const shippingCount =
     dbContext?.shipping.zonesCount ?? (settings.shippingZones || []).filter((z) => z.isActive).length;
   const paymentCount =

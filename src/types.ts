@@ -88,90 +88,6 @@ export interface Product {
   sortOrder?: number;
 }
 
-export interface OrderFieldOption {
-  label: string;
-  note?: string;
-}
-
-export type OrderFieldSystemKey = 'nombre' | 'pago' | 'entrega' | 'direccion' | 'aclaraciones';
-
-export interface OrderField {
-  id: string;
-  /** Campos base del sistema (no se pueden eliminar). Los personalizados no tienen systemKey. */
-  systemKey?: OrderFieldSystemKey | null;
-  name: string;
-  isActive: boolean;
-  isRequired: boolean;
-  description?: string;
-  clientNote?: string;
-  type?: 'text' | 'textarea' | 'radio' | 'note';
-  options?: string[];
-  /** Nota de cada opción (misma posición que en `options`). */
-  optionNotes?: string[];
-  shippingService?: 'sin-cargo' | 'coordinar' | 'costo-fijo';
-  fixedShippingCost?: number;
-}
-
-export interface Coupon {
-  id: string;
-  code: string;
-  title?: string;
-  description?: string;
-  type: 'percentage' | 'fixed';
-  value: number;
-  minPurchase?: number;
-  expirationDate?: string | Date | null;
-  isActive: boolean;
-}
-
-export interface PaymentMethodAdjustment {
-  type: 'none' | 'discount_pct' | 'surcharge_pct' | 'discount_fixed' | 'surcharge_fixed';
-  value?: number;
-  clientNote?: string;
-}
-
-export type PaymentAdjustmentOption = 'Ninguna opción' | 'Descuento' | 'Recargo';
-export type PaymentAdjustmentUnit = 'S/' | '%' | '$';
-
-export interface PaymentOptionAdjustment {
-  option: PaymentAdjustmentOption;
-  unit: PaymentAdjustmentUnit;
-  amount: string;
-  clientNote: string;
-}
-
-export interface PaymentMethodsConfig {
-  cash: {
-    isActive: boolean;
-    instructions?: string;
-    adjustment?: PaymentMethodAdjustment;
-    fieldConfig?: PaymentOptionAdjustment;
-  };
-  transfer: {
-    isActive: boolean;
-    bankName?: string;
-    accountHolder?: string;
-    accountNumber?: string;
-    cciOrAlias?: string;
-    adjustment?: PaymentMethodAdjustment;
-    fieldConfig?: PaymentOptionAdjustment;
-  };
-  coordinate: {
-    isActive: boolean;
-    instructions?: string;
-    adjustment?: PaymentMethodAdjustment;
-    fieldConfig?: PaymentOptionAdjustment;
-  };
-  yapePlin?: {
-    isActive: boolean;
-    phone?: string;
-    accountHolder?: string;
-    holderName?: string;
-    adjustment?: PaymentMethodAdjustment;
-    fieldConfig?: PaymentOptionAdjustment;
-  };
-}
-
 export type ManualPaymentCategory =
   | 'Efectivo'
   | 'Billetera digital'
@@ -262,9 +178,6 @@ export interface StoreSettings {
   logoUrl?: string;
   bannerUrl?: string;
   mobileBannerUrl?: string;
-  orderFields: OrderField[];
-  paymentMethods: PaymentMethodsConfig;
-  coupons: Coupon[];
   minOrder: MinimumOrderConfig;
   links?: CustomLink[];
   balance?: number;
@@ -348,7 +261,6 @@ export type MiWebDbSource =
   | 'promotions'
   | 'shipping_zones'
   | 'payment_methods'
-  | 'order_fields'
   | 'schedules'
   | 'custom';
 
@@ -457,11 +369,8 @@ export interface MiWebLiveDbContext {
   };
   promotions: {
     activeCount: number;
-    items: Array<{ id: string; name: string; discountType?: string; discountValue?: number }>;
-  };
-  coupons: {
-    activeCount: number;
     codes: string[];
+    items: Array<{ id: string; name: string; code?: string; discountType?: string; discountValue?: number }>;
   };
   shipping: {
     zonesCount: number;
@@ -472,15 +381,6 @@ export interface MiWebLiveDbContext {
     activeMethodsCount: number;
     mercadoPagoConnected: boolean;
   };
-  orderFields: Array<{
-    id: string;
-    name: string;
-    systemKey?: string | null;
-    isActive: boolean;
-    isRequired: boolean;
-    type?: string | null;
-    options: string[];
-  }>;
   schedules: {
     hasBusinessHours: boolean;
     isOpenNow: boolean;
@@ -1255,7 +1155,6 @@ export interface TeamModulesConfig {
   sellerActive: boolean;
   showCampaignsModule: boolean;
   showMiWebModule: boolean;
-  showCommentsModule: boolean;
 }
 
 export interface CampaignsBootstrapPayload {

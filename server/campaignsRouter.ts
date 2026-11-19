@@ -412,7 +412,6 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
           sellerActive: chatbotCfg.sellerActive,
           showCampaignsModule: chatbotCfg.showCampaignsModule,
           showMiWebModule: chatbotCfg.showMiWebModule,
-          showCommentsModule: chatbotCfg.showCommentsModule,
         },
       });
     } catch (err: any) {
@@ -433,7 +432,6 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
           sellerActive: cfg.sellerActive,
           showCampaignsModule: cfg.showCampaignsModule,
           showMiWebModule: cfg.showMiWebModule,
-          showCommentsModule: cfg.showCommentsModule,
         },
       });
     } catch (err: any) {
@@ -446,14 +444,13 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
     try {
       const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
       if (!ctx) return;
-      const { sellerActive, showCampaignsModule, showMiWebModule, showCommentsModule } = req.body || {};
+      const { sellerActive, showCampaignsModule, showMiWebModule } = req.body || {};
 
       const cfg = await getOrCreateChatbotConfig(prisma, ctx.store.id);
       const updated = await updateChatbotConfig(prisma, ctx.store.id, {
         ...(typeof sellerActive === 'boolean' ? { sellerActive } : {}),
         ...(typeof showCampaignsModule === 'boolean' ? { showCampaignsModule } : {}),
         ...(typeof showMiWebModule === 'boolean' ? { showMiWebModule } : {}),
-        ...(typeof showCommentsModule === 'boolean' ? { showCommentsModule } : {}),
       });
 
       return res.json({
@@ -462,7 +459,6 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
           sellerActive: updated?.sellerActive ?? cfg.sellerActive,
           showCampaignsModule: updated?.showCampaignsModule ?? cfg.showCampaignsModule,
           showMiWebModule: updated?.showMiWebModule ?? cfg.showMiWebModule,
-          showCommentsModule: updated?.showCommentsModule ?? cfg.showCommentsModule,
         },
       });
     } catch (err: any) {

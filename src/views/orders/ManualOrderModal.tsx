@@ -103,8 +103,8 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     if (initialPreset === 'caja') {
       setSalesChannel('Tienda física');
       setPaymentCondition('completo');
-      setPaymentMethod('Efectivo');
-      setShippingCarrier('Retiro en tienda');
+      setPaymentMethod(paymentOptions[0] || '');
+      setShippingCarrier(shippingOptions[0] || '');
     } else {
       setSalesChannel('');
       setPaymentCondition('pendiente');
@@ -482,13 +482,20 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         }}
                         className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-[#164e43]"
                       >
-                        <option value="">Selecciona envío</option>
+                        <option value="">
+                          {shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Selecciona envío'}
+                        </option>
                         {shippingOptions.map((opt) => (
                           <option key={opt} value={opt}>
                             {opt}
                           </option>
                         ))}
                       </select>
+                      {shippingOptions.length === 0 && (
+                        <p className="mt-1 text-[11px] text-amber-700">
+                          Configura tus zonas y modalidades en Ajustes → Envíos y plazos.
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -809,7 +816,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     onChange={(e) => setPaymentMethod(e.target.value)}
                     className="w-full h-11 px-3.5 pr-9 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 appearance-none focus:outline-none focus:border-[#164e43] cursor-pointer"
                   >
-                    <option value="">Selecciona método</option>
+                    <option value="">
+                      {paymentOptions.length === 0 ? 'Sin métodos configurados' : 'Selecciona método'}
+                    </option>
                     {paymentOptions.map((pm) => (
                       <option key={pm} value={pm}>
                         {pm}
@@ -818,6 +827,11 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   </select>
                   <IoChevronDownOutline className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
+                {paymentOptions.length === 0 && (
+                  <p className="mt-1 text-[11px] text-amber-700">
+                    Activa tus métodos de pago en Ajustes → Métodos de pago.
+                  </p>
+                )}
               </div>
 
               <div>

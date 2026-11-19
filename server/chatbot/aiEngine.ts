@@ -2,7 +2,6 @@ import {
   ChatbotStoreContext,
   ChatbotStoreProduct,
   ChatbotStoreVariant,
-  ChatbotStoreOrderField,
   formatMoney,
 } from './storeContext';
 import { getAiProvider, getAiRequestOptions } from './aiProvider';
@@ -202,16 +201,13 @@ export function buildStoreInfoMessage(ctx: ChatbotStoreContext): string {
     lines.push(`🐦 X / Twitter: ${tw}`);
   }
 
-  const activeManualPayLabels = (ctx.paymentConfig?.manualMethods || []).map((m) => m.name);
-  const legacyPayLabels = ctx.paymentMethods.map((p) => p.label);
-  const mergedPayLabels = Array.from(
-    new Set([...activeManualPayLabels, ...legacyPayLabels].map((s) => s.trim()).filter(Boolean))
-  );
-  if (mergedPayLabels.length > 0 || ctx.paymentConfig?.onlinePaymentEnabled) {
+  const activeManualPayLabels = (ctx.paymentConfig?.manualMethods || []).map((m) => m.name.trim()).filter(Boolean);
+  const onlineEnabled = Boolean(ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected);
+  if (activeManualPayLabels.length > 0 || onlineEnabled) {
     lines.push('');
-    const labelsText = mergedPayLabels.join(', ');
+    const labelsText = activeManualPayLabels.join(', ');
     lines.push(
-      `💳 Medios de pago: ${labelsText}${ctx.paymentConfig?.onlinePaymentEnabled ? (labelsText ? ', Pago en línea' : 'Pago en línea') : ''}`
+      `💳 Medios de pago: ${labelsText}${onlineEnabled ? (labelsText ? ', Pago en línea (Mercado Pago)' : 'Pago en línea (Mercado Pago)') : ''}`
     );
   }
 
@@ -359,7 +355,64 @@ function formatVariantPrompt(
   return lines.join('\n').trim();
 }
 
-function inferFieldSystemKey(field: Pick<ChatbotStoreOrderField, 'systemKey' | 'name'>): string | null {
+interface ChatbotCheckoutField {
+  id: string;
+  systemKey: 'nombre' | 'entrega' | 'direccion' | 'pago' | 'aclaraciones';
+  name: string;
+  isRequired: boolean;
+  options: string[];
+  clientNote?: string;
+}
+
+function getCanonicalPaymentLabels(ctx: ChatbotStoreContext): string[] {
+  const manual = (ctx.paymentConfig?.manualMethods || [])
+    .map((m) => m.name.trim())
+    .filter(Boolean);
+  if (ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) {
+    if (!manual.some((n) => n.toLowerCase().includes('mercado pago'))) {
+      manual.push('Mercado Pago');
+    }
+  }
+  return Array.from(new Set(manual));
+}
+
+function getCanonicalDeliveryOptions(ctx: ChatbotStoreContext) {
+  const flat: Array<{
+    optionLabel: string;
+    zoneName: string;
+    dt: ChatbotStoreContext['shippingZones'][number]['deliveryTypes'][number];
+  }> = [];
+  for (const z of ctx.shippingZones || []) {
+    for (const dt of z.deliveryTypes || []) {
+      flat.push({ optionLabel: dt.label, zoneName: z.name, dt });
+    }
+  }
+  const counts = new Map<string, number>();
+  for (const item of flat) {
+    const k = normStr(item.optionLabel);
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  return flat.map((item) => ({
+    ...item,
+    optionLabel:
+      (counts.get(normStr(item.optionLabel)) || 0) > 1 && item.zoneName
+        ? `${item.optionLabel} (${item.zoneName})`
+        : item.optionLabel,
+  }));
+}
+
+function findMatchedDeliveryOption(chosenText: string | undefined, ctx: ChatbotStoreContext) {
+  const clean = normStr(chosenText || '');
+  if (!clean) return null;
+  const options = getCanonicalDeliveryOptions(ctx);
+  return (
+    options.find((o) => normStr(o.optionLabel) === clean || normStr(o.dt.label) === clean) ||
+    options.find((o) => clean.includes(normStr(o.dt.label)) || normStr(o.optionLabel).includes(clean)) ||
+    null
+  );
+}
+
+function inferFieldSystemKey(field: Pick<ChatbotCheckoutField, 'systemKey' | 'name'>): string | null {
   if (field.systemKey) return field.systemKey;
   const n = normStr(field.name);
   if (n === 'nombre completo' || n === 'nombre' || n === 'tu nombre' || n === 'cliente') return 'nombre';
@@ -391,7 +444,7 @@ function computeCartTotals(
 
   let discount = 0;
   if (state.couponCode) {
-    const coupon = ctx.coupons.find(
+    const coupon = ctx.promoCodes.find(
       (c) => c.code.toUpperCase() === state.couponCode?.toUpperCase() && c.isActive
     );
     if (coupon && subtotal >= coupon.minPurchase) {
@@ -412,55 +465,49 @@ function computeCartTotals(
     }
   }
 
-  const entregaField = ctx.orderFields.find((f) => inferFieldSystemKey(f) === 'entrega');
+  const discountedSubtotal = Math.max(0, subtotal - discount);
+  const matchedDeliv = findMatchedDeliveryOption(state.checkout.deliveryMethod, ctx);
   const chosenDelivery = normStr(state.checkout.deliveryMethod || '');
-  const isDelivery =
-    chosenDelivery.includes('envio') ||
-    chosenDelivery.includes('domicilio') ||
-    chosenDelivery.includes('delivery');
   const isPickup =
+    matchedDeliv?.dt.template === 'recojo_tienda' ||
     chosenDelivery.includes('retiro') ||
     chosenDelivery.includes('recoj') ||
     chosenDelivery.includes('recog') ||
     chosenDelivery.includes('local') ||
     chosenDelivery.includes('tienda');
+  const isDelivery =
+    !isPickup &&
+    (Boolean(matchedDeliv) ||
+      chosenDelivery.includes('envio') ||
+      chosenDelivery.includes('domicilio') ||
+      chosenDelivery.includes('delivery'));
 
   let shippingCost = 0;
   let shippingLabel = '';
-  if (isDelivery && entregaField) {
-    if (entregaField.shippingService === 'costo-fijo') {
-      if (entregaField.fixedShippingCost > 0) {
-        shippingCost = entregaField.fixedShippingCost;
-        shippingLabel = formatMoney(shippingCost, ctx.currencySymbol, ctx.hideDecimals);
-      } else {
-        shippingCost = 0;
-        shippingLabel = 'Sin costo';
-      }
-    } else if (entregaField.shippingService === 'sin-cargo') {
+  if (isDelivery && matchedDeliv) {
+    const dt = matchedDeliv.dt;
+    if (dt.costMode === 'gratis') {
       shippingCost = 0;
-      shippingLabel = 'Sin costo';
+      shippingLabel = 'Gratis';
+    } else if (dt.costMode === 'fijo') {
+      if (dt.freeShippingFrom != null && dt.freeShippingFrom > 0 && discountedSubtotal >= dt.freeShippingFrom) {
+        shippingCost = 0;
+        shippingLabel = 'Gratis';
+      } else {
+        shippingCost = Math.max(0, Number(dt.fixedCost) || 0);
+        shippingLabel =
+          shippingCost > 0
+            ? formatMoney(shippingCost, ctx.currencySymbol, ctx.hideDecimals)
+            : 'Gratis';
+      }
     } else {
       shippingCost = 0;
-      shippingLabel = 'A coordinar';
+      shippingLabel = 'Por confirmar';
     }
   }
 
-  let paymentAdjustment = 0;
-  if (state.checkout.paymentMethod) {
-    const pm = ctx.paymentMethods.find(
-      (p) => normStr(p.label) === normStr(state.checkout.paymentMethod || '')
-    );
-    if (pm && pm.adjustmentAmount > 0 && pm.adjustmentOption !== 'ninguna_opcion') {
-      const baseForAdj = Math.max(0, subtotal - discount);
-      const val =
-        pm.adjustmentUnit === 'porcentaje'
-          ? (baseForAdj * pm.adjustmentAmount) / 100
-          : pm.adjustmentAmount;
-      paymentAdjustment = pm.adjustmentOption === 'descuento' ? -val : val;
-    }
-  }
-
-  const total = Math.max(0, +(subtotal - discount + shippingCost + paymentAdjustment).toFixed(2));
+  const paymentAdjustment = 0;
+  const total = Math.max(0, +(discountedSubtotal + shippingCost).toFixed(2));
   return {
     subtotal,
     discount,
@@ -494,38 +541,72 @@ function formatCartItemsSummary(state: ConversationCartState, ctx: ChatbotStoreC
 function getOrderedCheckoutFields(
   state: ConversationCartState,
   ctx: ChatbotStoreContext
-): ChatbotStoreOrderField[] {
+): ChatbotCheckoutField[] {
+  const matchedDeliv = findMatchedDeliveryOption(state.checkout.deliveryMethod, ctx);
   const deliveryNorm = normStr(state.checkout.deliveryMethod || '');
   const isPickup =
+    matchedDeliv?.dt.template === 'recojo_tienda' ||
     deliveryNorm.includes('retiro') ||
     deliveryNorm.includes('recoj') ||
     deliveryNorm.includes('recog') ||
     deliveryNorm.includes('local') ||
     deliveryNorm.includes('tienda');
 
-  const seenSystemKeys = new Set<string>();
-  const seenNames = new Set<string>();
-  const result: ChatbotStoreOrderField[] = [];
+  const deliveryOptions = getCanonicalDeliveryOptions(ctx);
+  const paymentOptions = getCanonicalPaymentLabels(ctx);
 
-  for (const f of ctx.orderFields) {
-    if (!f.isActive || f.type === 'note') continue;
-    const effKey = inferFieldSystemKey(f);
-    // Only ask shipping address if delivery is NOT pickup
-    if (effKey === 'direccion' && isPickup) continue;
+  const fields: ChatbotCheckoutField[] = [
+    {
+      id: 'cf_nombre',
+      systemKey: 'nombre',
+      name: 'Nombre completo',
+      isRequired: true,
+      options: [],
+    },
+  ];
 
-    const normName = normStr(f.name);
-    if (effKey && seenSystemKeys.has(effKey)) continue;
-    if (normName && seenNames.has(normName)) continue;
-
-    if (effKey) seenSystemKeys.add(effKey);
-    if (normName) seenNames.add(normName);
-    result.push(f);
+  if (deliveryOptions.length > 0) {
+    fields.push({
+      id: 'cf_entrega',
+      systemKey: 'entrega',
+      name: 'Método de entrega',
+      isRequired: true,
+      options: deliveryOptions.map((o) => o.optionLabel),
+    });
   }
 
-  return result;
+  if (!isPickup && (deliveryOptions.length > 0 || matchedDeliv)) {
+    fields.push({
+      id: 'cf_direccion',
+      systemKey: 'direccion',
+      name: 'Dirección de envío',
+      isRequired: true,
+      options: [],
+    });
+  }
+
+  if (paymentOptions.length > 0) {
+    fields.push({
+      id: 'cf_pago',
+      systemKey: 'pago',
+      name: 'Forma de pago',
+      isRequired: true,
+      options: paymentOptions,
+    });
+  }
+
+  fields.push({
+    id: 'cf_aclaraciones',
+    systemKey: 'aclaraciones',
+    name: 'Aclaraciones del pedido',
+    isRequired: false,
+    options: [],
+  });
+
+  return fields;
 }
 
-function getFieldValue(state: ConversationCartState, field: ChatbotStoreOrderField): string | undefined {
+function getFieldValue(state: ConversationCartState, field: ChatbotCheckoutField): string | undefined {
   const effKey = inferFieldSystemKey(field);
   if (effKey === 'nombre') return state.checkout.customerName;
   if (effKey === 'pago') return state.checkout.paymentMethod;
@@ -535,14 +616,14 @@ function getFieldValue(state: ConversationCartState, field: ChatbotStoreOrderFie
   return state.checkout.additionalFields?.[field.name];
 }
 
-function isFieldCompleted(state: ConversationCartState, field: ChatbotStoreOrderField): boolean {
+function isFieldCompleted(state: ConversationCartState, field: ChatbotCheckoutField): boolean {
   if (getFieldValue(state, field)) return true;
   return (state.checkout.skippedFieldIds || []).includes(field.id);
 }
 
 function clearFieldValue(
   state: ConversationCartState,
-  field: ChatbotStoreOrderField
+  field: ChatbotCheckoutField
 ): void {
   const effKey = inferFieldSystemKey(field);
   if (effKey === 'nombre') state.checkout.customerName = undefined;
@@ -560,7 +641,7 @@ function clearFieldValue(
 
 function setFieldValue(
   state: ConversationCartState,
-  field: ChatbotStoreOrderField,
+  field: ChatbotCheckoutField,
   value: string
 ): void {
   const effKey = inferFieldSystemKey(field);
@@ -578,7 +659,7 @@ function setFieldValue(
   );
 }
 
-function markFieldSkipped(state: ConversationCartState, field: ChatbotStoreOrderField): void {
+function markFieldSkipped(state: ConversationCartState, field: ChatbotCheckoutField): void {
   clearFieldValue(state, field);
   const current = state.checkout.skippedFieldIds || [];
   if (!current.includes(field.id)) {
@@ -586,20 +667,11 @@ function markFieldSkipped(state: ConversationCartState, field: ChatbotStoreOrder
   }
 }
 
-function getFieldOptions(field: ChatbotStoreOrderField, ctx: ChatbotStoreContext): string[] {
-  const effKey = inferFieldSystemKey(field);
-  if (effKey === 'pago') {
-    return ctx.paymentMethods.map((pm) => pm.label);
-  }
-  if (effKey === 'entrega') {
-    return field.options.length > 0
-      ? field.options
-      : ['Retiro en tienda', 'Envío a domicilio'];
-  }
+function getFieldOptions(field: ChatbotCheckoutField, _ctx: ChatbotStoreContext): string[] {
   return field.options || [];
 }
 
-function formatCheckoutFieldQuestion(field: ChatbotStoreOrderField, ctx: ChatbotStoreContext): string {
+function formatCheckoutFieldQuestion(field: ChatbotCheckoutField, ctx: ChatbotStoreContext): string {
   const opts = getFieldOptions(field, ctx);
   const effKey = inferFieldSystemKey(field);
   const optionalHint = field.isRequired ? '' : ' (opcional, escribe "ninguna" para omitir)';
@@ -608,16 +680,19 @@ function formatCheckoutFieldQuestion(field: ChatbotStoreOrderField, ctx: Chatbot
     lines.push(`_${field.clientNote}_`);
   }
   if (opts.length > 0) {
+    const delivMeta = effKey === 'entrega' ? getCanonicalDeliveryOptions(ctx) : [];
     opts.forEach((o, i) => {
-      const optNote = field.optionNotes?.[i]?.trim();
-      let extra = optNote ? ` — _${optNote}_` : '';
-      if (effKey === 'entrega') {
-        const on = normStr(o);
-        const isDelivOpt = on.includes('envio') || on.includes('domicilio') || on.includes('delivery');
-        if (isDelivOpt && field.shippingService === 'costo-fijo' && field.fixedShippingCost > 0) {
-          extra += ` (${formatMoney(field.fixedShippingCost, ctx.currencySymbol, ctx.hideDecimals)})`;
-        } else if (isDelivOpt && field.shippingService === 'sin-cargo') {
-          extra += ' (Sin costo)';
+      let extra = '';
+      if (effKey === 'entrega' && delivMeta[i]) {
+        const dt = delivMeta[i].dt;
+        if (dt.template === 'recojo_tienda' && dt.pickupAddress) {
+          extra = ` (${dt.pickupAddress})`;
+        } else if (dt.costMode === 'gratis') {
+          extra = ' (Gratis)';
+        } else if (dt.costMode === 'fijo' && dt.fixedCost != null && dt.fixedCost > 0) {
+          extra = ` (${formatMoney(dt.fixedCost, ctx.currencySymbol, ctx.hideDecimals)})`;
+        } else if (dt.costMode === 'rango' && dt.minCost != null && dt.maxCost != null) {
+          extra = ` (${formatMoney(dt.minCost, ctx.currencySymbol, ctx.hideDecimals)}–${formatMoney(dt.maxCost, ctx.currencySymbol, ctx.hideDecimals)})`;
         }
       }
       lines.push(`${i + 1}) ${o}${extra}`);
@@ -962,8 +1037,9 @@ async function classifyWithAi(
     })),
   }));
 
+  const allCheckoutFields = getOrderedCheckoutFields(state, ctx);
   const currentField = state.checkout.currentFieldId
-    ? ctx.orderFields.find((f) => f.id === state.checkout.currentFieldId)
+    ? allCheckoutFields.find((f) => f.id === state.checkout.currentFieldId) || null
     : null;
 
   const pendingProd = state.pendingProduct
@@ -989,8 +1065,7 @@ async function classifyWithAi(
     `9. Si pregunta temas ajenos a la tienda (tareas, programación, recetas, política) -> off_topic.`,
     `10. Si pide o quiere comprar productos que SÍ coinciden con el catálogo ("quiero comprar 2 café latte", "dame una burger doble", "quiero un pantalón" cuando existe) -> add_items con matchedProducts (usando los productId exactos del catálogo y optionNames si menciona variantes/tamaños/sabores). Si dice "quiero comprar X qué tienes" pero X no existe en el catálogo -> view_catalog.`,
     `11. Pagos: el bot no procesa pagos automáticos ni genera links de pago. Si el cliente pregunta por medios o formas de pago (en confirming_order usa intent="ask_during_summary"; fuera de ahí usa intent="ask_product_detail" con answerToCustomerQuestion), responde SOLO según los medios activos en paymentMethods y sus datos reales cargados:`,
-    `   - Efectivo se paga según las instrucciones cargadas; Yape/Plin o transferencia usan únicamente los datos reales cargados (teléfono, titular, banco, cuenta, CCI/alias, instrucciones) esperando el comprobante para coordinar por este chat; pago coordinado se coordina directamente por este chat.`,
-    `   - Nunca afirmes que un pago fue recibido o aprobado, y nunca inventes datos de cuenta, número, alias, teléfono ni instrucciones.`,
+    `   - Efectivo se paga según las instrucciones cargadas; Yape/Plin o transferencia usan únicamente los datos reales cargados (instrucciones, categoría) esperando el comprobante para coordinar por este chat; nunca afirmes que un pago fue recibido o aprobado, y nunca inventes datos de cuenta, número, alias, teléfono ni instrucciones.`,
     `12. Si el cliente solo agradece o se despide ("gracias", "muchas gracias", "ok gracias", "listo gracias") sin pedir productos ni hacer otra consulta -> thanks.`,
     `13. CRÍTICO (NÚMERO PERSONAL DEL EMPRENDEDOR): La mayoría de tiendas usan su WhatsApp personal para atender el negocio, por lo que llegan chats de amigos, familiares o conocidos que NO aluden al negocio. Responde SOLO cuando el mensaje aluda claramente a la tienda/negocio "${ctx.businessName}", sus productos/servicios, precios, catálogo, pedidos, horarios comerciales, delivery o compras en el comercio. Si el mensaje es charla personal, familiar o de amigos (ej. "Hola jose como estas", "Vamos a jugar mañana?", "Nos vemos hoy?", "y eso?", "es enserio", "jajaja", "bro", "a qué hora sales?", "pasame tu dirección para visitarte", "pasame tu yape para devolverte lo de ayer", "me prestas efectivo?", "me compras pan cuando salgas?", "ya llegué a tu casa"), clasifícalo SIEMPRE como intent="unknown" (NUNCA como "greeting", "store_info", "ask_product_detail" ni "off_topic"). Reserva "greeting" exclusivamente para saludos neutros iniciales ("Hola", "Buenas tardes") sin charla personal.`,
     `14. Multimedia y audios: el mensaje del cliente puede venir de una transcripción de audio o de una descripción automática de imagen/video/sticker/documento (por ejemplo "[Imagen enviada por el cliente]: ..." o "[Sticker del cliente]: ..."). Interprétalo con naturalidad:`,
@@ -1026,24 +1101,9 @@ async function classifyWithAi(
       category: m.category,
       ...(m.instructions ? { instructions: m.instructions } : {}),
     })),
-    ...ctx.paymentMethods
-      .filter(
-        (pm) =>
-          !(ctx.paymentConfig?.manualMethods || []).some(
-            (m) => m.name.toLowerCase() === pm.label.toLowerCase()
-          )
-      )
-      .map((pm) => ({
-        methodKey: pm.methodKey,
-        label: pm.label,
-        ...(pm.instructions ? { instructions: pm.instructions } : {}),
-        ...(pm.bankName ? { bankName: pm.bankName } : {}),
-        ...(pm.accountHolder ? { accountHolder: pm.accountHolder } : {}),
-        ...(pm.accountNumber ? { accountNumber: pm.accountNumber } : {}),
-        ...(pm.cciOrAlias ? { cciOrAlias: pm.cciOrAlias } : {}),
-        ...(pm.phone ? { phone: pm.phone } : {}),
-        ...(pm.clientNote ? { clientNote: pm.clientNote } : {}),
-      })),
+    ...(ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected
+      ? [{ methodKey: 'mercado_pago', label: 'Mercado Pago', category: 'Pago en línea' }]
+      : []),
   ];
 
   const userDataPayload = {
@@ -1447,9 +1507,6 @@ function matchProductsInMessage(
 }
 
 function buildDeterministicDeliveryAnswer(ctx: ChatbotStoreContext): string | undefined {
-  const deliveryField = ctx.orderFields.find(
-    (f) => f.isActive && inferFieldSystemKey(f) === 'entrega'
-  );
   const parts: string[] = [];
 
   const shippingZones = ctx.shippingZones || [];
@@ -1482,36 +1539,6 @@ function buildDeterministicDeliveryAnswer(ctx: ChatbotStoreContext): string | un
     parts.push(`Zonas y costos de envío en *${ctx.businessName}*: ${zoneLines.join(' | ')}.`);
   }
 
-  if (deliveryField) {
-    const opts = getFieldOptions(deliveryField, ctx);
-    if (opts.length > 0 && parts.length === 0) {
-      const optionParts = opts.map((o, i) => {
-        const optNote = deliveryField.optionNotes?.[i]?.trim();
-        const on = normStr(o);
-        const isDelivOpt =
-          on.includes('envio') || on.includes('domicilio') || on.includes('delivery');
-        const extras: string[] = [];
-        if (isDelivOpt) {
-          if (deliveryField.shippingService === 'costo-fijo' && deliveryField.fixedShippingCost > 0) {
-            extras.push(
-              `costo fijo ${formatMoney(deliveryField.fixedShippingCost, ctx.currencySymbol, ctx.hideDecimals)}`
-            );
-          } else if (deliveryField.shippingService === 'sin-cargo') {
-            extras.push('sin costo');
-          } else if (deliveryField.shippingService === 'a-confirmar') {
-            extras.push('costo de envío a confirmar');
-          }
-        }
-        if (optNote) extras.push(optNote);
-        return extras.length > 0 ? `*${o}* (${extras.join(' · ')})` : `*${o}*`;
-      });
-      parts.push(`Modalidades de entrega en *${ctx.businessName}*: ${optionParts.join('; ')}.`);
-    }
-    if (deliveryField.clientNote) {
-      parts.push(deliveryField.clientNote);
-    }
-  }
-
   if (ctx.minOrderDelivery !== null && ctx.minOrderDelivery > 0) {
     parts.push(
       `Pedido mínimo para envío: ${formatMoney(ctx.minOrderDelivery, ctx.currencySymbol, ctx.hideDecimals)}.`
@@ -1522,30 +1549,15 @@ function buildDeterministicDeliveryAnswer(ctx: ChatbotStoreContext): string | un
 
 function buildDeterministicPaymentAnswer(ctx: ChatbotStoreContext): string | undefined {
   const parts: string[] = [];
-  const seenNames = new Set<string>();
 
   for (const mm of ctx.paymentConfig?.manualMethods || []) {
-    seenNames.add(mm.name.trim().toLowerCase());
     const details: string[] = [];
     if (mm.category) details.push(mm.category);
     if (mm.instructions) details.push(mm.instructions);
     parts.push(details.length > 0 ? `*${mm.name}* (${details.join(' · ')})` : `*${mm.name}*`);
   }
 
-  for (const pm of ctx.paymentMethods) {
-    if (seenNames.has(pm.label.trim().toLowerCase())) continue;
-    const details: string[] = [];
-    if (pm.bankName) details.push(`Banco: ${pm.bankName}`);
-    if (pm.accountHolder) details.push(`Titular: ${pm.accountHolder}`);
-    if (pm.accountNumber) details.push(`Cuenta: ${pm.accountNumber}`);
-    if (pm.cciOrAlias) details.push(`CCI/Alias: ${pm.cciOrAlias}`);
-    if (pm.phone) details.push(`Tel: ${pm.phone}`);
-    if (pm.instructions) details.push(pm.instructions);
-    if (pm.clientNote) details.push(pm.clientNote);
-    parts.push(details.length > 0 ? `*${pm.label}* (${details.join(' · ')})` : `*${pm.label}*`);
-  }
-
-  if (ctx.paymentConfig?.onlinePaymentEnabled) {
+  if (ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) {
     parts.push('*Pago en línea* (tarjeta / Mercado Pago)');
   }
 
@@ -2639,7 +2651,7 @@ export async function runChatbotAiTurn(params: {
 
   const pendingFieldForReply =
     state.step === 'checkout_field' && state.checkout.currentFieldId
-      ? ctx.orderFields.find((f) => f.id === state.checkout.currentFieldId) || null
+      ? getOrderedCheckoutFields(state, ctx).find((f) => f.id === state.checkout.currentFieldId) || null
       : null;
 
   // 1. Greeting
@@ -2937,7 +2949,7 @@ export async function runChatbotAiTurn(params: {
   // 12. Apply promotion / promo code
   if (parsed.intent === 'apply_coupon' && parsed.couponCode) {
     const code = parsed.couponCode.trim().toUpperCase();
-    const coupon = ctx.coupons.find((c) => c.code === code && c.isActive);
+    const coupon = ctx.promoCodes.find((c) => c.code === code && c.isActive);
     if (!coupon) {
       return {
         replyText: `El código *${code}* no es válido o no está activo.`,
@@ -3012,7 +3024,7 @@ export async function runChatbotAiTurn(params: {
       };
     }
 
-    const field = ctx.orderFields.find((f) => f.id === state.checkout.currentFieldId);
+    const field = getOrderedCheckoutFields(state, ctx).find((f) => f.id === state.checkout.currentFieldId);
     if (!field) {
       return advanceCheckoutOrSummarize(state, ctx);
     }
@@ -3168,21 +3180,9 @@ export async function runChatbotAiTurn(params: {
       }
       if (nClean.includes('aclaracion') || nClean.includes('nota') || nClean.includes('observacion')) {
         state.checkout.notes = undefined;
-        const notasField = ctx.orderFields.find((f) => inferFieldSystemKey(f) === 'aclaraciones');
-        if (notasField) {
-          state.checkout.skippedFieldIds = (state.checkout.skippedFieldIds || []).filter(
-            (id) => id !== notasField.id
-          );
-        }
-        return advanceCheckoutOrSummarize(state, ctx);
-      }
-      const matchedCustomField = ctx.orderFields.find((f) => {
-        if (inferFieldSystemKey(f)) return false;
-        const fn = cleanForTokens(f.name);
-        return fn && nClean.includes(fn);
-      });
-      if (matchedCustomField) {
-        clearFieldValue(state, matchedCustomField);
+        state.checkout.skippedFieldIds = (state.checkout.skippedFieldIds || []).filter(
+          (id) => id !== 'cf_aclaraciones'
+        );
         return advanceCheckoutOrSummarize(state, ctx);
       }
     }

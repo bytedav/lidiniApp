@@ -3,9 +3,6 @@ import { createPortal } from 'react-dom';
 import { 
   ConfiguracionSubTab, 
   StoreSettings, 
-  PaymentMethodsConfig, 
-  PaymentAdjustmentOption,
-  PaymentAdjustmentUnit,
   DaySchedule,
   ShippingZone,
   ShalomIntegrationConfig,
@@ -13,83 +10,16 @@ import {
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
-import { AnchoredPopover } from '../components/AnchoredPopover';
 import { TuNegocioView } from './settings/TuNegocioView';
 import { EnviosYPlazosView } from './settings/EnviosYPlazosView';
 import { MetodosDePagoView } from './settings/MetodosDePagoView';
 import { SaveSyncStatus, formatPublishedTimestamp } from './settings/SellerPageHeader';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
-import { initialPaymentMethods, normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
+import { normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
 import { translateAuthError } from '../services/storeService';
 import { supabase } from '../utils/supabase';
 import { authRedirectUrl } from '../services/authRedirect';
-import { 
-  IoCheckmarkOutline, 
-  IoAddOutline, 
-  IoChevronDownOutline, 
-  IoCardOutline, 
-  IoCloseOutline,
-} from '../components/Icons';
-
-interface PaymentOptionDropdownProps {
-  value: PaymentAdjustmentOption;
-  onChange: (val: PaymentAdjustmentOption) => void;
-}
-
-const PaymentOptionDropdown: React.FC<PaymentOptionDropdownProps> = ({ value, onChange }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = React.useRef<HTMLDivElement>(null);
-
-  const options: PaymentAdjustmentOption[] = ['Ninguna opción', 'Descuento', 'Recargo'];
-
-  return (
-    <div className="relative w-44 sm:w-48 max-w-full text-left" ref={dropdownRef}>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className={`w-full bg-white px-3 py-1.5 rounded text-xs flex items-center justify-between transition-all cursor-pointer ${
-          isOpen
-            ? 'border-2 border-blue-500 ring-1 ring-blue-300'
-            : 'border border-slate-300 hover:border-slate-400'
-        }`}
-      >
-        <span className="text-slate-900 font-normal truncate">{value}</span>
-        <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-700 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-
-      <AnchoredPopover
-        open={isOpen}
-        anchorRef={dropdownRef}
-        onClose={() => setIsOpen(false)}
-        placement="bottom-end"
-        matchAnchorWidth
-        zIndex={130}
-        className="bg-white border border-slate-200 rounded-md shadow-2xl py-1 animate-fade-in"
-      >
-        {options.map((opt) => {
-          const isSelected = value === opt;
-          return (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => {
-                onChange(opt);
-                setIsOpen(false);
-              }}
-              className={`w-full text-left px-3 py-2 text-xs transition-colors cursor-pointer ${
-                isSelected
-                  ? 'bg-[#1877f2] text-white font-medium'
-                  : 'text-slate-800 hover:bg-slate-100'
-              }`}
-            >
-              {opt}
-            </button>
-          );
-        })}
-      </AnchoredPopover>
-    </div>
-  );
-};
+import { IoCloseOutline } from '../components/Icons';
 
 interface SettingsViewProps {
   settings: StoreSettings;
@@ -193,7 +123,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [paymentConfig, setPaymentConfig] = useState<PaymentPageConfig>(() =>
     settings.paymentConfig
       ? JSON.parse(JSON.stringify(settings.paymentConfig))
-      : createDefaultPaymentPageConfig(settings.paymentMethods)
+      : createDefaultPaymentPageConfig()
   );
   const [saveSyncStatus, setSaveSyncStatus] = useState<SaveSyncStatus>('synced');
   const savedNowTimerRef = useRef<number | null>(null);
@@ -216,19 +146,17 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   savingRef.current = savingButtonId;
   const savedRelationalSnapshotRef = useRef<{
     schedule: string;
-    paymentMethods: string;
     shippingZones: string;
     paymentConfig: string;
   }>({
     schedule: JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)),
-    paymentMethods: JSON.stringify(settings.paymentMethods || initialPaymentMethods),
     shippingZones: JSON.stringify(
       settings.shippingZones && settings.shippingZones.length > 0
         ? settings.shippingZones
         : createDefaultShippingZones()
     ),
     paymentConfig: JSON.stringify(
-      settings.paymentConfig || createDefaultPaymentPageConfig(settings.paymentMethods)
+      settings.paymentConfig || createDefaultPaymentPageConfig()
     ),
   });
   const markFormDirty = () => {
@@ -267,40 +195,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setTiktokUser(settings.tiktokUser || '');
     setEmail(settings.email || 'asoranaperu@gmail.com');
     setIsAccountDisabled(settings.isDisabled ?? false);
-    let nextPmSnapshot = savedRelationalSnapshotRef.current.paymentMethods;
-    if (settings.paymentMethods) {
-      setPaymentMethods(settings.paymentMethods);
-      nextPmSnapshot = JSON.stringify(settings.paymentMethods);
-      setCashActive(settings.paymentMethods.cash?.isActive ?? true);
-      setTransferActive(settings.paymentMethods.transfer?.isActive ?? true);
-      setCoordinateActive(settings.paymentMethods.coordinate?.isActive ?? true);
-      setYapePlinActive(settings.paymentMethods.yapePlin?.isActive ?? true);
-      setYapePlinPhone(settings.paymentMethods.yapePlin?.phone || settings.whatsappNumber || '');
-      setYapePlinHolder(settings.paymentMethods.yapePlin?.accountHolder || settings.paymentMethods.yapePlin?.holderName || settings.businessName || '');
-      setYapePlinOption(settings.paymentMethods.yapePlin?.fieldConfig?.option || 'Ninguna opción');
-      setYapePlinUnit(settings.paymentMethods.yapePlin?.fieldConfig?.unit === '%' ? '%' : 'S/');
-      setYapePlinAmount(settings.paymentMethods.yapePlin?.fieldConfig?.amount || '');
-      setYapePlinNote(settings.paymentMethods.yapePlin?.fieldConfig?.clientNote || '');
-      setTransferBankName(settings.paymentMethods.transfer?.bankName || 'BCP');
-      setTransferAccountHolder(settings.paymentMethods.transfer?.accountHolder || '');
-      setTransferAccountNumber(settings.paymentMethods.transfer?.accountNumber || '');
-      setTransferCciOrAlias(settings.paymentMethods.transfer?.cciOrAlias || '');
-
-      setCashOption(settings.paymentMethods.cash?.fieldConfig?.option || 'Descuento');
-      setCashUnit(settings.paymentMethods.cash?.fieldConfig?.unit === '%' ? '%' : 'S/');
-      setCashAmount(settings.paymentMethods.cash?.fieldConfig?.amount || '');
-      setCashNote(settings.paymentMethods.cash?.fieldConfig?.clientNote || '');
-
-      setTransferOption(settings.paymentMethods.transfer?.fieldConfig?.option || 'Ninguna opción');
-      setTransferUnit(settings.paymentMethods.transfer?.fieldConfig?.unit === '%' ? '%' : 'S/');
-      setTransferAmount(settings.paymentMethods.transfer?.fieldConfig?.amount || '');
-      setTransferNote(settings.paymentMethods.transfer?.fieldConfig?.clientNote || '');
-
-      setCoordinateOption(settings.paymentMethods.coordinate?.fieldConfig?.option || 'Ninguna opción');
-      setCoordinateUnit(settings.paymentMethods.coordinate?.fieldConfig?.unit === '%' ? '%' : 'S/');
-      setCoordinateAmount(settings.paymentMethods.coordinate?.fieldConfig?.amount || '');
-      setCoordinateNote(settings.paymentMethods.coordinate?.fieldConfig?.clientNote || '');
-    }
     setTargetAudience(settings.targetAudience || '');
     setWebsiteUrl(settings.websiteUrl || '');
     setLastPublishedAt(settings.lastPublishedAt || '');
@@ -312,11 +206,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setShalomIntegration(settings.shalomIntegration || { isConnected: false });
     const nextPaymentConfig: PaymentPageConfig = settings.paymentConfig
       ? JSON.parse(JSON.stringify(settings.paymentConfig))
-      : createDefaultPaymentPageConfig(settings.paymentMethods);
+      : createDefaultPaymentPageConfig();
     setPaymentConfig(nextPaymentConfig);
     savedRelationalSnapshotRef.current = {
       schedule: JSON.stringify(nextSchedule),
-      paymentMethods: nextPmSnapshot,
       shippingZones: JSON.stringify(nextZones),
       paymentConfig: JSON.stringify(nextPaymentConfig),
     };
@@ -415,94 +308,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [hasUnsavedFieldChanges, setHasUnsavedFieldChanges] = useState(false);
   dirtyRef.current = hasUnsavedFieldChanges;
 
-  // Payment methods matching screenshots 1 to 5
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodsConfig>(
-    settings.paymentMethods || initialPaymentMethods
-  );
-  const [cashActive, setCashActive] = useState<boolean>(
-    settings.paymentMethods?.cash?.isActive ?? true
-  );
-  const [transferActive, setTransferActive] = useState<boolean>(
-    settings.paymentMethods?.transfer?.isActive ?? true
-  );
-  const [coordinateActive, setCoordinateActive] = useState<boolean>(
-    settings.paymentMethods?.coordinate?.isActive ?? true
-  );
-
-  const [cashOption, setCashOption] = useState<PaymentAdjustmentOption>(
-    settings.paymentMethods?.cash?.fieldConfig?.option || 'Descuento'
-  );
-  const [cashUnit, setCashUnit] = useState<PaymentAdjustmentUnit>(
-    settings.paymentMethods?.cash?.fieldConfig?.unit === '%' ? '%' : 'S/'
-  );
-  const [cashAmount, setCashAmount] = useState(
-    settings.paymentMethods?.cash?.fieldConfig?.amount || ''
-  );
-  const [cashNote, setCashNote] = useState(
-    settings.paymentMethods?.cash?.fieldConfig?.clientNote || ''
-  );
-
-  const [transferOption, setTransferOption] = useState<PaymentAdjustmentOption>(
-    settings.paymentMethods?.transfer?.fieldConfig?.option || 'Ninguna opción'
-  );
-  const [transferUnit, setTransferUnit] = useState<PaymentAdjustmentUnit>(
-    settings.paymentMethods?.transfer?.fieldConfig?.unit === '%' ? '%' : 'S/'
-  );
-  const [transferAmount, setTransferAmount] = useState(
-    settings.paymentMethods?.transfer?.fieldConfig?.amount || ''
-  );
-  const [transferNote, setTransferNote] = useState(
-    settings.paymentMethods?.transfer?.fieldConfig?.clientNote || ''
-  );
-
-  const [coordinateOption, setCoordinateOption] = useState<PaymentAdjustmentOption>(
-    settings.paymentMethods?.coordinate?.fieldConfig?.option || 'Ninguna opción'
-  );
-  const [coordinateUnit, setCoordinateUnit] = useState<PaymentAdjustmentUnit>(
-    settings.paymentMethods?.coordinate?.fieldConfig?.unit === '%' ? '%' : 'S/'
-  );
-  const [coordinateAmount, setCoordinateAmount] = useState(
-    settings.paymentMethods?.coordinate?.fieldConfig?.amount || ''
-  );
-  const [coordinateNote, setCoordinateNote] = useState(
-    settings.paymentMethods?.coordinate?.fieldConfig?.clientNote || ''
-  );
-
-  const [yapePlinActive, setYapePlinActive] = useState<boolean>(
-    settings.paymentMethods?.yapePlin?.isActive ?? true
-  );
-  const [yapePlinPhone, setYapePlinPhone] = useState<string>(
-    settings.paymentMethods?.yapePlin?.phone || settings.whatsappNumber || ''
-  );
-  const [yapePlinHolder, setYapePlinHolder] = useState<string>(
-    settings.paymentMethods?.yapePlin?.accountHolder || settings.paymentMethods?.yapePlin?.holderName || settings.businessName || ''
-  );
-  const [yapePlinOption, setYapePlinOption] = useState<PaymentAdjustmentOption>(
-    settings.paymentMethods?.yapePlin?.fieldConfig?.option || 'Ninguna opción'
-  );
-  const [yapePlinUnit, setYapePlinUnit] = useState<'S/' | '%'>(
-    settings.paymentMethods?.yapePlin?.fieldConfig?.unit === '%' ? '%' : 'S/'
-  );
-  const [yapePlinAmount, setYapePlinAmount] = useState(
-    settings.paymentMethods?.yapePlin?.fieldConfig?.amount || ''
-  );
-  const [yapePlinNote, setYapePlinNote] = useState(
-    settings.paymentMethods?.yapePlin?.fieldConfig?.clientNote || ''
-  );
-
-  const [transferBankName, setTransferBankName] = useState<string>(
-    settings.paymentMethods?.transfer?.bankName || 'BCP'
-  );
-  const [transferAccountHolder, setTransferAccountHolder] = useState<string>(
-    settings.paymentMethods?.transfer?.accountHolder || ''
-  );
-  const [transferAccountNumber, setTransferAccountNumber] = useState<string>(
-    settings.paymentMethods?.transfer?.accountNumber || ''
-  );
-  const [transferCciOrAlias, setTransferCciOrAlias] = useState<string>(
-    settings.paymentMethods?.transfer?.cciOrAlias || ''
-  );
-
   const triggerSaveNotification = async (
     buttonId: string = 'unsaved-modal',
     options?: { silent?: boolean; publishTimestamp?: string }
@@ -511,88 +316,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setSavingButtonId(buttonId);
     setSaveSyncStatus('saving');
     try {
-      const updatedPaymentMethods: PaymentMethodsConfig = {
-        ...paymentMethods,
-        cash: {
-          ...paymentMethods.cash,
-          isActive: cashActive,
-          fieldConfig: {
-            option: cashActive ? cashOption : 'Ninguna opción',
-            unit: cashUnit,
-            amount: (cashActive && cashOption !== 'Ninguna opción') ? cashAmount : '',
-            clientNote: cashActive ? cashNote : '',
-          },
-        },
-        transfer: {
-          ...paymentMethods.transfer,
-          isActive: transferActive,
-          bankName: transferActive ? transferBankName : '',
-          accountHolder: transferActive ? transferAccountHolder : '',
-          accountNumber: transferActive ? transferAccountNumber : '',
-          cciOrAlias: transferActive ? transferCciOrAlias : '',
-          fieldConfig: {
-            option: transferActive ? transferOption : 'Ninguna opción',
-            unit: transferUnit,
-            amount: (transferActive && transferOption !== 'Ninguna opción') ? transferAmount : '',
-            clientNote: transferActive ? transferNote : '',
-          },
-        },
-        coordinate: {
-          ...paymentMethods.coordinate,
-          isActive: coordinateActive,
-          fieldConfig: {
-            option: coordinateActive ? coordinateOption : 'Ninguna opción',
-            unit: coordinateUnit,
-            amount: (coordinateActive && coordinateOption !== 'Ninguna opción') ? coordinateAmount : '',
-            clientNote: coordinateActive ? coordinateNote : '',
-          },
-        },
-        yapePlin: {
-          ...paymentMethods.yapePlin,
-          isActive: yapePlinActive,
-          phone: yapePlinActive ? yapePlinPhone : '',
-          accountHolder: yapePlinActive ? yapePlinHolder : '',
-          holderName: yapePlinActive ? yapePlinHolder : '',
-          fieldConfig: {
-            option: yapePlinActive ? yapePlinOption : 'Ninguna opción',
-            unit: yapePlinUnit,
-            amount: (yapePlinActive && yapePlinOption !== 'Ninguna opción') ? yapePlinAmount : '',
-            clientNote: yapePlinActive ? yapePlinNote : '',
-          },
-        },
-      };
-      setPaymentMethods(updatedPaymentMethods);
-
       const scheduleJson = JSON.stringify(businessHoursSchedule);
       const shippingZonesJson = JSON.stringify(shippingZones);
       const paymentConfigJson = JSON.stringify(paymentConfig);
       const nextPublishedAt = options?.publishTimestamp || lastPublishedAt;
-
-      let effectivePaymentMethods = updatedPaymentMethods;
-      if (paymentConfigJson !== savedRelationalSnapshotRef.current.paymentConfig) {
-        const hasCash = paymentConfig.manualMethods.some(
-          (m) => m.isActive && (m.category === 'Efectivo' || /efectivo|cash/i.test(m.name))
-        );
-        const hasWallet = paymentConfig.manualMethods.some(
-          (m) => m.isActive && (m.category === 'Billetera digital' || /yape|plin/i.test(m.name))
-        );
-        const hasTransfer = paymentConfig.manualMethods.some(
-          (m) =>
-            m.isActive &&
-            (m.category === 'Transferencia bancaria' || /bcp|bbva|interbank|scotiabank|transfer/i.test(m.name))
-        );
-        effectivePaymentMethods = {
-          ...updatedPaymentMethods,
-          cash: { ...updatedPaymentMethods.cash, isActive: hasCash },
-          yapePlin: { ...updatedPaymentMethods.yapePlin, isActive: hasWallet },
-          transfer: { ...updatedPaymentMethods.transfer, isActive: hasTransfer },
-        };
-        setCashActive(hasCash);
-        setYapePlinActive(hasWallet);
-        setTransferActive(hasTransfer);
-        setPaymentMethods(effectivePaymentMethods);
-      }
-      const pmJson = JSON.stringify(effectivePaymentMethods);
 
       const settingsPayload: Partial<StoreSettings> = {};
       if (businessName !== (settings.businessName || '')) settingsPayload.businessName = businessName;
@@ -622,9 +349,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
       if (scheduleJson !== savedRelationalSnapshotRef.current.schedule) {
         settingsPayload.businessHoursSchedule = businessHoursSchedule;
-      }
-      if (pmJson !== savedRelationalSnapshotRef.current.paymentMethods) {
-        settingsPayload.paymentMethods = effectivePaymentMethods;
       }
       if (shippingZonesJson !== savedRelationalSnapshotRef.current.shippingZones) {
         settingsPayload.shippingZones = shippingZones;
@@ -657,7 +381,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
       savedRelationalSnapshotRef.current = {
         schedule: scheduleJson,
-        paymentMethods: pmJson,
         shippingZones: shippingZonesJson,
         paymentConfig: paymentConfigJson,
       };

@@ -72,9 +72,9 @@ const sampleCtx: ChatbotStoreContext = {
     },
   ],
   categories: ['Burgers', 'Acompañamientos'],
-  paymentMethods: [],
-  orderFields: [],
-  coupons: [],
+  paymentConfig: null,
+  shippingZones: [],
+  promoCodes: [],
   storeUrl: 'https://lidini.com/mitienda',
   openStatus: {
     isOpen: true,

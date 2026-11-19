@@ -1125,7 +1125,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   }}
                   className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
-                  <option value="">Elegir envío</option>
+                  <option value="">
+                    {shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Elegir envío'}
+                  </option>
                   {shippingOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
@@ -1256,7 +1258,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   onChange={(e) => setPaymentDraftMethod(e.target.value)}
                   className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
                 >
-                  <option value="">Método: Sin especificar</option>
+                  <option value="">
+                    {paymentOptions.length === 0 ? 'Sin métodos configurados' : 'Método: Sin especificar'}
+                  </option>
                   {paymentOptions.map((m) => (
                     <option key={m} value={m}>
                       {m}

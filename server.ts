@@ -43,40 +43,6 @@ import {
   runR2AndMediaAudit,
 } from './server/maintenanceAudit';
 
-const resolveOrderFieldSystemKey = (f: { name?: string; id?: string; systemKey?: string | null }): string | null => {
-  if (f.systemKey && ['nombre', 'pago', 'entrega', 'direccion', 'aclaraciones'].includes(f.systemKey)) {
-    return f.systemKey;
-  }
-  if (f.id === 'f1') return 'nombre';
-  if (f.id === 'f2') return 'pago';
-  if (f.id === 'f3') return 'entrega';
-  if (f.id === 'f4') return 'direccion';
-  if (f.id === 'f5') return 'aclaraciones';
-  const norm = (f.name || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (norm === 'nombre completo') return 'nombre';
-  if (norm === 'forma de pago' || norm === 'metodo de pago') return 'pago';
-  if (norm === 'metodo de entrega') return 'entrega';
-  if (norm === 'direccion de envio') return 'direccion';
-  if (norm === 'aclaraciones del pedido') return 'aclaraciones';
-  return null;
-};
-
-const resolveOrderFieldOptions = (f: { name?: string; id?: string; systemKey?: string | null; options?: string[] }): string[] => {
-  const isDelivery = resolveOrderFieldSystemKey(f) === 'entrega';
-  if (isDelivery) {
-    const first = String(f.options?.[0] || '')
-      .trim()
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
-    if (first.includes('envio') || first.includes('domicilio')) {
-      return ['Envío a domicilio', 'Retiro en el comercio'];
-    }
-    return ['Retiro en el comercio', 'Envío a domicilio'];
-  }
-  return f.options || [];
-};
-
 dotenv.config();
 
 function createMockPrisma(): PrismaClient {
@@ -2018,9 +1984,6 @@ const FULL_STORE_SUBQUERIES_SQL = `
     )
     FROM day_schedules ds WHERE ds."storeId" = s.id
   ), '[]'::json) AS schedules,
-  COALESCE((SELECT json_agg(row_to_json(pm)) FROM store_payment_methods pm WHERE pm."storeId" = s.id), '[]'::json) AS "paymentMethods",
-  COALESCE((SELECT json_agg(row_to_json(ofld) ORDER BY ofld."sortOrder" ASC) FROM order_fields ofld WHERE ofld."storeId" = s.id), '[]'::json) AS "orderFields",
-  COALESCE((SELECT json_agg(row_to_json(cp)) FROM coupons cp WHERE cp."storeId" = s.id), '[]'::json) AS coupons,
   COALESCE((
     SELECT json_agg(
       (to_jsonb(prmt) || jsonb_build_object(
@@ -2349,9 +2312,6 @@ function mapSqlRowToFullStore(r: any) {
     products: r.products || [],
     categories: r.categories || [],
     schedules: normalizeServerSchedules(r.schedules || []),
-    paymentMethods: r.paymentMethods || [],
-    orderFields: r.orderFields || [],
-    coupons: r.coupons || [],
     promotions: Array.isArray(r.promotions) ? r.promotions.map(mapDbPromotionRow).filter(Boolean) : [],
     subscription: r.subscription || null,
     transactions: r.transactions || [],
@@ -2399,9 +2359,6 @@ async function fetchFullStoreBySlug(cleanSlug: string) {
         },
         categories: { orderBy: { sortOrder: 'asc' } },
         schedules: { include: { ranges: true } },
-        paymentMethods: true,
-        orderFields: { orderBy: { sortOrder: 'asc' } },
-        coupons: true,
         promotions: {
           orderBy: { createdAt: 'desc' },
           include: {
@@ -2593,15 +2550,11 @@ app.get('/api/store/:slug', async (req, res) => {
         isWhatsappVerified: _omitWhatsappVerified,
         webBuilderDraft: _omitDraft,
         webBuilderPublished: rawPublishedBuilder,
-        coupons: rawCoupons,
         promotions: rawPromotions,
         shippingZones: rawShippingZones,
         paymentConfig: rawPaymentConfig,
         ...publicStoreFields
       } = store as any;
-      const activePublicCoupons = Array.isArray(rawCoupons)
-        ? rawCoupons.filter((c: any) => c && c.isActive !== false)
-        : [];
       const activePublicPromotions = Array.isArray(rawPromotions)
         ? rawPromotions.filter((p: any) => p && p.isActive !== false)
         : [];
@@ -2611,6 +2564,7 @@ app.get('/api/store/:slug', async (req, res) => {
       const sanitizedPublicPaymentConfig = rawPaymentConfig
         ? {
             onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
+            mercadoPagoConnected: Boolean(rawPaymentConfig.mercadoPagoConnected),
             paymentTiming: rawPaymentConfig.paymentTiming || 'al_confirmar',
             qrAttachmentEnabled: Boolean(rawPaymentConfig.qrAttachmentEnabled),
             qrImages: Array.isArray(rawPaymentConfig.qrImages) ? rawPaymentConfig.qrImages : [],
@@ -2624,7 +2578,6 @@ app.get('/api/store/:slug', async (req, res) => {
         store: {
           ...publicStoreFields,
           webBuilderPublished: rawPublishedBuilder || null,
-          coupons: activePublicCoupons,
           promotions: activePublicPromotions,
           shippingZones: activePublicZones,
           paymentConfig: sanitizedPublicPaymentConfig,
@@ -2862,312 +2815,6 @@ app.post('/api/store/settings', async (req, res) => {
     }
 
     const hasDatabase = Boolean(process.env.DATABASE_URL);
-
-    // Métodos de pago (1 sola sentencia SQL unnest)
-    if (updatedSettings.paymentMethods) {
-      const pm = updatedSettings.paymentMethods;
-      const pmList: { key: string; name: string; isAct: boolean; inst: string | null; bank: string | null; holder: string | null; num: string | null; cci: string | null; ph: string | null; opt: string; unit: string; amt: number | null; note: string }[] = [];
-
-      if (pm.cash) {
-        const isAct = pm.cash.isActive ?? true;
-        const opt = isAct ? (pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-        pmList.push({
-          key: 'cash',
-          name: 'Efectivo',
-          isAct,
-          inst: isAct ? (pm.cash.instructions || null) : null,
-          bank: null,
-          holder: null,
-          num: null,
-          cci: null,
-          ph: null,
-          opt,
-          unit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-          amt: isAct && opt !== 'ninguna_opcion' && pm.cash.fieldConfig?.amount != null && String(pm.cash.fieldConfig.amount).trim() !== '' ? Number(pm.cash.fieldConfig.amount) : null,
-          note: isAct ? (pm.cash.fieldConfig?.clientNote || '') : '',
-        });
-      }
-
-      if (pm.transfer) {
-        const isAct = pm.transfer.isActive ?? true;
-        const opt = isAct ? (pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-        pmList.push({
-          key: 'transfer',
-          name: 'Transferencia',
-          isAct,
-          inst: null,
-          bank: isAct ? (pm.transfer.bankName || null) : null,
-          holder: isAct ? (pm.transfer.accountHolder || null) : null,
-          num: isAct ? (pm.transfer.accountNumber || null) : null,
-          cci: isAct ? (pm.transfer.cciOrAlias || null) : null,
-          ph: null,
-          opt,
-          unit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-          amt: isAct && opt !== 'ninguna_opcion' && pm.transfer.fieldConfig?.amount != null && String(pm.transfer.fieldConfig.amount).trim() !== '' ? Number(pm.transfer.fieldConfig.amount) : null,
-          note: isAct ? (pm.transfer.fieldConfig?.clientNote || '') : '',
-        });
-      }
-
-      if (pm.coordinate) {
-        const isAct = pm.coordinate.isActive ?? true;
-        const opt = isAct ? (pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-        pmList.push({
-          key: 'coordinate',
-          name: 'A coordinar',
-          isAct,
-          inst: isAct ? (pm.coordinate.instructions || null) : null,
-          bank: null,
-          holder: null,
-          num: null,
-          cci: null,
-          ph: null,
-          opt,
-          unit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-          amt: isAct && opt !== 'ninguna_opcion' && pm.coordinate.fieldConfig?.amount != null && String(pm.coordinate.fieldConfig.amount).trim() !== '' ? Number(pm.coordinate.fieldConfig.amount) : null,
-          note: isAct ? (pm.coordinate.fieldConfig?.clientNote || '') : '',
-        });
-      }
-
-      if (pm.yapePlin) {
-        const isAct = pm.yapePlin.isActive ?? true;
-        const opt = isAct ? (pm.yapePlin.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.yapePlin.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-        pmList.push({
-          key: 'yapePlin',
-          name: 'Yape / Plin',
-          isAct,
-          inst: null,
-          bank: null,
-          holder: isAct ? (pm.yapePlin.holderName || null) : null,
-          num: null,
-          cci: null,
-          ph: isAct ? (pm.yapePlin.phone || null) : null,
-          opt,
-          unit: pm.yapePlin.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-          amt: isAct && opt !== 'ninguna_opcion' && pm.yapePlin.fieldConfig?.amount != null && String(pm.yapePlin.fieldConfig.amount).trim() !== '' ? Number(pm.yapePlin.fieldConfig.amount) : null,
-          note: isAct ? (pm.yapePlin.fieldConfig?.clientNote || '') : '',
-        });
-      }
-
-      if (pmList.length > 0 && hasDatabase) {
-        tasks.push(
-          (async () => {
-            await prisma.$executeRawUnsafe(
-              `INSERT INTO "store_payment_methods" (
-                 "id", "storeId", "methodKey", "name", "isActive",
-                 "instructions", "bankName", "accountHolder", "accountNumber", "cciOrAlias", "phone",
-                 "adjustmentOption", "adjustmentUnit", "adjustmentAmount", "clientNote"
-               )
-               SELECT
-                 v.id, $1, v.method_key, v.name, v.is_active,
-                 v.instructions, v.bank_name, v.account_holder, v.account_number, v.cci_or_alias, v.phone,
-                 v.adj_opt::"PaymentAdjustmentOption", v.adj_unit::"PaymentAdjustmentUnit", v.adj_amt::numeric(10,2), v.client_note
-               FROM unnest(
-                 $2::text[], $3::text[], $4::text[], $5::boolean[],
-                 $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[],
-                 $12::text[], $13::text[], $14::numeric[], $15::text[]
-               ) AS v(id, method_key, name, is_active, instructions, bank_name, account_holder, account_number, cci_or_alias, phone, adj_opt, adj_unit, adj_amt, client_note)
-               ON CONFLICT ("storeId", "methodKey") DO UPDATE SET
-                 "name" = EXCLUDED."name",
-                 "isActive" = EXCLUDED."isActive",
-                 "instructions" = EXCLUDED."instructions",
-                 "bankName" = EXCLUDED."bankName",
-                 "accountHolder" = EXCLUDED."accountHolder",
-                 "accountNumber" = EXCLUDED."accountNumber",
-                 "cciOrAlias" = EXCLUDED."cciOrAlias",
-                 "phone" = EXCLUDED."phone",
-                 "adjustmentOption" = EXCLUDED."adjustmentOption",
-                 "adjustmentUnit" = EXCLUDED."adjustmentUnit",
-                 "adjustmentAmount" = EXCLUDED."adjustmentAmount",
-                 "clientNote" = EXCLUDED."clientNote"`,
-              store.id,
-              pmList.map(() => globalThis.crypto.randomUUID()),
-              pmList.map((i) => i.key),
-              pmList.map((i) => i.name),
-              pmList.map((i) => i.isAct),
-              pmList.map((i) => i.inst),
-              pmList.map((i) => i.bank),
-              pmList.map((i) => i.holder),
-              pmList.map((i) => i.num),
-              pmList.map((i) => i.cci),
-              pmList.map((i) => i.ph),
-              pmList.map((i) => i.opt),
-              pmList.map((i) => i.unit),
-              pmList.map((i) => i.amt),
-              pmList.map((i) => i.note)
-            );
-            // Mantener sincronizada la tabla normalizada cuando solo se actualiza paymentMethods
-            if (updatedSettings.paymentConfig === undefined) {
-              const cfg = await prisma.storePaymentConfig.upsert({
-                where: { storeId: store.id },
-                update: {},
-                create: { id: `paycfg_${store.id}`, storeId: store.id },
-              });
-              const existingManual = await prisma.storeManualPaymentMethod.findMany({
-                where: { storeId: store.id },
-                select: { id: true, name: true, category: true },
-              });
-              for (const item of pmList) {
-                const pattern =
-                  item.key === 'yapePlin'
-                    ? /yape|plin/i
-                    : item.key === 'cash'
-                      ? /efectivo|cash/i
-                      : item.key === 'transfer'
-                        ? /transfer|banco/i
-                        : /coordinar/i;
-                const matched = existingManual.filter((m) => pattern.test(m.name) || (item.key === 'cash' && m.category === 'Efectivo'));
-                if (matched.length > 0) {
-                  await prisma.storeManualPaymentMethod.updateMany({
-                    where: { id: { in: matched.map((m) => m.id) } },
-                    data: { isActive: item.isAct },
-                  });
-                } else if (existingManual.length === 0) {
-                  await prisma.storeManualPaymentMethod.create({
-                    data: {
-                      id: `pm_man_${store.id}_${item.key}`,
-                      storeId: store.id,
-                      paymentConfigId: cfg.id,
-                      name: item.name,
-                      instructions: item.inst || item.ph || item.num || '',
-                      category:
-                        item.key === 'yapePlin'
-                          ? 'Billetera digital'
-                          : item.key === 'transfer'
-                            ? 'Transferencia bancaria'
-                            : item.key === 'cash'
-                              ? 'Efectivo'
-                              : 'Otro',
-                      isActive: item.isAct,
-                      sortOrder: pmList.indexOf(item),
-                    },
-                  });
-                }
-              }
-            }
-          })().catch((e: any) => console.warn('Error bulk upserting payment methods:', e?.message))
-        );
-      }
-    }
-
-    // Campos del pedido (1 lectura + actualizaciones en paralelo)
-    if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
-      tasks.push(
-        (async () => {
-          const existingFields = await prisma.orderField.findMany({
-            where: { storeId: store.id },
-            select: { id: true, systemKey: true, name: true },
-          });
-          const byKey = new Map<string, string>();
-          const byName = new Map<string, string>();
-          for (const ef of existingFields) {
-            if (ef.systemKey) byKey.set(ef.systemKey, ef.id);
-            if (ef.name) byName.set(ef.name, ef.id);
-          }
-
-          const keepCustomIds: string[] = [];
-          const fieldOps: Promise<any>[] = updatedSettings.orderFields.map((f: any, i: number) => {
-            const sysKey = resolveOrderFieldSystemKey(f);
-            const isDelivery = sysKey === 'entrega';
-            const service = isDelivery ? (f.shippingService || 'costo-fijo') : null;
-            const data = {
-              name: f.name,
-              isActive: f.isActive ?? true,
-              isRequired: f.isRequired ?? false,
-              description: f.description || '',
-              clientNote: f.clientNote || '',
-              type: f.type || 'text',
-              options: resolveOrderFieldOptions({ ...f, systemKey: sysKey }),
-              optionNotes: Array.isArray(f.optionNotes) ? f.optionNotes : [],
-              shippingService: service,
-              fixedShippingCost: service === 'costo-fijo' ? Number(f.fixedShippingCost) || 0 : null,
-              systemKey: sysKey,
-              sortOrder: i,
-            };
-
-            const runOp = async () => {
-              if (sysKey) {
-                const matchId = byKey.get(sysKey) || byName.get(f.name);
-                if (matchId) {
-                  await prisma.orderField.update({ where: { id: matchId }, data });
-                } else {
-                  await prisma.orderField.create({ data: { ...data, storeId: store.id } });
-                }
-              } else {
-                const fieldId = f.id || globalThis.crypto.randomUUID();
-                keepCustomIds.push(fieldId);
-                await prisma.orderField.upsert({
-                  where: { id: fieldId },
-                  update: data,
-                  create: { ...data, id: fieldId, storeId: store.id },
-                });
-              }
-            };
-
-            return runOp().catch((e: any) => {
-              console.warn('Error upserting order field:', e?.message);
-              throw new Error(`No se pudo guardar el campo "${f.name}": ${e?.message || 'error desconocido'}`);
-            });
-          });
-
-          await Promise.all([
-            ...fieldOps,
-            prisma.orderField.deleteMany({
-              where: { storeId: store.id, systemKey: null, id: { notIn: keepCustomIds } },
-            }),
-          ]);
-        })()
-      );
-    }
-
-    // Cupones (1 sola consulta SQL atómica: borra eliminados + upsert vigentes)
-    if (updatedSettings.coupons && Array.isArray(updatedSettings.coupons) && hasDatabase) {
-      const validCoupons = updatedSettings.coupons.filter((c: any) => c?.code && String(c.code).trim());
-      const keepIds = validCoupons.map((c: any) => String(c.id || `cp_${Date.now()}_${String(c.code).trim().toUpperCase()}`));
-      if (validCoupons.length > 0) {
-        tasks.push(
-          prisma
-            .$executeRawUnsafe(
-              `WITH del_cp AS (
-                 DELETE FROM "coupons"
-                 WHERE "storeId" = $1
-                   AND NOT ("id" = ANY($2::text[]))
-                   AND NOT ("code" = ANY($3::text[]))
-               )
-               INSERT INTO "coupons" (
-                 "id", "storeId", "code", "title", "description", "type", "value", "minPurchase", "expirationDate", "isActive"
-               )
-               SELECT
-                 v.id, $1, v.code, v.title, v.description, v.ctype::"CouponType", v.val::numeric(10,2), v.min_p::numeric(10,2), v.exp_date, v.is_act
-               FROM unnest(
-                 $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::numeric[], $8::numeric[], $9::text[], $10::boolean[]
-               ) AS v(id, code, title, description, ctype, val, min_p, exp_date, is_act)
-               ON CONFLICT ("storeId", "code") DO UPDATE SET
-                 "title" = EXCLUDED."title",
-                 "description" = EXCLUDED."description",
-                 "type" = EXCLUDED."type",
-                 "value" = EXCLUDED."value",
-                 "minPurchase" = EXCLUDED."minPurchase",
-                 "expirationDate" = EXCLUDED."expirationDate",
-                 "isActive" = EXCLUDED."isActive"`,
-              store.id,
-              keepIds,
-              validCoupons.map((c: any) => String(c.code).trim().toUpperCase()),
-              validCoupons.map((c: any) => c.title || null),
-              validCoupons.map((c: any) => c.description || null),
-              validCoupons.map((c: any) => (c.type === 'fixed' ? 'fixed' : 'percentage')),
-              validCoupons.map((c: any) => Number(c.value) || 0),
-              validCoupons.map((c: any) => Number(c.minPurchase) || 0),
-              validCoupons.map((c: any) => c.expirationDate || null),
-              validCoupons.map((c: any) => c.isActive ?? true)
-            )
-            .catch((e: any) => console.warn('Error bulk upserting coupons:', e?.message))
-        );
-      } else {
-        tasks.push(
-          prisma.coupon.deleteMany({ where: { storeId: store.id } }).catch(() => {})
-        );
-      }
-    }
 
     // Horarios de atención (1 sola sentencia SQL CTE para los 7 días + franjas horarias)
     if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule) && hasDatabase) {
@@ -3469,32 +3116,6 @@ app.post('/api/store/settings', async (req, res) => {
                     };
                   }),
                 });
-              }
-              // Mantener sincronizada la tabla heredada store_payment_methods para evitar desfases
-              if (!updatedSettings.paymentMethods) {
-                const activeYapePlin = rawMethods.some((m: any) => m?.isActive !== false && (/yape|plin/i.test(String(m?.name || '')) || m?.category === 'Billetera digital'));
-                const activeCash = rawMethods.some((m: any) => m?.isActive !== false && (/efectivo|cash/i.test(String(m?.name || '')) || m?.category === 'Efectivo'));
-                const activeTransfer = rawMethods.some((m: any) => m?.isActive !== false && (/transfer|bcp|bbva|interbank|scotiabank|banco/i.test(String(m?.name || '')) || m?.category === 'Transferencia bancaria'));
-                const activeCoord = rawMethods.some((m: any) => m?.isActive !== false && /coordinar/i.test(String(m?.name || '')));
-                const syncKeys: Array<{ key: string; name: string; active: boolean }> = [
-                  { key: 'yapePlin', name: 'Yape / Plin', active: activeYapePlin },
-                  { key: 'cash', name: 'Efectivo', active: activeCash },
-                  { key: 'transfer', name: 'Transferencia', active: activeTransfer },
-                  { key: 'coordinate', name: 'A coordinar', active: activeCoord },
-                ];
-                for (const sk of syncKeys) {
-                  await tx.storePaymentMethod.upsert({
-                    where: { storeId_methodKey: { storeId: store.id, methodKey: sk.key } },
-                    update: { isActive: sk.active },
-                    create: {
-                      id: `${store.id}_pm_${sk.key}`,
-                      storeId: store.id,
-                      methodKey: sk.key,
-                      name: sk.name,
-                      isActive: sk.active,
-                    },
-                  });
-                }
               }
             }
           });
@@ -5002,28 +4623,6 @@ app.post('/api/orders', async (req, res) => {
             }
             discountAmount = Math.min(itemsSubtotal, Math.max(0, Number(calc.toFixed(2))));
           }
-        } else {
-          const coupon = await prisma.coupon.findFirst({
-            where: {
-              storeId: targetStoreId,
-              code: { equals: cleanCouponCode, mode: 'insensitive' },
-              isActive: true,
-            },
-          });
-          if (coupon) {
-            const minPurchase = Number(coupon.minPurchase || 0);
-            const isExpired =
-              coupon.expirationDate &&
-              !isNaN(Date.parse(coupon.expirationDate)) &&
-              Date.parse(coupon.expirationDate) < Date.now();
-            if (!isExpired && itemsSubtotal >= minPurchase) {
-              const val = Number(coupon.value || 0);
-              discountAmount =
-                coupon.type === 'percentage'
-                  ? Math.min(itemsSubtotal, (itemsSubtotal * val) / 100)
-                  : Math.min(itemsSubtotal, val);
-            }
-          }
         }
       }
       resolvedDiscountAmount = discountAmount;
@@ -5043,7 +4642,7 @@ app.post('/api/orders', async (req, res) => {
         normalizedDelivery.includes('retiro') ||
         normalizedDelivery.includes('tienda');
 
-      if (!isPickupSelected && (normalizedDelivery.includes('envio') || normalizedDelivery.includes('domicilio') || normalizedCarrier)) {
+      if (!isPickupSelected && (normalizedDelivery.includes('envio') || normalizedDelivery.includes('domicilio') || normalizedCarrier || normalizedDelivery)) {
         const activeZones = await prisma.shippingZone.findMany({
           where: { storeId: targetStoreId, isActive: true },
           orderBy: { sortOrder: 'asc' },
@@ -5060,7 +4659,7 @@ app.post('/api/orders', async (req, res) => {
           const customName = normalizeStr(dt.customName);
           return (
             (normalizedCarrier && (tplName === normalizedCarrier || customName === normalizedCarrier || normalizedCarrier.includes(tplName))) ||
-            (normalizedDelivery && (tplName === normalizedDelivery || (customName && normalizedDelivery.includes(customName))))
+            (normalizedDelivery && (tplName === normalizedDelivery || (customName && (normalizedDelivery === customName || normalizedDelivery.includes(customName)))))
           );
         });
 
@@ -5075,55 +4674,11 @@ app.post('/api/orders', async (req, res) => {
               shippingCost = Math.max(0, Number(matchedDeliveryType.fixedCost) || 0);
             }
           }
-        } else {
-          const deliveryField = await prisma.orderField.findFirst({
-            where: {
-              storeId: targetStoreId,
-              isActive: true,
-              OR: [{ systemKey: 'entrega' }, { id: 'f3' }],
-            },
-          });
-          if (deliveryField?.shippingService === 'costo-fijo' && deliveryField.fixedShippingCost != null) {
-            shippingCost = Math.max(0, Number(deliveryField.fixedShippingCost));
-          }
         }
       }
       resolvedShippingCost = shippingCost;
 
-      let paymentAdjustment = 0;
-      if (paymentMethod) {
-        const cleanPayMethod = String(paymentMethod).trim();
-        const lowerPay = cleanPayMethod.toLowerCase();
-        const aliasKey =
-          /yape|plin/.test(lowerPay)
-            ? 'yapePlin'
-            : /efectivo|cash|contra entrega/.test(lowerPay)
-              ? 'cash'
-              : /transfer|banco|bcp|bbva|interbank|scotiabank/.test(lowerPay)
-                ? 'transfer'
-                : /coordinar/.test(lowerPay)
-                  ? 'coordinate'
-                  : cleanPayMethod;
-        const pm = await prisma.storePaymentMethod.findFirst({
-          where: {
-            storeId: targetStoreId,
-            isActive: true,
-            OR: [
-              { methodKey: { equals: cleanPayMethod, mode: 'insensitive' } },
-              { methodKey: { equals: aliasKey, mode: 'insensitive' } },
-              { name: { equals: cleanPayMethod, mode: 'insensitive' } },
-            ],
-          },
-        });
-        if (pm && pm.adjustmentOption !== 'ninguna_opcion' && pm.adjustmentAmount != null) {
-          const rawAdj = Number(pm.adjustmentAmount) || 0;
-          const adjValue =
-            pm.adjustmentUnit === 'porcentaje' ? (discountedSubtotal * rawAdj) / 100 : rawAdj;
-          paymentAdjustment = pm.adjustmentOption === 'descuento' ? -adjValue : adjValue;
-        }
-      }
-
-      calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost + paymentAdjustment).toFixed(2)));
+      calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
     } else {
       const pIds = Array.from(
         new Set(items.map((it: any) => (typeof it?.productId === 'string' ? it.productId.trim() : '')).filter(Boolean))
@@ -6610,37 +6165,9 @@ app.post('/api/categories/rename', async (req, res) => {
     if (!isStoreOwnerOrAdmin(auth, store.userId)) return res.status(403).json({ success: false, error: 'Acceso denegado' });
     if (!auth.isAdmin && isStoreAdminSuspended(store)) return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
 
-    await prisma.$transaction(async (tx) => {
-      await tx.category.updateMany({
-        where: { storeId: store.id, name: cleanOld },
-        data: { name: cleanNew },
-      });
-      // Mantener categoryNames en promociones sincronizado con el renombre de categoría
-      const impactedPromos = await tx.promotion.findMany({
-        where: { storeId: store.id },
-        select: {
-          id: true,
-          categoryNames: true,
-          promotionCategories: { include: { category: { select: { name: true } } } },
-        },
-      });
-      for (const pr of impactedPromos) {
-        const relNames = pr.promotionCategories.map((pc) => pc.category.name).filter(Boolean);
-        const currentJsonNames = Array.isArray(pr.categoryNames) ? (pr.categoryNames as any[]).map(String) : [];
-        const hasOld = currentJsonNames.some((n) => n.toLowerCase() === cleanOld.toLowerCase());
-        if (relNames.length > 0 || hasOld) {
-          const updatedList = Array.from(
-            new Set([
-              ...relNames,
-              ...currentJsonNames.map((n) => (n.toLowerCase() === cleanOld.toLowerCase() ? cleanNew : n)),
-            ])
-          ).filter((n) => n.toLowerCase() !== cleanOld.toLowerCase() || n === cleanNew);
-          await tx.promotion.update({
-            where: { id: pr.id },
-            data: { categoryNames: updatedList as any },
-          });
-        }
-      }
+    await prisma.category.updateMany({
+      where: { storeId: store.id, name: cleanOld },
+      data: { name: cleanNew },
     });
     return res.json({ success: true });
   } catch (err: any) {
@@ -6868,46 +6395,26 @@ app.post('/api/feedbacks', async (req, res) => {
   }
 });
 
-const migratedCouponsStoreIds = new Set<string>();
 const memoryPromotionsByStore = new Map<string, any[]>();
 const memoryPromotionHistoryByStore = new Map<string, any[]>();
 
 function mapDbPromotionRow(row: any) {
   if (!row) return null;
-  const parseArr = (v: any): string[] => {
-    if (Array.isArray(v)) return v.map(String);
-    if (typeof v === 'string') {
-      try {
-        const parsed = JSON.parse(v);
-        return Array.isArray(parsed) ? parsed.map(String) : [];
-      } catch {
-        return [];
-      }
-    }
-    return [];
-  };
-  const relProductIds = Array.isArray(row.promotionProducts)
+  const productIds: string[] = Array.isArray(row.promotionProducts)
     ? row.promotionProducts.filter((pp: any) => !pp.isExcluded).map((pp: any) => String(pp.productId))
     : Array.isArray(row.normalizedProductIds)
       ? row.normalizedProductIds.map(String)
-      : null;
-  const relExcludedIds = Array.isArray(row.promotionProducts)
+      : [];
+  const excludedProductIds: string[] = Array.isArray(row.promotionProducts)
     ? row.promotionProducts.filter((pp: any) => pp.isExcluded).map((pp: any) => String(pp.productId))
     : Array.isArray(row.normalizedExcludedProductIds)
       ? row.normalizedExcludedProductIds.map(String)
-      : null;
-  const relCategoryNames = Array.isArray(row.promotionCategories)
+      : [];
+  const categoryNames: string[] = Array.isArray(row.promotionCategories)
     ? row.promotionCategories.map((pc: any) => String(pc?.category?.name || '')).filter(Boolean)
     : Array.isArray(row.normalizedCategoryNames)
       ? row.normalizedCategoryNames.map(String).filter(Boolean)
-      : null;
-
-  const productIds =
-    relProductIds && relProductIds.length > 0 ? relProductIds : parseArr(row.productIds);
-  const excludedProductIds =
-    relExcludedIds && relExcludedIds.length > 0 ? relExcludedIds : parseArr(row.excludedProductIds);
-  const categoryNames =
-    relCategoryNames && relCategoryNames.length > 0 ? relCategoryNames : parseArr(row.categoryNames);
+      : [];
 
   return {
     id: String(row.id),
@@ -6959,62 +6466,6 @@ function mapDbHistoryRow(row: any) {
   };
 }
 
-async function syncLegacyCouponsToPromotions(storeId: string): Promise<void> {
-  if (!process.env.DATABASE_URL || migratedCouponsStoreIds.has(storeId)) return;
-  migratedCouponsStoreIds.add(storeId);
-  try {
-    const legacyCoupons = await prisma.coupon.findMany({ where: { storeId } });
-    if (!legacyCoupons || legacyCoupons.length === 0) return;
-    const existingPromos = await prisma.promotion.findMany({
-      where: { storeId },
-      select: { id: true, code: true },
-    });
-    const existingCodes = new Set(
-      existingPromos
-        .map((p) => (p.code ? String(p.code).trim().toUpperCase() : ''))
-        .filter(Boolean)
-    );
-    const existingIds = new Set(existingPromos.map((p) => p.id));
-
-    for (const c of legacyCoupons) {
-      const upperCode = String(c.code || '').trim().toUpperCase();
-      if (!upperCode) continue;
-      if (existingCodes.has(upperCode)) continue;
-      const migratedId = existingIds.has(`promo_cp_${c.id}`)
-        ? `promo_cp_${c.id}_${Date.now()}`
-        : `promo_cp_${c.id}`;
-      await prisma.promotion.create({
-        data: {
-          id: migratedId,
-          storeId,
-          name: String(c.title || c.description || `Cupón ${upperCode}`).trim().slice(0, 120),
-          type: 'descuento',
-          discountMode: c.type === 'fixed' ? 'monto_fijo' : 'porcentaje',
-          discountValue: Number(c.value) || 0,
-          minPurchase: Number(c.minPurchase) > 0 ? Number(c.minPurchase) : null,
-          maxDiscountCap: null,
-          scope: 'todo_catalogo',
-          productIds: [] as any,
-          tagFilterMode: 'todos',
-          categoryNames: [] as any,
-          excludedProductIds: [] as any,
-          firstPurchaseOnly: false,
-          code: upperCode,
-          startDate: null,
-          endDate: c.expirationDate ? String(c.expirationDate) : null,
-          maxTotalUses: null,
-          maxUsesPerCustomer: null,
-          isActive: c.isActive !== false,
-        },
-      });
-      existingCodes.add(upperCode);
-    }
-  } catch (err: any) {
-    migratedCouponsStoreIds.delete(storeId);
-    console.warn('Error migrating legacy coupons to promotions:', err?.message || err);
-  }
-}
-
 async function listStorePromotionsAndHistory(storeId: string) {
   if (!process.env.DATABASE_URL) {
     return {
@@ -7022,7 +6473,6 @@ async function listStorePromotionsAndHistory(storeId: string) {
       history: [...(memoryPromotionHistoryByStore.get(storeId) || [])],
     };
   }
-  await syncLegacyCouponsToPromotions(storeId);
   const [promoRows, histRows] = await Promise.all([
     prisma.promotion.findMany({
       where: { storeId },
@@ -7098,10 +6548,7 @@ async function upsertPromotionRecord(storeId: string, p: any) {
     payQuantity: normalized.payQuantity,
     giftDescription: normalized.giftDescription,
     scope: normalized.scope,
-    productIds: normalized.productIds as any,
     tagFilterMode: normalized.tagFilterMode,
-    categoryNames: normalized.categoryNames as any,
-    excludedProductIds: normalized.excludedProductIds as any,
     firstPurchaseOnly: normalized.firstPurchaseOnly,
     code: normalized.code,
     startDate: normalized.startDate,
@@ -7153,13 +6600,7 @@ async function upsertPromotionRecord(storeId: string, p: any) {
     }
   }
 
-  const syncedCategoryNames = matchedCatRows.length > 0 ? matchedCatRows.map((c) => c.name) : normalized.categoryNames;
-  const syncedUpdateFields = {
-    ...updateFields,
-    productIds: syncedProductIds as any,
-    excludedProductIds: syncedExcludedIds as any,
-    categoryNames: syncedCategoryNames as any,
-  };
+  const syncedCategoryNames = matchedCatRows.length > 0 ? matchedCatRows.map((c) => c.name) : [];
 
   const createdDate = new Date(normalized.createdAt);
   await prisma.$transaction(async (tx) => {
@@ -7168,10 +6609,10 @@ async function upsertPromotionRecord(storeId: string, p: any) {
       create: {
         id: normalized.id,
         storeId,
-        ...syncedUpdateFields,
+        ...updateFields,
         createdAt: Number.isNaN(createdDate.getTime()) ? new Date() : createdDate,
       },
-      update: syncedUpdateFields,
+      update: updateFields,
     });
     await tx.promotionProduct.deleteMany({ where: { promotionId: normalized.id } });
     await tx.promotionCategory.deleteMany({ where: { promotionId: normalized.id } });
@@ -7578,16 +7019,6 @@ app.post('/api/mi-web/publish', async (req, res) => {
       );
     }
 
-    // Mantener OrderField 'direccion' sincronizado con Finalizar compra -> Pedir datos de entrega
-    if (typeof config?.checkout?.askDeliveryInStore === 'boolean') {
-      await prisma.orderField
-        .updateMany({
-          where: { storeId: store.id, systemKey: 'direccion' },
-          data: { isActive: Boolean(config.checkout.askDeliveryInStore) },
-        })
-        .catch(() => null);
-    }
-
     invalidateStoreLookupCache(cleanSlug);
     invalidateStoreLookupCache(store.id);
     if (targetUsername) invalidateStoreLookupCache(targetUsername);
@@ -7687,12 +7118,9 @@ app.get('/api/mi-web/live-context', async (req, res) => {
       productsList,
       categoriesList,
       promotionsList,
-      couponsList,
       shippingZonesList,
-      paymentMethodsList,
       manualPaymentMethodsList,
       paymentConfigRow,
-      orderFieldsList,
       schedulesList,
     ] = await Promise.all([
       prisma.product.findMany({
@@ -7712,31 +7140,19 @@ app.get('/api/mi-web/live-context', async (req, res) => {
       }),
       prisma.promotion.findMany({
         where: { storeId: store.id, isActive: true },
-        select: { id: true, name: true, discountMode: true, discountValue: true },
-      }),
-      prisma.coupon.findMany({
-        where: { storeId: store.id, isActive: true },
-        select: { id: true, code: true },
+        select: { id: true, name: true, code: true, discountMode: true, discountValue: true },
       }),
       prisma.shippingZone.findMany({
         where: { storeId: store.id, isActive: true },
-        include: { deliveryTypes: { select: { id: true } } },
-      }),
-      prisma.storePaymentMethod.findMany({
-        where: { storeId: store.id, isActive: true },
-        select: { id: true },
+        include: { deliveryTypes: { where: { isReady: true }, select: { id: true } } },
       }),
       prisma.storeManualPaymentMethod.findMany({
         where: { storeId: store.id, isActive: true },
-        select: { id: true },
+        select: { id: true, name: true },
       }),
       prisma.storePaymentConfig.findUnique({
         where: { storeId: store.id },
-        select: { mercadoPagoConnected: true },
-      }),
-      prisma.orderField.findMany({
-        where: { storeId: store.id },
-        orderBy: { sortOrder: 'asc' },
+        select: { onlinePaymentEnabled: true, mercadoPagoConnected: true },
       }),
       prisma.daySchedule.findMany({
         where: { storeId: store.id },
@@ -7757,6 +7173,10 @@ app.get('/api/mi-web/live-context', async (req, res) => {
       0
     );
 
+    const promoCodes = promotionsList
+      .map((pr) => (pr.code ? String(pr.code).trim().toUpperCase() : ''))
+      .filter(Boolean);
+
     const anyOpen24h = schedulesList.some((d) => d.mode === 'abierto_24h');
     const allClosed = schedulesList.length > 0 && schedulesList.every((d) => d.mode === 'cerrado');
     const statusLabel = !store.hasBusinessHours
@@ -7766,6 +7186,8 @@ app.get('/api/mi-web/live-context', async (req, res) => {
         : anyOpen24h
           ? 'Abierto 24 horas'
           : 'Abierto ahora';
+
+    const onlinePayActive = Boolean(paymentConfigRow?.onlinePaymentEnabled && paymentConfigRow?.mercadoPagoConnected);
 
     return res.json({
       success: true,
@@ -7786,16 +7208,14 @@ app.get('/api/mi-web/live-context', async (req, res) => {
         },
         promotions: {
           activeCount: promotionsList.length,
+          codes: promoCodes,
           items: promotionsList.map((pr) => ({
             id: pr.id,
             name: pr.name,
+            code: pr.code || undefined,
             discountType: pr.discountMode || undefined,
             discountValue: pr.discountValue != null ? Number(pr.discountValue) : undefined,
           })),
-        },
-        coupons: {
-          activeCount: couponsList.length,
-          codes: couponsList.map((c) => c.code),
         },
         shipping: {
           zonesCount: shippingZonesList.length,
@@ -7803,20 +7223,9 @@ app.get('/api/mi-web/live-context', async (req, res) => {
         },
         payments: {
           manualCount: manualPaymentMethodsList.length,
-          activeMethodsCount:
-            (manualPaymentMethodsList.length > 0 ? manualPaymentMethodsList.length : paymentMethodsList.length) +
-            (paymentConfigRow?.mercadoPagoConnected ? 1 : 0),
+          activeMethodsCount: manualPaymentMethodsList.length + (onlinePayActive ? 1 : 0),
           mercadoPagoConnected: Boolean(paymentConfigRow?.mercadoPagoConnected),
         },
-        orderFields: orderFieldsList.map((f) => ({
-          id: f.id,
-          name: f.name,
-          systemKey: resolveOrderFieldSystemKey(f),
-          isActive: Boolean(f.isActive),
-          isRequired: Boolean(f.isRequired),
-          type: f.type,
-          options: resolveOrderFieldOptions(f),
-        })),
         schedules: {
           hasBusinessHours: Boolean(store.hasBusinessHours),
           isOpenNow: !allClosed,
@@ -7832,58 +7241,6 @@ app.get('/api/mi-web/live-context', async (req, res) => {
   } catch (err: any) {
     console.error('Error in GET /api/mi-web/live-context:', err);
     return res.status(500).json({ success: false, error: err?.message || 'Error al consultar contexto de BD' });
-  }
-});
-
-// Mi web: Activar/desactivar campos del pedido directamente desde el constructor
-app.post('/api/mi-web/order-fields', async (req, res) => {
-  try {
-    const auth = await getVerifiedAuth(req, res);
-    if (!auth.authenticated || !auth.user) {
-      return res.status(401).json({ success: false, error: 'No autenticado' });
-    }
-    const { storeSlug, fieldId, isActive, isRequired } = req.body || {};
-    const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-    if (!cleanSlug || !fieldId) {
-      return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
-    }
-    const store = await getCachedStoreSummary(cleanSlug);
-    if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-      return res.status(403).json({ success: false, error: 'Acceso denegado' });
-    }
-
-    const updateData: any = {};
-    if (typeof isActive === 'boolean') updateData.isActive = isActive;
-    if (typeof isRequired === 'boolean') updateData.isRequired = isRequired;
-
-    await prisma.orderField.updateMany({
-      where: { id: String(fieldId), storeId: store.id },
-      data: updateData,
-    });
-
-    const updatedFields = await prisma.orderField.findMany({
-      where: { storeId: store.id },
-      orderBy: { sortOrder: 'asc' },
-    });
-
-    invalidateStoreLookupCache(cleanSlug);
-    invalidateStoreLookupCache(store.id);
-    return res.json({
-      success: true,
-      orderFields: updatedFields.map((f) => ({
-        id: f.id,
-        name: f.name,
-        systemKey: resolveOrderFieldSystemKey(f),
-        isActive: Boolean(f.isActive),
-        isRequired: Boolean(f.isRequired),
-        type: f.type,
-        options: resolveOrderFieldOptions(f),
-      })),
-    });
-  } catch (err: any) {
-    console.error('Error in POST /api/mi-web/order-fields:', err);
-    return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar campo' });
   }
 });
 
@@ -9187,9 +8544,12 @@ app.post('/api/admin/stores/delete', async (req, res) => {
           await tx.daySchedule.deleteMany({ where: { storeId: store.id } });
           await tx.subscription.deleteMany({ where: { storeId: store.id } });
           await tx.balanceTransaction.deleteMany({ where: { storeId: store.id } });
-          await tx.coupon.deleteMany({ where: { storeId: store.id } });
-          await tx.orderField.deleteMany({ where: { storeId: store.id } });
-          await tx.storePaymentMethod.deleteMany({ where: { storeId: store.id } });
+          await tx.promotionHistory.deleteMany({ where: { storeId: store.id } });
+          await tx.promotion.deleteMany({ where: { storeId: store.id } });
+          await tx.shippingZone.deleteMany({ where: { storeId: store.id } });
+          await tx.storeShippingIntegration.deleteMany({ where: { storeId: store.id } });
+          await tx.storeManualPaymentMethod.deleteMany({ where: { storeId: store.id } });
+          await tx.storePaymentConfig.deleteMany({ where: { storeId: store.id } });
 
           // 2g. Eliminar la tienda raíz
           await tx.store.delete({ where: { id: store.id } });

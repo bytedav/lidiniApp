@@ -95,11 +95,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
       done: Boolean(
         settings.paymentConfig?.onlinePaymentEnabled ||
           settings.paymentConfig?.mercadoPagoConnected ||
-          (settings.paymentConfig?.manualMethods || []).some((m) => m.isActive) ||
-          settings.paymentMethods?.cash?.isActive ||
-          settings.paymentMethods?.yapePlin?.isActive ||
-          settings.paymentMethods?.transfer?.isActive ||
-          settings.paymentMethods?.coordinate?.isActive
+          (settings.paymentConfig?.manualMethods || []).some((m) => m.isActive)
       ),
       targetTab: 'metodos-pago' as ConfiguracionSubTab,
     },

@@ -31,37 +31,7 @@ export interface ChatbotStoreProduct {
   variants: ChatbotStoreVariant[];
 }
 
-export interface ChatbotStoreOrderField {
-  id: string;
-  systemKey: string | null;
-  name: string;
-  clientNote: string;
-  isActive: boolean;
-  isRequired: boolean;
-  type: string;
-  options: string[];
-  optionNotes: string[];
-  shippingService: string | null;
-  fixedShippingCost: number;
-}
-
-export interface ChatbotStorePaymentMethod {
-  methodKey: string;
-  label: string;
-  isActive: boolean;
-  instructions: string;
-  bankName: string;
-  accountHolder: string;
-  accountNumber: string;
-  cciOrAlias: string;
-  phone: string;
-  adjustmentOption: string;
-  adjustmentUnit: string;
-  adjustmentAmount: number;
-  clientNote: string;
-}
-
-export interface ChatbotStoreCoupon {
+export interface ChatbotPromoCode {
   id: string;
   code: string;
   name?: string;
@@ -90,12 +60,14 @@ export interface ChatbotShippingZone {
     carrierReference: string;
     pickupPointName: string;
     pickupAddress: string;
+    requiredFields: string[];
     deliverySchedules: Array<{ from: string; to: string; promise: string }>;
   }>;
 }
 
 export interface ChatbotPaymentConfig {
   onlinePaymentEnabled: boolean;
+  mercadoPagoConnected: boolean;
   paymentTiming: string;
   manualMethods: Array<{
     id: string;
@@ -136,11 +108,9 @@ export interface ChatbotStoreContext {
   minOrderDelivery: number | null;
   products: ChatbotStoreProduct[];
   categories: string[];
-  paymentMethods: ChatbotStorePaymentMethod[];
-  paymentConfig?: ChatbotPaymentConfig | null;
-  shippingZones?: ChatbotShippingZone[];
-  orderFields: ChatbotStoreOrderField[];
-  coupons: ChatbotStoreCoupon[];
+  paymentConfig: ChatbotPaymentConfig | null;
+  shippingZones: ChatbotShippingZone[];
+  promoCodes: ChatbotPromoCode[];
   storeUrl: string;
   openStatus: {
     isOpen: boolean;
@@ -413,76 +383,14 @@ export function buildStoreContextFromFullStore(
     }
   }
 
-  const rawPm: any[] = Array.isArray(fullStore?.paymentMethods) ? fullStore.paymentMethods : [];
-  const pmLabelMap: Record<string, string> = {
-    cash: 'Efectivo',
-    transfer: 'Transferencia bancaria',
-    coordinate: 'Pago coordinado por WhatsApp',
-    yapePlin: 'Yape / Plin',
-  };
-
-  const paymentMethods: ChatbotStorePaymentMethod[] = rawPm
-    .filter((pm) => pm && pm.isActive !== false)
-    .map((pm) => ({
-      methodKey: String(pm.methodKey || ''),
-      label: String(pm.name || pmLabelMap[pm.methodKey] || pm.methodKey || 'Pago'),
-      isActive: true,
-      instructions: String(pm.instructions || ''),
-      bankName: String(pm.bankName || ''),
-      accountHolder: String(pm.accountHolder || ''),
-      accountNumber: String(pm.accountNumber || ''),
-      cciOrAlias: String(pm.cciOrAlias || ''),
-      phone: String(pm.phone || ''),
-      adjustmentOption: String(pm.adjustmentOption || 'ninguna_opcion'),
-      adjustmentUnit: String(pm.adjustmentUnit || 'dolar'),
-      adjustmentAmount: Number(pm.adjustmentAmount) || 0,
-      clientNote: String(pm.clientNote || ''),
-    }));
-
-  if (paymentMethods.length === 0) {
-    paymentMethods.push({
-      methodKey: 'coordinate',
-      label: 'Pago coordinado por WhatsApp',
-      isActive: true,
-      instructions: '',
-      bankName: '',
-      accountHolder: '',
-      accountNumber: '',
-      cciOrAlias: '',
-      phone: '',
-      adjustmentOption: 'ninguna_opcion',
-      adjustmentUnit: 'dolar',
-      adjustmentAmount: 0,
-      clientNote: '',
-    });
-  }
-
-  const rawFields: any[] = Array.isArray(fullStore?.orderFields) ? fullStore.orderFields : [];
-  const orderFields: ChatbotStoreOrderField[] = rawFields
-    .filter((f) => f && f.isActive !== false && f.type !== 'note')
-    .map((f) => ({
-      id: String(f.id),
-      systemKey: f.systemKey ? String(f.systemKey) : null,
-      name: String(f.name || ''),
-      clientNote: String(f.clientNote || '').trim(),
-      isActive: f.isActive !== false,
-      isRequired: Boolean(f.isRequired),
-      type: String(f.type || 'text'),
-      options: Array.isArray(f.options) ? f.options.map(String) : [],
-      optionNotes: Array.isArray(f.optionNotes) ? f.optionNotes.map(String) : [],
-      shippingService: f.shippingService ? String(f.shippingService) : null,
-      fixedShippingCost: Number(f.fixedShippingCost) || 0,
-    }));
-
   const rawPromotions: any[] = Array.isArray(fullStore?.promotions) ? fullStore.promotions : [];
-  const rawCoupons: any[] = Array.isArray(fullStore?.coupons) ? fullStore.coupons : [];
-  const couponsByCode = new Map<string, ChatbotStoreCoupon>();
+  const promoCodesByCode = new Map<string, ChatbotPromoCode>();
 
   for (const p of rawPromotions) {
     if (!p || p.isActive === false) continue;
     const upperCode = p.code ? String(p.code).trim().toUpperCase() : '';
     if (!upperCode || p.type !== 'descuento') continue;
-    couponsByCode.set(upperCode, {
+    promoCodesByCode.set(upperCode, {
       id: String(p.id),
       code: upperCode,
       name: String(p.name || upperCode),
@@ -496,25 +404,7 @@ export function buildStoreContextFromFullStore(
     });
   }
 
-  for (const c of rawCoupons) {
-    if (!c || c.isActive === false) continue;
-    const upperCode = String(c.code || '').trim().toUpperCase();
-    if (!upperCode || couponsByCode.has(upperCode)) continue;
-    couponsByCode.set(upperCode, {
-      id: String(c.id),
-      code: upperCode,
-      name: String(c.title || upperCode),
-      type: c.type === 'fixed' ? 'fixed' : 'percentage',
-      value: Number(c.value) || 0,
-      minPurchase: Number(c.minPurchase) || 0,
-      maxDiscountCap: null,
-      startDate: null,
-      expirationDate: c.expirationDate ? String(c.expirationDate) : null,
-      isActive: true,
-    });
-  }
-
-  const coupons: ChatbotStoreCoupon[] = Array.from(couponsByCode.values());
+  const promoCodes: ChatbotPromoCode[] = Array.from(promoCodesByCode.values());
 
   const rawZones: any[] = Array.isArray(fullStore?.shippingZones) ? fullStore.shippingZones : [];
   const templateLabelMap: Record<string, string> = {
@@ -552,6 +442,7 @@ export function buildStoreContextFromFullStore(
             carrierReference: String(dt.carrierReference || '').trim(),
             pickupPointName: String(dt.pickupPointName || '').trim(),
             pickupAddress: String(dt.pickupAddress || '').trim(),
+            requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields.map(String) : [],
             deliverySchedules: (Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : []).map((sp: any) => ({
               from: String(sp.from || ''),
               to: String(sp.to || ''),
@@ -566,6 +457,7 @@ export function buildStoreContextFromFullStore(
   const paymentConfig: ChatbotPaymentConfig | null = rawPayCfg
     ? {
         onlinePaymentEnabled: Boolean(rawPayCfg.onlinePaymentEnabled),
+        mercadoPagoConnected: Boolean(rawPayCfg.mercadoPagoConnected),
         paymentTiming: String(rawPayCfg.paymentTiming || 'al_confirmar'),
         manualMethods: (Array.isArray(rawPayCfg.manualMethods) ? rawPayCfg.manualMethods : [])
           .filter((m: any) => m && m.isActive !== false)
@@ -617,11 +509,9 @@ export function buildStoreContextFromFullStore(
         : null,
     products: sellableProducts,
     categories,
-    paymentMethods,
     paymentConfig,
     shippingZones,
-    orderFields,
-    coupons,
+    promoCodes,
     storeUrl,
     openStatus,
   };

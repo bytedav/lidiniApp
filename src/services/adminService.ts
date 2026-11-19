@@ -1662,9 +1662,6 @@ export interface DbOrphansAuditReport {
     orphanDaySchedules: number;
     orphanSubscriptions: number;
     orphanBalanceTransactions: number;
-    orphanCoupons: number;
-    orphanOrderFields: number;
-    orphanStorePaymentMethods: number;
     orphanShippingZones: number;
     orphanStorePaymentConfigs: number;
     orphanPromotions: number;

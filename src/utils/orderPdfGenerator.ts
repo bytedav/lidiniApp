@@ -104,29 +104,7 @@ export function getOrderDetailsList(
     addedLabels.add('telefono');
   }
 
-  // 6. Campos configurados en settings.orderFields o en additionalFieldValues
-  if (settings?.orderFields && Array.isArray(settings.orderFields)) {
-    for (const field of settings.orderFields) {
-      if (!field.isActive) continue;
-      const keyNorm = (field.name || '').toLowerCase().trim();
-      if (addedLabels.has(keyNorm)) continue;
-
-      let val: any = null;
-      if (order.additionalFieldValues) {
-        val = order.additionalFieldValues[field.name] || order.additionalFieldValues[field.id];
-      }
-
-      if (val && String(val).trim()) {
-        list.push({
-          label: field.name.toUpperCase(),
-          value: String(val).trim(),
-        });
-        addedLabels.add(keyNorm);
-      }
-    }
-  }
-
-  // 7. Cualquier otro valor en additionalFieldValues que no se haya incluido
+  // 6. Cualquier otro valor en additionalFieldValues que no se haya incluido
   if (order.additionalFieldValues) {
     for (const [k, v] of Object.entries(order.additionalFieldValues)) {
       const keyNorm = k.toLowerCase().trim();

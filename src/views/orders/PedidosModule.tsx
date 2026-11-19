@@ -33,7 +33,7 @@ import {
   OrderTableTab,
   PAYMENT_CONDITION_META,
   SALES_CHANNELS,
-  SHIPPING_OPTIONS,
+  getMergedShippingOptions,
   STAGE_META,
   toOrderYMD,
   WORKFLOW_STAGE_ORDER,
@@ -289,6 +289,8 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     });
     return Array.from(set);
   }, [orders]);
+
+  const shippingOptions = useMemo(() => getMergedShippingOptions(settings), [settings]);
 
   const distinctProducts = useMemo(
     () => Array.from(new Set(orders.flatMap((o) => (o.items || []).map((i) => i.name)).filter(Boolean))),
@@ -2924,16 +2926,22 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
               <h3 className="text-base font-bold text-slate-900">
                 Elegir envío — #{getOrderDisplayNumber(target)}
               </h3>
-              {SHIPPING_OPTIONS.map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => void handleCarrierChange(target, opt)}
-                  className="w-full p-3 rounded-xl border border-slate-200 text-left text-sm font-semibold text-slate-800"
-                >
-                  {opt}
-                </button>
-              ))}
+              {shippingOptions.length === 0 ? (
+                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5">
+                  No hay métodos de envío activos. Configúralos en Ajustes → Envíos y plazos.
+                </p>
+              ) : (
+                shippingOptions.map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => void handleCarrierChange(target, opt)}
+                    className="w-full p-3 rounded-xl border border-slate-200 text-left text-sm font-semibold text-slate-800"
+                  >
+                    {opt}
+                  </button>
+                ))
+              )}
             </div>
           </div>
         );
@@ -3134,16 +3142,22 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => e.stopPropagation()}
               >
-                {SHIPPING_OPTIONS.map((opt) => (
-                  <button
-                    key={opt}
-                    type="button"
-                    onClick={() => void handleCarrierChange(targetOrder, opt)}
-                    className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    {opt}
-                  </button>
-                ))}
+                {shippingOptions.length === 0 ? (
+                  <div className="px-3.5 py-2 text-[11px] text-amber-700 leading-snug">
+                    Sin envíos activos. Configura en Ajustes → Envíos y plazos.
+                  </div>
+                ) : (
+                  shippingOptions.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => void handleCarrierChange(targetOrder, opt)}
+                      className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      {opt}
+                    </button>
+                  ))
+                )}
                 {currCarrier && (
                   <button
                     type="button"

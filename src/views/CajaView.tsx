@@ -496,11 +496,17 @@ export const CajaView: React.FC<CajaViewProps> = ({
     });
   }, [allCustomers, customerSearch]);
 
-  // Payment methods: unified helper combining manualMethods, onlinePaymentEnabled, legacy paymentMethods, and fallback list
+  // Payment methods: canonical source from settings.paymentConfig (manualMethods + Mercado Pago when connected)
   const paymentMethods = useMemo(
     () => getMergedPaymentOptions(settings),
-    [settings.paymentConfig, settings.paymentMethods]
+    [settings.paymentConfig]
   );
+
+  useEffect(() => {
+    if (selectedPaymentMethod && !paymentMethods.includes(selectedPaymentMethod)) {
+      setSelectedPaymentMethod('');
+    }
+  }, [paymentMethods, selectedPaymentMethod]);
 
   // Available catalog products filtered by search (name, category, id, sku, barcode, variant option sku/barcode)
   const visibleProducts = useMemo(() => {
@@ -2089,28 +2095,34 @@ export const CajaView: React.FC<CajaViewProps> = ({
               </div>
 
               <div className="max-h-56 overflow-y-auto pr-1 space-y-0.5">
-                {paymentMethods.map((method) => {
-                  const isSelected = selectedPaymentMethod === method;
-                  return (
-                    <button
-                      key={method}
-                      type="button"
-                      onClick={() => {
-                        setSelectedPaymentMethod(method);
-                        setActivePopover(null);
-                        setPaymentInfoOpen(false);
-                      }}
-                      className={`w-full px-2.5 py-2 rounded-xl text-left text-[13.5px] flex items-center justify-between cursor-pointer transition-colors ${
-                        isSelected
-                          ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                          : 'text-slate-900 hover:bg-slate-50 font-medium'
-                      }`}
-                    >
-                      <span>{method}</span>
-                      {isSelected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />}
-                    </button>
-                  );
-                })}
+                {paymentMethods.length === 0 ? (
+                  <div className="px-2.5 py-3 rounded-xl bg-amber-50/80 border border-amber-200/80 text-[12px] text-amber-900">
+                    No tienes métodos de pago activos. Activa al menos uno para cobrar desde Caja.
+                  </div>
+                ) : (
+                  paymentMethods.map((method) => {
+                    const isSelected = selectedPaymentMethod === method;
+                    return (
+                      <button
+                        key={method}
+                        type="button"
+                        onClick={() => {
+                          setSelectedPaymentMethod(method);
+                          setActivePopover(null);
+                          setPaymentInfoOpen(false);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-xl text-left text-[13.5px] flex items-center justify-between cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                            : 'text-slate-900 hover:bg-slate-50 font-medium'
+                        }`}
+                      >
+                        <span>{method}</span>
+                        {isSelected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />}
+                      </button>
+                    );
+                  })
+                )}
               </div>
 
               <div className="mt-2 pt-2.5 border-t border-slate-100">

@@ -167,7 +167,6 @@ export default function App() {
     sellerActive: true,
     showCampaignsModule: true,
     showMiWebModule: true,
-    showCommentsModule: false,
   });
   const [campaignQuickAction, setCampaignQuickAction] = useState<{
     kind: 'new_campaign' | 'new_automation' | 'sync_meta' | null;
@@ -235,7 +234,6 @@ export default function App() {
       sellerActive: true,
       showCampaignsModule: true,
       showMiWebModule: true,
-      showCommentsModule: false,
     });
   };
 
@@ -666,11 +664,8 @@ export default function App() {
       { table: 'store_visits', filter: `storeId=eq.${storeId}` },
       { table: 'categories', filter: `storeId=eq.${storeId}` },
       { table: 'stores', filter: `id=eq.${storeId}` },
-      { table: 'store_payment_methods', filter: `storeId=eq.${storeId}` },
       { table: 'day_schedules', filter: `storeId=eq.${storeId}` },
       { table: 'time_ranges' },
-      { table: 'coupons', filter: `storeId=eq.${storeId}` },
-      { table: 'order_fields', filter: `storeId=eq.${storeId}` },
       { table: 'shipping_zones', filter: `storeId=eq.${storeId}` },
       { table: 'shipping_delivery_types' },
       { table: 'store_payment_configs', filter: `storeId=eq.${storeId}` },

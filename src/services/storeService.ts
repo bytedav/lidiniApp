@@ -3,8 +3,6 @@ import { authRedirectUrl } from './authRedirect';
 import { 
   Product, 
   StoreSettings, 
-  OrderField, 
-  Coupon, 
   DaySchedule, 
   DayOfWeek, 
   DayScheduleMode, 
@@ -15,19 +13,12 @@ import {
   OrderPaymentCondition,
   OrderHistoryEntry,
   StoreVisit,
-  PaymentMethodsConfig,
   StoreCustomer,
   CajaOrderFieldsConfig
 } from '../types';
 import { 
   getStoreDataBySlug, 
   initialSettings, 
-  initialOrderFields, 
-  ensureDefaultOrderFields,
-  resolveSystemKey,
-  resolveOrderFieldOptions,
-  initialPaymentMethods, 
-  initialCoupons, 
   initialMinOrder, 
   initialSchedule,
   normalizeBusinessHoursSchedule,
@@ -86,10 +77,6 @@ function cleanLegacyMockOrders(ords: Order[]): Order[] {
 
 function cleanLegacyMockTransactions(txs: BalanceTransaction[]): BalanceTransaction[] {
   return (txs || []).filter((t) => t && typeof t === 'object' && t.id);
-}
-
-function cleanLegacyMockCoupons(coups: Coupon[]): Coupon[] {
-  return (coups || []).filter((c) => c && typeof c === 'object' && c.code);
 }
 
 // ----------------------------------------------------------------------------
@@ -982,9 +969,6 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
       delivery: storeRow.minOrderDelivery != null ? Number(storeRow.minOrderDelivery) : undefined,
     },
-    paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
-    orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
-    coupons: JSON.parse(JSON.stringify(initialCoupons)),
     targetAudience: storeRow.targetAudience ?? '',
     websiteUrl: storeRow.websiteUrl ?? '',
     lastPublishedAt: storeRow.lastPublishedAt ?? '',
@@ -1023,7 +1007,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
   };
 
   if (storeRow.paymentConfig && typeof storeRow.paymentConfig === 'object') {
-    const defaults = createDefaultPaymentPageConfig(baseSettings.paymentMethods);
+    const defaults = createDefaultPaymentPageConfig();
     const rawPc = storeRow.paymentConfig as any;
     baseSettings.paymentConfig = {
       ...defaults,
@@ -1049,104 +1033,8 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
 
   baseSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(storeRow.schedules);
 
-  if (storeRow.paymentMethods && Array.isArray(storeRow.paymentMethods) && storeRow.paymentMethods.length > 0) {
-    const pmConfig: PaymentMethodsConfig = { ...baseSettings.paymentMethods };
-    for (const pm of storeRow.paymentMethods) {
-      const adjOption = pm.adjustmentOption === 'descuento' ? 'Descuento' : pm.adjustmentOption === 'recargo' ? 'Recargo' : 'Ninguna opción';
-      const adjUnit = pm.adjustmentUnit === 'porcentaje' ? '%' : 'S/';
-
-      if (pm.methodKey === 'cash' && pmConfig.cash) {
-        pmConfig.cash = {
-          ...pmConfig.cash,
-          isActive: pm.isActive,
-          instructions: pm.instructions || pmConfig.cash.instructions,
-          fieldConfig: {
-            option: adjOption,
-            unit: adjUnit,
-            amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
-            clientNote: pm.clientNote || '',
-          },
-        };
-      } else if (pm.methodKey === 'transfer' && pmConfig.transfer) {
-        pmConfig.transfer = {
-          ...pmConfig.transfer,
-          isActive: pm.isActive,
-          bankName: pm.bankName || pmConfig.transfer.bankName,
-          accountHolder: pm.accountHolder || pmConfig.transfer.accountHolder,
-          accountNumber: pm.accountNumber || pmConfig.transfer.accountNumber,
-          cciOrAlias: pm.cciOrAlias || pmConfig.transfer.cciOrAlias,
-          fieldConfig: {
-            option: adjOption,
-            unit: adjUnit,
-            amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
-            clientNote: pm.clientNote || '',
-          },
-        };
-      } else if (pm.methodKey === 'coordinate' && pmConfig.coordinate) {
-        pmConfig.coordinate = {
-          ...pmConfig.coordinate,
-          isActive: pm.isActive,
-          instructions: pm.instructions || pmConfig.coordinate.instructions,
-          fieldConfig: {
-            option: adjOption,
-            unit: adjUnit,
-            amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
-            clientNote: pm.clientNote || '',
-          },
-        };
-      } else if (pm.methodKey === 'yapePlin' && pmConfig.yapePlin) {
-        pmConfig.yapePlin = {
-          ...pmConfig.yapePlin,
-          isActive: pm.isActive,
-          phone: pm.phone || pmConfig.yapePlin.phone,
-          holderName: pm.accountHolder || pm.holderName || pmConfig.yapePlin.holderName,
-          fieldConfig: {
-            option: adjOption,
-            unit: adjUnit,
-            amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
-            clientNote: pm.clientNote || '',
-          },
-        };
-      }
-    }
-    baseSettings.paymentMethods = pmConfig;
-  }
-
   if (!baseSettings.paymentConfig) {
-    baseSettings.paymentConfig = createDefaultPaymentPageConfig(baseSettings.paymentMethods);
-  }
-
-  if (storeRow.orderFields && Array.isArray(storeRow.orderFields) && storeRow.orderFields.length > 0) {
-    baseSettings.orderFields = ensureDefaultOrderFields(
-      storeRow.orderFields.map((f: any) => ({
-        id: f.id,
-        systemKey: resolveSystemKey(f),
-        name: f.name,
-        isActive: f.isActive,
-        isRequired: f.isRequired,
-        description: f.description || '',
-        clientNote: f.clientNote || '',
-        type: f.type || 'text',
-        options: f.options || [],
-        optionNotes: f.optionNotes || [],
-        shippingService: f.shippingService || undefined,
-        fixedShippingCost: f.fixedShippingCost != null ? Number(f.fixedShippingCost) : undefined,
-      }))
-    );
-  }
-
-  if (storeRow.coupons && Array.isArray(storeRow.coupons) && storeRow.coupons.length > 0) {
-    baseSettings.coupons = storeRow.coupons.map((c: any) => ({
-      id: c.id,
-      code: c.code,
-      title: c.title || '',
-      description: c.description || '',
-      type: c.type || 'percentage',
-      value: Number(c.value),
-      minPurchase: c.minPurchase ? Number(c.minPurchase) : 0,
-      expirationDate: c.expirationDate || '',
-      isActive: c.isActive,
-    }));
+    baseSettings.paymentConfig = createDefaultPaymentPageConfig();
   }
 
   const products: Product[] = (storeRow.products || []).map((p: any) => ({
@@ -1441,9 +1329,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
       pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
       delivery: storeRow.minOrderDelivery != null ? Number(storeRow.minOrderDelivery) : undefined,
     },
-    paymentMethods: JSON.parse(JSON.stringify(initialPaymentMethods)),
-    orderFields: JSON.parse(JSON.stringify(initialOrderFields)),
-    coupons: JSON.parse(JSON.stringify(initialCoupons)),
     targetAudience: storeRow.targetAudience ?? '',
     websiteUrl: storeRow.websiteUrl ?? '',
     lastPublishedAt: storeRow.lastPublishedAt ?? '',
@@ -1534,118 +1419,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         .eq('storeId', storeId);
 
       resolvedSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(schedData);
-
-      const { data: pmData } = await supabase
-        .from('store_payment_methods')
-        .select('*')
-        .eq('storeId', storeId);
-
-      if (pmData && pmData.length > 0) {
-        const pmConfig: PaymentMethodsConfig = { ...resolvedSettings.paymentMethods };
-        for (const pm of pmData) {
-          const adjOption = pm.adjustmentOption === 'descuento' ? 'Descuento' : pm.adjustmentOption === 'recargo' ? 'Recargo' : 'Ninguna opción';
-          const adjUnit = pm.adjustmentUnit === 'porcentaje' ? '%' : 'S/';
-
-          if (pm.methodKey === 'cash' && pmConfig.cash) {
-            pmConfig.cash = {
-              ...pmConfig.cash,
-              isActive: pm.isActive,
-              instructions: pm.instructions || pmConfig.cash.instructions,
-              fieldConfig: {
-                option: adjOption,
-                unit: adjUnit,
-                amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
-                clientNote: pm.clientNote || '',
-              },
-            };
-          } else if (pm.methodKey === 'transfer' && pmConfig.transfer) {
-            pmConfig.transfer = {
-              ...pmConfig.transfer,
-              isActive: pm.isActive,
-              bankName: pm.bankName || pmConfig.transfer.bankName,
-              accountHolder: pm.accountHolder || pmConfig.transfer.accountHolder,
-              accountNumber: pm.accountNumber || pmConfig.transfer.accountNumber,
-              cciOrAlias: pm.cciOrAlias || pmConfig.transfer.cciOrAlias,
-              fieldConfig: {
-                option: adjOption,
-                unit: adjUnit,
-                amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
-                clientNote: pm.clientNote || '',
-              },
-            };
-          } else if (pm.methodKey === 'coordinate' && pmConfig.coordinate) {
-            pmConfig.coordinate = {
-              ...pmConfig.coordinate,
-              isActive: pm.isActive,
-              instructions: pm.instructions || pmConfig.coordinate.instructions,
-              fieldConfig: {
-                option: adjOption,
-                unit: adjUnit,
-                amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
-                clientNote: pm.clientNote || '',
-              },
-            };
-          } else if (pm.methodKey === 'yapePlin' && pmConfig.yapePlin) {
-            pmConfig.yapePlin = {
-              ...pmConfig.yapePlin,
-              isActive: pm.isActive,
-              phone: pm.phone || pmConfig.yapePlin.phone,
-              holderName: pm.accountHolder || pm.holderName || pmConfig.yapePlin.holderName,
-              fieldConfig: {
-                option: adjOption,
-                unit: adjUnit,
-                amount: pm.adjustmentAmount != null ? String(pm.adjustmentAmount) : '',
-                clientNote: pm.clientNote || '',
-              },
-            };
-          }
-        }
-        resolvedSettings.paymentMethods = pmConfig;
-      }
-
-      const { data: fieldsData } = await supabase
-        .from('order_fields')
-        .select('*')
-        .eq('storeId', storeId)
-        .order('sortOrder', { ascending: true });
-
-      if (fieldsData && fieldsData.length > 0) {
-        resolvedSettings.orderFields = ensureDefaultOrderFields(
-          fieldsData.map((f) => ({
-            id: f.id,
-            systemKey: resolveSystemKey(f),
-            name: f.name,
-            isActive: f.isActive,
-            isRequired: f.isRequired,
-            description: f.description || '',
-            clientNote: f.clientNote || '',
-            type: f.type || 'text',
-            options: f.options || [],
-            optionNotes: f.optionNotes || [],
-            shippingService: f.shippingService || undefined,
-            fixedShippingCost: f.fixedShippingCost != null ? Number(f.fixedShippingCost) : undefined,
-          }))
-        );
-      }
-
-      const { data: couponsData } = await supabase
-        .from('coupons')
-        .select('*')
-        .eq('storeId', storeId);
-
-      if (couponsData && couponsData.length > 0) {
-        resolvedSettings.coupons = couponsData.map((c) => ({
-          id: c.id,
-          code: c.code,
-          title: c.title || '',
-          description: c.description || '',
-          type: c.type || 'percentage',
-          value: Number(c.value),
-          minPurchase: c.minPurchase ? Number(c.minPurchase) : 0,
-          expirationDate: c.expirationDate || '',
-          isActive: c.isActive,
-        }));
-      }
 
       const [{ data: subData }, { data: plansRows }] = await Promise.all([
         supabase
@@ -1771,16 +1544,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
       resolvedTransactions = cleanLegacyMockTransactions(resolvedTransactions);
       resolvedOrders = cleanLegacyMockOrders(resolvedOrders);
 
-      if (!resolvedSettings.orderFields || resolvedSettings.orderFields.length === 0) {
-        resolvedSettings.orderFields = JSON.parse(JSON.stringify(initialOrderFields));
-      }
       resolvedSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(resolvedSettings.businessHoursSchedule);
-      if (!resolvedSettings.paymentMethods) {
-        resolvedSettings.paymentMethods = JSON.parse(JSON.stringify(initialPaymentMethods));
-      }
-      if (!resolvedSettings.coupons) {
-        resolvedSettings.coupons = JSON.parse(JSON.stringify(initialCoupons));
-      }
       if (!resolvedSettings.minOrder) {
         resolvedSettings.minOrder = JSON.parse(JSON.stringify(initialMinOrder));
       }
@@ -1875,7 +1639,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         }
 
         if (spcData || (Array.isArray(smData) && smData.length > 0)) {
-          const defaults = createDefaultPaymentPageConfig(resolvedSettings.paymentMethods);
+          const defaults = createDefaultPaymentPageConfig();
           resolvedSettings.paymentConfig = {
             ...defaults,
             ...(spcData || {}),
@@ -1894,7 +1658,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
       } catch {}
 
       if (!resolvedSettings.paymentConfig) {
-        resolvedSettings.paymentConfig = createDefaultPaymentPageConfig(resolvedSettings.paymentMethods);
+        resolvedSettings.paymentConfig = createDefaultPaymentPageConfig();
       }
 
       let resolvedCustomers: StoreCustomer[] = [];
@@ -2143,164 +1907,6 @@ export async function syncStoreSettingsToSupabase(
               throw new Error(serverErrorMsg || 'No tienes permisos activos para actualizar esta tienda. Inicia sesión nuevamente.');
             }
           })()
-        );
-      }
-
-      if (updatedSettings.paymentMethods) {
-        const pm = updatedSettings.paymentMethods;
-        const pmRows: Record<string, any>[] = [];
-
-        if (pm.cash) {
-          const isCashActive = pm.cash.isActive ?? true;
-          const cashOpt = isCashActive ? (pm.cash.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.cash.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-          const cashAmt = isCashActive && cashOpt !== 'ninguna_opcion' && pm.cash.fieldConfig?.amount != null && String(pm.cash.fieldConfig.amount).trim() !== '' ? Number(pm.cash.fieldConfig.amount) : null;
-          const cashNote = isCashActive ? (pm.cash.fieldConfig?.clientNote || '') : '';
-          pmRows.push({
-            storeId,
-            methodKey: 'cash',
-            name: 'Efectivo',
-            isActive: isCashActive,
-            instructions: isCashActive ? (pm.cash.instructions || null) : null,
-            adjustmentOption: cashOpt,
-            adjustmentUnit: pm.cash.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-            adjustmentAmount: cashAmt,
-            clientNote: cashNote,
-          });
-        }
-
-        if (pm.transfer) {
-          const isTransferActive = pm.transfer.isActive ?? true;
-          const transferOpt = isTransferActive ? (pm.transfer.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.transfer.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-          const transferAmt = isTransferActive && transferOpt !== 'ninguna_opcion' && pm.transfer.fieldConfig?.amount != null && String(pm.transfer.fieldConfig.amount).trim() !== '' ? Number(pm.transfer.fieldConfig.amount) : null;
-          const transferNote = isTransferActive ? (pm.transfer.fieldConfig?.clientNote || '') : '';
-          pmRows.push({
-            storeId,
-            methodKey: 'transfer',
-            name: 'Transferencia',
-            isActive: isTransferActive,
-            bankName: isTransferActive ? (pm.transfer.bankName || null) : null,
-            accountHolder: isTransferActive ? (pm.transfer.accountHolder || null) : null,
-            accountNumber: isTransferActive ? (pm.transfer.accountNumber || null) : null,
-            cciOrAlias: isTransferActive ? (pm.transfer.cciOrAlias || null) : null,
-            adjustmentOption: transferOpt,
-            adjustmentUnit: pm.transfer.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-            adjustmentAmount: transferAmt,
-            clientNote: transferNote,
-          });
-        }
-
-        if (pm.coordinate) {
-          const isCoordActive = pm.coordinate.isActive ?? true;
-          const coordOpt = isCoordActive ? (pm.coordinate.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.coordinate.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-          const coordAmt = isCoordActive && coordOpt !== 'ninguna_opcion' && pm.coordinate.fieldConfig?.amount != null && String(pm.coordinate.fieldConfig.amount).trim() !== '' ? Number(pm.coordinate.fieldConfig.amount) : null;
-          const coordNote = isCoordActive ? (pm.coordinate.fieldConfig?.clientNote || '') : '';
-          pmRows.push({
-            storeId,
-            methodKey: 'coordinate',
-            name: 'A coordinar',
-            isActive: isCoordActive,
-            instructions: isCoordActive ? (pm.coordinate.instructions || null) : null,
-            adjustmentOption: coordOpt,
-            adjustmentUnit: pm.coordinate.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-            adjustmentAmount: coordAmt,
-            clientNote: coordNote,
-          });
-        }
-
-        if (pm.yapePlin) {
-          const isYapeActive = pm.yapePlin.isActive ?? true;
-          const yapeOpt = isYapeActive ? (pm.yapePlin.fieldConfig?.option === 'Descuento' ? 'descuento' : pm.yapePlin.fieldConfig?.option === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-          const yapeAmt = isYapeActive && yapeOpt !== 'ninguna_opcion' && pm.yapePlin.fieldConfig?.amount != null && String(pm.yapePlin.fieldConfig.amount).trim() !== '' ? Number(pm.yapePlin.fieldConfig.amount) : null;
-          const yapeNote = isYapeActive ? (pm.yapePlin.fieldConfig?.clientNote || '') : '';
-          pmRows.push({
-            storeId,
-            methodKey: 'yapePlin',
-            name: 'Yape / Plin',
-            isActive: isYapeActive,
-            phone: isYapeActive ? (pm.yapePlin.phone || null) : null,
-            accountHolder: isYapeActive ? (pm.yapePlin.holderName || null) : null,
-            adjustmentOption: yapeOpt,
-            adjustmentUnit: pm.yapePlin.fieldConfig?.unit === '%' ? 'porcentaje' : 'dolar',
-            adjustmentAmount: yapeAmt,
-            clientNote: yapeNote,
-          });
-        }
-
-        if (pmRows.length > 0) {
-          fallbackTasks.push(
-            Promise.resolve(supabase.from('store_payment_methods').upsert(pmRows, { onConflict: 'storeId,methodKey' }))
-          );
-        }
-      }
-
-      if (updatedSettings.orderFields && Array.isArray(updatedSettings.orderFields)) {
-        fallbackTasks.push(
-          (async () => {
-            const incoming = updatedSettings.orderFields!;
-            const rows = incoming.map((f, i) => {
-              const sysKey = resolveSystemKey(f);
-              const row: Record<string, unknown> = {
-                storeId,
-                name: f.name,
-                isActive: f.isActive ?? true,
-                isRequired: f.isRequired ?? false,
-                description: f.description || '',
-                clientNote: f.clientNote || '',
-                type: f.type || 'text',
-                options: resolveOrderFieldOptions({ ...f, systemKey: sysKey }),
-                optionNotes: f.optionNotes || [],
-                shippingService: sysKey === 'entrega' ? (f.shippingService || 'costo-fijo') : null,
-                fixedShippingCost:
-                  sysKey === 'entrega' && (f.shippingService || 'costo-fijo') === 'costo-fijo'
-                    ? String(Number(f.fixedShippingCost) || 0)
-                    : null,
-                systemKey: sysKey,
-                sortOrder: i,
-              };
-              if (!sysKey) row.id = f.id || (globalThis.crypto as Crypto).randomUUID();
-              return row;
-            });
-
-            const sys = rows.filter((r) => r.systemKey);
-            const custom = rows.filter((r) => !r.systemKey);
-            const keepIds = custom.map((r) => String(r.id));
-
-            const [{ error: sysErr }, { error: customErr }, { data: existing }] = await Promise.all([
-              sys.length > 0 ? supabase.from('order_fields').upsert(sys, { onConflict: 'storeId,systemKey' }) : Promise.resolve({ error: null }),
-              custom.length > 0 ? supabase.from('order_fields').upsert(custom, { onConflict: 'id' }) : Promise.resolve({ error: null }),
-              supabase.from('order_fields').select('id, name, systemKey').eq('storeId', storeId),
-            ]);
-
-            if (sysErr) throw new Error(`No se pudieron guardar los campos base: ${sysErr.message}`);
-            if (customErr) throw new Error(`No se pudieron guardar los campos adicionales: ${customErr.message}`);
-
-            const toDelete = (existing || []).filter((r: any) => !resolveSystemKey(r) && !keepIds.includes(r.id)).map((r: any) => r.id);
-            if (toDelete.length > 0) {
-              await supabase.from('order_fields').delete().eq('storeId', storeId).in('id', toDelete);
-            }
-          })()
-        );
-      }
-
-      if (updatedSettings.coupons && Array.isArray(updatedSettings.coupons) && updatedSettings.coupons.length > 0) {
-        fallbackTasks.push(
-          Promise.resolve(
-            supabase.from('coupons').upsert(
-              updatedSettings.coupons.map((c) => ({
-                id: c.id || `coup_${Date.now()}_${c.code}`,
-                storeId,
-                code: c.code,
-                title: c.title || '',
-                description: c.description || '',
-                type: c.type || 'percentage',
-                value: String(c.value),
-                minPurchase: c.minPurchase ? String(c.minPurchase) : '0',
-                expirationDate: c.expirationDate || null,
-                isActive: c.isActive ?? true,
-              })),
-              { onConflict: 'id' }
-            )
-          )
         );
       }
 
@@ -2810,94 +2416,6 @@ export async function toggleStoreDisabledStatus(
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al actualizar estado' };
-  }
-}
-
-export async function updateStorePaymentMethodInSupabase(
-  storeSlug: string,
-  methodKey: 'cash' | 'transfer' | 'coordinate' | 'yapePlin',
-  fields: any
-): Promise<{ success: boolean; error?: string }> {
-  try {
-    const cleanSlug = (storeSlug || '').toLowerCase().trim();
-    const isAct = fields.isActive ?? true;
-    const optionLabel =
-      fields.adjustmentOption === 'Descuento' || fields.adjustmentOption === 'descuento'
-        ? 'Descuento'
-        : fields.adjustmentOption === 'Recargo' || fields.adjustmentOption === 'recargo'
-        ? 'Recargo'
-        : 'Ninguna opción';
-    const unitLabel = fields.adjustmentUnit === 'porcentaje' || fields.adjustmentUnit === '%' ? '%' : 'S/';
-
-    try {
-      const srvRes = await fetchWithAuthRetry('/api/store/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          storeSlug: cleanSlug,
-          settings: {
-            paymentMethods: {
-              [methodKey]: {
-                ...fields,
-                isActive: isAct,
-                holderName: fields.holderName || fields.accountHolder || undefined,
-                accountHolder: fields.accountHolder || fields.holderName || undefined,
-                fieldConfig: fields.fieldConfig || {
-                  option: optionLabel,
-                  unit: unitLabel,
-                  amount: fields.adjustmentAmount != null ? String(fields.adjustmentAmount) : '',
-                  clientNote: fields.clientNote || '',
-                },
-              },
-            },
-          },
-        }),
-      });
-      const srvData = await srvRes.json().catch(() => null);
-      if (srvRes.ok && srvData?.success) {
-        return { success: true };
-      }
-      if (srvRes.status >= 400 && srvRes.status < 500 && srvRes.status !== 401 && srvRes.status !== 404 && srvData?.error) {
-        return { success: false, error: srvData.error };
-      }
-    } catch {}
-
-    const store = await resolveStoreRecord(storeSlug);
-    if (!store?.id) {
-      return { success: false, error: 'Tienda no encontrada' };
-    }
-
-    const adjOpt = isAct ? (fields.adjustmentOption === 'Descuento' ? 'descuento' : fields.adjustmentOption === 'Recargo' ? 'recargo' : 'ninguna_opcion') : 'ninguna_opcion';
-    const adjAmt = isAct && adjOpt !== 'ninguna_opcion' && fields.adjustmentAmount != null && fields.adjustmentAmount !== '' ? Number(fields.adjustmentAmount) : null;
-
-    const payload: Record<string, any> = {
-      storeId: store.id,
-      methodKey,
-      name: methodKey === 'cash' ? 'Efectivo' : methodKey === 'transfer' ? 'Transferencia' : methodKey === 'yapePlin' ? 'Yape / Plin' : 'A coordinar',
-      isActive: isAct,
-      instructions: isAct ? (fields.instructions || null) : null,
-      bankName: isAct ? (fields.bankName || null) : null,
-      accountHolder: isAct ? (fields.accountHolder || fields.holderName || null) : null,
-      accountNumber: isAct ? (fields.accountNumber || null) : null,
-      cciOrAlias: isAct ? (fields.cciOrAlias || null) : null,
-      phone: isAct ? (fields.phone || null) : null,
-      adjustmentOption: adjOpt,
-      adjustmentUnit: fields.adjustmentUnit || 'dolar',
-      adjustmentAmount: adjAmt,
-      clientNote: isAct ? (fields.clientNote || '') : '',
-    };
-
-    const { error } = await supabase
-      .from('store_payment_methods')
-      .upsert(payload, { onConflict: 'storeId,methodKey' });
-
-    if (error) {
-      return { success: false, error: error.message };
-    }
-
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error al guardar medio de pago' };
   }
 }
 

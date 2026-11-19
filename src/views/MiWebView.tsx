@@ -46,7 +46,6 @@ import {
   generateMiWebAiFillApi,
   publishMiWebApi,
   saveMiWebCategoriesApi,
-  updateMiWebOrderFieldApi,
 } from '../services/miWebService';
 import { uploadImageToR2 } from '../services/r2Service';
 import { notifyAction } from '../components/ActionToast';
@@ -210,7 +209,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [mobilePuckOpen, setMobilePuckOpen] = useState<boolean>(false);
   const [puckSessionKey, setPuckSessionKey] = useState<number>(0);
   const [liveDbContext, setLiveDbContext] = useState<MiWebLiveDbContext | null>(null);
-  const [savingFieldId, setSavingFieldId] = useState<string | null>(null);
   const [settingsDrill, setSettingsDrill] = useState<SettingsDrill>(null);
   const [fontTarget, setFontTarget] = useState<'title' | 'body'>('title');
   const [isReadinessOpen, setIsReadinessOpen] = useState(false);
@@ -330,32 +328,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       savedTemplates: (prev.savedTemplates || []).filter((t) => t.id !== templateId),
     }));
     notifyAction('Plantilla eliminada');
-  };
-
-  const handleToggleOrderFieldDb = async (
-    fieldId: string,
-    patch: { isActive?: boolean; isRequired?: boolean }
-  ) => {
-    const slug = settings.username;
-    if (!slug) return;
-    setSavingFieldId(fieldId);
-    try {
-      const res = await updateMiWebOrderFieldApi({
-        storeSlug: slug,
-        fieldId,
-        ...patch,
-      });
-      if (res.success && res.orderFields) {
-        setLiveDbContext((prev) =>
-          prev ? { ...prev, orderFields: res.orderFields! } : prev
-        );
-        notifyAction('Campo de pedido actualizado en BD');
-      } else {
-        notifyAction(res.error || 'No se pudo actualizar el campo.', 'error');
-      }
-    } finally {
-      setSavingFieldId(null);
-    }
   };
 
   const pendingChangesCount = useMemo(() => {
@@ -1766,16 +1738,19 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </div>
           </div>
 
-          {/* Cupones y Campos de Pedido conectados a BD */}
+          {/* Cupones y fuentes canónicas de Checkout en BD */}
           <div className="space-y-2.5">
             <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              Carrito y campos del pedido (BD)
+              Carrito y datos de pedido (BD)
             </p>
             <div className="p-3 rounded-xl border border-slate-200 bg-white flex items-center justify-between gap-2">
               <div>
                 <p className="font-bold text-[12px]">Cupones en el carrito</p>
                 <p className="text-[11px] text-slate-500">
-                  Permite canjear los {liveDbContext?.coupons.activeCount ?? 0} cupones activos en BD
+                  Permite canjear los{' '}
+                  {liveDbContext?.promotions.codes.length ??
+                    (settings.promotions || []).filter((p) => p.isActive && p.code).length}{' '}
+                  códigos promocionales activos en BD
                 </p>
               </div>
               <EmeraldSwitch
@@ -1791,46 +1766,31 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
             <div className="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
               <div className="flex items-center justify-between">
-                <p className="font-bold text-[12px]">Campos de &quot;Completa tu pedido&quot;</p>
+                <p className="font-bold text-[12px]">Fuentes conectadas a &quot;Completa tu pedido&quot;</p>
                 <span className="text-[10px] font-semibold text-[#164e43] bg-[#ecfdf5] px-1.5 py-0.5 rounded">
                   Tiempo real BD
                 </span>
               </div>
-              <div className="space-y-1.5">
-                {(liveDbContext?.orderFields || settings.orderFields || []).map((field) => {
-                  const isBusy = savingFieldId === field.id;
-                  return (
-                    <div
-                      key={field.id}
-                      className="flex items-center justify-between gap-2 py-1.5 border-t border-slate-100 first:border-t-0"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[12px] font-semibold text-slate-800 truncate">
-                          {field.name}
-                        </p>
-                        <button
-                          type="button"
-                          disabled={isBusy || !field.isActive}
-                          onClick={() =>
-                            handleToggleOrderFieldDb(field.id, { isRequired: !field.isRequired })
-                          }
-                          className={`text-[10.5px] font-semibold cursor-pointer disabled:opacity-40 ${
-                            field.isRequired ? 'text-red-600' : 'text-slate-400'
-                          }`}
-                        >
-                          {field.isRequired ? '* Obligatorio (clic para cambiar)' : 'Opcional (clic para cambiar)'}
-                        </button>
-                      </div>
-                      <EmeraldSwitch
-                        checked={field.isActive}
-                        disabled={isBusy}
-                        label={`Activar campo ${field.name}`}
-                        onChange={(v) => handleToggleOrderFieldDb(field.id, { isActive: v })}
-                      />
-                    </div>
-                  );
-                })}
+              <div className="space-y-1.5 text-[11.5px] text-slate-600">
+                <div className="flex items-center justify-between py-1 border-t border-slate-100">
+                  <span>Zonas y métodos de entrega</span>
+                  <span className="font-bold text-slate-800">
+                    {liveDbContext?.shipping.zonesCount ??
+                      (settings.shippingZones || []).filter((z) => z.isActive).length}{' '}
+                    zonas · {liveDbContext?.shipping.deliveryTypesCount ?? 0} modalidades
+                  </span>
+                </div>
+                <div className="flex items-center justify-between py-1 border-t border-slate-100">
+                  <span>Métodos de pago activos</span>
+                  <span className="font-bold text-slate-800">
+                    {liveDbContext?.payments.activeMethodsCount ??
+                      (settings.paymentConfig?.manualMethods || []).filter((m) => m.isActive).length}
+                  </span>
+                </div>
               </div>
+              <p className="text-[10.5px] text-slate-500 leading-snug pt-1">
+                Los métodos de entrega, campos solicitados al cliente y medios de pago se sincronizan automáticamente desde Ajustes → Envíos y plazos y Ajustes → Métodos de pago.
+              </p>
             </div>
           </div>
         </div>

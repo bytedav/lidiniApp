@@ -97,32 +97,6 @@ export async function fetchMiWebLiveContextApi(storeSlug: string): Promise<{
   }
 }
 
-export async function updateMiWebOrderFieldApi(payload: {
-  storeSlug: string;
-  fieldId: string;
-  isActive?: boolean;
-  isRequired?: boolean;
-}): Promise<{
-  success: boolean;
-  orderFields?: MiWebLiveDbContext['orderFields'];
-  error?: string;
-}> {
-  try {
-    const res = await fetchWithAuthRetry('/api/mi-web/order-fields', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data?.success) {
-      return { success: false, error: data?.error || 'No se pudo actualizar el campo.' };
-    }
-    return { success: true, orderFields: data.orderFields };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error de red al actualizar campo.' };
-  }
-}
-
 export interface MiWebAiFillResult {
   announcementText: string;
   coverTitle: string;
