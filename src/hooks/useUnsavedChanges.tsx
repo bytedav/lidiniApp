@@ -25,7 +25,7 @@ interface UnsavedChangesContextValue {
    * Ejecuta `proceed` de inmediato si no hay cambios pendientes;
    * si los hay, muestra el modal y ejecuta `proceed` solo si el usuario guarda o descarta.
    */
-  requestLeave: (proceed: () => void) => void;
+  requestLeave: (proceed: () => void, onCancel?: () => void) => void;
   hasUnsavedChanges: () => boolean;
 }
 
@@ -33,7 +33,7 @@ const UnsavedChangesContext = createContext<UnsavedChangesContextValue | null>(n
 
 export const UnsavedChangesProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const guardsRef = useRef<Map<string, UnsavedGuard>>(new Map());
-  const [pending, setPending] = useState<{ proceed: () => void } | null>(null);
+  const [pending, setPending] = useState<{ proceed: () => void; onCancel?: () => void } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
 
@@ -48,12 +48,12 @@ export const UnsavedChangesProvider: React.FC<{ children: React.ReactNode }> = (
 
   const hasUnsavedChanges = useCallback(() => dirtyGuards().length > 0, []);
 
-  const requestLeave = useCallback((proceed: () => void) => {
+  const requestLeave = useCallback((proceed: () => void, onCancel?: () => void) => {
     if (dirtyGuards().length === 0) {
       proceed();
       return;
     }
-    setPending({ proceed });
+    setPending({ proceed, onCancel });
   }, []);
 
   // Aviso nativo del navegador al cerrar pestaña / recargar con cambios sin guardar.
@@ -68,8 +68,11 @@ export const UnsavedChangesProvider: React.FC<{ children: React.ReactNode }> = (
   }, []);
 
   const handleStay = useCallback(() => {
-    if (!isSavingRef.current) setPending(null);
-  }, []);
+    if (isSavingRef.current) return;
+    const current = pending;
+    setPending(null);
+    current?.onCancel?.();
+  }, [pending]);
 
   const handleDiscard = useCallback(() => {
     const current = pending;

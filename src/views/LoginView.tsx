@@ -7,6 +7,7 @@ import {
   completePendingStoreRegistration
 } from '../services/storeService';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { ADMIN_BASE, extractSafeAdminNext } from '../routing/dashboardRoutes';
 
 interface LoginViewProps {
   onSuccess: (shopSlug: string, isAdmin?: boolean) => Promise<boolean> | boolean | void;
@@ -66,10 +67,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
         return;
       }
 
-      const isNextAdmin = typeof window !== 'undefined' && (
-        window.location.pathname.toLowerCase().includes('admin') ||
-        window.location.search.toLowerCase().includes('next=admin')
-      );
+      const safeAdminNext =
+        typeof window !== 'undefined' ? extractSafeAdminNext(window.location.search) : null;
+      const isNextAdmin =
+        typeof window !== 'undefined' &&
+        (window.location.pathname.toLowerCase() === ADMIN_BASE ||
+          window.location.pathname.toLowerCase().startsWith(`${ADMIN_BASE}/`) ||
+          Boolean(safeAdminNext));
 
       if (result.isAdmin && isNextAdmin) {
         goToAdmin();

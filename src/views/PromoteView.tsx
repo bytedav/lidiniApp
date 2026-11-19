@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { PromocionarSubTab, StoreSettings } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
+import { pathFromState } from '../routing/dashboardRoutes';
 import { 
   IoCopyOutline, 
   IoCheckmarkOutline, 
@@ -265,6 +266,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
       <SubTabsNav<PromocionarSubTab>
         activeTab={activeSubTab}
         onChange={setActiveSubTab}
+        getTabHref={(id) => pathFromState({ tab: 'promocionar', subtab: id })}
         tabs={[
           { id: 'compartir', label: 'Compartir' },
           { id: 'disenos-impresos', label: 'Diseños impresos' },

@@ -53,7 +53,7 @@ export default defineConfig(({command}) => {
           theme_color: '#1e5144',
           background_color: '#eff5f2',
           display: 'standalone',
-          start_url: '/',
+          start_url: '/dashboard/inicio',
           scope: '/',
           lang: 'es',
           icons: [

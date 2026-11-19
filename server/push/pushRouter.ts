@@ -274,7 +274,7 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
           icon: '/pwa-192x192.png',
           badge: '/pwa-192x192.png',
           tag: `lidini-push-test-${store.id}`,
-          url: '/?tab=inicio&subtab=pedidos',
+          url: '/dashboard/pedidos',
           requireInteraction: false,
           storeId: store.id,
           createdAt: new Date().toISOString(),

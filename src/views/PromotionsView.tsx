@@ -37,14 +37,25 @@ import {
   undoPromotionChange,
 } from '../services/promotionService';
 
+import {
+  isPlainLeftClick,
+  pathFromState,
+  PromotionsStatusTab,
+} from '../routing/dashboardRoutes';
+
 export interface PromotionsViewProps {
   settings: StoreSettings;
   products: Product[];
   categories: string[];
+  statusTab?: PromotionsStatusTab;
+  onStatusTabChange?: (tab: PromotionsStatusTab) => void;
+  routeAction?: 'new' | 'edit' | null;
+  routePromoId?: string | null;
+  onRouteActionChange?: (action: 'new' | 'edit' | null, promoId?: string | null) => void;
 }
 
 type ViewStep = 'list' | 'step1' | 'step2' | 'review';
-type StatusFilterTab = 'todas' | 'activas' | 'programadas' | 'pausadas';
+type StatusFilterTab = PromotionsStatusTab;
 type SortMode = 'recent' | 'name_asc' | 'name_desc';
 
 interface PromoDraft {
@@ -178,6 +189,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   settings,
   products,
   categories,
+  statusTab: controlledStatusTab,
+  onStatusTabChange,
+  routeAction,
+  routePromoId,
+  onRouteActionChange,
 }) => {
   const storeSlug = settings.username || '';
   const storeInitials = (settings.businessName || settings.username || 'LD')
@@ -201,7 +217,17 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
 
   // List filters
-  const [statusTab, setStatusTab] = useState<StatusFilterTab>('todas');
+  const [internalStatusTab, setInternalStatusTab] = useState<StatusFilterTab>(
+    controlledStatusTab ?? 'todas'
+  );
+  const statusTab = controlledStatusTab ?? internalStatusTab;
+  const setStatusTab = (next: StatusFilterTab) => {
+    setInternalStatusTab(next);
+    onStatusTabChange?.(next);
+  };
+  useEffect(() => {
+    if (controlledStatusTab) setInternalStatusTab(controlledStatusTab);
+  }, [controlledStatusTab]);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<PromotionType | 'todos'>('todos');
   const [sortMode, setSortMode] = useState<SortMode>('recent');
@@ -338,7 +364,20 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     return `${mainLine}\n\n${extras.join(' ')}`;
   }, [draft]);
 
-  const resetFormState = (nextDraft: PromoDraft, nextStep: ViewStep, editId: string | null = null) => {
+  const closeToList = (opts?: { skipRouteSync?: boolean }) => {
+    setEditingPromoId(null);
+    setStep('list');
+    if (!opts?.skipRouteSync) {
+      onRouteActionChange?.(null, null);
+    }
+  };
+
+  const resetFormState = (
+    nextDraft: PromoDraft,
+    nextStep: ViewStep,
+    editId: string | null = null,
+    opts?: { skipRouteSync?: boolean }
+  ) => {
     setDraft(nextDraft);
     setEditingPromoId(editId);
     setShowTagsSection(nextDraft.tagFilterMode !== 'todos');
@@ -353,6 +392,15 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     setShowPreviewSection(false);
     setProductPickerQuery('');
     setStep(nextStep);
+    if (!opts?.skipRouteSync) {
+      if (nextStep === 'list') {
+        onRouteActionChange?.(null, null);
+      } else if (editId) {
+        onRouteActionChange?.('edit', editId);
+      } else {
+        onRouteActionChange?.('new', null);
+      }
+    }
   };
 
   const openTemplate = (templateKey: 'first_10' | 'two_for_one' | 'gift_150') => {
@@ -395,7 +443,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     );
   };
 
-  const openEditPromotion = (promo: Promotion) => {
+  const openEditPromotion = (promo: Promotion, opts?: { skipRouteSync?: boolean }) => {
     setOpenRowMenuId(null);
     resetFormState(
       {
@@ -425,9 +473,35 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
         isActive: promo.isActive !== false,
       },
       'step2',
-      promo.id
+      promo.id,
+      opts
     );
   };
+
+  useEffect(() => {
+    if (routeAction === 'new') {
+      if (step === 'list' || editingPromoId !== null) {
+        resetFormState(createEmptyDraft('descuento'), 'step1', null, { skipRouteSync: true });
+      }
+      return;
+    }
+    if (routeAction === 'edit' && routePromoId) {
+      if (isLoading) return;
+      const match = promotions.find((p) => p.id === routePromoId);
+      if (match) {
+        if (step === 'list' || editingPromoId !== match.id) {
+          openEditPromotion(match, { skipRouteSync: true });
+        }
+      } else {
+        onRouteActionChange?.(null, null);
+      }
+      return;
+    }
+    if (!routeAction && step !== 'list') {
+      closeToList({ skipRouteSync: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeAction, routePromoId, isLoading, promotions]);
 
   const validateStep2 = (): boolean => {
     if (draft.type === 'descuento') {
@@ -526,8 +600,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
     if (res.promotions) setPromotions(res.promotions);
     if (res.history) setHistory(res.history);
-    setStep('list');
-    setEditingPromoId(null);
+    closeToList();
     notifyAction(
       isEditing ? 'Promoción actualizada correctamente.' : 'Promoción creada correctamente.',
       'success'
@@ -681,8 +754,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             if (step === 'review') setStep('step2');
             else if (step === 'step2' && !editingPromoId) setStep('step1');
             else {
-              setEditingPromoId(null);
-              setStep('list');
+              closeToList();
             }
           }}
           className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors cursor-pointer shrink-0"
@@ -809,7 +881,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           <div className="mt-7 pt-5 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setStep('list')}
+              onClick={() => closeToList()}
               className="text-sm font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
             >
               Cancelar
@@ -1488,10 +1560,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           <div className="border-t border-slate-100 pt-4 flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => {
-                setEditingPromoId(null);
-                setStep('list');
-              }}
+              onClick={() => closeToList()}
               className="text-sm font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
             >
               Cancelar
@@ -1648,10 +1717,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           <div className="border-t border-slate-100 pt-5 flex flex-wrap items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => {
-                setEditingPromoId(null);
-                setStep('list');
-              }}
+              onClick={() => closeToList()}
               className="text-sm font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
             >
               Cancelar
@@ -1793,10 +1859,14 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             ).map((t) => {
               const active = statusTab === t.id;
               return (
-                <button
+                <a
                   key={t.id}
-                  type="button"
-                  onClick={() => setStatusTab(t.id)}
+                  href={pathFromState({ tab: 'promociones', promoFilter: t.id })}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    setStatusTab(t.id);
+                  }}
                   className={`px-3 py-1.5 rounded-lg text-xs sm:text-[13px] transition-all cursor-pointer flex items-center gap-1.5 ${
                     active
                       ? 'bg-white text-slate-900 font-semibold shadow-2xs'
@@ -1805,7 +1875,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 >
                   <span>{t.label}</span>
                   <span className="text-[11px] text-slate-400 tabular-nums">{t.count}</span>
-                </button>
+                </a>
               );
             })}
           </div>

@@ -66,29 +66,16 @@ import {
   MenuChatWebIcon,
 } from '../components/Icons';
 
-type RailTab = 'diseno' | 'portada' | 'secciones' | 'ajustes';
+import {
+  isPlainLeftClick,
+  MiWebDrill,
+  MiWebRail,
+  pathFromState,
+} from '../routing/dashboardRoutes';
 
-type InspectorDrill =
-  | null
-  // Diseño drills
-  | 'diseno-estilo'
-  | 'diseno-colores'
-  | 'diseno-letra'
-  | 'diseno-logo'
-  // Secciones drills
-  | 'sec-categorias'
-  | 'sec-nosotros'
-  | 'sec-revendedor'
-  | 'sec-como-comprar'
-  | 'sec-contacto'
-  // Ajustes drills
-  | 'aj-enlace'
-  | 'aj-entregas'
-  | 'aj-pago'
-  | 'aj-canales'
-  | 'aj-dominio'
-  | 'aj-cambios'
-  | 'aj-textos';
+type RailTab = MiWebRail;
+
+type InspectorDrill = MiWebDrill | null;
 
 interface ChangeLogEntry {
   id: string;
@@ -108,6 +95,9 @@ interface MiWebViewProps {
   onBackToHome: () => void;
   onNavigateToSettings: (subTab: ConfiguracionSubTab) => void;
   onOpenHelp?: () => void;
+  activeRail?: MiWebRail;
+  drill?: MiWebDrill | null;
+  onRouteChange?: (rail: MiWebRail, drill: MiWebDrill | null) => void;
 }
 
 const DesktopLaptopIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
@@ -187,6 +177,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   onUpdateSettings,
   onBackToHome,
   onNavigateToSettings,
+  activeRail: controlledRail,
+  drill: controlledDrill,
+  onRouteChange,
 }) => {
   const [draft, setDraft] = useState<MiWebConfig>(() => createDefaultMiWebConfig(settings));
   const [draftSlug, setDraftSlug] = useState<string>(settings.username || '');
@@ -238,9 +231,36 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
   // Navigation & Editor states
   const [viewport, setViewport] = useState<'mobile' | 'desktop'>('desktop');
-  const [activeRail, setActiveRail] = useState<RailTab>('diseno');
+  const [internalRail, setInternalRail] = useState<RailTab>(controlledRail ?? 'diseno');
   const [mobileSheetOpen, setMobileSheetOpen] = useState<boolean>(false);
-  const [drill, setDrill] = useState<InspectorDrill>(null);
+  const [internalDrill, setInternalDrill] = useState<InspectorDrill>(controlledDrill ?? null);
+
+  const activeRail: RailTab = controlledRail ?? internalRail;
+  const drill: InspectorDrill =
+    controlledDrill !== undefined ? controlledDrill : internalDrill;
+
+  const railForDrill = (d: InspectorDrill, fallback: RailTab): RailTab => {
+    if (!d) return fallback;
+    if (d.startsWith('diseno-')) return 'diseno';
+    if (d.startsWith('sec-')) return 'secciones';
+    if (d.startsWith('aj-')) return 'ajustes';
+    return fallback;
+  };
+
+  const setDrill = (nextDrill: InspectorDrill) => {
+    const nextRail = railForDrill(nextDrill, activeRail);
+    setInternalRail(nextRail);
+    setInternalDrill(nextDrill);
+    onRouteChange?.(nextRail, nextDrill);
+  };
+
+  useEffect(() => {
+    if (controlledRail) setInternalRail(controlledRail);
+  }, [controlledRail]);
+
+  useEffect(() => {
+    if (controlledDrill !== undefined) setInternalDrill(controlledDrill);
+  }, [controlledDrill]);
 
   // Sub-panel local editing states
   const [showAllColors, setShowAllColors] = useState<boolean>(false);
@@ -898,8 +918,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   };
 
   const handleRailSwitch = (tab: RailTab) => {
-    setActiveRail(tab);
-    setDrill(null);
+    setInternalRail(tab);
+    setInternalDrill(null);
+    onRouteChange?.(tab, null);
   };
 
   const renderBackHeader = (title: string, subtitle?: string) => (
@@ -3342,10 +3363,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           {railItems.map(({ id, label, Icon }) => {
             const isAct = activeRail === id;
             return (
-              <button
+              <a
                 key={id}
-                type="button"
-                onClick={() => handleRailSwitch(id)}
+                href={pathFromState({ tab: 'mi-web', miWebRail: id, miWebDrill: null })}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  handleRailSwitch(id);
+                }}
                 className={`w-full py-3 px-1.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
                   isAct
                     ? 'bg-white border border-[#164e43]/20 text-[#164e43] shadow-[0_4px_18px_rgba(22,78,67,0.10)] font-semibold'
@@ -3354,7 +3379,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               >
                 <Icon className="w-5 h-5" />
                 <span className="text-[11.5px] leading-none">{label}</span>
-              </button>
+              </a>
             );
           })}
         </aside>
@@ -3502,8 +3527,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   if (activeRail === id && mobileSheetOpen) {
                     setMobileSheetOpen(false);
                   } else {
-                    setActiveRail(id);
-                    setDrill(null);
+                    handleRailSwitch(id);
                     setMobileSheetOpen(true);
                   }
                 }}

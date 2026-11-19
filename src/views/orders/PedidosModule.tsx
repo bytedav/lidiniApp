@@ -68,6 +68,8 @@ import {
 import { notifyAction } from '../../components/ActionToast';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
 
+import { isPlainLeftClick, pathFromState } from '../../routing/dashboardRoutes';
+
 interface PedidosModuleProps {
   settings: StoreSettings;
   products: Product[];
@@ -101,6 +103,12 @@ interface PedidosModuleProps {
   onOrderSynced?: (order: Order) => void;
   onOpenCaja?: () => void;
   initialTableTab?: OrderTableTab;
+  viewMode?: 'table' | 'board';
+  onViewModeChange?: (mode: 'table' | 'board') => void;
+  tableTab?: OrderTableTab;
+  onTableTabChange?: (tab: OrderTableTab) => void;
+  boardTab?: OrderBoardTab;
+  onBoardTabChange?: (tab: OrderBoardTab) => void;
   focusOrderId?: string | null;
   onClearFocusOrder?: () => void;
 }
@@ -140,12 +148,51 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   onOrderSynced,
   onOpenCaja,
   initialTableTab,
+  viewMode: controlledViewMode,
+  onViewModeChange,
+  tableTab: controlledTableTab,
+  onTableTabChange,
+  boardTab: controlledBoardTab,
+  onBoardTabChange,
   focusOrderId,
   onClearFocusOrder,
 }) => {
-  const [viewMode, setViewMode] = useState<'table' | 'board'>('table');
-  const [tableTab, setTableTab] = useState<OrderTableTab>(initialTableTab || 'por-confirmar');
-  const [boardTab, setBoardTab] = useState<OrderBoardTab>('por-confirmar');
+  const [internalViewMode, setInternalViewMode] = useState<'table' | 'board'>(
+    controlledViewMode ?? 'table'
+  );
+  const [internalTableTab, setInternalTableTab] = useState<OrderTableTab>(
+    controlledTableTab ?? initialTableTab ?? 'por-confirmar'
+  );
+  const [internalBoardTab, setInternalBoardTab] = useState<OrderBoardTab>(
+    controlledBoardTab ?? 'por-confirmar'
+  );
+
+  const viewMode = controlledViewMode ?? internalViewMode;
+  const tableTab = controlledTableTab ?? internalTableTab;
+  const boardTab = controlledBoardTab ?? internalBoardTab;
+
+  const setViewMode = (mode: 'table' | 'board') => {
+    setInternalViewMode(mode);
+    onViewModeChange?.(mode);
+  };
+  const setTableTab = (tab: OrderTableTab) => {
+    setInternalTableTab(tab);
+    onTableTabChange?.(tab);
+  };
+  const setBoardTab = (tab: OrderBoardTab) => {
+    setInternalBoardTab(tab);
+    onBoardTabChange?.(tab);
+  };
+
+  useEffect(() => {
+    if (controlledViewMode) setInternalViewMode(controlledViewMode);
+  }, [controlledViewMode]);
+  useEffect(() => {
+    if (controlledTableTab) setInternalTableTab(controlledTableTab);
+  }, [controlledTableTab]);
+  useEffect(() => {
+    if (controlledBoardTab) setInternalBoardTab(controlledBoardTab);
+  }, [controlledBoardTab]);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
@@ -887,9 +934,18 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             </button>
 
             <div className="inline-flex items-center p-1 rounded-xl border border-slate-200 bg-white gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
+              <a
+                href={pathFromState({
+                  tab: 'inicio',
+                  subtab: 'pedidos',
+                  ordersView: 'table',
+                  ordersTab: tableTab,
+                })}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  setViewMode('table');
+                }}
                 title="Vista de tabla"
                 className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
                   viewMode === 'table'
@@ -898,10 +954,19 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 }`}
               >
                 <IoTableRowsOutline className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('board')}
+              </a>
+              <a
+                href={pathFromState({
+                  tab: 'inicio',
+                  subtab: 'pedidos',
+                  ordersView: 'board',
+                  ordersBoardTab: boardTab,
+                })}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  setViewMode('board');
+                }}
                 title="Vista de tablero"
                 className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
                   viewMode === 'board'
@@ -910,7 +975,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 }`}
               >
                 <IoViewColumnsOutline className="w-4 h-4" />
-              </button>
+              </a>
             </div>
 
             <div className="relative shrink-0">
@@ -982,11 +1047,21 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   ] as const
                 ).map((tab) => {
                   const active = tableTab === tab.id;
+                  const href = pathFromState({
+                    tab: 'inicio',
+                    subtab: 'pedidos',
+                    ordersView: 'table',
+                    ordersTab: tab.id,
+                  });
                   return (
-                    <button
+                    <a
                       key={tab.id}
-                      type="button"
-                      onClick={() => setTableTab(tab.id)}
+                      href={href}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        setTableTab(tab.id);
+                      }}
                       className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
                         active
                           ? 'border-[#164e43] text-slate-900'
@@ -1005,7 +1080,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                           {tab.count}
                         </span>
                       )}
-                    </button>
+                    </a>
                   );
                 })}
               </div>
@@ -1022,11 +1097,21 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   ] as const
                 ).map((tab) => {
                   const active = boardTab === tab.id;
+                  const href = pathFromState({
+                    tab: 'inicio',
+                    subtab: 'pedidos',
+                    ordersView: 'board',
+                    ordersBoardTab: tab.id,
+                  });
                   return (
-                    <button
+                    <a
                       key={tab.id}
-                      type="button"
-                      onClick={() => setBoardTab(tab.id)}
+                      href={href}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        setBoardTab(tab.id);
+                      }}
                       className={`pb-3 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
                         active
                           ? 'border-[#164e43] text-slate-900'
@@ -1043,7 +1128,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                       >
                         {tab.count}
                       </span>
-                    </button>
+                    </a>
                   );
                 })}
               </div>
@@ -2241,11 +2326,21 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             ] as const
           ).map((tab) => {
             const active = tableTab === tab.id;
+            const href = pathFromState({
+              tab: 'inicio',
+              subtab: 'pedidos',
+              ordersView: 'table',
+              ordersTab: tab.id,
+            });
             return (
-              <button
+              <a
                 key={tab.id}
-                type="button"
-                onClick={() => setTableTab(tab.id)}
+                href={href}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  setTableTab(tab.id);
+                }}
                 className={`pb-2.5 text-[13px] font-bold border-b-2 flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                   active
                     ? 'border-[#164e43] text-slate-900'
@@ -2264,7 +2359,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                     {tab.count}
                   </span>
                 )}
-              </button>
+              </a>
             );
           })}
         </div>

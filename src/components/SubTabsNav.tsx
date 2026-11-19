@@ -1,15 +1,18 @@
 import React from 'react';
+import { isPlainLeftClick } from '../routing/dashboardRoutes';
 
 export interface SubTabItem<T extends string = string> {
   id: T;
   label: string;
   badge?: React.ReactNode;
+  href?: string;
 }
 
 export interface SubTabsNavProps<T extends string = string> {
   tabs: SubTabItem<T>[];
   activeTab: T;
   onChange: (tabId: T) => void;
+  getTabHref?: (tabId: T) => string | undefined;
   rightAction?: React.ReactNode;
   className?: string;
   labelClassName?: string;
@@ -23,6 +26,7 @@ export function SubTabsNav<T extends string = string>({
   tabs,
   activeTab,
   onChange,
+  getTabHref,
   rightAction,
   className = '',
   labelClassName = 'text-sm sm:text-base',
@@ -34,22 +38,45 @@ export function SubTabsNav<T extends string = string>({
       <nav className="flex space-x-5 sm:space-x-7 min-w-0 flex-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onChange(tab.id)}
-              className={`shrink-0 py-2.5 text-sm sm:text-base font-semibold transition-all relative cursor-pointer whitespace-nowrap flex items-center gap-2 ${
-                isActive
-                  ? 'text-[#164e43]'
-                  : 'text-slate-500 hover:text-slate-900'
-              }`}
-            >
+          const href = tab.href ?? getTabHref?.(tab.id);
+          const itemClassName = `shrink-0 py-2.5 text-sm sm:text-base font-semibold transition-all relative cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+            isActive
+              ? 'text-[#164e43]'
+              : 'text-slate-500 hover:text-slate-900'
+          }`;
+          const content = (
+            <>
               <span className={labelClassName}>{tab.label}</span>
               {tab.badge}
               {isActive && (
                 <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#164e43] rounded-full" />
               )}
+            </>
+          );
+          if (href) {
+            return (
+              <a
+                key={tab.id}
+                href={href}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onChange(tab.id);
+                }}
+                className={itemClassName}
+              >
+                {content}
+              </a>
+            );
+          }
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => onChange(tab.id)}
+              className={itemClassName}
+            >
+              {content}
             </button>
           );
         })}

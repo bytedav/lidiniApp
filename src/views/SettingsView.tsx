@@ -22,8 +22,9 @@ import {
 import { SellerRecordatoriosView } from './settings/SellerRecordatoriosView';
 import { SellerFaqView, SellerPlantillasView } from './settings/SellerFaqTemplatesView';
 import { SellerOverviewView } from './settings/SellerOverviewView';
-import { BusinessConfigView } from './settings/BusinessConfigView';
+import { BusinessConfigTabId, BusinessConfigView } from './settings/BusinessConfigView';
 import { SaveSyncStatus, formatPublishedTimestamp } from './settings/SellerPageHeader';
+import { pathFromState } from '../routing/dashboardRoutes';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
 import { translateAuthError } from '../services/storeService';
@@ -36,6 +37,8 @@ interface SettingsViewProps {
   onUpdateSettings: (newSettings: Partial<StoreSettings>) => Promise<{ success: boolean; error?: string; newUsername?: string }> | void;
   defaultSubTab?: ConfiguracionSubTab;
   onActiveSubTabChange?: (tab: ConfiguracionSubTab) => void;
+  businessConfigTab?: BusinessConfigTabId;
+  onBusinessConfigTabChange?: (tab: BusinessConfigTabId) => void;
   productsCount?: number;
   products?: Product[];
   onLogout?: () => Promise<void> | void;
@@ -88,6 +91,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onUpdateSettings,
   defaultSubTab = 'informacion-general',
   onSubTabChange,
+  businessConfigTab,
+  onBusinessConfigTabChange,
   onResetForm,
   productsCount = 0,
   products = [],
@@ -108,16 +113,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     }
   }, [defaultSubTab]);
 
-  useEffect(() => {
-    onSubTabChange(activeSubTab);
-  }, [activeSubTab]);
-
   const handleSubTabChange = (tab: ConfiguracionSubTab) => {
     if (tab === activeSubTab) return;
     pendingTargetSubTabRef.current = tab;
     requestLeave(() => {
       pendingTargetSubTabRef.current = null;
       setActiveSubTab(tab);
+      onSubTabChange(tab);
     });
   };
 
@@ -547,6 +549,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         <SubTabsNav<ConfiguracionSubTab>
           activeTab={activeSubTab}
           onChange={handleSubTabChange}
+          getTabHref={(id) => pathFromState({ tab: 'configuracion', subtab: id })}
           labelClassName="text-base sm:text-lg"
           tabs={[
             { id: 'informacion-general', label: 'Tu negocio' },
@@ -628,7 +631,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           ======================================================== */}
       {(activeSubTab === 'cuenta' || activeSubTab === 'cuenta-api-keys') && (
         <BusinessConfigView
-          key={activeSubTab}
           settings={settings}
           businessName={businessName}
           setBusinessName={setBusinessName}
@@ -652,7 +654,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           }}
           onSaveBusinessBasics={() => triggerSaveNotification('business-config')}
           onLogoutEverywhere={onLogout}
-          initialTab={activeSubTab === 'cuenta-api-keys' ? 'api_keys' : 'cuenta'}
+          initialTab={activeSubTab === 'cuenta-api-keys' ? 'api_keys' : businessConfigTab || 'cuenta'}
+          activeTab={
+            activeSubTab === 'cuenta-api-keys'
+              ? 'api_keys'
+              : businessConfigTab
+          }
+          onTabChange={onBusinessConfigTabChange}
         />
       )}
 

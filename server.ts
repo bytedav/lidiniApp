@@ -475,6 +475,10 @@ app.use(
   })
 );
 
+app.all('/api/{*splat}', (_req, res) => {
+  res.status(404).json({ success: false, error: 'Ruta API no encontrada' });
+});
+
 // Vite Middleware & SPA serving
 async function startServer() {
   registerAllPlatformModules();
@@ -557,7 +561,15 @@ async function startServer() {
         },
       })
     );
-    app.get('/{*splat}', (_req, res) => {
+    app.get('/{*splat}', (req, res) => {
+      if (
+        req.path === '/api' ||
+        req.path.startsWith('/api/') ||
+        req.path.startsWith('/assets/') ||
+        req.path.startsWith('/uploads/')
+      ) {
+        return res.status(404).end();
+      }
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
       res.setHeader('Pragma', 'no-cache');
       res.setHeader('Expires', '0');

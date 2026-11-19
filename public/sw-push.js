@@ -33,7 +33,7 @@ self.addEventListener('push', function (event) {
   const body =
     payload.body ||
     'Tienes un nuevo pedido esperando confirmación en tu panel de Lidini.';
-  const targetUrl = payload.url || '/?tab=inicio&subtab=pedidos';
+  const targetUrl = payload.url || '/dashboard/pedidos';
   const tag =
     payload.tag ||
     (payload.orderId ? 'lidini-order-' + payload.orderId : 'lidini-order-alert');
@@ -88,7 +88,7 @@ self.addEventListener('notificationclick', function (event) {
   }
 
   const data = (event && event.notification && event.notification.data) || {};
-  const rawUrl = data.url || '/?tab=inicio&subtab=pedidos';
+  const rawUrl = data.url || '/dashboard/pedidos';
   const targetUrl = new URL(rawUrl, self.location.origin).href;
 
   const focusOrOpen = self.clients

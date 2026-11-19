@@ -34,6 +34,8 @@ import {
   MenuMetaAdsIcon,
 } from '../components/Icons';
 
+import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
+
 export interface PlansViewProps {
   settings: StoreSettings;
   subscription?: any;
@@ -44,6 +46,8 @@ export interface PlansViewProps {
   onOpenBalanceModal?: () => void;
   onUpdateSubscription?: (newSub: any) => void;
   onOpenHelp?: () => void;
+  showComparison?: boolean;
+  onShowComparisonChange?: (show: boolean) => void;
 }
 
 type PlanKey = 'inicial' | 'comercial' | 'premium';
@@ -77,13 +81,28 @@ export const PlansView: React.FC<PlansViewProps> = ({
   onOpenBalanceModal,
   onUpdateSubscription,
   onOpenHelp,
+  showComparison: controlledShowComparison,
+  onShowComparisonChange,
 }) => {
   const [plansConfig, setPlansConfig] = useState<Record<PlanKey, PlanDefinition>>(PLANS_CONFIG);
   const [freePlanLimit, setFreePlanLimit] = useState<number | null>(25);
   const [freePlanName, setFreePlanName] = useState<string>('Plan Gratuito');
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('trimestral');
   const [extraConvStep, setExtraConvStep] = useState<number>(0);
-  const [showComparison, setShowComparison] = useState<boolean>(false);
+  const [internalShowComparison, setInternalShowComparison] = useState<boolean>(
+    Boolean(controlledShowComparison)
+  );
+  const showComparison =
+    controlledShowComparison !== undefined ? controlledShowComparison : internalShowComparison;
+  const setShowComparison = (next: boolean) => {
+    setInternalShowComparison(next);
+    onShowComparisonChange?.(next);
+  };
+  useEffect(() => {
+    if (controlledShowComparison !== undefined) {
+      setInternalShowComparison(controlledShowComparison);
+    }
+  }, [controlledShowComparison]);
   const [activeInfoKey, setActiveInfoKey] = useState<string | null>(null);
 
   // Checkout drawer state
@@ -1213,9 +1232,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
         {/* Comparison Accordion Button */}
         <div className="flex flex-col items-center gap-4 pt-1">
-          <button
-            type="button"
-            onClick={() => setShowComparison((v) => !v)}
+          <a
+            href={pathFromState({ tab: 'planes', plansCompare: !showComparison })}
+            onClick={(e) => {
+              if (!isPlainLeftClick(e)) return;
+              e.preventDefault();
+              setShowComparison(!showComparison);
+            }}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-slate-200 hover:border-slate-300 shadow-2xs text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
           >
             <span>¿Quieres ver el detalle comparativo entre planes? Míralo aquí</span>
@@ -1224,7 +1247,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 showComparison ? 'rotate-180' : ''
               }`}
             />
-          </button>
+          </a>
 
           {showComparison && (
             <div className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-x-auto animate-fade-in">

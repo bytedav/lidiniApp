@@ -75,15 +75,20 @@ import {
   validateTemplateWizard,
 } from './campaigns/templatePresets';
 
+import { CampaignsSubTab, isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
+
 export interface CampaignsViewProps {
   settings: StoreSettings;
+  subTab?: CampaignsSubTab;
+  onSubTabChange?: (tab: CampaignsSubTab) => void;
+  routeAction?: 'new-campaign' | 'new-template' | null;
+  onRouteActionChange?: (action: 'new-campaign' | 'new-template' | null) => void;
   externalAction?: { kind: 'new_campaign' | 'new_automation' | 'sync_meta' | null; tick: number };
   onNavigateToWhatsAppChannel?: () => void;
   onNavigateToShippingSettings?: () => void;
   onTeamModulesSync?: (tm: TeamModulesConfig) => void;
 }
 
-type CampaignsSubTab = 'campanas' | 'plantillas';
 type CampaignTypeFilter = 'todas' | 'envio' | 'automatizacion';
 type WizardStep = 1 | 2 | 3;
 
@@ -235,6 +240,10 @@ const WhatsAppDisconnectedIllustration: React.FC = () => (
 
 export const CampaignsView: React.FC<CampaignsViewProps> = ({
   settings,
+  subTab: controlledSubTab,
+  onSubTabChange,
+  routeAction,
+  onRouteActionChange,
   externalAction,
   onNavigateToWhatsAppChannel,
   onNavigateToShippingSettings,
@@ -258,7 +267,20 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
     hasConnectedBefore: false,
   });
 
-  const [subTab, setSubTab] = useState<CampaignsSubTab>('campanas');
+  const [internalSubTab, setInternalSubTab] = useState<CampaignsSubTab>(
+    controlledSubTab ?? 'campanas'
+  );
+  const subTab = controlledSubTab ?? internalSubTab;
+  const setSubTab = useCallback(
+    (next: CampaignsSubTab) => {
+      setInternalSubTab(next);
+      onSubTabChange?.(next);
+    },
+    [onSubTabChange]
+  );
+  useEffect(() => {
+    if (controlledSubTab) setInternalSubTab(controlledSubTab);
+  }, [controlledSubTab]);
   const [typeFilter, setTypeFilter] = useState<CampaignTypeFilter>('todas');
 
   // Modals / Drawers
@@ -374,9 +396,17 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
   }, []);
 
   const openNewCampaignModal = useCallback(
-    (presetType: CampaignType = 'envio', existing?: CampaignDTO) => {
+    (
+      presetType: CampaignType = 'envio',
+      existing?: CampaignDTO,
+      opts?: { skipRouteSync?: boolean }
+    ) => {
       setWizardTemplate(null);
-      setSubTab('campanas');
+      if (!opts?.skipRouteSync) {
+        setSubTab('campanas');
+      } else {
+        setInternalSubTab('campanas');
+      }
       if (existing) {
         setEditingCampaignId(existing.id);
         setCampName(existing.name);
@@ -420,11 +450,42 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
             ? 'Hola {{name}}, gracias por tu pedido. Te avisaremos apenas esté listo para envío.'
             : 'Hola {{name}}, tenemos una promo especial para ti esta semana. ¡Visítanos en nuestra tienda!'
         );
+        if (!opts?.skipRouteSync) {
+          onRouteActionChange?.('new-campaign');
+        }
       }
       setCampaignModalOpen(true);
     },
-    [templates]
+    [templates, setSubTab, onRouteActionChange]
   );
+
+  const closeCampaignModal = useCallback(() => {
+    setCampaignModalOpen(false);
+    if (routeAction === 'new-campaign') {
+      onRouteActionChange?.(null);
+    }
+  }, [routeAction, onRouteActionChange]);
+
+  const closeStartModal = useCallback(() => {
+    setIsStartModalOpen(false);
+    if (routeAction === 'new-template') {
+      onRouteActionChange?.(null);
+    }
+  }, [routeAction, onRouteActionChange]);
+
+  useEffect(() => {
+    if (routeAction === 'new-campaign') {
+      openNewCampaignModal('envio', undefined, { skipRouteSync: true });
+    } else if (routeAction === 'new-template') {
+      setInternalSubTab('plantillas');
+      setWizardTemplate(null);
+      setIsStartModalOpen(true);
+    } else if (routeAction === null) {
+      setCampaignModalOpen((prev) => (prev && !editingCampaignId ? false : prev));
+      setIsStartModalOpen(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeAction]);
 
   const handleSyncWithMeta = useCallback(async () => {
     if (!storeSlug || isSyncingMeta) return;
@@ -467,7 +528,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
       setSubTab('plantillas');
       void handleSyncWithMeta();
     }
-  }, [externalAction, openNewCampaignModal, handleSyncWithMeta]);
+  }, [externalAction, openNewCampaignModal, handleSyncWithMeta, setSubTab]);
 
   const filteredCampaigns = useMemo(() => {
     if (typeFilter === 'todas') return campaigns;
@@ -834,14 +895,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
       setSavingCampaign(false);
       if (!sendRes.success) {
         notifyAction(sendRes.error || 'Se guardó como borrador, pero no se pudo enviar ahora.', 'error');
-        setCampaignModalOpen(false);
+        closeCampaignModal();
         return;
       }
       if (sendRes.campaign) {
         savedCampaign = sendRes.campaign;
         setCampaigns((prev) => prev.map((c) => (c.id === savedCampaign.id ? savedCampaign : c)));
       }
-      setCampaignModalOpen(false);
+      closeCampaignModal();
       notifyAction(
         `Campaña enviada (${savedCampaign.sentCount}/${savedCampaign.recipientCount} mensajes).`,
         'success'
@@ -850,7 +911,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
     }
 
     setSavingCampaign(false);
-    setCampaignModalOpen(false);
+    closeCampaignModal();
     notifyAction(
       editingCampaignId
         ? 'Campaña actualizada'
@@ -2193,7 +2254,10 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setIsStartModalOpen(true)}
+                onClick={() => {
+                  setIsStartModalOpen(true);
+                  onRouteActionChange?.('new-template');
+                }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs transition-colors cursor-pointer"
               >
                 <span>Nueva plantilla</span>
@@ -2205,9 +2269,13 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
         {/* Segmented Sub-tabs Row + Desktop "+ Columna" */}
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/60">
-            <button
-              type="button"
-              onClick={() => setSubTab('campanas')}
+            <a
+              href={pathFromState({ tab: 'campanas', campaignsTab: 'campanas' })}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                setSubTab('campanas');
+              }}
               className={`px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all cursor-pointer ${
                 subTab === 'campanas'
                   ? 'bg-white text-slate-900 shadow-2xs'
@@ -2215,10 +2283,14 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
               }`}
             >
               Campañas
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubTab('plantillas')}
+            </a>
+            <a
+              href={pathFromState({ tab: 'campanas', campaignsTab: 'plantillas' })}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                setSubTab('plantillas');
+              }}
               className={`px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-all cursor-pointer ${
                 subTab === 'plantillas'
                   ? 'bg-white text-slate-900 shadow-2xs'
@@ -2226,7 +2298,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
               }`}
             >
               Plantillas
-            </button>
+            </a>
           </div>
 
           <button
@@ -2759,7 +2831,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
       {/* Template Starter Modal */}
       <TemplateStartModal
         open={isStartModalOpen}
-        onClose={() => setIsStartModalOpen(false)}
+        onClose={closeStartModal}
         onSelectPreset={(p) => void handleSelectPresetAndCreate(p)}
       />
 
@@ -2769,7 +2841,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
         createPortal(
           <div
             className="fixed inset-0 z-[120] bg-slate-950/45 backdrop-blur-[1px] flex items-end sm:items-center justify-center sm:p-4 animate-fade-in"
-            onClick={() => setCampaignModalOpen(false)}
+            onClick={closeCampaignModal}
           >
             <div
               role="dialog"
@@ -2792,7 +2864,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setCampaignModalOpen(false)}
+                  onClick={closeCampaignModal}
                   className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   <IoCloseOutline className="w-5 h-5" />
@@ -3025,7 +3097,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
               <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-end gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setCampaignModalOpen(false)}
+                  onClick={closeCampaignModal}
                   className="px-4 py-2 rounded-xl text-[13px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
                 >
                   Cancelar

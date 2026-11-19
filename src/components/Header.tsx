@@ -78,10 +78,16 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { notifyAction } from './ActionToast';
 import { TeamModulesConfig } from '../types';
+import {
+  adminPathFromTab,
+  isPlainLeftClick,
+  pathFromState,
+} from '../routing/dashboardRoutes';
 
 export interface HeaderProps {
   activeTab: any;
   onTabChange: (tab: any) => void;
+  getTabHref?: (tabId: string) => string | undefined;
   storeSlug?: string;
   storeName?: string;
   userEmail?: string;
@@ -118,6 +124,7 @@ export interface DashboardLayoutProps extends HeaderProps {
 interface SidebarSubEntry {
   id: string;
   label: string;
+  href?: string;
   icon?: React.ReactNode;
   badge?: number;
   badgeText?: string;
@@ -131,6 +138,7 @@ interface SidebarSubEntry {
 interface SidebarEntry {
   id: string;
   label: string;
+  href?: string;
   icon: React.ReactNode;
   badge?: number;
   badgeText?: string;
@@ -196,6 +204,7 @@ const SidebarToggleIcon: React.FC<{ className?: string }> = ({ className = 'w-4 
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
   onTabChange,
+  getTabHref,
   storeSlug,
   onLogout,
   onOpenHelp,
@@ -236,14 +245,18 @@ export const Header: React.FC<HeaderProps> = ({
 
         <div className="flex items-center gap-2 sm:gap-3 text-base font-medium text-slate-700">
           {isAdminMode && onNavigateToCatalog && (
-            <button
-              type="button"
-              onClick={onNavigateToCatalog}
+            <a
+              href={pathFromState({ tab: 'inicio', subtab: 'general' })}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                onNavigateToCatalog();
+              }}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm transition-all cursor-pointer border border-slate-200"
             >
               <IoStorefrontOutline className="w-4 h-4 text-[#164e43]" />
               <span className="hidden sm:inline">Mi Catálogo</span>
-            </button>
+            </a>
           )}
 
           {!isAdminMode && (
@@ -269,14 +282,18 @@ export const Header: React.FC<HeaderProps> = ({
           )}
 
           {!isAdminMode && onNavigateToAdmin && (
-            <button
-              type="button"
-              onClick={onNavigateToAdmin}
+            <a
+              href={adminPathFromTab('resumen')}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                onNavigateToAdmin();
+              }}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-xs"
               title="Panel Administrativo Central (/admin)"
             >
               <span className="font-bold text-xs tracking-wider">ADMIN</span>
-            </button>
+            </a>
           )}
 
           <PWAInstallButton variant="header" />
@@ -303,7 +320,12 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      <MainTabsNav activeTab={activeTab} onTabChange={onTabChange} tabs={tabs} />
+      <MainTabsNav
+        activeTab={activeTab}
+        onTabChange={onTabChange}
+        getTabHref={getTabHref}
+        tabs={tabs}
+      />
     </header>
   );
 };
@@ -314,6 +336,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   activeTab,
   activeSubTab,
   onTabChange,
+  getTabHref,
   onSubTabChange,
   chatbotFilter = 'all',
   onChatbotFilterChange,
@@ -883,6 +906,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'inicio',
         label: 'Inicio',
+        href: pathFromState({ tab: 'inicio', subtab: 'general' }),
         icon: <MenuInicioIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'inicio' && activeSubTab !== 'pedidos',
         onClick: () => navigateTo('inicio', 'general'),
@@ -892,14 +916,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         label: 'Conversaciones',
         icon: <MenuConversacionesIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'chatbot' && !isExtraChannelSubTab,
-        onClick: () => {
-          onChatbotFilterChange?.('all');
-          navigateTo('chatbot', 'inbox');
-        },
         subItems: [
           {
             id: 'conv-todas',
             label: 'Todas',
+            href: pathFromState({ tab: 'chatbot', subtab: 'inbox', chatbotFilter: 'all' }),
             isActive:
               activeTab === 'chatbot' && !isExtraChannelSubTab && chatbotFilter === 'all',
             onClick: () => {
@@ -910,6 +931,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'conv-no-atendidas',
             label: 'No atendidas',
+            href: pathFromState({
+              tab: 'chatbot',
+              subtab: 'inbox',
+              chatbotFilter: 'unattended',
+            }),
             isActive:
               activeTab === 'chatbot' &&
               !isExtraChannelSubTab &&
@@ -922,6 +948,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'conv-ventas',
             label: 'Ventas',
+            href: pathFromState({ tab: 'chatbot', subtab: 'inbox', chatbotFilter: 'sales' }),
             isActive:
               activeTab === 'chatbot' &&
               !isExtraChannelSubTab &&
@@ -931,13 +958,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               navigateTo('chatbot', 'inbox');
             },
           },
-          {
-            id: 'conv-recordatorios',
-            label: 'Recordatorios',
-            icon: <MenuRecordatoriosIcon className="w-4 h-4" />,
-            isActive: activeTab === 'configuracion' && activeSubTab === 'vendedor-recordatorios',
-            onClick: () => navigateTo('configuracion', 'vendedor-recordatorios'),
-          },
         ],
       },
       {
@@ -945,12 +965,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         label: 'Pedidos',
         icon: <MenuPedidosIcon className="w-[21px] h-[21px]" />,
         badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
-        isActive: activeTab === 'inicio' && activeSubTab === 'pedidos',
-        onClick: () => navigateTo('inicio', 'pedidos'),
+        isActive: (activeTab === 'inicio' && activeSubTab === 'pedidos') || activeTab === 'caja',
         subItems: [
           {
             id: 'todos-pedidos',
             label: 'Todos los pedidos',
+            href: pathFromState({ tab: 'inicio', subtab: 'pedidos' }),
             icon: <MenuPedidosIcon className="w-4 h-4" />,
             badge: pendingOrdersCount > 0 ? pendingOrdersCount : undefined,
             isActive: activeTab === 'inicio' && activeSubTab === 'pedidos',
@@ -959,6 +979,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'caja',
             label: 'Caja',
+            href: pathFromState({ tab: 'caja' }),
             icon: <MenuCajaIcon className="w-4 h-4" />,
             isActive: activeTab === 'caja',
             onClick: () => navigateTo('caja'),
@@ -970,11 +991,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         label: 'Productos',
         icon: <MenuProductosIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'productos',
-        onClick: () => navigateTo('productos', 'mis-productos'),
         subItems: [
           {
             id: 'mis-productos',
             label: 'Mis productos',
+            href: pathFromState({ tab: 'productos', subtab: 'mis-productos' }),
             icon: <MenuProductosIcon className="w-4 h-4" />,
             isActive: activeTab === 'productos' && !isCatalogoVisualSubTab,
             onClick: () => navigateTo('productos', 'mis-productos'),
@@ -982,6 +1003,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'catalogo-visual',
             label: 'Catálogo visual',
+            href: pathFromState({ tab: 'productos', subtab: 'catalogo-visual' }),
             icon: <IoImagesOutline className="w-4 h-4" />,
             isActive: isCatalogoVisualSubTab,
             onClick: () => navigateTo('productos', 'catalogo-visual'),
@@ -993,6 +1015,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'vendedor',
         label: 'Vendedor',
+        href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-resumen' }),
         icon: <MenuVendedorIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'configuracion' && isSellerConfigSubTab,
         onClick: () => navigateTo('configuracion', 'vendedor-resumen'),
@@ -1000,6 +1023,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'tu-negocio',
             label: 'Tu negocio',
+            href: pathFromState({ tab: 'configuracion', subtab: 'informacion-general' }),
             icon: <IoStorefrontOutline className="w-4 h-4" />,
             isActive: activeTab === 'configuracion' && activeSubTab === 'informacion-general',
             onClick: () => navigateTo('configuracion', 'informacion-general'),
@@ -1007,6 +1031,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'envios-plazos',
             label: 'Envíos y plazos',
+            href: pathFromState({ tab: 'configuracion', subtab: 'envios-plazos' }),
             icon: <IoCarOutline className="w-4 h-4" />,
             isActive: activeTab === 'configuracion' && activeSubTab === 'envios-plazos',
             onClick: () => navigateTo('configuracion', 'envios-plazos'),
@@ -1014,6 +1039,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'metodos-pago',
             label: 'Métodos de pago',
+            href: pathFromState({ tab: 'configuracion', subtab: 'metodos-pago' }),
             icon: <IoCardOutline className="w-4 h-4" />,
             isActive: activeTab === 'configuracion' && activeSubTab === 'metodos-pago',
             onClick: () => navigateTo('configuracion', 'metodos-pago'),
@@ -1031,6 +1057,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               {
                 id: 'agente-ai-personalidad',
                 label: 'Personalidad',
+                href: pathFromState({ tab: 'configuracion', subtab: 'agente-personalidad' }),
                 isActive:
                   activeTab === 'configuracion' && activeSubTab === 'agente-personalidad',
                 onClick: () => navigateTo('configuracion', 'agente-personalidad'),
@@ -1038,6 +1065,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               {
                 id: 'agente-ai-mensajes',
                 label: 'Mensajes',
+                href: pathFromState({ tab: 'configuracion', subtab: 'agente-mensajes' }),
                 isActive:
                   activeTab === 'configuracion' && activeSubTab === 'agente-mensajes',
                 onClick: () => navigateTo('configuracion', 'agente-mensajes'),
@@ -1045,6 +1073,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               {
                 id: 'agente-ai-flujos',
                 label: 'Flujos y Reglas',
+                href: pathFromState({ tab: 'configuracion', subtab: 'agente-flujos' }),
                 isActive:
                   activeTab === 'configuracion' && activeSubTab === 'agente-flujos',
                 onClick: () => navigateTo('configuracion', 'agente-flujos'),
@@ -1054,6 +1083,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'vendedor-recordatorios',
             label: 'Recordatorios',
+            href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-recordatorios' }),
             icon: <MenuRecordatoriosIcon className="w-4 h-4" />,
             badgeText: 'Nuevo',
             isActive:
@@ -1063,6 +1093,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'preguntas-frecuentes',
             label: 'Preguntas frecuentes',
+            href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-faq' }),
             icon: <MenuPreguntasIcon className="w-4 h-4" />,
             isActive: activeTab === 'configuracion' && activeSubTab === 'vendedor-faq',
             onClick: () => navigateTo('configuracion', 'vendedor-faq'),
@@ -1070,6 +1101,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'plantillas',
             label: 'Plantillas',
+            href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-plantillas' }),
             icon: <IoGridOutline className="w-4 h-4" />,
             isActive: activeTab === 'configuracion' && activeSubTab === 'vendedor-plantillas',
             onClick: () => navigateTo('configuracion', 'vendedor-plantillas'),
@@ -1081,6 +1113,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             {
               id: 'comentarios',
               label: 'Comentarios',
+              href: pathFromState({ tab: 'comentarios' }),
               icon: <IoChatbubbleEllipsesOutline className="w-[21px] h-[21px]" />,
               badgeText: 'Nuevo',
               isActive: activeTab === 'comentarios',
@@ -1093,6 +1126,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             {
               id: 'campanas',
               label: 'Campañas',
+              href: pathFromState({ tab: 'campanas' }),
               icon: <MenuCampanasIcon className="w-[21px] h-[21px]" />,
               isActive: activeTab === 'campanas',
               onClick: () => navigateTo('campanas'),
@@ -1104,6 +1138,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             {
               id: 'mi-web',
               label: 'Mi web',
+              href: pathFromState({ tab: 'mi-web' }),
               icon: <MenuMiWebIcon className="w-[21px] h-[21px]" />,
               isActive: activeTab === 'mi-web',
               onClick: () => navigateTo('mi-web'),
@@ -1115,6 +1150,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'promociones',
         label: 'Promociones',
+        href: pathFromState({ tab: 'promociones' }),
         icon: <MenuPromocionesIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'promociones',
         onClick: () => navigateTo('promociones'),
@@ -1122,6 +1158,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'contactos',
         label: 'Contactos',
+        href: pathFromState({ tab: 'contactos' }),
         icon: <MenuContactosIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'contactos',
         onClick: () => navigateTo('contactos'),
@@ -1129,6 +1166,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'metricas',
         label: 'Métricas',
+        href: pathFromState({ tab: 'reportes' }),
         icon: <MenuMetricasIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'reportes',
         onClick: () => navigateTo('reportes'),
@@ -1143,6 +1181,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'canal-whatsapp',
             label: 'WhatsApp',
+            href: pathFromState({ tab: 'chatbot', subtab: 'canal-whatsapp' }),
             icon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
             rightDotColor: 'bg-[#10b981]',
             isActive: activeTab === 'chatbot' && activeSubTab === 'canal-whatsapp',
@@ -1151,6 +1190,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'canal-instagram',
             label: 'Instagram',
+            href: pathFromState({ tab: 'chatbot', subtab: 'canal-instagram' }),
             icon: <IoLogoInstagram className="w-4 h-4" />,
             isActive: activeTab === 'chatbot' && activeSubTab === 'canal-instagram',
             onClick: () => navigateTo('chatbot', 'canal-instagram'),
@@ -1158,6 +1198,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'canal-messenger',
             label: 'Messenger',
+            href: pathFromState({ tab: 'chatbot', subtab: 'canal-messenger' }),
             icon: <MenuMessengerIcon className="w-4 h-4" />,
             isActive: activeTab === 'chatbot' && activeSubTab === 'canal-messenger',
             onClick: () => navigateTo('chatbot', 'canal-messenger'),
@@ -1165,6 +1206,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'canal-tiktok',
             label: 'TikTok',
+            href: pathFromState({ tab: 'chatbot', subtab: 'canal-tiktok' }),
             icon: <IoLogoTiktok className="w-4 h-4" />,
             isActive: activeTab === 'chatbot' && activeSubTab === 'canal-tiktok',
             onClick: () => navigateTo('chatbot', 'canal-tiktok'),
@@ -1172,6 +1214,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'canal-telegram',
             label: 'Telegram',
+            href: pathFromState({ tab: 'chatbot', subtab: 'canal-telegram' }),
             icon: <IoPaperPlaneOutline className="w-4 h-4" />,
             isActive: activeTab === 'chatbot' && activeSubTab === 'canal-telegram',
             onClick: () => navigateTo('chatbot', 'canal-telegram'),
@@ -1179,6 +1222,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'canal-chatweb',
             label: 'Chat web',
+            href: pathFromState({ tab: 'chatbot', subtab: 'canal-chatweb' }),
             icon: <MenuChatWebIcon className="w-4 h-4" />,
             isActive: activeTab === 'chatbot' && activeSubTab === 'canal-chatweb',
             onClick: () => navigateTo('chatbot', 'canal-chatweb'),
@@ -1186,6 +1230,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {
             id: 'canal-metaads',
             label: 'Meta Ads',
+            href: pathFromState({ tab: 'chatbot', subtab: 'canal-metaads' }),
             icon: <MenuMetaAdsIcon className="w-4 h-4" />,
             isActive: activeTab === 'chatbot' && activeSubTab === 'canal-metaads',
             onClick: () => navigateTo('chatbot', 'canal-metaads'),
@@ -1195,6 +1240,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'integraciones',
         label: 'Integraciones',
+        href: pathFromState({ tab: 'integraciones' }),
         icon: <MenuIntegracionesIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'integraciones',
         onClick: () => navigateTo('integraciones'),
@@ -1205,6 +1251,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const adminEntries: SidebarEntry[] = (tabs || defaultMainTabs).map((t) => ({
     id: t.id,
     label: t.label,
+    href: getTabHref?.(t.id),
     icon: t.icon,
     badge: t.badge,
     isActive: activeTab === t.id,
@@ -1282,7 +1329,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           title: 'Nuevo pedido pendiente en Lidini',
           body: `Tienes ${pendingOrdersCount} pedido${pendingOrdersCount === 1 ? '' : 's'} por validar.`,
           tag: `lidini-pending-orders-${accountId || 'panel'}`,
-          url: '/?tab=inicio&subtab=pedidos',
+          url: pathFromState({ tab: 'inicio', subtab: 'pedidos' }),
         });
       }
     } else {
@@ -1349,7 +1396,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           title: `Prueba de alertas · ${storeName || 'Lidini'}`,
           body: 'Las notificaciones en tiempo real para nuevos pedidos están activas en este dispositivo.',
           tag: `lidini-push-test-${accountId}`,
-          url: '/?tab=inicio&subtab=pedidos',
+          url: pathFromState({ tab: 'inicio', subtab: 'pedidos' }),
         });
         notifyAction('Aviso local enviado mediante el Service Worker', 'info');
       }
@@ -1371,6 +1418,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   interface SearchMenuResult {
     id: string;
     label: string;
+    href?: string;
     group?: string;
     icon?: React.ReactNode;
     comingSoon?: boolean;
@@ -1384,18 +1432,38 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   allSidebarEntries.forEach((entry) => {
     const defaultSubAction =
-      entry.id === 'vendedor'
-        ? () => navigateTo('configuracion', 'informacion-general')
-        : entry.id === 'canales'
-          ? () => {
-              navigateTo('chatbot', 'canal-whatsapp');
-            }
-          : undefined;
+      entry.id === 'conversaciones'
+        ? () => {
+            onChatbotFilterChange?.('all');
+            navigateTo('chatbot', 'inbox');
+          }
+        : entry.id === 'pedidos'
+          ? () => navigateTo('inicio', 'pedidos')
+          : entry.id === 'productos'
+            ? () => navigateTo('productos', 'mis-productos')
+            : entry.id === 'vendedor'
+              ? () => navigateTo('configuracion', 'vendedor-resumen')
+              : entry.id === 'canales'
+                ? () => navigateTo('chatbot', 'canal-whatsapp')
+                : undefined;
+
+    const entryDefaultHref =
+      entry.href ||
+      (entry.id === 'conversaciones'
+        ? pathFromState({ tab: 'chatbot', subtab: 'inbox', chatbotFilter: 'all' })
+        : entry.id === 'pedidos'
+          ? pathFromState({ tab: 'inicio', subtab: 'pedidos' })
+          : entry.id === 'productos'
+            ? pathFromState({ tab: 'productos', subtab: 'mis-productos' })
+            : entry.id === 'canales'
+              ? pathFromState({ tab: 'chatbot', subtab: 'canal-whatsapp' })
+              : undefined);
 
     if (entry.onClick || entry.comingSoon || defaultSubAction) {
       const entryItem: SearchMenuResult = {
         id: entry.id,
         label: entry.label,
+        href: entryDefaultHref,
         icon: entry.icon,
         comingSoon: entry.comingSoon,
         badgeText: entry.badgeText,
@@ -1424,6 +1492,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           searchableItems.push({
             id: nested.id,
             label: nested.label,
+            href: nested.href,
             group: `${entry.label} · ${sub.label}`,
             icon: sub.icon,
             comingSoon: nested.comingSoon,
@@ -1442,6 +1511,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         searchableItems.push({
           id: sub.id,
           label: sub.label,
+          href: sub.href,
           group: entry.label,
           icon: sub.icon || entry.icon,
           comingSoon: sub.comingSoon,
@@ -1464,6 +1534,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'search-configuracion',
         label: 'Configuración',
+        href: pathFromState({ tab: 'configuracion', subtab: 'cuenta', businessConfigTab: 'cuenta' }),
         group: 'Más',
         icon: <IoSettingsOutline className="w-[18px] h-[18px]" />,
         onSelect: () => {
@@ -1474,6 +1545,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'search-api-keys',
         label: 'Claves API',
+        href: pathFromState({
+          tab: 'configuracion',
+          subtab: 'cuenta-api-keys',
+          businessConfigTab: 'api_keys',
+        }),
         group: 'Más',
         icon: <IoKeyOutline className="w-[18px] h-[18px]" />,
         onSelect: () => {
@@ -1512,13 +1588,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {
         id: 'search-planes',
         label: 'Planes y precios',
+        href: pathFromState({ tab: 'planes' }),
         icon: <MenuPromocionesIcon className="w-[18px] h-[18px]" />,
         onSelect: () => {
           setIsSearchOpen(false);
           if (onOpenPlans) {
             onOpenPlans();
           } else {
-            navigateTo('inicio', 'general');
+            navigateTo('planes');
           }
         },
       },
@@ -1540,6 +1617,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {
           id: 'quick-nueva-campana',
           label: 'Nueva campaña',
+          href: pathFromState({
+            tab: 'campanas',
+            campaignsTab: 'campanas',
+            campaignsAction: 'new-campaign',
+          }),
           onSelect: () => {
             if (!effectiveTeamModules.showCampaignsModule) {
               handleToggleTeamModule('showCampaignsModule', true);
@@ -1552,6 +1634,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {
           id: 'quick-nueva-automatizacion',
           label: 'Nueva automatización',
+          href: pathFromState({ tab: 'campanas' }),
           onSelect: () => {
             if (!effectiveTeamModules.showCampaignsModule) {
               handleToggleTeamModule('showCampaignsModule', true);
@@ -1564,6 +1647,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {
           id: 'quick-importar-csv',
           label: 'Importar CSV',
+          href: pathFromState({ tab: 'contactos' }),
           onSelect: () => {
             navigateTo('contactos');
             setIsSearchOpen(false);
@@ -1572,6 +1656,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {
           id: 'quick-sincronizar-meta',
           label: 'Sincronizar con Meta',
+          href: pathFromState({ tab: 'campanas' }),
           onSelect: () => {
             if (!effectiveTeamModules.showCampaignsModule) {
               handleToggleTeamModule('showCampaignsModule', true);
@@ -1676,6 +1761,64 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     const hasSubItems = Boolean(entry.subItems && entry.subItems.length > 0);
     const isSubmenuOpen = !sidebarCollapsed && hasSubItems && Boolean(expandedSubmenus[entry.id]);
     const isCollapsedFlyoutOpen = sidebarCollapsed && collapsedFlyout?.entryId === entry.id;
+    const useMainAnchor =
+      Boolean(entry.href) &&
+      !entry.comingSoon &&
+      !(sidebarCollapsed && hasSubItems);
+
+    const handleMainActivate = (
+      e: React.MouseEvent<HTMLElement>,
+      allowMiddleClick: boolean
+    ) => {
+      if (allowMiddleClick && !isPlainLeftClick(e)) return;
+      if (allowMiddleClick) e.preventDefault();
+      hideCollapsedTooltip();
+      if (entry.comingSoon) {
+        setCollapsedFlyout(null);
+        setMorePopover(null);
+        triggerComingSoon(entry.label);
+        return;
+      }
+      if (sidebarCollapsed && hasSubItems) {
+        toggleCollapsedFlyout(entry, e.currentTarget);
+        return;
+      }
+      if (!sidebarCollapsed && hasSubItems) {
+        setExpandedSubmenus((prev) => {
+          const shouldOpen = entry.onClick && !entry.isActive ? true : !prev[entry.id];
+          return shouldOpen ? { [entry.id]: true } : {};
+        });
+        entry.onClick?.();
+        return;
+      }
+      if (entry.onClick) {
+        setExpandedSubmenus({});
+        entry.onClick();
+      }
+    };
+
+    const mainTriggerClass = `flex items-center cursor-pointer min-w-0 ${
+      sidebarCollapsed
+        ? 'justify-center w-9 h-8'
+        : 'flex-1 gap-2.5 px-2.5 py-1.5 text-[13.5px] text-left'
+    }`;
+
+    const mainTriggerInner = (
+      <>
+        <span
+          className={`shrink-0 ${
+            entry.isActive
+              ? 'text-[#164e43]'
+              : entry.comingSoon
+                ? 'text-slate-400'
+                : 'text-slate-500'
+          }`}
+        >
+          {entry.icon}
+        </span>
+        {!sidebarCollapsed && <span className="truncate">{entry.label}</span>}
+      </>
+    );
 
     return (
       <div key={entry.id} className={sidebarCollapsed ? '' : 'space-y-0.5'}>
@@ -1692,55 +1835,29 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 : 'text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium'
           }`}
         >
-          <button
-            type="button"
-            onMouseEnter={(e) => showCollapsedTooltip(entry.label, e.currentTarget)}
-            onMouseLeave={hideCollapsedTooltip}
-            onClick={(e) => {
-              hideCollapsedTooltip();
-              if (entry.comingSoon) {
-                setCollapsedFlyout(null);
-                setMorePopover(null);
-                triggerComingSoon(entry.label);
-                return;
-              }
-              if (sidebarCollapsed && hasSubItems) {
-                toggleCollapsedFlyout(entry, e.currentTarget);
-                return;
-              }
-              if (!sidebarCollapsed && hasSubItems) {
-                setExpandedSubmenus((prev) => {
-                  const shouldOpen = entry.onClick && !entry.isActive ? true : !prev[entry.id];
-                  return shouldOpen ? { [entry.id]: true } : {};
-                });
-                entry.onClick?.();
-                return;
-              }
-              if (entry.onClick) {
-                setExpandedSubmenus({});
-                entry.onClick();
-              }
-            }}
-            aria-label={entry.label}
-            className={`flex items-center cursor-pointer min-w-0 ${
-              sidebarCollapsed
-                ? 'justify-center w-9 h-8'
-                : 'flex-1 gap-2.5 px-2.5 py-1.5 text-[13.5px] text-left'
-            }`}
-          >
-            <span
-              className={`shrink-0 ${
-                entry.isActive
-                  ? 'text-[#164e43]'
-                  : entry.comingSoon
-                    ? 'text-slate-400'
-                    : 'text-slate-500'
-              }`}
+          {useMainAnchor ? (
+            <a
+              href={entry.href}
+              onMouseEnter={(e) => showCollapsedTooltip(entry.label, e.currentTarget)}
+              onMouseLeave={hideCollapsedTooltip}
+              onClick={(e) => handleMainActivate(e, true)}
+              aria-label={entry.label}
+              className={mainTriggerClass}
             >
-              {entry.icon}
-            </span>
-            {!sidebarCollapsed && <span className="truncate">{entry.label}</span>}
-          </button>
+              {mainTriggerInner}
+            </a>
+          ) : (
+            <button
+              type="button"
+              onMouseEnter={(e) => showCollapsedTooltip(entry.label, e.currentTarget)}
+              onMouseLeave={hideCollapsedTooltip}
+              onClick={(e) => handleMainActivate(e, false)}
+              aria-label={entry.label}
+              className={mainTriggerClass}
+            >
+              {mainTriggerInner}
+            </button>
+          )}
 
           {!sidebarCollapsed && (
             <button
@@ -1791,94 +1908,135 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             {entry.subItems.map((sub) => {
               const hasNested = Boolean(sub.subItems && sub.subItems.length > 0);
               const isNestedOpen = hasNested && Boolean(expandedSubmenus[sub.id]);
+              const subClass = `w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
+                sub.isActive
+                  ? hasNested
+                    ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                    : 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
+                  : sub.comingSoon
+                    ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 font-medium'
+              }`;
+              const subInner = (
+                <>
+                  <span className="flex items-center gap-2 min-w-0">
+                    {sub.icon && (
+                      <span
+                        className={`shrink-0 ${
+                          sub.isActive
+                            ? 'text-[#164e43]'
+                            : sub.comingSoon
+                              ? 'text-slate-400'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {sub.icon}
+                      </span>
+                    )}
+                    <span className="truncate">{sub.label}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {typeof sub.badge === 'number' && sub.badge > 0 && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
+                        {sub.badge}
+                      </span>
+                    )}
+                    {sub.badgeText && renderProntoBadge(sub.badgeText)}
+                    {sub.rightDotColor && (
+                      <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
+                    )}
+                    {hasNested &&
+                      (isNestedOpen ? (
+                        <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
+                      ) : (
+                        <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                      ))}
+                  </span>
+                </>
+              );
               return (
                 <div key={sub.id} className="space-y-0.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (hasNested) {
-                        setExpandedSubmenus((prev) => ({
-                          [entry.id]: true,
-                          [sub.id]: !prev[sub.id],
-                        }));
-                        return;
-                      }
-                      if (sub.comingSoon) {
-                        triggerComingSoon(sub.label);
-                        return;
-                      }
-                      sub.onClick?.();
-                    }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
-                      sub.isActive
-                        ? hasNested
-                          ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                          : 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
-                        : sub.comingSoon
-                          ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 font-medium'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      {sub.icon && (
-                        <span
-                          className={`shrink-0 ${
-                            sub.isActive
-                              ? 'text-[#164e43]'
-                              : sub.comingSoon
-                                ? 'text-slate-400'
-                                : 'text-slate-500'
-                          }`}
-                        >
-                          {sub.icon}
-                        </span>
-                      )}
-                      <span className="truncate">{sub.label}</span>
-                    </span>
-                    <span className="flex items-center gap-1.5 shrink-0">
-                      {typeof sub.badge === 'number' && sub.badge > 0 && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
-                          {sub.badge}
-                        </span>
-                      )}
-                      {sub.badgeText && renderProntoBadge(sub.badgeText)}
-                      {sub.rightDotColor && (
-                        <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
-                      )}
-                      {hasNested &&
-                        (isNestedOpen ? (
-                          <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
-                        ) : (
-                          <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
-                        ))}
-                    </span>
-                  </button>
+                  {!hasNested && sub.href && !sub.comingSoon ? (
+                    <a
+                      href={sub.href}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        sub.onClick?.();
+                      }}
+                      className={subClass}
+                    >
+                      {subInner}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (hasNested) {
+                          setExpandedSubmenus((prev) => ({
+                            [entry.id]: true,
+                            [sub.id]: !prev[sub.id],
+                          }));
+                          return;
+                        }
+                        if (sub.comingSoon) {
+                          triggerComingSoon(sub.label);
+                          return;
+                        }
+                        sub.onClick?.();
+                      }}
+                      className={subClass}
+                    >
+                      {subInner}
+                    </button>
+                  )}
 
                   {isNestedOpen && sub.subItems && (
                     <div className="ml-4 pl-2.5 py-0.5 border-l border-slate-200/90 space-y-0.5">
-                      {sub.subItems.map((nested) => (
-                        <button
-                          key={nested.id}
-                          type="button"
-                          onClick={() => {
-                            if (nested.comingSoon) {
-                              triggerComingSoon(nested.label);
-                              return;
-                            }
-                            nested.onClick?.();
-                          }}
-                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors cursor-pointer text-left ${
-                            nested.isActive
-                              ? 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
-                              : nested.comingSoon
-                                ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 font-medium'
-                          }`}
-                        >
-                          <span className="truncate">{nested.label}</span>
-                          {nested.badgeText && renderProntoBadge(nested.badgeText)}
-                        </button>
-                      ))}
+                      {sub.subItems.map((nested) => {
+                        const nestedClass = `w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors cursor-pointer text-left ${
+                          nested.isActive
+                            ? 'bg-white text-[#164e43] font-semibold shadow-2xs border border-slate-200/70'
+                            : nested.comingSoon
+                              ? 'text-slate-400 hover:text-slate-600 hover:bg-white/60 font-medium'
+                              : 'text-slate-600 hover:text-slate-900 hover:bg-white/75 font-medium'
+                        }`;
+                        const nestedInner = (
+                          <>
+                            <span className="truncate">{nested.label}</span>
+                            {nested.badgeText && renderProntoBadge(nested.badgeText)}
+                          </>
+                        );
+                        return nested.href && !nested.comingSoon ? (
+                          <a
+                            key={nested.id}
+                            href={nested.href}
+                            onClick={(e) => {
+                              if (!isPlainLeftClick(e)) return;
+                              e.preventDefault();
+                              nested.onClick?.();
+                            }}
+                            className={nestedClass}
+                          >
+                            {nestedInner}
+                          </a>
+                        ) : (
+                          <button
+                            key={nested.id}
+                            type="button"
+                            onClick={() => {
+                              if (nested.comingSoon) {
+                                triggerComingSoon(nested.label);
+                                return;
+                              }
+                              nested.onClick?.();
+                            }}
+                            className={nestedClass}
+                          >
+                            {nestedInner}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -1898,6 +2056,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           className="md:hidden"
           activeTab={activeTab}
           onTabChange={onTabChange}
+          getTabHref={getTabHref}
           storeSlug={storeSlug}
           onLogout={onLogout}
           onOpenHelp={onOpenHelp}
@@ -1994,16 +2153,20 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             {isAdminMode ? (
               sidebarCollapsed ? (
                 onNavigateToCatalog ? (
-                  <button
-                    type="button"
-                    onClick={onNavigateToCatalog}
+                  <a
+                    href={pathFromState({ tab: 'inicio', subtab: 'general' })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
+                      onNavigateToCatalog();
+                    }}
                     onMouseEnter={(e) => showCollapsedTooltip('Mi Catálogo', e.currentTarget)}
                     onMouseLeave={hideCollapsedTooltip}
                     aria-label="Mi Catálogo"
                     className="mx-auto flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#164e43] transition-colors cursor-pointer"
                   >
                     <IoStorefrontOutline className="w-4 h-4" />
-                  </button>
+                  </a>
                 ) : (
                   <div
                     title={adminRole ? adminRole.toUpperCase() : 'ADMIN'}
@@ -2020,9 +2183,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     </span>
                   </div>
                   {onNavigateToCatalog && (
-                    <button
-                      type="button"
-                      onClick={onNavigateToCatalog}
+                    <a
+                      href={pathFromState({ tab: 'inicio', subtab: 'general' })}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        onNavigateToCatalog();
+                      }}
                       className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold text-xs transition-colors cursor-pointer border border-slate-200"
                     >
                       <span className="flex items-center gap-1.5">
@@ -2030,7 +2197,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         <span>Mi Catálogo</span>
                       </span>
                       <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
-                    </button>
+                    </a>
                   )}
                 </div>
               )
@@ -2085,31 +2252,52 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           {!sidebarCollapsed && isSearchOpen && normalizedQuery ? (
             filteredSearchResults.length > 0 ? (
               <div className="space-y-0.5">
-                {filteredSearchResults.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={item.onSelect}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
-                      item.comingSoon
-                        ? 'text-slate-400 hover:text-slate-600 hover:bg-white/70 font-medium'
-                        : 'text-slate-700 hover:text-slate-950 hover:bg-white/90 font-medium'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      {item.icon && <span className="shrink-0 text-slate-400">{item.icon}</span>}
-                      <span className="min-w-0">
-                        <span className="block truncate">{item.label}</span>
-                        {item.group && (
-                          <span className="block text-[11px] text-slate-400 truncate">
-                            {item.group}
-                          </span>
-                        )}
+                {filteredSearchResults.map((item) => {
+                  const rowCls = `w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13px] transition-colors cursor-pointer text-left ${
+                    item.comingSoon
+                      ? 'text-slate-400 hover:text-slate-600 hover:bg-white/70 font-medium'
+                      : 'text-slate-700 hover:text-slate-950 hover:bg-white/90 font-medium'
+                  }`;
+                  const rowInner = (
+                    <>
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        {item.icon && <span className="shrink-0 text-slate-400">{item.icon}</span>}
+                        <span className="min-w-0">
+                          <span className="block truncate">{item.label}</span>
+                          {item.group && (
+                            <span className="block text-[11px] text-slate-400 truncate">
+                              {item.group}
+                            </span>
+                          )}
+                        </span>
                       </span>
-                    </span>
-                    {item.badgeText && renderProntoBadge(item.badgeText)}
-                  </button>
-                ))}
+                      {item.badgeText && renderProntoBadge(item.badgeText)}
+                    </>
+                  );
+                  return item.href && !item.comingSoon ? (
+                    <a
+                      key={item.id}
+                      href={item.href}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        item.onSelect();
+                      }}
+                      className={rowCls}
+                    >
+                      {rowInner}
+                    </a>
+                  ) : (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={item.onSelect}
+                      className={rowCls}
+                    >
+                      {rowInner}
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <div className="px-3 py-6 text-center text-xs text-slate-400">
@@ -2208,16 +2396,18 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {/* Bottom Footer */}
         <div className={`mt-auto shrink-0 border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-1.5' : 'px-2.5 py-2'}`}>
           {!isAdminMode && (
-            <button
-              type="button"
+            <a
+              href={pathFromState({ tab: 'planes' })}
               onMouseEnter={(e) => showCollapsedTooltip('Planes y precios', e.currentTarget)}
               onMouseLeave={hideCollapsedTooltip}
-              onClick={() => {
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
                 hideCollapsedTooltip();
                 if (onOpenPlans) {
                   onOpenPlans();
                 } else {
-                  navigateTo('inicio', 'general');
+                  navigateTo('planes');
                 }
               }}
               aria-label="Planes y precios"
@@ -2235,15 +2425,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 }`}
               />
               {!sidebarCollapsed && <span className="truncate">Planes y precios</span>}
-            </button>
+            </a>
           )}
 
           {!isAdminMode && onNavigateToAdmin && (
-            <button
-              type="button"
+            <a
+              href={adminPathFromTab('resumen')}
               onMouseEnter={(e) => showCollapsedTooltip('ADMIN', e.currentTarget)}
               onMouseLeave={hideCollapsedTooltip}
-              onClick={() => {
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
                 hideCollapsedTooltip();
                 onNavigateToAdmin();
               }}
@@ -2253,7 +2445,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               }`}
             >
               {sidebarCollapsed ? <IoShieldCheckmarkOutline className="w-4 h-4" /> : <span>ADMIN</span>}
-            </button>
+            </a>
           )}
 
           {/* Account + Saldo split footer (or compact avatar circle when collapsed) */}
@@ -2650,9 +2842,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             {totalNotifCount > 0 ? (
               <div className="space-y-1.5">
                 {pendingOrdersCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
+                  <a
+                    href={pathFromState({ tab: 'inicio', subtab: 'pedidos' })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
                       setIsNotificationsOpen(false);
                       navigateTo('inicio', 'pedidos');
                     }}
@@ -2662,7 +2856,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       {pendingOrdersCount} pedido{pendingOrdersCount === 1 ? '' : 's'} pendiente{pendingOrdersCount === 1 ? '' : 's'}
                     </span>
                     <IoChevronForwardOutline className="w-4 h-4 text-amber-600 shrink-0" />
-                  </button>
+                  </a>
                 )}
                 {pendingCount > 0 && (
                   <button
@@ -2816,21 +3010,42 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       <div className="space-y-0.5">
                         {commandQuickActions.map((item, idx) => {
                           const isSelected = activeCommandIndex === idx;
-                          return (
+                          const qaClass = `w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] transition-colors cursor-pointer text-left ${
+                            isSelected
+                              ? 'bg-[#f0fdf4] text-[#164e43] font-medium'
+                              : 'text-slate-700 hover:bg-slate-50 font-medium'
+                          }`;
+                          const qaInner = (
+                            <>
+                              <span className="truncate">{item.label}</span>
+                              {item.badgeText && renderProntoBadge(item.badgeText)}
+                            </>
+                          );
+                          return item.href && !item.comingSoon ? (
+                            <a
+                              key={item.id}
+                              href={item.href}
+                              data-cmd-index={idx}
+                              onMouseEnter={() => setActiveCommandIndex(idx)}
+                              onClick={(e) => {
+                                if (!isPlainLeftClick(e)) return;
+                                e.preventDefault();
+                                item.onSelect();
+                              }}
+                              className={qaClass}
+                            >
+                              {qaInner}
+                            </a>
+                          ) : (
                             <button
                               key={item.id}
                               type="button"
                               data-cmd-index={idx}
                               onMouseEnter={() => setActiveCommandIndex(idx)}
                               onClick={item.onSelect}
-                              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] transition-colors cursor-pointer text-left ${
-                                isSelected
-                                  ? 'bg-[#f0fdf4] text-[#164e43] font-medium'
-                                  : 'text-slate-700 hover:bg-slate-50 font-medium'
-                              }`}
+                              className={qaClass}
                             >
-                              <span className="truncate">{item.label}</span>
-                              {item.badgeText && renderProntoBadge(item.badgeText)}
+                              {qaInner}
                             </button>
                           );
                         })}
@@ -2853,21 +3068,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         {commandNavItems.map((item, idx) => {
                           const globalIdx = commandQuickActions.length + idx;
                           const isSelected = activeCommandIndex === globalIdx;
-                          return (
-                            <button
-                              key={item.id}
-                              type="button"
-                              data-cmd-index={globalIdx}
-                              onMouseEnter={() => setActiveCommandIndex(globalIdx)}
-                              onClick={item.onSelect}
-                              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] transition-colors cursor-pointer text-left ${
-                                isSelected
-                                  ? 'bg-[#f0fdf4] text-[#164e43] font-medium'
-                                  : item.comingSoon
-                                    ? 'text-slate-400 hover:bg-slate-50 font-medium'
-                                    : 'text-slate-700 hover:bg-slate-50 font-medium'
-                              }`}
-                            >
+                          const navItemClass = `w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] transition-colors cursor-pointer text-left ${
+                            isSelected
+                              ? 'bg-[#f0fdf4] text-[#164e43] font-medium'
+                              : item.comingSoon
+                                ? 'text-slate-400 hover:bg-slate-50 font-medium'
+                                : 'text-slate-700 hover:bg-slate-50 font-medium'
+                          }`;
+                          const navItemInner = (
+                            <>
                               <span className="flex items-center gap-3 min-w-0">
                                 {item.icon && (
                                   <span
@@ -2892,6 +3101,33 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                 </span>
                               </span>
                               {item.badgeText && renderProntoBadge(item.badgeText)}
+                            </>
+                          );
+                          return item.href && !item.comingSoon ? (
+                            <a
+                              key={item.id}
+                              href={item.href}
+                              data-cmd-index={globalIdx}
+                              onMouseEnter={() => setActiveCommandIndex(globalIdx)}
+                              onClick={(e) => {
+                                if (!isPlainLeftClick(e)) return;
+                                e.preventDefault();
+                                item.onSelect();
+                              }}
+                              className={navItemClass}
+                            >
+                              {navItemInner}
+                            </a>
+                          ) : (
+                            <button
+                              key={item.id}
+                              type="button"
+                              data-cmd-index={globalIdx}
+                              onMouseEnter={() => setActiveCommandIndex(globalIdx)}
+                              onClick={item.onSelect}
+                              className={navItemClass}
+                            >
+                              {navItemInner}
                             </button>
                           );
                         })}
@@ -2941,82 +3177,125 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             {activeCollapsedFlyoutEntry.subItems.map((sub) => {
               const hasNested = Boolean(sub.subItems && sub.subItems.length > 0);
               const isNestedOpen = hasNested && Boolean(expandedSubmenus[sub.id]);
+              const flySubCls = `w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] transition-colors cursor-pointer text-left ${
+                sub.isActive
+                  ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                  : sub.comingSoon
+                    ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
+              }`;
+              const flySubInner = (
+                <>
+                  <span className="flex items-center gap-2 min-w-0">
+                    {sub.icon && <span className="shrink-0">{sub.icon}</span>}
+                    <span className="truncate">{sub.label}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {typeof sub.badge === 'number' && sub.badge > 0 && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
+                        {sub.badge}
+                      </span>
+                    )}
+                    {sub.badgeText && renderProntoBadge(sub.badgeText)}
+                    {sub.rightDotColor && (
+                      <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
+                    )}
+                    {hasNested &&
+                      (isNestedOpen ? (
+                        <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
+                      ) : (
+                        <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                      ))}
+                  </span>
+                </>
+              );
               return (
                 <div key={sub.id} className="space-y-0.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (hasNested) {
-                        setExpandedSubmenus((prev) => ({
-                          [activeCollapsedFlyoutEntry.id]: true,
-                          [sub.id]: !prev[sub.id],
-                        }));
-                        return;
-                      }
-                      if (sub.comingSoon || !sub.onClick) {
-                        triggerComingSoon(sub.label);
-                        return;
-                      }
-                      setCollapsedFlyout(null);
-                      sub.onClick();
-                    }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] transition-colors cursor-pointer text-left ${
-                      sub.isActive
-                        ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                        : sub.comingSoon
-                          ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      {sub.icon && <span className="shrink-0">{sub.icon}</span>}
-                      <span className="truncate">{sub.label}</span>
-                    </span>
-                    <span className="flex items-center gap-1.5 shrink-0">
-                      {typeof sub.badge === 'number' && sub.badge > 0 && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full leading-none tabular-nums">
-                          {sub.badge}
-                        </span>
-                      )}
-                      {sub.badgeText && renderProntoBadge(sub.badgeText)}
-                      {sub.rightDotColor && (
-                        <span className={`w-2 h-2 rounded-full ${sub.rightDotColor}`} />
-                      )}
-                      {hasNested &&
-                        (isNestedOpen ? (
-                          <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
-                        ) : (
-                          <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
-                        ))}
-                    </span>
-                  </button>
+                  {!hasNested && sub.href && !sub.comingSoon ? (
+                    <a
+                      href={sub.href}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        setCollapsedFlyout(null);
+                        sub.onClick?.();
+                      }}
+                      className={flySubCls}
+                    >
+                      {flySubInner}
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (hasNested) {
+                          setExpandedSubmenus((prev) => ({
+                            [activeCollapsedFlyoutEntry.id]: true,
+                            [sub.id]: !prev[sub.id],
+                          }));
+                          return;
+                        }
+                        if (sub.comingSoon || !sub.onClick) {
+                          triggerComingSoon(sub.label);
+                          return;
+                        }
+                        setCollapsedFlyout(null);
+                        sub.onClick();
+                      }}
+                      className={flySubCls}
+                    >
+                      {flySubInner}
+                    </button>
+                  )}
 
                   {isNestedOpen && sub.subItems && (
                     <div className="ml-4 pl-2.5 py-0.5 border-l border-slate-200/90 space-y-0.5">
-                      {sub.subItems.map((nested) => (
-                        <button
-                          key={nested.id}
-                          type="button"
-                          onClick={() => {
-                            if (nested.comingSoon || !nested.onClick) {
-                              triggerComingSoon(nested.label);
-                              return;
-                            }
-                            setCollapsedFlyout(null);
-                            nested.onClick();
-                          }}
-                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors cursor-pointer text-left ${
-                            nested.isActive
-                              ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                              : nested.comingSoon
-                                ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
-                                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
-                          }`}
-                        >
-                          <span className="truncate">{nested.label}</span>
-                          {nested.badgeText && renderProntoBadge(nested.badgeText)}
-                        </button>
-                      ))}
+                      {sub.subItems.map((nested) => {
+                        const flyNestedCls = `w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] transition-colors cursor-pointer text-left ${
+                          nested.isActive
+                            ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                            : nested.comingSoon
+                              ? 'text-slate-400 hover:text-slate-600 hover:bg-slate-50 font-medium'
+                              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50 font-medium'
+                        }`;
+                        const flyNestedInner = (
+                          <>
+                            <span className="truncate">{nested.label}</span>
+                            {nested.badgeText && renderProntoBadge(nested.badgeText)}
+                          </>
+                        );
+                        return nested.href && !nested.comingSoon ? (
+                          <a
+                            key={nested.id}
+                            href={nested.href}
+                            onClick={(e) => {
+                              if (!isPlainLeftClick(e)) return;
+                              e.preventDefault();
+                              setCollapsedFlyout(null);
+                              nested.onClick?.();
+                            }}
+                            className={flyNestedCls}
+                          >
+                            {flyNestedInner}
+                          </a>
+                        ) : (
+                          <button
+                            key={nested.id}
+                            type="button"
+                            onClick={() => {
+                              if (nested.comingSoon || !nested.onClick) {
+                                triggerComingSoon(nested.label);
+                                return;
+                              }
+                              setCollapsedFlyout(null);
+                              nested.onClick();
+                            }}
+                            className={flyNestedCls}
+                          >
+                            {flyNestedInner}
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -3034,24 +3313,40 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           className="hidden md:block fixed z-[60] w-64 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 animate-scale-in"
         >
           <div className="space-y-0.5">
-            <button
-              type="button"
-              onClick={() => navigateTo('configuracion', 'cuenta')}
+            <a
+              href={pathFromState({
+                tab: 'configuracion',
+                subtab: 'cuenta',
+                businessConfigTab: 'cuenta',
+              })}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                navigateTo('configuracion', 'cuenta');
+              }}
               className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
             >
               <IoSettingsOutline className="w-4 h-4 text-slate-500 shrink-0" />
               <span>Configuración</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => navigateTo('configuracion', 'cuenta-api-keys')}
+            </a>
+            <a
+              href={pathFromState({
+                tab: 'configuracion',
+                subtab: 'cuenta-api-keys',
+                businessConfigTab: 'api_keys',
+              })}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                navigateTo('configuracion', 'cuenta-api-keys');
+              }}
               className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
             >
               <span className="flex items-center gap-2.5">
                 <IoKeyOutline className="w-4 h-4 text-slate-500 shrink-0" />
                 <span>Claves API</span>
               </span>
-            </button>
+            </a>
             <button
               type="button"
               onClick={() => {
@@ -3303,9 +3598,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 <PWAInstallButton variant="header" />
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
+              <a
+                href={pathFromState({ tab: 'planes' })}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
                   setIsNotificationsOpen(false);
                   if (onOpenPlans) {
                     onOpenPlans();
@@ -3316,7 +3613,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 className="px-3.5 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer shadow-2xs"
               >
                 Planes y precios
-              </button>
+              </a>
 
               <button
                 ref={topNotificationsTriggerRef}
@@ -3415,9 +3712,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           aria-label="Navegación móvil"
           className="md:hidden fixed bottom-3 inset-x-3 z-40 bg-white/95 backdrop-blur-md border border-slate-200/85 rounded-full shadow-[0_8px_30px_rgba(15,23,42,0.13)] px-2 py-1.5 grid grid-cols-5 items-center gap-1"
         >
-          <button
-            type="button"
-            onClick={() => navigateTo('inicio', 'general')}
+          <a
+            href={pathFromState({ tab: 'inicio', subtab: 'general' })}
+            onClick={(e) => {
+              if (!isPlainLeftClick(e)) return;
+              e.preventDefault();
+              navigateTo('inicio', 'general');
+            }}
             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors cursor-pointer ${
               activeTab === 'inicio' && activeSubTab !== 'pedidos'
                 ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
@@ -3426,11 +3727,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           >
             <MenuInicioIcon className="w-[19px] h-[19px]" />
             <span className="text-[11px] leading-none">Inicio</span>
-          </button>
+          </a>
 
-          <button
-            type="button"
-            onClick={() => {
+          <a
+            href={pathFromState({ tab: 'chatbot', subtab: 'inbox', chatbotFilter: 'all' })}
+            onClick={(e) => {
+              if (!isPlainLeftClick(e)) return;
+              e.preventDefault();
               onChatbotFilterChange?.('all');
               navigateTo('chatbot', 'inbox');
             }}
@@ -3442,7 +3745,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           >
             <MenuConversacionesIcon className="w-[19px] h-[19px]" />
             <span className="text-[11px] leading-none">Chats</span>
-          </button>
+          </a>
 
           <div className="flex items-center justify-center">
             <button
@@ -3460,9 +3763,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigateTo('inicio', 'pedidos')}
+          <a
+            href={pathFromState({ tab: 'inicio', subtab: 'pedidos' })}
+            onClick={(e) => {
+              if (!isPlainLeftClick(e)) return;
+              e.preventDefault();
+              navigateTo('inicio', 'pedidos');
+            }}
             className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors cursor-pointer ${
               activeTab === 'inicio' && activeSubTab === 'pedidos'
                 ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
@@ -3476,11 +3783,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               )}
             </span>
             <span className="text-[11px] leading-none">Pedidos</span>
-          </button>
+          </a>
 
-          <button
-            type="button"
-            onClick={() => navigateTo('productos')}
+          <a
+            href={pathFromState({ tab: 'productos', subtab: 'mis-productos' })}
+            onClick={(e) => {
+              if (!isPlainLeftClick(e)) return;
+              e.preventDefault();
+              navigateTo('productos', 'mis-productos');
+            }}
             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors cursor-pointer ${
               activeTab === 'productos'
                 ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
@@ -3489,7 +3800,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           >
             <MenuProductosIcon className="w-[19px] h-[19px]" />
             <span className="text-[11px] leading-none">Productos</span>
-          </button>
+          </a>
         </nav>
       )}
 
@@ -3535,9 +3846,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 {/* "< Más" Scrollable Sections */}
                 <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
                   <div className="space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => {
+                    <a
+                      href={pathFromState({
+                        tab: 'configuracion',
+                        subtab: 'cuenta',
+                        businessConfigTab: 'cuenta',
+                      })}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
                         setMobileMoreSubmenuOpen(false);
                         setIsMobileSheetOpen(false);
                         navigateTo('configuracion', 'cuenta');
@@ -3546,11 +3863,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     >
                       <IoSettingsOutline className="w-5 h-5 text-slate-500 shrink-0" />
                       <span>Configuración</span>
-                    </button>
+                    </a>
 
-                    <button
-                      type="button"
-                      onClick={() => {
+                    <a
+                      href={pathFromState({
+                        tab: 'configuracion',
+                        subtab: 'cuenta-api-keys',
+                        businessConfigTab: 'api_keys',
+                      })}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
                         setMobileMoreSubmenuOpen(false);
                         setIsMobileSheetOpen(false);
                         navigateTo('configuracion', 'cuenta-api-keys');
@@ -3561,7 +3884,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         <IoKeyOutline className="w-5 h-5 text-slate-500 shrink-0" />
                         <span>Claves API</span>
                       </span>
-                    </button>
+                    </a>
 
                     <button
                       type="button"
@@ -3800,25 +4123,47 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       );
                       return results.length > 0 ? (
                         <div className="space-y-1">
-                          {results.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => {
-                                item.onSelect();
-                                if (!item.comingSoon) setIsMobileSheetOpen(false);
-                              }}
-                              className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm text-left cursor-pointer ${
-                                item.comingSoon ? 'text-slate-400' : 'text-slate-800 hover:bg-slate-50 font-medium'
-                              }`}
-                            >
-                              <span className="flex items-center gap-3 min-w-0">
-                                {item.icon && <span className="text-slate-500 shrink-0">{item.icon}</span>}
-                                <span className="truncate">{item.label}</span>
-                              </span>
-                              {item.badgeText && renderProntoBadge(item.badgeText)}
-                            </button>
-                          ))}
+                          {results.map((item) => {
+                            const mobSearchCls = `w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm text-left cursor-pointer ${
+                              item.comingSoon ? 'text-slate-400' : 'text-slate-800 hover:bg-slate-50 font-medium'
+                            }`;
+                            const mobSearchInner = (
+                              <>
+                                <span className="flex items-center gap-3 min-w-0">
+                                  {item.icon && <span className="text-slate-500 shrink-0">{item.icon}</span>}
+                                  <span className="truncate">{item.label}</span>
+                                </span>
+                                {item.badgeText && renderProntoBadge(item.badgeText)}
+                              </>
+                            );
+                            return item.href && !item.comingSoon ? (
+                              <a
+                                key={item.id}
+                                href={item.href}
+                                onClick={(e) => {
+                                  if (!isPlainLeftClick(e)) return;
+                                  e.preventDefault();
+                                  item.onSelect();
+                                  setIsMobileSheetOpen(false);
+                                }}
+                                className={mobSearchCls}
+                              >
+                                {mobSearchInner}
+                              </a>
+                            ) : (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={() => {
+                                  item.onSelect();
+                                  if (!item.comingSoon) setIsMobileSheetOpen(false);
+                                }}
+                                className={mobSearchCls}
+                              >
+                                {mobSearchInner}
+                              </button>
+                            );
+                          })}
                         </div>
                       ) : (
                         <p className="py-8 text-center text-xs text-slate-400">
@@ -3833,6 +4178,37 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         const renderMobileEntry = (entry: SidebarEntry) => {
                           const hasSubItems = Boolean(entry.subItems && entry.subItems.length > 0);
                           const isSubOpen = hasSubItems && Boolean(expandedSubmenus[entry.id]);
+                          const mobEntryInner = (
+                            <>
+                              <span className={`shrink-0 ${entry.isActive ? 'text-[#164e43]' : entry.comingSoon ? 'text-slate-400' : 'text-slate-500'}`}>
+                                {entry.icon}
+                              </span>
+                              <span className="truncate">{entry.label}</span>
+                            </>
+                          );
+                          const handleMobEntryClick = () => {
+                            if (entry.comingSoon) {
+                              triggerComingSoon(entry.label);
+                              return;
+                            }
+                            if (hasSubItems) {
+                              setExpandedSubmenus((prev) =>
+                                entry.onClick && !entry.isActive
+                                  ? { [entry.id]: true }
+                                  : prev[entry.id]
+                                    ? {}
+                                    : { [entry.id]: true }
+                              );
+                              if (entry.onClick) {
+                                entry.onClick();
+                                setIsMobileSheetOpen(false);
+                              }
+                              return;
+                            }
+                            setExpandedSubmenus({});
+                            entry.onClick?.();
+                            setIsMobileSheetOpen(false);
+                          };
                           return (
                             <div key={entry.id} className="space-y-0.5">
                               <div
@@ -3844,28 +4220,27 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                       : 'text-slate-800 hover:bg-slate-50 font-medium'
                                 }`}
                               >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (entry.comingSoon) {
-                                      triggerComingSoon(entry.label);
-                                      return;
-                                    }
-                                    if (hasSubItems) {
-                                      setExpandedSubmenus((prev) => (prev[entry.id] ? {} : { [entry.id]: true }));
-                                      return;
-                                    }
-                                    setExpandedSubmenus({});
-                                    entry.onClick?.();
-                                    setIsMobileSheetOpen(false);
-                                  }}
-                                  className="flex-1 flex items-center gap-3 px-3 py-2.5 text-sm text-left min-w-0 cursor-pointer"
-                                >
-                                  <span className={`shrink-0 ${entry.isActive ? 'text-[#164e43]' : entry.comingSoon ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    {entry.icon}
-                                  </span>
-                                  <span className="truncate">{entry.label}</span>
-                                </button>
+                                {entry.href && !entry.comingSoon ? (
+                                  <a
+                                    href={entry.href}
+                                    onClick={(e) => {
+                                      if (!isPlainLeftClick(e)) return;
+                                      e.preventDefault();
+                                      handleMobEntryClick();
+                                    }}
+                                    className="flex-1 flex items-center gap-3 px-3 py-2.5 text-sm text-left min-w-0 cursor-pointer"
+                                  >
+                                    {mobEntryInner}
+                                  </a>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={handleMobEntryClick}
+                                    className="flex-1 flex items-center gap-3 px-3 py-2.5 text-sm text-left min-w-0 cursor-pointer"
+                                  >
+                                    {mobEntryInner}
+                                  </button>
+                                )}
 
                                 <button
                                   type="button"
@@ -3905,83 +4280,126 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                   {entry.subItems.map((sub) => {
                                     const hasNested = Boolean(sub.subItems && sub.subItems.length > 0);
                                     const isNestedOpen = hasNested && Boolean(expandedSubmenus[sub.id]);
+                                    const mobSubCls = `w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] text-left cursor-pointer ${
+                                      sub.isActive
+                                        ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                                        : sub.comingSoon
+                                          ? 'text-slate-400'
+                                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                    }`;
+                                    const mobSubInner = (
+                                      <>
+                                        <span className="flex items-center gap-2.5 min-w-0">
+                                          {sub.icon && (
+                                            <span className={`shrink-0 ${sub.isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
+                                              {sub.icon}
+                                            </span>
+                                          )}
+                                          <span className="truncate">{sub.label}</span>
+                                        </span>
+                                        <span className="flex items-center gap-1.5 shrink-0">
+                                          {typeof sub.badge === 'number' && sub.badge > 0 && (
+                                            <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full">
+                                              {sub.badge}
+                                            </span>
+                                          )}
+                                          {sub.badgeText && renderProntoBadge(sub.badgeText)}
+                                          {hasNested &&
+                                            (isNestedOpen ? (
+                                              <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
+                                            ) : (
+                                              <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                                            ))}
+                                        </span>
+                                      </>
+                                    );
                                     return (
                                       <div key={sub.id} className="space-y-1">
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            if (hasNested) {
-                                              setExpandedSubmenus((prev) => ({
-                                                [entry.id]: true,
-                                                [sub.id]: !prev[sub.id],
-                                              }));
-                                              return;
-                                            }
-                                            if (sub.comingSoon || !sub.onClick) {
-                                              triggerComingSoon(sub.label);
-                                              return;
-                                            }
-                                            sub.onClick();
-                                            setIsMobileSheetOpen(false);
-                                          }}
-                                          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] text-left cursor-pointer ${
-                                            sub.isActive
-                                              ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                                              : sub.comingSoon
-                                                ? 'text-slate-400'
-                                                : 'text-slate-700 hover:bg-slate-50 font-medium'
-                                          }`}
-                                        >
-                                          <span className="flex items-center gap-2.5 min-w-0">
-                                            {sub.icon && (
-                                              <span className={`shrink-0 ${sub.isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
-                                                {sub.icon}
-                                              </span>
-                                            )}
-                                            <span className="truncate">{sub.label}</span>
-                                          </span>
-                                          <span className="flex items-center gap-1.5 shrink-0">
-                                            {typeof sub.badge === 'number' && sub.badge > 0 && (
-                                              <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full">
-                                                {sub.badge}
-                                              </span>
-                                            )}
-                                            {sub.badgeText && renderProntoBadge(sub.badgeText)}
-                                            {hasNested &&
-                                              (isNestedOpen ? (
-                                                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
-                                              ) : (
-                                                <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
-                                              ))}
-                                          </span>
-                                        </button>
+                                        {!hasNested && sub.href && !sub.comingSoon ? (
+                                          <a
+                                            href={sub.href}
+                                            onClick={(e) => {
+                                              if (!isPlainLeftClick(e)) return;
+                                              e.preventDefault();
+                                              sub.onClick?.();
+                                              setIsMobileSheetOpen(false);
+                                            }}
+                                            className={mobSubCls}
+                                          >
+                                            {mobSubInner}
+                                          </a>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              if (hasNested) {
+                                                setExpandedSubmenus((prev) => ({
+                                                  [entry.id]: true,
+                                                  [sub.id]: !prev[sub.id],
+                                                }));
+                                                return;
+                                              }
+                                              if (sub.comingSoon || !sub.onClick) {
+                                                triggerComingSoon(sub.label);
+                                                return;
+                                              }
+                                              sub.onClick();
+                                              setIsMobileSheetOpen(false);
+                                            }}
+                                            className={mobSubCls}
+                                          >
+                                            {mobSubInner}
+                                          </button>
+                                        )}
 
                                         {isNestedOpen && sub.subItems && (
                                           <div className="ml-4 pl-2.5 py-0.5 border-l border-slate-200 space-y-1">
-                                            {sub.subItems.map((nested) => (
-                                              <button
-                                                key={nested.id}
-                                                type="button"
-                                                onClick={() => {
-                                                  if (nested.comingSoon || !nested.onClick) {
-                                                    triggerComingSoon(nested.label);
-                                                    return;
-                                                  }
-                                                  nested.onClick();
-                                                  setIsMobileSheetOpen(false);
-                                                }}
-                                                className={`w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-[13px] text-left cursor-pointer ${
-                                                  nested.isActive
-                                                    ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                                                    : nested.comingSoon
-                                                      ? 'text-slate-400'
-                                                      : 'text-slate-700 hover:bg-slate-50 font-medium'
-                                                }`}
-                                              >
-                                                <span className="truncate">{nested.label}</span>
-                                                {nested.badgeText && renderProntoBadge(nested.badgeText)}
-                                              </button>
-                                            ))}
+                                            {sub.subItems.map((nested) => {
+                                              const mobNestedCls = `w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-[13px] text-left cursor-pointer ${
+                                                nested.isActive
+                                                  ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
+                                                  : nested.comingSoon
+                                                    ? 'text-slate-400'
+                                                    : 'text-slate-700 hover:bg-slate-50 font-medium'
+                                              }`;
+                                              const mobNestedInner = (
+                                                <>
+                                                  <span className="truncate">{nested.label}</span>
+                                                  {nested.badgeText && renderProntoBadge(nested.badgeText)}
+                                                </>
+                                              );
+                                              return nested.href && !nested.comingSoon ? (
+                                                <a
+                                                  key={nested.id}
+                                                  href={nested.href}
+                                                  onClick={(e) => {
+                                                    if (!isPlainLeftClick(e)) return;
+                                                    e.preventDefault();
+                                                    nested.onClick?.();
+                                                    setIsMobileSheetOpen(false);
+                                                  }}
+                                                  className={mobNestedCls}
+                                                >
+                                                  {mobNestedInner}
+                                                </a>
+                                              ) : (
+                                                <button
+                                                  key={nested.id}
+                                                  type="button"
+                                                  onClick={() => {
+                                                    if (nested.comingSoon || !nested.onClick) {
+                                                      triggerComingSoon(nested.label);
+                                                      return;
+                                                    }
+                                                    nested.onClick();
+                                                    setIsMobileSheetOpen(false);
+                                                  }}
+                                                  className={mobNestedCls}
+                                                >
+                                                  {mobNestedInner}
+                                                </button>
+                                              );
+                                            })}
                                           </div>
                                         )}
                                       </div>
@@ -4184,41 +4602,51 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 {/* Bottom Sticky Footer */}
                 <div className="border-t border-slate-100 bg-white px-4 py-2.5 space-y-2 shrink-0">
                   <div className="flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
+                    <a
+                      href={pathFromState({ tab: 'planes' })}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
                         setIsMobileSheetOpen(false);
                         if (onOpenPlans) {
                           onOpenPlans();
                         } else {
-                          navigateTo('inicio', 'general');
+                          navigateTo('planes');
                         }
                       }}
                       className="flex items-center gap-2.5 py-1.5 text-sm font-medium text-slate-800 cursor-pointer"
                     >
                       <MenuPromocionesIcon className="w-[20px] h-[20px] text-slate-500 shrink-0" />
                       <span>Planes y precios</span>
-                    </button>
+                    </a>
 
                     {onNavigateToAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => {
+                      <a
+                        href={adminPathFromTab('resumen')}
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
                           setIsMobileSheetOpen(false);
                           onNavigateToAdmin();
                         }}
                         className="px-3 py-1 rounded-lg bg-[#164e43] text-white text-[11px] font-bold tracking-wider cursor-pointer"
                       >
                         ADMIN
-                      </button>
+                      </a>
                     )}
                   </div>
 
                   {mobileAccountExpanded && (
                     <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-2 space-y-1 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
+                      <a
+                        href={pathFromState({
+                          tab: 'configuracion',
+                          subtab: 'cuenta',
+                          businessConfigTab: 'cuenta',
+                        })}
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
                           setIsMobileSheetOpen(false);
                           navigateTo('configuracion', 'cuenta');
                         }}
@@ -4226,7 +4654,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       >
                         <IoSettingsOutline className="w-4 h-4 text-slate-500" />
                         <span>Cuenta y tienda</span>
-                      </button>
+                      </a>
                       {onOpenHelp && (
                         <button
                           type="button"

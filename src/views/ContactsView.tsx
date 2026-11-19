@@ -75,6 +75,8 @@ import { ContactDetailView } from './contacts/ContactDetailView';
 interface ContactsViewProps {
   settings: StoreSettings;
   balance: number;
+  selectedContactId?: string | null;
+  onSelectedContactChange?: (contactId: string | null) => void;
   externalSyncTick?: number;
   onOpenConversation?: (contactPhoneOrId: string) => void;
   onOpenWhatsAppChannel?: () => void;
@@ -87,6 +89,8 @@ const COLUMNS_VISIBILITY_STORAGE_KEY = 'lidini_crm_columns_visibility_v1';
 export const ContactsView: React.FC<ContactsViewProps> = ({
   settings,
   balance,
+  selectedContactId: controlledSelectedContactId,
+  onSelectedContactChange,
   externalSyncTick = 0,
   onOpenConversation,
   onOpenWhatsAppChannel,
@@ -109,8 +113,16 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   const [serverBalance, setServerBalance] = useState<number>(balance);
 
   // Navigation & Filters
-  const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
-  const [mobileLevel, setMobileLevel] = useState<'hub' | 'list' | 'detail'>('hub');
+  const [internalSelectedContactId, setInternalSelectedContactId] = useState<string | null>(
+    controlledSelectedContactId ?? null
+  );
+  const selectedContactId =
+    controlledSelectedContactId !== undefined
+      ? controlledSelectedContactId
+      : internalSelectedContactId;
+  const [mobileLevel, setMobileLevel] = useState<'hub' | 'list' | 'detail'>(
+    selectedContactId ? 'detail' : 'hub'
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSegmentId, setSelectedSegmentId] = useState<string>('todos');
   const [segmentSearchQuery, setSegmentSearchQuery] = useState('');
@@ -208,6 +220,24 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   }, [externalSyncTick, loadContacts]);
 
   useEffect(() => {
+    if (controlledSelectedContactId === undefined) return;
+    setInternalSelectedContactId(controlledSelectedContactId);
+    if (controlledSelectedContactId) {
+      setMobileLevel('detail');
+    } else {
+      setMobileLevel((prev) => (prev === 'detail' ? 'list' : prev));
+    }
+  }, [controlledSelectedContactId]);
+
+  useEffect(() => {
+    if (loading || !controlledSelectedContactId) return;
+    const exists = contacts.some((c) => c.id === controlledSelectedContactId);
+    if (!exists) {
+      onSelectedContactChange?.(null);
+    }
+  }, [loading, contacts, controlledSelectedContactId, onSelectedContactChange]);
+
+  useEffect(() => {
     onMobileDetailOpenChange?.(mobileLevel === 'detail' && Boolean(selectedContactId));
   }, [mobileLevel, selectedContactId, onMobileDetailOpenChange]);
 
@@ -291,13 +321,15 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
   // Handlers
   const openContactDetail = (contact: CrmContact) => {
-    setSelectedContactId(contact.id);
+    setInternalSelectedContactId(contact.id);
     setMobileLevel('detail');
+    onSelectedContactChange?.(contact.id);
   };
 
   const closeContactDetail = () => {
-    setSelectedContactId(null);
+    setInternalSelectedContactId(null);
     setMobileLevel('list');
+    onSelectedContactChange?.(null);
   };
 
   const handleSelectSegment = (segId: string) => {

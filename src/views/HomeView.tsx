@@ -22,7 +22,8 @@ import {
 } from '../services/storeService';
 import { formatOrderDate } from '../utils/orderPdfGenerator';
 import { PedidosModule } from './orders/PedidosModule';
-import { getEffectiveWorkflowStage, getOrderDisplayNumber, OrderTableTab } from './orders/orderHelpers';
+import { getEffectiveWorkflowStage, getOrderDisplayNumber, OrderBoardTab, OrderTableTab } from './orders/orderHelpers';
+import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { NEWS_BADGE_CONFIG, fetchPublicPlans } from '../services/saasPublicService';
@@ -108,6 +109,12 @@ interface HomeViewProps {
   onSubTabChange?: (tab: InicioSubTab) => void;
   onOpenCaja?: () => void;
   ordersInitialTab?: OrderTableTab;
+  ordersView?: 'table' | 'board';
+  onOrdersViewChange?: (mode: 'table' | 'board') => void;
+  ordersTab?: OrderTableTab;
+  onOrdersTabChange?: (tab: OrderTableTab) => void;
+  ordersBoardTab?: OrderBoardTab;
+  onOrdersBoardTabChange?: (tab: OrderBoardTab) => void;
   focusOrderId?: string | null;
   onClearFocusOrder?: () => void;
 }
@@ -137,6 +144,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onSubTabChange,
   onOpenCaja,
   ordersInitialTab,
+  ordersView,
+  onOrdersViewChange,
+  ordersTab,
+  onOrdersTabChange,
+  ordersBoardTab,
+  onOrdersBoardTabChange,
   focusOrderId,
   onClearFocusOrder,
 }) => {
@@ -2017,13 +2030,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onNavigateToTab('planes')}
-                  className="px-4 py-1.5 rounded-full bg-[#164e43] hover:bg-[#164034] text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                <a
+                  href={pathFromState({ tab: 'planes' })}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    onNavigateToTab('planes');
+                  }}
+                  className="px-4 py-1.5 rounded-full bg-[#164e43] hover:bg-[#164034] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center"
                 >
                   {currentPlan === 'PLAN GRATUITO' ? 'Mejorar' : 'Cambiar'}
-                </button>
+                </a>
               </div>
 
               <div className="mt-3 text-xs sm:text-[13px] text-slate-700">
@@ -2088,14 +2105,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 Consultá las estadísticas de tu tienda en el tiempo que quieras con filtros de fecha y desglose de pedidos.
               </p>
 
-              <button
-                type="button"
-                onClick={() => onNavigateToTab('reportes')}
+              <a
+                href={pathFromState({ tab: 'reportes' })}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onNavigateToTab('reportes');
+                }}
                 className="mt-4 w-full flex items-center justify-between text-xs sm:text-[13px] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
               >
                 <span>Ver estadísticas</span>
                 <IoArrowForwardOutline className="w-4 h-4" />
-              </button>
+              </a>
             </section>
           </div>
         </div>
@@ -2108,6 +2129,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
           orders={orders}
           onOpenCaja={onOpenCaja}
           initialTableTab={ordersInitialTab}
+          viewMode={ordersView}
+          onViewModeChange={onOrdersViewChange}
+          tableTab={ordersTab}
+          onTableTabChange={onOrdersTabChange}
+          boardTab={ordersBoardTab}
+          onBoardTabChange={onOrdersBoardTabChange}
           focusOrderId={focusOrderId}
           onClearFocusOrder={onClearFocusOrder}
           onCreateOrder={async (newOrder) => {

@@ -40,6 +40,8 @@ import {
   saveWorkspaceConfigSection,
 } from '../../services/workspaceConfigService';
 
+import { isPlainLeftClick, pathFromState } from '../../routing/dashboardRoutes';
+
 export type BusinessConfigTabId =
   | 'cuenta'
   | 'miembros'
@@ -62,6 +64,8 @@ interface BusinessConfigViewProps {
   onSaveBusinessBasics: () => Promise<boolean> | void;
   onLogoutEverywhere?: () => Promise<void> | void;
   initialTab?: BusinessConfigTabId;
+  activeTab?: BusinessConfigTabId;
+  onTabChange?: (tab: BusinessConfigTabId) => void;
 }
 
 const COUNTRY_OPTIONS = ['Perú', 'México', 'Colombia', 'Chile', 'Ecuador', 'Argentina', 'España'];
@@ -86,12 +90,21 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   onSaveBusinessBasics,
   onLogoutEverywhere,
   initialTab = 'cuenta',
+  activeTab: controlledActiveTab,
+  onTabChange,
 }) => {
-  const [activeTab, setActiveTab] = useState<BusinessConfigTabId>(initialTab);
+  const [internalActiveTab, setInternalActiveTab] = useState<BusinessConfigTabId>(
+    controlledActiveTab ?? initialTab
+  );
+  const activeTab = controlledActiveTab ?? internalActiveTab;
+  const setActiveTab = (next: BusinessConfigTabId) => {
+    setInternalActiveTab(next);
+    onTabChange?.(next);
+  };
 
   useEffect(() => {
-    setActiveTab(initialTab);
-  }, [initialTab]);
+    setInternalActiveTab(controlledActiveTab ?? initialTab);
+  }, [controlledActiveTab, initialTab]);
 
   const [wsBundle, setWsBundle] = useState(() =>
     loadWorkspaceConfig(settings.username, {
@@ -308,11 +321,20 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
       <div className="bg-slate-100/90 border border-slate-200/70 rounded-2xl p-1 flex items-center gap-1 overflow-x-auto">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
+          const href = pathFromState({
+            tab: 'configuracion',
+            subtab: tab.id === 'api_keys' ? 'cuenta-api-keys' : 'cuenta',
+            businessConfigTab: tab.id,
+          });
           return (
-            <button
+            <a
               key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
+              href={href}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                setActiveTab(tab.id);
+              }}
               className={`px-3.5 py-1.5 rounded-xl text-[13px] font-semibold transition-all whitespace-nowrap cursor-pointer ${
                 isActive
                   ? 'bg-white text-slate-900 shadow-xs'
@@ -320,7 +342,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               }`}
             >
               {tab.label}
-            </button>
+            </a>
           );
         })}
       </div>
@@ -817,7 +839,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                             title: `Prueba de alertas · ${settings.businessName || 'Lidini'}`,
                             body: 'Las alertas push para nuevos pedidos están activas.',
                             tag: `lidini-push-test-${settings.id}`,
-                            url: '/?tab=inicio&subtab=pedidos',
+                            url: pathFromState({ tab: 'inicio', subtab: 'pedidos' }),
                           });
                           notifyAction('Aviso de prueba emitido mediante Service Worker', 'info');
                         }

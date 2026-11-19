@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   IoCheckmarkCircleOutline,
@@ -21,6 +21,13 @@ import {
 import { notifyAction } from '../components/ActionToast';
 import { StoreSettings } from '../types';
 import { loadWorkspaceConfig, saveWorkspaceConfigSection } from '../services/workspaceConfigService';
+import {
+  INTEGRATIONS_CAT_LABEL_TO_SLUG,
+  INTEGRATIONS_SLUG_TO_CAT_LABEL,
+  IntegrationsCategorySlug,
+  isPlainLeftClick,
+  pathFromState,
+} from '../routing/dashboardRoutes';
 
 type IntegrationCategory =
   | 'Todas'
@@ -227,17 +234,36 @@ interface IntegrationsViewProps {
   settings: StoreSettings;
   onNavigateToTab: (tab: any, subtab?: string) => void;
   onOpenHelp?: () => void;
+  category?: IntegrationsCategorySlug;
+  onCategoryChange?: (slug: IntegrationsCategorySlug) => void;
 }
 
 export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   settings,
   onNavigateToTab,
   onOpenHelp,
+  category: controlledCategory,
+  onCategoryChange,
 }) => {
   const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(settings.username));
   const [heroSlide, setHeroSlide] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeCat, setActiveCat] = useState<IntegrationCategory>('Todas');
+  const [internalActiveCat, setInternalActiveCat] = useState<IntegrationCategory>(
+    controlledCategory ? INTEGRATIONS_SLUG_TO_CAT_LABEL[controlledCategory] || 'Todas' : 'Todas'
+  );
+  const activeCat: IntegrationCategory = controlledCategory
+    ? INTEGRATIONS_SLUG_TO_CAT_LABEL[controlledCategory] || 'Todas'
+    : internalActiveCat;
+  const setActiveCat = (cat: IntegrationCategory) => {
+    setInternalActiveCat(cat);
+    const slug = INTEGRATIONS_CAT_LABEL_TO_SLUG[cat] || 'todas';
+    onCategoryChange?.(slug);
+  };
+  useEffect(() => {
+    if (controlledCategory) {
+      setInternalActiveCat(INTEGRATIONS_SLUG_TO_CAT_LABEL[controlledCategory] || 'Todas');
+    }
+  }, [controlledCategory]);
 
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestName, setSuggestName] = useState('');
@@ -385,11 +411,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
           {categories.map((cat) => {
             const active = activeCat === cat;
+            const catSlug = INTEGRATIONS_CAT_LABEL_TO_SLUG[cat] || 'todas';
             return (
-              <button
+              <a
                 key={cat}
-                type="button"
-                onClick={() => setActiveCat(cat)}
+                href={pathFromState({ tab: 'integraciones', integrationsCategory: catSlug })}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  setActiveCat(cat);
+                }}
                 className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   active
                     ? 'bg-[#164e43] text-white'
@@ -397,7 +428,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 }`}
               >
                 {cat}
-              </button>
+              </a>
             );
           })}
         </div>

@@ -192,7 +192,7 @@ export function buildOrderPushPayload(
     icon: '/pwa-192x192.png',
     badge: '/pwa-192x192.png',
     tag: `lidini-order-${eventPayload.orderId}`,
-    url: `/?tab=inicio&subtab=pedidos&orderId=${encodeURIComponent(eventPayload.orderId)}`,
+    url: `/dashboard/pedidos?orderId=${encodeURIComponent(eventPayload.orderId)}`,
     requireInteraction: true,
     orderId: eventPayload.orderId,
     orderNumber: eventPayload.orderNumber ?? null,

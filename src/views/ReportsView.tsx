@@ -25,6 +25,7 @@ import {
   MetricsWorkspaceConfig,
   saveWorkspaceConfigSection,
 } from '../services/workspaceConfigService';
+import { isPlainLeftClick, pathFromState, ReportsSection } from '../routing/dashboardRoutes';
 
 interface ReportsViewProps {
   orders?: Order[];
@@ -32,6 +33,8 @@ interface ReportsViewProps {
   products?: Product[];
   categories?: string[];
   storeSlug?: string;
+  section?: ReportsSection;
+  onSectionChange?: (section: ReportsSection) => void;
 }
 
 type DateRangeKey = '7d' | '30d' | 'month' | 'custom';
@@ -182,6 +185,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   visits = [],
   products = [],
   storeSlug,
+  section: controlledSection,
+  onSectionChange,
 }) => {
   const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(storeSlug));
   const metricsCfg: MetricsWorkspaceConfig = wsBundle.metrics;
@@ -197,7 +202,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     saveWorkspaceConfigSection(storeSlug, 'metrics', merged);
   };
 
-  const [mainSection, setMainSection] = useState<'principales' | 'meta_ads'>('principales');
+  const [internalMainSection, setInternalMainSection] = useState<ReportsSection>(
+    controlledSection ?? 'principales'
+  );
+  const mainSection = controlledSection ?? internalMainSection;
+  const setMainSection = (nextSection: ReportsSection) => {
+    setInternalMainSection(nextSection);
+    onSectionChange?.(nextSection);
+  };
+  useEffect(() => {
+    if (controlledSection) setInternalMainSection(controlledSection);
+  }, [controlledSection]);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([...STATUS_OPTIONS]);
   const [selectedChannels, setSelectedChannels] = useState<string[]>([...CHANNEL_OPTIONS]);
   const [isEditingWidgets, setIsEditingWidgets] = useState(false);
@@ -616,9 +631,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     <div className="w-full max-w-[1180px] mx-auto px-3.5 sm:px-6 pt-3 pb-12 space-y-5">
       {/* Top Segmented Pill Switcher */}
       <div className="inline-flex items-center bg-slate-100/90 border border-slate-200/70 rounded-2xl p-1 gap-1 max-w-full overflow-x-auto">
-        <button
-          type="button"
-          onClick={() => setMainSection('principales')}
+        <a
+          href={pathFromState({ tab: 'reportes', reportsSection: 'principales' })}
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            setMainSection('principales');
+          }}
           className={`px-3.5 sm:px-4 py-1.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
             mainSection === 'principales'
               ? 'bg-white text-slate-900 shadow-xs'
@@ -626,10 +645,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           }`}
         >
           Métricas Principales
-        </button>
-        <button
-          type="button"
-          onClick={() => setMainSection('meta_ads')}
+        </a>
+        <a
+          href={pathFromState({ tab: 'reportes', reportsSection: 'meta_ads' })}
+          onClick={(e) => {
+            if (!isPlainLeftClick(e)) return;
+            e.preventDefault();
+            setMainSection('meta_ads');
+          }}
           className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
             mainSection === 'meta_ads'
               ? 'bg-white text-slate-900 shadow-xs'
@@ -640,7 +663,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[10.5px] font-bold">
             Nuevo
           </span>
-        </button>
+        </a>
       </div>
 
       {mainSection === 'principales' ? (

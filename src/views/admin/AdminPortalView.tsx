@@ -68,16 +68,22 @@ import { AdminAuditoria } from './AdminAuditoria';
 import { AdminConfiguracion } from './AdminConfiguracion';
 import { AdminChatbot } from './AdminChatbot';
 
+import { adminPathFromTab, AdminTabId } from '../../routing/dashboardRoutes';
+
 interface AdminPortalViewProps {
   onNavigateToCatalog: () => void;
   onNavigateToLogin: () => void;
   onLogout: () => void;
+  activeTab?: AdminTabId;
+  onTabChange?: (tab: AdminTabId) => void;
 }
 
 export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   onNavigateToCatalog,
   onNavigateToLogin,
   onLogout,
+  activeTab: controlledActiveTab,
+  onTabChange,
 }) => {
   // Estado de permisos y autenticación
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
@@ -86,7 +92,20 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   const [adminRole, setAdminRole] = useState<string>('admin');
 
   // Pestaña activa
-  const [activeTab, setActiveTab] = useState<string>('resumen');
+  const [internalActiveTab, setInternalActiveTab] = useState<AdminTabId>(
+    controlledActiveTab ?? 'resumen'
+  );
+  const activeTab: AdminTabId = controlledActiveTab ?? internalActiveTab;
+  const setActiveTab = (tab: string) => {
+    const next = tab as AdminTabId;
+    setInternalActiveTab(next);
+    onTabChange?.(next);
+  };
+  useEffect(() => {
+    if (controlledActiveTab) {
+      setInternalActiveTab(controlledActiveTab);
+    }
+  }, [controlledActiveTab]);
 
   // Datos
   const [metrics, setMetrics] = useState<SaaSMetrics>(EMPTY_SAAS_METRICS);
@@ -787,6 +806,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       <DashboardLayout
         activeTab={activeTab as any}
         onTabChange={(tab) => setActiveTab(tab)}
+        getTabHref={(tab) => adminPathFromTab(tab)}
         balance={0}
         onOpenBalance={() => {}}
         onNavigateToCatalog={onNavigateToCatalog}

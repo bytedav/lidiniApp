@@ -68,7 +68,39 @@ import { AppUpdateBanner } from './components/AppUpdateBanner';
 import { AdminShellSkeleton, DashboardShellSkeleton, Skeleton } from './components/Skeleton';
 import { HomeView } from './views/HomeView';
 import { CajaView } from './views/CajaView';
-import { getEffectiveWorkflowStage, OrderTableTab } from './views/orders/orderHelpers';
+import {
+  getEffectiveWorkflowStage,
+  OrderBoardTab,
+  OrderTableTab,
+} from './views/orders/orderHelpers';
+import { BusinessConfigTabId } from './views/settings/BusinessConfigView';
+import {
+  AdminTabId,
+  adminPathFromTab,
+  adminTabFromPath,
+  buildLoginWithNextUrl,
+  CampaignsSubTab,
+  ChatbotInboxFilter,
+  DashboardRouteState,
+  DEFAULT_DASHBOARD_PATH,
+  extractSafeAdminNext,
+  extractSafeDashboardNext,
+  getAdminPageTitle,
+  getDashboardPageTitle,
+  getFallbackDashboardState,
+  IntegrationsCategorySlug,
+  isAdminPath,
+  isDashboardPath,
+  isTabAllowedByTeamModules,
+  MiWebDrill,
+  MiWebRail,
+  normalizePathname,
+  pathFromState,
+  PromotionsStatusTab,
+  ReportsSection,
+  resolveAccessibleDashboardState,
+  stateFromPath,
+} from './routing/dashboardRoutes';
 import { ProductsView } from './views/ProductsView';
 import { PromotionsView } from './views/PromotionsView';
 import { ContactsView } from './views/ContactsView';
@@ -106,42 +138,24 @@ const AdminPortalView = React.lazy(() =>
   import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
 );
 
-// Rutas de la app. El panel del negocio vive en la raíz '/' (sin slug ni /panel en la URL):
-// el negocio se obtiene de la sesión verificada en el servidor, no de la URL.
-const PANEL_PATH = '/';
-
 const getRouteScreen = (): AppScreen => {
   if (typeof window === 'undefined') return 'login';
-  const cleanPath = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-  const parts = cleanPath.split('/');
-  const first = parts[0];
-  if (first === 'signup') return 'signup';
-  if (first === 'admin') return 'admin';
-  if (first === 'welcome') return 'welcome';
-  if (first === 'auth') return 'login'; // enlaces de correo (/auth/...): los procesa processAuthRedirect
-  if (first === '' || first === 'login') return 'login';
-  // Cualquier otra ruta se resuelve contra la sesión
+  const norm = normalizePathname(window.location.pathname).toLowerCase();
+  if (norm === '/signup' || norm.startsWith('/signup/')) return 'signup';
+  if (isAdminPath(norm)) return 'admin';
+  if (norm === '/welcome' || norm.startsWith('/welcome/')) return 'welcome';
+  if (norm === '/auth' || norm.startsWith('/auth/')) return 'login'; // enlaces de correo (/auth/...): los procesa processAuthRedirect
+  if (norm === '/' || norm === '/login' || norm.startsWith('/login/')) return 'login';
   return 'dashboard';
 };
 
-// Normaliza la URL a la ruta canónica de la pantalla (solo si el path es distinto).
-// Evita que se queden en la barra rutas inventadas como /demo2 o /cualquiercosa.
-const normPath = (p: string) => p.replace(/\/+$/, '') || '/';
-const setCanonicalUrl = (path: string) => {
+const normPath = normalizePathname;
+const setCanonicalUrl = (path: string, search: string = '') => {
   if (typeof window === 'undefined') return;
-  if (normPath(window.location.pathname) !== normPath(path)) {
-    window.history.replaceState(null, '', path);
-  }
-};
-
-// Rutas válidas de la app. Cualquier otra ruta se reescribe a '/' al instante,
-// sin esperar a que responda el servidor (así nunca se queda una URL inventada en la barra).
-const KNOWN_PATHS = new Set(['/', '/login', '/signup', '/welcome', '/admin']);
-const normalizeUnknownUrl = () => {
-  if (typeof window === 'undefined') return;
-  const { pathname, search, hash } = window.location;
-  if (!KNOWN_PATHS.has(normPath(pathname).toLowerCase())) {
-    window.history.replaceState(null, '', '/' + search + hash);
+  const currentFull = `${normPath(window.location.pathname)}${window.location.search || ''}`;
+  const targetFull = `${normPath(path)}${search}`;
+  if (currentFull !== targetFull) {
+    window.history.replaceState(null, '', targetFull);
   }
 };
 
@@ -171,11 +185,26 @@ export default function App() {
   const [inicioSubTab, setInicioSubTab] = useState<InicioSubTab>('general');
   const [ordersInitialTab, setOrdersInitialTab] = useState<OrderTableTab>('por-confirmar');
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
-  const [settingsSubTab, setSettingsSubTab] = useState<any>('informacion-general');
+  const [settingsSubTab, setSettingsSubTab] = useState<any>('cuenta');
+  const [businessConfigTab, setBusinessConfigTab] = useState<BusinessConfigTabId>('cuenta');
   const [productsSubTab, setProductsSubTab] = useState<'mis-productos' | 'catalogo-visual'>('mis-productos');
   const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>('compartir');
   const [chatbotSubTab, setChatbotSubTab] = useState<'inbox' | 'canal-whatsapp' | ExtraChannelKey>('inbox');
-  const [chatbotFilter, setChatbotFilter] = useState<'all' | 'unattended' | 'sales'>('all');
+  const [chatbotFilter, setChatbotFilter] = useState<ChatbotInboxFilter>('all');
+  const [ordersView, setOrdersView] = useState<'table' | 'board'>('table');
+  const [ordersBoardTab, setOrdersBoardTab] = useState<OrderBoardTab>('por-confirmar');
+  const [reportsSection, setReportsSection] = useState<ReportsSection>('principales');
+  const [campaignsTab, setCampaignsTab] = useState<CampaignsSubTab>('campanas');
+  const [campaignsAction, setCampaignsAction] = useState<'new-campaign' | 'new-template' | null>(null);
+  const [promoFilter, setPromoFilter] = useState<PromotionsStatusTab>('todas');
+  const [promoAction, setPromoAction] = useState<'new' | 'edit' | null>(null);
+  const [promoId, setPromoId] = useState<string | null>(null);
+  const [contactId, setContactId] = useState<string | null>(null);
+  const [miWebRail, setMiWebRail] = useState<MiWebRail>('diseno');
+  const [miWebDrill, setMiWebDrill] = useState<MiWebDrill | null>(null);
+  const [integrationsCategory, setIntegrationsCategory] = useState<IntegrationsCategorySlug>('todas');
+  const [plansCompare, setPlansCompare] = useState<boolean>(false);
+  const [adminActiveTab, setAdminActiveTab] = useState<AdminTabId>('resumen');
   const [targetChatPhone, setTargetChatPhone] = useState<string | null>(null);
   const [contactsSyncTick, setContactsSyncTick] = useState<number>(0);
   const [hideMobileBottomNav, setHideMobileBottomNav] = useState<boolean>(false);
@@ -190,22 +219,173 @@ export default function App() {
     tick: number;
   }>({ kind: null, tick: 0 });
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('chat')) {
-      setActiveTab('chatbot');
-    } else if (params.get('tab') === 'inicio' && params.get('subtab') === 'pedidos') {
-      setActiveTab('inicio');
-      setInicioSubTab('pedidos');
-      setOrdersInitialTab('por-confirmar');
-      const targetOrderId = params.get('orderId');
-      if (targetOrderId) {
-        setFocusOrderId(targetOrderId);
+  const currentCanonicalUrlRef = useRef<string>(DEFAULT_DASHBOARD_PATH);
+  const screenRef = useRef<AppScreen>(screen);
+  screenRef.current = screen;
+  const teamModulesRef = useRef<TeamModulesConfig>(teamModules);
+  teamModulesRef.current = teamModules;
+  const pendingChatbotFilterRef = useRef<ChatbotInboxFilter>(chatbotFilter);
+  pendingChatbotFilterRef.current = chatbotFilter;
+  const trackOrderIdRef = useRef<string | null>(trackOrderId);
+  trackOrderIdRef.current = trackOrderId;
+
+  const getCurrentDashboardState = (): DashboardRouteState => ({
+    tab: activeTab,
+    subtab:
+      activeTab === 'inicio'
+        ? inicioSubTab
+        : activeTab === 'productos'
+          ? productsSubTab
+          : activeTab === 'configuracion'
+            ? settingsSubTab
+            : activeTab === 'promocionar'
+              ? promoteSubTab
+              : activeTab === 'chatbot'
+                ? chatbotSubTab
+                : undefined,
+    chatbotFilter,
+    ordersView,
+    ordersTab: ordersInitialTab,
+    ordersBoardTab,
+    businessConfigTab,
+    reportsSection,
+    campaignsTab,
+    campaignsAction,
+    promoFilter,
+    promoAction,
+    promoId,
+    contactId,
+    miWebRail,
+    miWebDrill,
+    integrationsCategory,
+    plansCompare,
+  });
+
+  const applyDashboardState = (nextState: DashboardRouteState) => {
+    const safeTab = nextState.tab;
+    setActiveTab(safeTab);
+    setInicioSubTab(safeTab === 'inicio' && nextState.subtab === 'pedidos' ? 'pedidos' : 'general');
+    setProductsSubTab(
+      safeTab === 'productos' && nextState.subtab === 'catalogo-visual'
+        ? 'catalogo-visual'
+        : 'mis-productos'
+    );
+    if (safeTab === 'configuracion') {
+      const nextSub = nextState.subtab || 'cuenta';
+      setSettingsSubTab(nextSub);
+      if (nextSub === 'cuenta-api-keys') {
+        setBusinessConfigTab('api_keys');
+      } else if (nextSub === 'cuenta') {
+        setBusinessConfigTab(nextState.businessConfigTab || 'cuenta');
       }
-      window.history.replaceState(null, '', window.location.pathname || '/');
     }
-  }, []);
+    if (safeTab === 'promocionar') {
+      setPromoteSubTab(nextState.subtab === 'disenos-impresos' ? 'disenos-impresos' : 'compartir');
+    }
+    if (safeTab === 'chatbot') {
+      const nextSub =
+        nextState.subtab && nextState.subtab !== 'inbox'
+          ? (nextState.subtab as 'canal-whatsapp' | ExtraChannelKey)
+          : 'inbox';
+      const nextFilter = nextState.chatbotFilter || 'all';
+      setChatbotSubTab(nextSub);
+      setChatbotFilter(nextFilter);
+      pendingChatbotFilterRef.current = nextFilter;
+    }
+    if (safeTab === 'inicio' && nextState.subtab === 'pedidos') {
+      setOrdersView(nextState.ordersView === 'board' ? 'board' : 'table');
+      setOrdersInitialTab(nextState.ordersTab || 'por-confirmar');
+      setOrdersBoardTab(nextState.ordersBoardTab || 'por-confirmar');
+    }
+    if (safeTab === 'reportes') {
+      setReportsSection(nextState.reportsSection || 'principales');
+    }
+    if (safeTab === 'campanas') {
+      setCampaignsTab(nextState.campaignsTab || 'campanas');
+      setCampaignsAction(nextState.campaignsAction ?? null);
+    } else {
+      setCampaignsAction(null);
+    }
+    if (safeTab === 'promociones') {
+      setPromoFilter(nextState.promoFilter || 'todas');
+      setPromoAction(nextState.promoAction ?? null);
+      setPromoId(nextState.promoId ?? null);
+    } else {
+      setPromoAction(null);
+      setPromoId(null);
+    }
+    if (safeTab === 'contactos') {
+      setContactId(nextState.contactId ?? null);
+    } else {
+      setContactId(null);
+    }
+    if (safeTab === 'mi-web') {
+      setMiWebRail(nextState.miWebRail || 'diseno');
+      setMiWebDrill(nextState.miWebDrill ?? null);
+    } else {
+      setMiWebDrill(null);
+    }
+    if (safeTab === 'integraciones') {
+      setIntegrationsCategory(nextState.integrationsCategory || 'todas');
+    }
+    if (safeTab === 'planes') {
+      setPlansCompare(Boolean(nextState.plansCompare));
+    } else {
+      setPlansCompare(false);
+    }
+  };
+
+  const navigateDashboardRoute = (
+    targetState: DashboardRouteState,
+    mode: 'push' | 'replace' = 'push',
+    opts?: { force?: boolean; onCancel?: () => void }
+  ) => {
+    const resolved = resolveAccessibleDashboardState(targetState, teamModulesRef.current);
+    const canonicalPath = pathFromState(resolved.state);
+    const currentPath =
+      typeof window !== 'undefined' ? normPath(window.location.pathname) : DEFAULT_DASHBOARD_PATH;
+    const effectiveMode: 'push' | 'replace' =
+      resolved.redirected || currentPath === canonicalPath ? 'replace' : mode;
+
+    const commit = () => {
+      applyDashboardState(resolved.state);
+      setScreen('dashboard');
+      currentCanonicalUrlRef.current = canonicalPath;
+      if (typeof window !== 'undefined') {
+        if (effectiveMode === 'push') {
+          window.history.pushState(null, '', canonicalPath);
+        } else {
+          window.history.replaceState(null, '', canonicalPath);
+        }
+        document.title = getDashboardPageTitle(resolved.state);
+      }
+    };
+
+    if (opts?.force) {
+      commit();
+    } else {
+      requestLeave(commit, opts?.onCancel);
+    }
+  };
+
+  const handleChatbotFilterChange = (nextFilter: ChatbotInboxFilter) => {
+    pendingChatbotFilterRef.current = nextFilter;
+    setChatbotFilter(nextFilter);
+    if (screenRef.current === 'dashboard' && activeTab === 'chatbot' && chatbotSubTab === 'inbox') {
+      navigateDashboardRoute(
+        { tab: 'chatbot', subtab: 'inbox', chatbotFilter: nextFilter },
+        'push'
+      );
+    }
+  };
+
+  useEffect(() => {
+    if (screen !== 'dashboard') return;
+    if (!isTabAllowedByTeamModules(activeTab, teamModules)) {
+      navigateDashboardRoute(getFallbackDashboardState(), 'replace', { force: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, activeTab, teamModules]);
 
   useEffect(() => {
     if (activeTab !== 'chatbot' && activeTab !== 'contactos') {
@@ -321,14 +501,13 @@ export default function App() {
         showCommentsModule: patch.showCommentsModule,
       });
     }
-    if (patch.showCommentsModule === false && activeTab === 'comentarios') {
-      setActiveTab('inicio');
-    }
-    if (patch.showCampaignsModule === false && activeTab === 'campanas') {
-      setActiveTab('inicio');
-    }
-    if (patch.showMiWebModule === false && activeTab === 'mi-web') {
-      setActiveTab('inicio');
+    const updatedModules: TeamModulesConfig = {
+      ...teamModulesRef.current,
+      ...patch,
+    };
+    teamModulesRef.current = updatedModules;
+    if (screenRef.current === 'dashboard' && !isTabAllowedByTeamModules(activeTab, updatedModules)) {
+      navigateDashboardRoute(getFallbackDashboardState(), 'replace', { force: true });
     }
     if (!targetSlug) return;
     const backendPatch: Partial<TeamModulesConfig> = {};
@@ -340,6 +519,7 @@ export default function App() {
     const res = await updateTeamModulesApi(targetSlug, backendPatch);
     if (!res.success) {
       setTeamModules(prevModules);
+      teamModulesRef.current = prevModules;
       notifyAction(res.error || 'No se pudo actualizar Tu equipo.', 'error');
       return;
     }
@@ -351,9 +531,55 @@ export default function App() {
     }
   };
 
+  const resolveDashboardStateFromLocation = (): DashboardRouteState => {
+    if (typeof window === 'undefined') return getFallbackDashboardState();
+    const rawPath = normPath(window.location.pathname);
+    const params = new URLSearchParams(window.location.search);
+
+    const chatParam = params.get('chat');
+    if (chatParam !== null) {
+      if (chatParam.trim()) {
+        setTargetChatPhone(chatParam.trim());
+      }
+      return { tab: 'chatbot', subtab: 'inbox', chatbotFilter: 'all' };
+    }
+
+    if (params.get('tab') === 'inicio' && params.get('subtab') === 'pedidos') {
+      const targetOrderId = params.get('orderId');
+      if (targetOrderId) {
+        setFocusOrderId(targetOrderId);
+      }
+      return {
+        tab: 'inicio',
+        subtab: 'pedidos',
+        ordersView: 'table',
+        ordersTab: 'por-confirmar',
+      };
+    }
+
+    if (rawPath === '/') {
+      return getFallbackDashboardState();
+    }
+
+    if (isDashboardPath(rawPath)) {
+      const parsed = stateFromPath(rawPath);
+      if (parsed?.tab === 'inicio' && parsed.subtab === 'pedidos') {
+        const orderIdParam = params.get('orderId');
+        if (orderIdParam) {
+          setFocusOrderId(orderIdParam);
+        }
+      }
+      const { state } = resolveAccessibleDashboardState(parsed, teamModulesRef.current);
+      return state;
+    }
+
+    return getFallbackDashboardState();
+  };
+
   // Decide qué pantalla mostrar según la URL y la sesión verificada en el servidor.
-  const resolveRoute = async () => {
-    normalizeUnknownUrl();
+  const resolveRoute = async (opts?: { fromPopstate?: boolean }) => {
+    if (trackOrderIdRef.current) return;
+    const rawPath = typeof window !== 'undefined' ? normPath(window.location.pathname) : '/';
     const route = getRouteScreen();
     const verified = await getVerifiedSession({ includeStore: true });
     if (recoveryRef.current) return; // flujo "nueva contraseña": no redirigir
@@ -362,37 +588,78 @@ export default function App() {
     if (liveRoute === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
       setScreen('welcome');
       setCanonicalUrl('/welcome');
+      document.title = 'Bienvenido · Lidini';
       return;
     }
     if (route !== 'signup' && liveRoute === 'signup' && !verified) {
       setScreen('signup');
       setCanonicalUrl('/signup');
+      document.title = 'Crear cuenta · Lidini';
       return;
     }
 
     setIsUserAdmin(Boolean(verified?.isAdmin));
 
     if (verified) {
-      if (route === 'admin' && verified.isAdmin) {
-        setScreen('admin');
-        setCanonicalUrl('/admin');
+      if ((isAdminPath(rawPath) || route === 'admin') && verified.isAdmin) {
+        const parsedAdmin = adminTabFromPath(rawPath);
+        const canonicalAdmin = adminPathFromTab(parsedAdmin.tab);
+        const commitAdmin = () => {
+          setAdminActiveTab(parsedAdmin.tab);
+          setScreen('admin');
+          currentCanonicalUrlRef.current = canonicalAdmin;
+          setCanonicalUrl(canonicalAdmin);
+          document.title = getAdminPageTitle(parsedAdmin.tab);
+        };
+        if (opts?.fromPopstate && screenRef.current === 'dashboard') {
+          requestLeave(commitAdmin, () => {
+            window.history.pushState(null, '', currentCanonicalUrlRef.current);
+          });
+        } else {
+          commitAdmin();
+        }
         return;
       }
+
       if (verified.slug) {
-        const ok = await loadDataForSlug(verified.slug);
+        const needsLoad =
+          !opts?.fromPopstate ||
+          !settingsRef.current.username ||
+          settingsRef.current.username !== verified.slug;
+        const ok = needsLoad ? await loadDataForSlug(verified.slug) : true;
         if (ok) {
           if (getRouteScreen() === 'welcome') {
             setScreen('welcome');
             setCanonicalUrl('/welcome');
+            document.title = 'Bienvenido · Lidini';
           } else {
-            setScreen('dashboard');
-            setCanonicalUrl(PANEL_PATH);
+            const targetState = resolveDashboardStateFromLocation();
+            const canonicalDash = pathFromState(targetState);
+            const commitDashboard = () => {
+              applyDashboardState(targetState);
+              setScreen('dashboard');
+              currentCanonicalUrlRef.current = canonicalDash;
+              setCanonicalUrl(canonicalDash);
+              document.title = getDashboardPageTitle(targetState);
+            };
+            if (opts?.fromPopstate && screenRef.current === 'dashboard') {
+              requestLeave(commitDashboard, () => {
+                window.history.pushState(null, '', currentCanonicalUrlRef.current);
+              });
+            } else {
+              commitDashboard();
+            }
           }
           return;
         }
       } else if (verified.isAdmin) {
+        const parsedAdmin = adminTabFromPath(rawPath);
+        const canonicalAdmin = adminPathFromTab(parsedAdmin.tab);
+        setAdminActiveTab(parsedAdmin.tab);
         setScreen('admin');
-        setCanonicalUrl('/admin');
+        currentCanonicalUrlRef.current = canonicalAdmin;
+        setCanonicalUrl(canonicalAdmin);
+        document.title = getAdminPageTitle(parsedAdmin.tab);
         return;
       }
     }
@@ -401,24 +668,44 @@ export default function App() {
     if (getRouteScreen() === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
       setScreen('welcome');
       setCanonicalUrl('/welcome');
+      document.title = 'Bienvenido · Lidini';
       return;
     }
     resetStoreState();
     if (liveRoute === 'signup') {
       setScreen('signup');
       setCanonicalUrl('/signup');
+      document.title = 'Crear cuenta · Lidini';
     } else if (liveRoute === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
       setScreen('welcome');
       setCanonicalUrl('/welcome');
-    } else if (route === 'admin') {
-      // Se conserva /admin para que el login sepa que se pidió el panel admin
+      document.title = 'Bienvenido · Lidini';
+    } else if (isAdminPath(rawPath) || route === 'admin') {
+      const parsedAdmin = adminTabFromPath(rawPath);
+      const targetAdminPath = adminPathFromTab(parsedAdmin.tab);
       setScreen('login');
-      setCanonicalUrl('/admin');
+      const nextSearch = `?next=${encodeURIComponent(targetAdminPath)}`;
+      setCanonicalUrl('/login', nextSearch);
+      document.title = 'Iniciar sesión · Lidini';
+    } else if (isDashboardPath(rawPath)) {
+      const parsedDash = stateFromPath(rawPath);
+      const targetDashPath = parsedDash ? pathFromState(parsedDash) : DEFAULT_DASHBOARD_PATH;
+      const targetSearch = parsedDash && typeof window !== 'undefined' ? window.location.search : '';
+      const fullTarget = `${targetDashPath}${targetSearch}`;
+      setScreen('login');
+      if (typeof window !== 'undefined') {
+        window.history.replaceState(null, '', buildLoginWithNextUrl(fullTarget));
+        document.title = 'Iniciar sesión · Lidini';
+      }
     } else {
       setScreen('login');
-      // '/' y '/login' se respetan; cualquier otra ruta inventada vuelve a la raíz
-      if (route !== 'login') setCanonicalUrl('/');
-      else setCanonicalUrl(window.location.pathname.toLowerCase().startsWith('/login') ? '/login' : '/');
+      document.title = 'Iniciar sesión · Lidini';
+      if (route === 'login' && rawPath.toLowerCase().startsWith('/login')) {
+        const preservedSearch = typeof window !== 'undefined' ? window.location.search : '';
+        setCanonicalUrl('/login', preservedSearch);
+      } else {
+        setCanonicalUrl('/');
+      }
     }
   };
 
@@ -463,10 +750,15 @@ export default function App() {
             setAuthNotice({ type: 'success', text: '¡Correo confirmado! Tu tienda está lista.' });
             setScreen('welcome');
             setCanonicalUrl('/welcome');
+            document.title = 'Bienvenido · Lidini';
           } else {
+            const fallbackState = getFallbackDashboardState();
             setAuthNotice({ type: 'success', text: '¡Correo confirmado! Bienvenido de nuevo.' });
+            applyDashboardState(fallbackState);
             setScreen('dashboard');
-            setCanonicalUrl(PANEL_PATH);
+            currentCanonicalUrlRef.current = DEFAULT_DASHBOARD_PATH;
+            setCanonicalUrl(DEFAULT_DASHBOARD_PATH);
+            document.title = getDashboardPageTitle(fallbackState);
           }
           return true;
         }
@@ -501,13 +793,15 @@ export default function App() {
     return false;
   };
 
+  const resolveRouteRef = useRef(resolveRoute);
+  resolveRouteRef.current = resolveRoute;
+
   useEffect(() => {
     purgeLegacyLocalStorageCache();
-    normalizeUnknownUrl();
 
     let cancelled = false;
     handleAuthRedirect()
-      .then((handled) => (handled ? undefined : resolveRoute()))
+      .then((handled) => (handled ? undefined : resolveRouteRef.current()))
       .catch((e) => {
         console.warn('Error resolviendo la ruta inicial:', e);
         setScreen('login');
@@ -541,12 +835,15 @@ export default function App() {
         const current = getRouteScreen();
         if (current === 'dashboard' || current === 'admin') {
           setScreen('login');
+          setCanonicalUrl('/login');
         }
       }
     });
 
     const onPopState = () => {
-      resolveRoute().catch((e) => console.warn('Error resolviendo ruta popstate:', e));
+      resolveRouteRef
+        .current({ fromPopstate: true })
+        .catch((e) => console.warn('Error resolviendo ruta popstate:', e));
     };
     window.addEventListener('popstate', onPopState);
 
@@ -764,12 +1061,19 @@ export default function App() {
       if (msg.type === 'LIDINI_PUSH_RECEIVED') {
         void syncCatalog();
       } else if (msg.type === 'LIDINI_PUSH_NOTIFICATION_CLICK') {
-        setActiveTab('inicio');
-        setInicioSubTab('pedidos');
-        setOrdersInitialTab('por-confirmar');
         if (msg.payload?.orderId) {
           setFocusOrderId(String(msg.payload.orderId));
         }
+        navigateDashboardRoute(
+          {
+            tab: 'inicio',
+            subtab: 'pedidos',
+            ordersView: 'table',
+            ordersTab: 'por-confirmar',
+          },
+          'push',
+          { force: true }
+        );
         void syncCatalog();
       } else if (msg.type === 'LIDINI_PUSH_SUBSCRIPTION_CHANGED' && storeId) {
         void syncExistingPushSubscription(storeId);
@@ -798,39 +1102,52 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBalanceModalOpen]);
 
-  // Botón "atrás/adelante": siempre se vuelve a verificar la sesión en el servidor
-  useEffect(() => {
-    const handlePopState = () => {
-      resolveRoute().catch(() => setScreen('login'));
-    };
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
-
   const handleLoginSuccess = async (slug: string, isAdmin: boolean = false): Promise<boolean> => {
     const ok = await loadDataForSlug(slug);
     if (!ok) return false;
     setIsUserAdmin(isAdmin);
-    setScreen('dashboard');
-    window.history.pushState(null, '', PANEL_PATH);
+
+    const safeDashNext =
+      typeof window !== 'undefined' ? extractSafeDashboardNext(window.location.search) : null;
+    if (safeDashNext) {
+      if (safeDashNext.search) {
+        const params = new URLSearchParams(safeDashNext.search);
+        const oId = params.get('orderId');
+        if (oId) setFocusOrderId(oId);
+        const chatP = params.get('chat');
+        if (chatP) setTargetChatPhone(chatP);
+      }
+      navigateDashboardRoute(safeDashNext.state, 'push', { force: true });
+    } else {
+      navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
+    }
     return true;
   };
 
   const handleAdminLoginSuccess = () => {
     setIsUserAdmin(true);
+    const safeAdminNext =
+      typeof window !== 'undefined' ? extractSafeAdminNext(window.location.search) : null;
+    const targetAdminTab = safeAdminNext?.tab || 'resumen';
+    const canonicalAdmin = adminPathFromTab(targetAdminTab);
+    setAdminActiveTab(targetAdminTab);
     setScreen('admin');
-    window.history.pushState(null, '', '/admin');
+    currentCanonicalUrlRef.current = canonicalAdmin;
+    window.history.pushState(null, '', canonicalAdmin);
+    document.title = getAdminPageTitle(targetAdminTab);
   };
 
   const handleNavigateToSignup = () => {
     window.history.pushState(null, '', '/signup');
     setScreen('signup');
+    document.title = 'Crear cuenta · Lidini';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleNavigateToLogin = () => {
     window.history.pushState(null, '', '/login');
     setScreen('login');
+    document.title = 'Iniciar sesión · Lidini';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -846,6 +1163,7 @@ export default function App() {
     }
     window.history.pushState(null, '', '/welcome');
     setScreen('welcome');
+    document.title = 'Bienvenido · Lidini';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -854,11 +1172,11 @@ export default function App() {
     setSettings(updatedStore);
     const ok = await loadDataForSlug(updatedStore.username);
     if (ok) {
-      setScreen('dashboard');
-      window.history.pushState(null, '', PANEL_PATH);
+      navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
     } else {
       setScreen('login');
       window.history.pushState(null, '', '/');
+      document.title = 'Iniciar sesión · Lidini';
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -881,14 +1199,14 @@ export default function App() {
       setAuthNotice(null);
       setScreen('login');
       setCanonicalUrl('/login');
+      document.title = 'Iniciar sesión · Lidini';
       setIsLoggingOut(false);
     }
   };
 
   const handleNavigateToCatalog = async () => {
     if (settings.username) {
-      window.history.pushState(null, '', PANEL_PATH);
-      setScreen('dashboard');
+      navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
       return;
     }
     let slug = getActiveSession()?.slug;
@@ -899,8 +1217,7 @@ export default function App() {
     if (slug) {
       const ok = await loadDataForSlug(slug);
       if (ok) {
-        window.history.pushState(null, '', PANEL_PATH);
-        setScreen('dashboard');
+        navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
         return;
       }
     }
@@ -1071,40 +1388,98 @@ export default function App() {
   };
 
   // Salir de una pestaña con cambios sin guardar muestra el modal único de "Cambios sin guardar".
+  const buildTargetStateFromTabNav = (tab: MainTab, subtab?: string): DashboardRouteState => {
+    if (tab === 'inicio') {
+      if (subtab === 'pedidos') {
+        return {
+          tab: 'inicio',
+          subtab: 'pedidos',
+          ordersView,
+          ordersTab: ordersInitialTab,
+          ordersBoardTab,
+        };
+      }
+      return { tab: 'inicio', subtab: 'general' };
+    }
+    if (tab === 'productos') {
+      return {
+        tab: 'productos',
+        subtab: subtab === 'catalogo-visual' ? 'catalogo-visual' : 'mis-productos',
+      };
+    }
+    if (tab === 'configuracion') {
+      const nextSub = subtab || 'cuenta';
+      if (nextSub === 'cuenta-api-keys') {
+        return {
+          tab: 'configuracion',
+          subtab: 'cuenta-api-keys',
+          businessConfigTab: 'api_keys',
+        };
+      }
+      if (nextSub === 'cuenta') {
+        return {
+          tab: 'configuracion',
+          subtab: 'cuenta',
+          businessConfigTab: businessConfigTab === 'api_keys' ? 'cuenta' : businessConfigTab,
+        };
+      }
+      return { tab: 'configuracion', subtab: nextSub };
+    }
+    if (tab === 'promocionar') {
+      return {
+        tab: 'promocionar',
+        subtab: subtab === 'disenos-impresos' ? 'disenos-impresos' : 'compartir',
+      };
+    }
+    if (tab === 'chatbot') {
+      const validChannels = new Set([
+        'canal-whatsapp',
+        'canal-instagram',
+        'canal-messenger',
+        'canal-tiktok',
+        'canal-telegram',
+        'canal-chatweb',
+        'canal-metaads',
+      ]);
+      if (subtab && validChannels.has(subtab)) {
+        return { tab: 'chatbot', subtab };
+      }
+      return {
+        tab: 'chatbot',
+        subtab: 'inbox',
+        chatbotFilter: pendingChatbotFilterRef.current || 'all',
+      };
+    }
+    if (tab === 'reportes') {
+      return { tab: 'reportes', reportsSection };
+    }
+    if (tab === 'campanas') {
+      return { tab: 'campanas', campaignsTab, campaignsAction: null };
+    }
+    if (tab === 'promociones') {
+      return { tab: 'promociones', promoFilter, promoAction: null, promoId: null };
+    }
+    if (tab === 'contactos') {
+      return { tab: 'contactos', contactId: null };
+    }
+    if (tab === 'mi-web') {
+      return { tab: 'mi-web', miWebRail, miWebDrill: null };
+    }
+    if (tab === 'integraciones') {
+      return { tab: 'integraciones', integrationsCategory };
+    }
+    if (tab === 'planes') {
+      return { tab: 'planes', plansCompare };
+    }
+    return { tab };
+  };
+
   const handleTabChange = (tab: MainTab) => {
-    if (tab === activeTab) return;
-    requestLeave(() => setActiveTab(tab));
+    navigateDashboardRoute(buildTargetStateFromTabNav(tab), 'push');
   };
 
   const handleNavigateToTab = (tab: MainTab, subtab?: string) => {
-    requestLeave(() => {
-      setActiveTab(tab);
-      if (tab === 'inicio' && (subtab === 'general' || subtab === 'pedidos')) {
-        setInicioSubTab(subtab);
-      } else if (tab === 'productos') {
-        setProductsSubTab(subtab === 'catalogo-visual' ? 'catalogo-visual' : 'mis-productos');
-      } else if (tab === 'configuracion' && subtab) {
-        setSettingsSubTab(subtab);
-      } else if (tab === 'promocionar' && (subtab === 'compartir' || subtab === 'disenos-impresos')) {
-        setPromoteSubTab(subtab);
-      } else if (tab === 'chatbot') {
-        const validChannels = new Set([
-          'canal-whatsapp',
-          'canal-instagram',
-          'canal-messenger',
-          'canal-tiktok',
-          'canal-telegram',
-          'canal-chatweb',
-          'canal-metaads',
-        ]);
-        setChatbotSubTab(
-          subtab && validChannels.has(subtab)
-            ? (subtab as 'canal-whatsapp' | ExtraChannelKey)
-            : 'inbox'
-        );
-      }
-      setScreen('dashboard');
-    });
+    navigateDashboardRoute(buildTargetStateFromTabNav(tab, subtab), 'push');
   };
 
   const handleSidebarSubTabChange = (tab: string, subTab: string) => {
@@ -1246,9 +1621,7 @@ export default function App() {
     (effectiveProductLimit !== null && products.length > effectiveProductLimit);
 
   const handleOpenUpgradePlanFromBanner = () => {
-    requestLeave(() => {
-      setActiveTab('planes');
-    });
+    navigateDashboardRoute({ tab: 'planes', plansCompare: false }, 'push');
   };
 
   if (trackOrderId) {
@@ -1258,6 +1631,7 @@ export default function App() {
         onGoToApp={() => {
           setTrackOrderId(null);
           window.history.replaceState(null, '', '/');
+          resolveRouteRef.current().catch(() => {});
         }}
       />
     );
@@ -1323,8 +1697,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => {
-                    window.history.pushState(null, '', '/admin');
+                    const canonicalAdmin = adminPathFromTab(adminActiveTab);
+                    window.history.pushState(null, '', canonicalAdmin);
                     setScreen('admin');
+                    document.title = getAdminPageTitle(adminActiveTab);
                   }}
                   className="px-3 py-1.5 text-xs font-bold text-[#1b4d3e] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors cursor-pointer"
                 >
@@ -1405,20 +1781,24 @@ export default function App() {
             ).length
           }
           onClose={() => {
-            setInicioSubTab('pedidos');
-            setActiveTab('inicio');
+            handleNavigateToTab('inicio', 'pedidos');
           }}
           onEditPaymentMethods={() => {
-            setSettingsSubTab('metodos-pago');
-            setActiveTab('configuracion');
+            handleNavigateToTab('configuracion', 'metodos-pago');
           }}
           onOpenPlans={() => handleOpenUpgradePlanFromBanner()}
           onOpenHelp={() => setIsHelpModalOpen(true)}
-          onOpenMaya={() => setActiveTab('chatbot')}
+          onOpenMaya={() => handleNavigateToTab('chatbot', 'inbox')}
           onOpenPendingOrders={() => {
-            setOrdersInitialTab('por-confirmar');
-            setInicioSubTab('pedidos');
-            setActiveTab('inicio');
+            navigateDashboardRoute(
+              {
+                tab: 'inicio',
+                subtab: 'pedidos',
+                ordersView: 'table',
+                ordersTab: 'por-confirmar',
+              },
+              'push'
+            );
           }}
           onCreateOrder={(newOrder) => handleCreateOrder(newOrder, { silentToast: true })}
           onLocalStockDeduct={handleLocalStockDeduct}
@@ -1444,10 +1824,16 @@ export default function App() {
             return res;
           }}
           onOpenOrderInTerminados={(ord) => {
-            setOrdersInitialTab('terminados');
             setFocusOrderId(ord.id);
-            setInicioSubTab('pedidos');
-            setActiveTab('inicio');
+            navigateDashboardRoute(
+              {
+                tab: 'inicio',
+                subtab: 'pedidos',
+                ordersView: 'table',
+                ordersTab: 'terminados',
+              },
+              'push'
+            );
           }}
         />
       )}
@@ -1471,7 +1857,7 @@ export default function App() {
           onTabChange={handleTabChange}
           onSubTabChange={handleSidebarSubTabChange}
           chatbotFilter={chatbotFilter}
-          onChatbotFilterChange={setChatbotFilter}
+          onChatbotFilterChange={handleChatbotFilterChange}
           hideMobileBottomNav={
             activeTab === 'mi-web' ||
             (((activeTab === 'chatbot' && chatbotSubTab === 'inbox') ||
@@ -1490,8 +1876,10 @@ export default function App() {
           onNavigateToAdmin={
             isUserAdmin
               ? () => {
-                  window.history.pushState(null, '', '/admin');
+                  const canonicalAdmin = adminPathFromTab(adminActiveTab);
+                  window.history.pushState(null, '', canonicalAdmin);
                   setScreen('admin');
+                  document.title = getAdminPageTitle(adminActiveTab);
                 }
               : undefined
           }
@@ -1581,9 +1969,43 @@ export default function App() {
                 orders={orders}
                 visits={visits}
                 subTab={inicioSubTab}
-                onSubTabChange={setInicioSubTab}
-                onOpenCaja={() => setActiveTab('caja')}
+                onSubTabChange={(nextSubTab) =>
+                  navigateDashboardRoute({
+                    ...getCurrentDashboardState(),
+                    tab: 'inicio',
+                    subtab: nextSubTab,
+                  })
+                }
+                onOpenCaja={() => handleNavigateToTab('caja')}
+                ordersView={ordersView}
+                onOrdersViewChange={(view) =>
+                  navigateDashboardRoute({
+                    ...getCurrentDashboardState(),
+                    tab: 'inicio',
+                    subtab: 'pedidos',
+                    ordersView: view,
+                  })
+                }
                 ordersInitialTab={ordersInitialTab}
+                onOrdersTabChange={(tab) =>
+                  navigateDashboardRoute({
+                    ...getCurrentDashboardState(),
+                    tab: 'inicio',
+                    subtab: 'pedidos',
+                    ordersView: 'table',
+                    ordersTab: tab,
+                  })
+                }
+                ordersBoardTab={ordersBoardTab}
+                onOrdersBoardTabChange={(bTab) =>
+                  navigateDashboardRoute({
+                    ...getCurrentDashboardState(),
+                    tab: 'inicio',
+                    subtab: 'pedidos',
+                    ordersView: 'board',
+                    ordersBoardTab: bTab,
+                  })
+                }
                 focusOrderId={focusOrderId}
                 onClearFocusOrder={() => setFocusOrderId(null)}
                 onCreateOrder={(newOrder) => handleCreateOrder(newOrder)}
@@ -1705,7 +2127,7 @@ export default function App() {
                 products={products}
                 categories={categories}
                 settings={settings}
-                onBackToProducts={() => setProductsSubTab('mis-productos')}
+                onBackToProducts={() => handleNavigateToTab('productos', 'mis-productos')}
                 onOpenMiWeb={() => handleNavigateToTab('mi-web')}
               />
             )}
@@ -1717,7 +2139,7 @@ export default function App() {
                 storeSlug={settings.username || getActiveSession()?.slug || ''}
                 onOpenPlanModal={() => {
                   setAutoOpenPlanModal(true);
-                  setActiveTab('inicio');
+                  handleNavigateToTab('inicio', 'general');
                 }}
                 onAddProduct={handleAddProduct}
                 onUpdateProduct={handleUpdateProduct}
@@ -1735,6 +2157,10 @@ export default function App() {
                 products={products}
                 categories={categories}
                 storeSlug={settings.username}
+                section={reportsSection}
+                onSectionChange={(sec) =>
+                  navigateDashboardRoute({ tab: 'reportes', reportsSection: sec })
+                }
               />
             )}
             {activeTab === 'configuracion' && (
@@ -1742,7 +2168,31 @@ export default function App() {
                 settings={settings}
                 onUpdateSettings={handleUpdateSettings}
                 defaultSubTab={settingsSubTab}
-                onActiveSubTabChange={setSettingsSubTab}
+                onActiveSubTabChange={(sub) => {
+                  if (sub === 'cuenta-api-keys') {
+                    navigateDashboardRoute({
+                      tab: 'configuracion',
+                      subtab: 'cuenta-api-keys',
+                      businessConfigTab: 'api_keys',
+                    });
+                  } else if (sub === 'cuenta') {
+                    navigateDashboardRoute({
+                      tab: 'configuracion',
+                      subtab: 'cuenta',
+                      businessConfigTab: businessConfigTab === 'api_keys' ? 'cuenta' : businessConfigTab,
+                    });
+                  } else {
+                    navigateDashboardRoute({ tab: 'configuracion', subtab: sub });
+                  }
+                }}
+                businessConfigTab={businessConfigTab}
+                onBusinessConfigTabChange={(bcTab) =>
+                  navigateDashboardRoute({
+                    tab: 'configuracion',
+                    subtab: bcTab === 'api_keys' ? 'cuenta-api-keys' : 'cuenta',
+                    businessConfigTab: bcTab,
+                  })
+                }
                 productsCount={products.length}
                 products={products}
                 onLogout={handleLogout}
@@ -1756,7 +2206,9 @@ export default function App() {
               <PromoteView
                 settings={settings}
                 subTab={promoteSubTab}
-                onSubTabChange={setPromoteSubTab}
+                onSubTabChange={(sub) =>
+                  navigateDashboardRoute({ tab: 'promocionar', subtab: sub })
+                }
               />
             )}
             {activeTab === 'promociones' && (
@@ -1764,6 +2216,25 @@ export default function App() {
                 settings={settings}
                 products={products}
                 categories={categories}
+                statusTab={promoFilter}
+                onStatusTabChange={(st) =>
+                  navigateDashboardRoute({
+                    tab: 'promociones',
+                    promoFilter: st,
+                    promoAction: null,
+                    promoId: null,
+                  })
+                }
+                routeAction={promoAction}
+                routePromoId={promoId}
+                onRouteActionChange={(act, pId) =>
+                  navigateDashboardRoute({
+                    tab: 'promociones',
+                    promoFilter,
+                    promoAction: act,
+                    promoId: pId ?? null,
+                  })
+                }
               />
             )}
             {activeTab === 'contactos' && (
@@ -1771,28 +2242,38 @@ export default function App() {
                 settings={settings}
                 balance={balance}
                 externalSyncTick={contactsSyncTick}
+                selectedContactId={contactId}
+                onSelectedContactChange={(cid) =>
+                  navigateDashboardRoute({ tab: 'contactos', contactId: cid })
+                }
                 onMobileDetailOpenChange={setHideMobileBottomNav}
                 onOpenConversation={(phoneOrId) => {
                   setTargetChatPhone(phoneOrId);
-                  setChatbotSubTab('inbox');
                   handleNavigateToTab('chatbot', 'inbox');
                 }}
                 onOpenWhatsAppChannel={() => {
-                  setChatbotSubTab('canal-whatsapp');
                   handleNavigateToTab('chatbot', 'canal-whatsapp');
                 }}
                 onOpenOrderFromContact={(ord) => {
                   const stage = (ord.workflowStage || '').toLowerCase();
-                  if (stage === 'entregado' || stage === 'finalizado' || stage === 'cancelado' || stage === 'rechazado') {
-                    setOrdersInitialTab('terminados');
-                  } else if (stage === 'en_preparacion' || stage === 'listo_para_envio' || stage === 'enviado') {
-                    setOrdersInitialTab('en-curso');
-                  } else {
-                    setOrdersInitialTab('por-confirmar');
-                  }
+                  const targetTab: OrderTableTab =
+                    stage === 'entregado' ||
+                    stage === 'finalizado' ||
+                    stage === 'cancelado' ||
+                    stage === 'rechazado'
+                      ? 'terminados'
+                      : stage === 'en_preparacion' ||
+                          stage === 'listo_para_envio' ||
+                          stage === 'enviado'
+                        ? 'en-curso'
+                        : 'por-confirmar';
                   setFocusOrderId(ord.id);
-                  setInicioSubTab('pedidos');
-                  setActiveTab('inicio');
+                  navigateDashboardRoute({
+                    tab: 'inicio',
+                    subtab: 'pedidos',
+                    ordersView: 'table',
+                    ordersTab: targetTab,
+                  });
                 }}
               />
             )}
@@ -1802,6 +2283,10 @@ export default function App() {
                 subscription={subscription}
                 products={products}
                 userBalance={balance}
+                showComparison={plansCompare}
+                onShowComparisonChange={(open) =>
+                  navigateDashboardRoute({ tab: 'planes', plansCompare: open })
+                }
                 onAddTransaction={handleAddTransaction}
                 onDeductBalance={handleDeductBalance}
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
@@ -1835,9 +2320,15 @@ export default function App() {
                 customers={customers}
                 onCreateOrder={handleCreateOrder}
                 viewMode={chatbotSubTab}
-                onViewModeChange={(mode) => setChatbotSubTab(mode)}
+                onViewModeChange={(mode) =>
+                  navigateDashboardRoute({
+                    tab: 'chatbot',
+                    subtab: mode,
+                    ...(mode === 'inbox' ? { chatbotFilter } : {}),
+                  })
+                }
                 inboxFilter={chatbotFilter}
-                onInboxFilterChange={setChatbotFilter}
+                onInboxFilterChange={handleChatbotFilterChange}
                 onMobileThreadOpenChange={setHideMobileBottomNav}
                 onOrderCreated={() => void syncCatalog()}
                 onNavigateToProducts={() => handleNavigateToTab('productos')}
@@ -1859,6 +2350,10 @@ export default function App() {
             {activeTab === 'integraciones' && (
               <IntegrationsView
                 settings={settings}
+                category={integrationsCategory}
+                onCategoryChange={(cat) =>
+                  navigateDashboardRoute({ tab: 'integraciones', integrationsCategory: cat })
+                }
                 onNavigateToTab={(t, st) => handleNavigateToTab(t, st)}
                 onOpenHelp={() => setIsHelpModalOpen(true)}
               />
@@ -1868,6 +2363,11 @@ export default function App() {
                 settings={settings}
                 products={products}
                 categories={categories}
+                activeRail={miWebRail}
+                drill={miWebDrill}
+                onRouteChange={(rail, drill) =>
+                  navigateDashboardRoute({ tab: 'mi-web', miWebRail: rail, miWebDrill: drill })
+                }
                 onUpdateSettings={(nextSettings) => {
                   setSettings(nextSettings);
                   if (nextSettings.categoriesFull) {
@@ -1875,25 +2375,37 @@ export default function App() {
                   }
                 }}
                 onBackToHome={() => handleNavigateToTab('inicio')}
-                onNavigateToSettings={(subTab) => {
-                  setSettingsSubTab(subTab);
-                  handleNavigateToTab('configuracion', subTab);
-                }}
+                onNavigateToSettings={(subTab) => handleNavigateToTab('configuracion', subTab)}
                 onOpenHelp={() => setIsHelpModalOpen(true)}
               />
             )}
             {activeTab === 'campanas' && (
               <CampaignsView
                 settings={settings}
+                subTab={campaignsTab}
+                onSubTabChange={(st) =>
+                  navigateDashboardRoute({
+                    tab: 'campanas',
+                    campaignsTab: st,
+                    campaignsAction: null,
+                  })
+                }
+                routeAction={campaignsAction}
+                onRouteActionChange={(act) =>
+                  navigateDashboardRoute({
+                    tab: 'campanas',
+                    campaignsTab:
+                      act === 'new-template'
+                        ? 'plantillas'
+                        : act === 'new-campaign'
+                          ? 'campanas'
+                          : campaignsTab,
+                    campaignsAction: act,
+                  })
+                }
                 externalAction={campaignQuickAction}
-                onNavigateToWhatsAppChannel={() => {
-                  setChatbotSubTab('canal-whatsapp');
-                  handleNavigateToTab('chatbot', 'canal-whatsapp');
-                }}
-                onNavigateToShippingSettings={() => {
-                  setSettingsSubTab('envios-plazos');
-                  handleNavigateToTab('configuracion', 'envios-plazos');
-                }}
+                onNavigateToWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
+                onNavigateToShippingSettings={() => handleNavigateToTab('configuracion', 'envios-plazos')}
                 onTeamModulesSync={(tm) => setTeamModules(tm)}
               />
             )}
@@ -1977,10 +2489,22 @@ export default function App() {
       {screen === 'admin' && (
         <Suspense fallback={<AdminShellSkeleton />}>
           <AdminPortalView
+            activeTab={adminActiveTab}
+            onTabChange={(nextAdminTab) => {
+              const canonicalAdmin = adminPathFromTab(nextAdminTab);
+              setAdminActiveTab(nextAdminTab);
+              currentCanonicalUrlRef.current = canonicalAdmin;
+              if (normPath(window.location.pathname) !== canonicalAdmin) {
+                window.history.pushState(null, '', canonicalAdmin);
+              }
+              document.title = getAdminPageTitle(nextAdminTab);
+            }}
             onNavigateToCatalog={handleNavigateToCatalog}
             onNavigateToLogin={() => {
-              window.history.pushState(null, '', '/login?next=admin');
+              const loginUrl = buildLoginWithNextUrl(adminPathFromTab(adminActiveTab));
+              window.history.pushState(null, '', loginUrl);
               setScreen('login');
+              document.title = 'Iniciar sesión · Lidini';
             }}
             onLogout={handleLogout}
           />

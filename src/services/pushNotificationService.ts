@@ -1,4 +1,5 @@
 import { fetchWithAuthRetry } from './storeService';
+import { pathFromState } from '../routing/dashboardRoutes';
 
 export type BrowserPushPermission = 'default' | 'granted' | 'denied' | 'unsupported';
 
@@ -377,7 +378,7 @@ export async function showOrderNotificationViaSW(params: {
   if (typeof window === 'undefined' || !('Notification' in window)) return false;
   if (Notification.permission !== 'granted') return false;
 
-  const targetUrl = params.url || '/?tab=inicio&subtab=pedidos';
+  const targetUrl = params.url || pathFromState({ tab: 'inicio', subtab: 'pedidos' });
   const tag = params.tag || (params.orderId ? `lidini-order-${params.orderId}` : 'lidini-pending-orders');
 
   try {
