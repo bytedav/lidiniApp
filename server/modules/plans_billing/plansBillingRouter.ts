@@ -1,0 +1,232 @@
+import express, { Request, Response } from 'express';
+import { PrismaClient } from '@prisma/client';
+import {
+  cancelSubscriptionToFreePlan,
+  createBalanceTransaction,
+  getStoreBalanceAndTransactions,
+  listActivePlans,
+  payPlanWithBalance,
+  syncStoreProductLimits,
+} from './plansBillingService';
+
+export interface PlansBillingRouterDeps {
+  prisma: PrismaClient;
+  getVerifiedAuth: (req: Request, res: Response) => Promise<{
+    authenticated: boolean;
+    user: { id: string; email?: string; role?: string } | null;
+    dbUser?: { id: string } | null;
+    isAdmin: boolean;
+  }>;
+  getCachedStoreSummary: (slug: string) => Promise<{
+    id: string;
+    userId: string;
+    username: string;
+    isDisabled?: boolean;
+    disabledReason?: string | null;
+  } | null>;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreAdminSuspended: (store: any) => boolean;
+  isValidPrivateMediaUrl: (url: string) => boolean;
+}
+
+export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
+  const {
+    prisma,
+    getVerifiedAuth,
+    getCachedStoreSummary,
+    isStoreOwnerOrAdmin,
+    isStoreAdminSuspended,
+    isValidPrivateMediaUrl,
+  } = deps;
+
+  const router = express.Router();
+
+  // API: Lista global de planes vigentes desde PostgreSQL (con cache en memoria de 20s)
+  router.get('/api/plans', async (req: Request, res: Response) => {
+    try {
+      const forceFresh = req.query.fresh === '1';
+      const plans = await listActivePlans(prisma, forceFresh);
+      return res.json({ success: true, plans });
+    } catch (err: any) {
+      console.error('Error in GET /api/plans:', err);
+      return res
+        .status(500)
+        .json({ success: false, plans: [], error: err?.message || 'Error al obtener planes' });
+    }
+  });
+
+  // API: Consulta ligera de saldo y últimos 50 movimientos en 1 sola consulta SQL
+  router.get('/api/store/:slug/balance', async (req: Request, res: Response) => {
+    try {
+      const rawSlug = req.params.slug;
+      if (!rawSlug) return res.status(400).json({ success: false, error: 'Falta slug' });
+      const cleanSlug = String(rawSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+      }
+
+      const row = await getStoreBalanceAndTransactions(prisma, cleanSlug);
+      if (!row) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+
+      if (!isStoreOwnerOrAdmin(auth, row.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+
+      return res.json({
+        success: true,
+        storeId: row.storeId,
+        balance: row.balance,
+        transactions: row.transactions,
+      });
+    } catch (err: any) {
+      console.error('Error in GET /api/store/:slug/balance:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al obtener saldo' });
+    }
+  });
+
+  router.post('/api/balance/transactions', async (req: Request, res: Response) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+
+      const { storeSlug, transaction } = req.body || {};
+      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+      if (!cleanSlug || !transaction || !transaction.id || !transaction.type) {
+        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+      }
+
+      const store = await getCachedStoreSummary(cleanSlug);
+      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+        return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+
+      const result = await createBalanceTransaction(prisma, {
+        storeId: store.id,
+        isAdmin: auth.isAdmin,
+        transaction,
+        isValidPrivateMediaUrl,
+      });
+      if (!result.ok) {
+        return res.status(result.statusCode).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, transaction: result.transaction });
+    } catch (err: any) {
+      console.error('Error in POST /api/balance/transactions:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al registrar transacción' });
+    }
+  });
+
+  router.post('/api/plans/pay-balance', async (req: Request, res: Response) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+
+      const { storeSlug, amountPEN, planName, billingCycle, txId } = req.body || {};
+      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+      if (!cleanSlug || !planName || !billingCycle) {
+        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
+      }
+
+      const store = await getCachedStoreSummary(cleanSlug);
+      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+        return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+
+      const verifiedCallerId = auth.dbUser?.id || auth.user.id;
+      const result = await payPlanWithBalance(prisma, {
+        storeId: store.id,
+        storeUsername: store.username,
+        cleanSlug,
+        verifiedCallerId,
+        amountPEN,
+        planName,
+        billingCycle,
+        txId,
+      });
+
+      if (!result.ok) {
+        return res.status(result.statusCode).json({ success: false, error: result.error });
+      }
+      return res.json({
+        success: true,
+        newBalance: result.newBalance,
+        txId: result.txId,
+        expiryDate: result.expiryDate,
+      });
+    } catch (err: any) {
+      console.error('Error in POST /api/plans/pay-balance:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al procesar pago del plan' });
+    }
+  });
+
+  router.post('/api/plans/cancel', async (req: Request, res: Response) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+
+      const { storeSlug } = req.body || {};
+      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+      if (!cleanSlug) return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+
+      const store = await getCachedStoreSummary(cleanSlug);
+      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+
+      const verifiedCallerId = auth.dbUser?.id || auth.user.id;
+      const subscription = await cancelSubscriptionToFreePlan(prisma, store.id, verifiedCallerId);
+      return res.json({ success: true, subscription });
+    } catch (err: any) {
+      console.error('Error in POST /api/plans/cancel:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al cancelar plan' });
+    }
+  });
+
+  router.post('/api/store/sync-limits', async (req: Request, res: Response) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+
+      const { storeSlug } = req.body || {};
+      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+      if (!cleanSlug) {
+        return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+      }
+
+      const store = await getCachedStoreSummary(cleanSlug);
+      if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+
+      const syncResult = await syncStoreProductLimits(prisma, store.id);
+      return res.json({ success: true, result: syncResult });
+    } catch (err: any) {
+      console.error('Error in POST /api/store/sync-limits:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al sincronizar límites' });
+    }
+  });
+
+  return router;
+}
