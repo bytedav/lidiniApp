@@ -684,14 +684,10 @@ export async function createCategoryInRepo(
   name: string
 ) {
   if (!hasDatabaseUrl()) return;
-  await prisma.$executeRawUnsafe(
-    `INSERT INTO "categories" ("id", "storeId", "name", "sortOrder")
-     VALUES ($1, $2, $3, 0)
-     ON CONFLICT ("storeId", "name") DO NOTHING`,
-    newId,
-    storeId,
-    name
-  );
+  await prisma.category.createMany({
+    data: [{ id: newId, storeId, name, sortOrder: 0 }],
+    skipDuplicates: true,
+  });
 }
 
 export async function renameCategoryInRepo(

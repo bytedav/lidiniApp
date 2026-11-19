@@ -67,6 +67,19 @@ function hasAiActionLogDelegate(prisma: PrismaClient): boolean {
   );
 }
 
+function resolveModuleKeyForTool(toolName: string): string {
+  for (const mod of moduleRegistry.listAllModules()) {
+    if (mod.tools.some((t) => t.name === toolName)) {
+      return mod.key;
+    }
+  }
+  return 'unknown';
+}
+
+function resolveActorRoleForMode(mode: string): string {
+  return mode === 'ventas' ? 'chatbot_agent' : 'owner';
+}
+
 export async function recordAiActionLog(
   prisma: PrismaClient,
   input: Omit<AiActionLogRecord, 'id' | 'createdAt'> & { id?: string }
@@ -91,21 +104,21 @@ export async function recordAiActionLog(
 
   if (hasAiActionLogDelegate(prisma)) {
     try {
-      const created = await (prisma as any).aiActionLog.create({
+      const created = await prisma.aiActionLog.create({
         data: {
           id: record.id,
           storeId: record.storeId,
           userId: record.userId,
-          actorRole: record.actorRole,
           mode: record.mode,
-          moduleKey: record.moduleKey,
+          channel: 'panel',
           toolName: record.toolName,
           argsJson: record.argsJson,
           beforeJson: record.beforeJson ?? undefined,
           afterJson: record.afterJson ?? undefined,
           reversible: record.reversible,
           status: record.status,
-          summary: record.summary,
+          summary: record.summary ?? '',
+          revertedAt: record.rolledBackAt ? new Date(record.rolledBackAt) : undefined,
         },
       });
       if (created?.id) {
@@ -131,18 +144,18 @@ export async function listAiActionLogsForStore(
   const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
   if (hasAiActionLogDelegate(prisma)) {
     try {
-      const rows = await (prisma as any).aiActionLog.findMany({
+      const rows = await prisma.aiActionLog.findMany({
         where: { storeId },
         orderBy: { createdAt: 'desc' },
         take: safeLimit,
       });
-      return rows.map((r: any) => ({
+      return rows.map((r) => ({
         id: String(r.id),
         storeId: String(r.storeId),
         userId: r.userId ? String(r.userId) : null,
-        actorRole: String(r.actorRole),
+        actorRole: resolveActorRoleForMode(r.mode),
         mode: (r.mode === 'ventas' ? 'ventas' : 'administracion') as AgentExecutionMode,
-        moduleKey: String(r.moduleKey),
+        moduleKey: resolveModuleKeyForTool(r.toolName),
         toolName: String(r.toolName),
         argsJson: (r.argsJson || {}) as Record<string, any>,
         beforeJson: (r.beforeJson || null) as Record<string, any> | null,
@@ -150,7 +163,7 @@ export async function listAiActionLogsForStore(
         reversible: Boolean(r.reversible),
         status: r.status as AiActionLogRecord['status'],
         summary: r.summary ? String(r.summary) : null,
-        rolledBackAt: r.rolledBackAt ? new Date(r.rolledBackAt).toISOString() : null,
+        rolledBackAt: r.revertedAt ? new Date(r.revertedAt).toISOString() : null,
         createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
       }));
     } catch {
@@ -658,7 +671,7 @@ export async function rollbackAiActionLog(params: {
 
   if (hasAiActionLogDelegate(params.prisma)) {
     try {
-      const row = await (params.prisma as any).aiActionLog.findFirst({
+      const row = await params.prisma.aiActionLog.findFirst({
         where: { id: params.logId, storeId: params.storeId },
       });
       if (row) {
@@ -666,9 +679,9 @@ export async function rollbackAiActionLog(params: {
           id: String(row.id),
           storeId: String(row.storeId),
           userId: row.userId ? String(row.userId) : null,
-          actorRole: String(row.actorRole),
+          actorRole: resolveActorRoleForMode(row.mode),
           mode: (row.mode === 'ventas' ? 'ventas' : 'administracion') as AgentExecutionMode,
-          moduleKey: String(row.moduleKey),
+          moduleKey: resolveModuleKeyForTool(row.toolName),
           toolName: String(row.toolName),
           argsJson: (row.argsJson || {}) as Record<string, any>,
           beforeJson: (row.beforeJson || null) as Record<string, any> | null,
@@ -676,7 +689,7 @@ export async function rollbackAiActionLog(params: {
           reversible: Boolean(row.reversible),
           status: row.status as AiActionLogRecord['status'],
           summary: row.summary ? String(row.summary) : null,
-          rolledBackAt: row.rolledBackAt ? new Date(row.rolledBackAt).toISOString() : null,
+          rolledBackAt: row.revertedAt ? new Date(row.revertedAt).toISOString() : null,
           createdAt: row.createdAt ? new Date(row.createdAt).toISOString() : new Date().toISOString(),
         };
       }
@@ -932,10 +945,10 @@ export async function rollbackAiActionLog(params: {
     targetLog.rolledBackAt = rolledBackAt.toISOString();
 
     if (hasAiActionLogDelegate(params.prisma)) {
-      await (params.prisma as any).aiActionLog
+      await params.prisma.aiActionLog
         .update({
           where: { id: targetLog.id },
-          data: { status: 'rolled_back', rolledBackAt },
+          data: { status: 'rolled_back', revertedAt: rolledBackAt },
         })
         .catch(() => {});
     }

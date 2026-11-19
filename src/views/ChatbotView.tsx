@@ -107,6 +107,7 @@ import {
   Window24hInfoModal,
 } from './chatbot/ThreadActionMenus';
 import { WhatsAppChannelView } from './chatbot/WhatsAppChannelView';
+import { loadWorkspaceConfig } from '../services/workspaceConfigService';
 
 interface ChatbotViewProps {
   settings: StoreSettings;
@@ -455,6 +456,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   // Filtros y vista de la bandeja
   const [selectedChannel, setSelectedChannel] = useState<InboxChannelId>('whatsapp');
+  const [extraChannelsState, setExtraChannelsState] = useState(
+    () => loadWorkspaceConfig(settings.username).integrations.extraChannels
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [appliedDateRange, setAppliedDateRange] = useState<DateRangeFilter>({ start: null, end: null });
@@ -462,6 +466,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [selectedAdSource, setSelectedAdSource] = useState<string | null>(null);
   const [showConnectionFlow, setShowConnectionFlow] = useState(false);
   const [storeTags, setStoreTags] = useState<ChatbotTagDTO[]>([]);
+
+  useEffect(() => {
+    const syncExtraChannels = () => {
+      setExtraChannelsState(loadWorkspaceConfig(settings.username).integrations.extraChannels);
+    };
+    syncExtraChannels();
+    window.addEventListener('lidini:workspace-cfg-changed', syncExtraChannels);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', syncExtraChannels);
+  }, [settings.username]);
 
   const inboxTags: InboxTagItem[] = useMemo(
     () => storeTags.map((t) => ({ id: t.id, label: t.name, color: t.color })),
@@ -1915,6 +1928,36 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const isLinkingScreen = effectiveConnectionStatus !== 'connected';
   const showInbox = effectiveConnectionStatus === 'connected';
   const isQrMode = effectiveConnectionStatus === 'qr';
+  const isExtraChannelSelected = selectedChannel !== 'all' && selectedChannel !== 'whatsapp';
+  const selectedExtraChannelConnected =
+    selectedChannel === 'instagram'
+      ? Boolean(extraChannelsState.instagram?.connected)
+      : selectedChannel === 'messenger'
+        ? Boolean(extraChannelsState.messenger?.connected)
+        : selectedChannel === 'tiktok'
+          ? Boolean(extraChannelsState.tiktok?.connected)
+          : selectedChannel === 'telegram'
+            ? Boolean(extraChannelsState.telegram?.connected)
+            : selectedChannel === 'webchat'
+              ? Boolean(extraChannelsState.chatweb?.connected)
+              : false;
+  const anyExtraChannelConnected = Boolean(
+    extraChannelsState.instagram?.connected ||
+      extraChannelsState.messenger?.connected ||
+      extraChannelsState.tiktok?.connected ||
+      extraChannelsState.telegram?.connected ||
+      extraChannelsState.chatweb?.connected
+  );
+  const hasSelectedChannelConversations = isExtraChannelSelected
+    ? conversations.some((c) => (c.channel || 'whatsapp') === selectedChannel)
+    : conversations.length > 0;
+  const showSelectedExtraChannelEmptyState =
+    isExtraChannelSelected &&
+    !selectedExtraChannelConnected &&
+    !(showInbox && hasSelectedChannelConversations);
+  const isSelectedChannelInboxActive = isExtraChannelSelected
+    ? selectedExtraChannelConnected || (showInbox && hasSelectedChannelConversations)
+    : showInbox || (selectedChannel === 'all' && anyExtraChannelConnected);
   const showRightConnectionView = isLinkingScreen && (showConnectionFlow || isQrMode);
   const mobileShowRightPane =
     !loading &&
@@ -2389,7 +2432,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           }`}
         >
           <InboxFiltersBar
-            totalCount={showInbox ? displayedConversations.length : 0}
+            totalCount={isSelectedChannelInboxActive ? displayedConversations.length : 0}
             selectedChannel={selectedChannel}
             onSelectChannel={handleSelectChannel}
             searchQuery={searchQuery}
@@ -2438,9 +2481,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
           {/* Cuerpo de la columna izquierda */}
           <div className="flex-1 min-h-0 overflow-y-auto md:rounded-bl-2xl pb-20 md:pb-0">
-            {selectedChannel !== 'all' &&
-            selectedChannel !== 'whatsapp' &&
-            !conversations.some((c) => (c.channel || 'whatsapp') === selectedChannel) ? (
+            {showSelectedExtraChannelEmptyState ? (
               (() => {
                 const meta: Record<
                   Exclude<InboxChannelId, 'all' | 'whatsapp'>,
@@ -2502,7 +2543,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   </div>
                 );
               })()
-            ) : isLinkingScreen ? (
+            ) : !isExtraChannelSelected &&
+              isLinkingScreen &&
+              (selectedChannel === 'whatsapp' || !anyExtraChannelConnected) ? (
               isQrMode ? (
                 <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
                   <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#10b981] flex items-center justify-center mb-3">
@@ -2540,7 +2583,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 <p className="text-xs text-slate-400 max-w-[230px] leading-relaxed">
                   {conversations.length > 0
                     ? 'No hay conversaciones que coincidan con tus filtros actuales.'
-                    : 'Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.'}
+                    : isExtraChannelSelected
+                      ? 'Aún no hay conversaciones en este canal.'
+                      : 'Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.'}
                 </p>
                 {conversations.length > 0 && (
                   <button
