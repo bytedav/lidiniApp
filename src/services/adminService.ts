@@ -247,12 +247,16 @@ export async function fetchSaaSMetrics(): Promise<SaaSMetrics> {
 
     const { data: subs } = await supabase
       .from('subscriptions')
-      .select('planName, planIsActive');
+      .select('planConfigId, planIsActive, plans(planKey)');
 
-    const activeSubs = subs?.filter((s) => s.planIsActive).length || 0;
-    const inicialSubs = subs?.filter((s) => s.planName === 'PLAN_INICIAL' && s.planIsActive).length || 0;
-    const commercialSubs = subs?.filter((s) => s.planName === 'PLAN_COMERCIAL' && s.planIsActive).length || 0;
-    const premiumSubs = subs?.filter((s) => s.planName === 'PLAN_PREMIUM' && s.planIsActive).length || 0;
+    const activeSubs = subs?.filter((s: any) => s.planIsActive).length || 0;
+    const getKey = (s: any) => {
+      const rel = Array.isArray(s.plans) ? s.plans[0] : s.plans;
+      return String(rel?.planKey || String(s.planConfigId || '').replace(/^plan_/, '')).toLowerCase();
+    };
+    const inicialSubs = subs?.filter((s: any) => getKey(s) === 'inicial' && s.planIsActive).length || 0;
+    const commercialSubs = subs?.filter((s: any) => getKey(s) === 'comercial' && s.planIsActive).length || 0;
+    const premiumSubs = subs?.filter((s: any) => getKey(s) === 'premium' && s.planIsActive).length || 0;
 
     const { data: pendingTxs } = await supabase
       .from('balance_transactions')
@@ -327,7 +331,7 @@ export async function fetchAllStoresForAdmin(
         disabledReason,
         adminNotes,
         createdAt,
-        subscriptions(planName, billingCycle, planExpiryDate, planIsActive, isCancelled, planConfigId),
+        subscriptions(billingCycle, planExpiryDate, planIsActive, isCancelled, planConfigId, plans(planKey, name, productLimit)),
         products(count),
         orders(count)
       `)
@@ -359,13 +363,17 @@ export async function fetchAllStoresForAdmin(
 
     let items: AdminStoreItem[] = data.map((st: any) => {
       const sub = Array.isArray(st.subscriptions) ? st.subscriptions[0] : st.subscriptions;
-      const rawPlanName = String(sub?.planName || 'PLAN_GRATUITO').toUpperCase();
+      const planRel = Array.isArray(sub?.plans) ? sub.plans[0] : sub?.plans;
+      const rawKey = String(
+        planRel?.planKey || String(sub?.planConfigId || 'plan_gratuito').replace(/^plan_/, '')
+      ).toLowerCase();
       const isFree =
-        rawPlanName === 'PLAN_GRATUITO' ||
-        !sub?.planName ||
+        rawKey === 'gratuito' ||
+        !sub ||
         sub?.isCancelled ||
         sub?.planIsActive === false;
-      const planKey = isFree ? 'gratuito' : rawPlanName.replace('PLAN_', '').toLowerCase();
+      const planKey = isFree ? 'gratuito' : rawKey;
+      const rawPlanName = `PLAN_${planKey.toUpperCase()}`;
 
       const hasPlanConfig = Object.prototype.hasOwnProperty.call(plansLimitMap, planKey);
       const resolvedLimit = hasPlanConfig
@@ -385,7 +393,7 @@ export async function fetchAllStoresForAdmin(
         isDisabled: st.isDisabled ?? false,
         disabledReason: st.disabledReason || '',
         adminNotes: st.adminNotes || '',
-        planName: isFree ? 'PLAN_GRATUITO' : rawPlanName,
+        planName: rawPlanName,
         billingCycle: sub?.billingCycle || 'mensual',
         planExpiryDate: isFree ? '' : (sub?.planExpiryDate || ''),
         planIsActive: sub?.planIsActive ?? true,

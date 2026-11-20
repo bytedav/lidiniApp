@@ -958,7 +958,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
       dateStr: now.toISOString(),
       createdAt: now.toISOString(),
       amount: totalAmount,
-      currency: 'PEN',
+      currency: settings.currency || 'PEN',
       status: 'Entregado',
       workflowStage: 'finalizado',
       paymentCondition: 'completo',

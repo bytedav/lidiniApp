@@ -92,11 +92,17 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
         createdAt: true,
         subscription: {
           select: {
-            planName: true,
+            planConfigId: true,
             billingCycle: true,
             planExpiryDate: true,
             planIsActive: true,
             isCancelled: true,
+            planConfig: {
+              select: {
+                planKey: true,
+                name: true,
+              },
+            },
           },
         },
         _count: {
@@ -155,11 +161,18 @@ export async function findAdminStoresWithPlanCounts(
         createdAt: true,
         subscription: {
           select: {
-            planName: true,
+            planConfigId: true,
             billingCycle: true,
             planExpiryDate: true,
             planIsActive: true,
             isCancelled: true,
+            planConfig: {
+              select: {
+                planKey: true,
+                name: true,
+                productLimit: true,
+              },
+            },
           },
         },
         _count: {
@@ -244,7 +257,7 @@ export async function adjustStoreBalanceInTransaction(
         amount: params.isDebit ? -params.amount : params.amount,
         bonusAmount: !params.isDebit && params.numericBonus > 0 ? params.numericBonus : null,
         status: 'completado',
-        approvedAt: new Date().toISOString(),
+        approvedAt: new Date(),
         adminNotes: params.reason,
         adminUserId: params.adminUserId,
       },
@@ -272,34 +285,35 @@ export async function upsertStoreSubscription(
   prisma: PrismaClient,
   params: {
     storeId: string;
-    normalizedPlan: string;
     normalizedCycle: string;
-    normalizedExpiry: string | null;
+    normalizedExpiry: Date | null;
     isFree: boolean;
     planIsActive: boolean;
     planConfigId?: string;
     planKey: string;
   }
 ) {
+  const resolvedConfigId = params.planConfigId || `plan_${params.planKey}`;
   return prisma.subscription.upsert({
     where: { storeId: params.storeId },
     update: {
-      planName: params.normalizedPlan as any,
       billingCycle: params.normalizedCycle as any,
       planExpiryDate: params.normalizedExpiry,
       planIsActive: params.isFree ? true : Boolean(params.planIsActive),
       isCancelled: false,
-      ...(params.planConfigId ? { planConfigId: params.planConfigId } : {}),
+      planConfigId: resolvedConfigId,
     },
     create: {
       id: `sub_${params.storeId}`,
       storeId: params.storeId,
-      planName: params.normalizedPlan as any,
       billingCycle: params.normalizedCycle as any,
       planExpiryDate: params.normalizedExpiry,
       planIsActive: params.isFree ? true : Boolean(params.planIsActive),
       isCancelled: false,
-      planConfigId: params.planConfigId || `plan_${params.planKey}`,
+      planConfigId: resolvedConfigId,
+    },
+    include: {
+      planConfig: { select: { id: true, planKey: true, name: true, productLimit: true } },
     },
   });
 }
@@ -640,7 +654,7 @@ export async function approveRechargeTransaction(
     where: { id: params.txId },
     data: {
       status: 'completado',
-      approvedAt: new Date().toISOString(),
+      approvedAt: new Date(),
       adminNotes: params.cleanNotes || undefined,
       adminUserId: params.adminUserId,
     },

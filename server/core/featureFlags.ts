@@ -179,7 +179,7 @@ export async function resolveStorePlanSnapshot(
 
   const rawPlanKey =
     isPlanActive && !isCancelled
-      ? sub?.planConfig?.planKey || sub?.planName || 'gratuito'
+      ? sub?.planConfig?.planKey || 'gratuito'
       : 'gratuito';
 
   const planKey = normalizePlanKey(rawPlanKey);
@@ -188,7 +188,7 @@ export async function resolveStorePlanSnapshot(
     ? sub!.planConfig!.features
     : [];
   let resolvedLimit: number | null = sub?.planConfig?.productLimit ?? null;
-  let resolvedPlanName = sub?.planConfig?.name || sub?.planName || 'PLAN GRATUITO';
+  let resolvedPlanName = sub?.planConfig?.name || 'PLAN GRATUITO';
 
   // Fallback si la suscripción degradó a gratuito o no tiene planConfig cargado
   if (planKey === 'gratuito' && (!sub?.planConfig || sub.planConfig.planKey !== 'gratuito')) {

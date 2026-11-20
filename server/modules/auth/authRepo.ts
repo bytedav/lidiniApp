@@ -249,14 +249,14 @@ export async function createStoreAtomicOnRegister(
          RETURNING "id", "username", "businessName", "description", "category", "whatsappNumber", "personalPhone", "country", "email", "balance", "primaryColor", "highlightMessage", "groupingMode", "layoutBlock"
        ),
        sub AS (
-         INSERT INTO "subscriptions" ("id", "storeId", "planName", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
-         SELECT 'sub_' || s.id, s.id, 'PLAN_GRATUITO'::"PlanName", 'mensual'::"BillingCycle", NULL, true, false, $11
+         INSERT INTO "subscriptions" ("id", "storeId", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
+         SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $11
          FROM s
          ON CONFLICT ("storeId") DO NOTHING
        ),
        tx AS (
          INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
-         SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12, 'Acreditación automática por registro de tienda en plataforma.'
+         SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12::timestamptz, 'Acreditación automática por registro de tienda en plataforma.'
          FROM s
          WHERE $10::numeric > 0
          ON CONFLICT ("id") DO NOTHING
@@ -330,7 +330,6 @@ export async function createStoreAtomicOnRegister(
         data: {
           id: `sub_${store.id}`,
           storeId: store.id,
-          planName: 'PLAN_GRATUITO',
           billingCycle: 'mensual',
           planExpiryDate: null,
           planIsActive: true,
@@ -359,7 +358,7 @@ export async function createStoreAtomicOnRegister(
             amount: bonusAmount,
             bonusAmount: null,
             status: 'completado',
-            approvedAt: new Date().toISOString(),
+            approvedAt: new Date(),
             adminNotes: 'Acreditación automática por registro de tienda en plataforma.',
           },
         })
@@ -444,14 +443,14 @@ export async function createPendingStoreOnLogin(
        RETURNING "id", "username", "businessName"
      ),
      sub AS (
-       INSERT INTO "subscriptions" ("id", "storeId", "planName", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
-       SELECT 'sub_' || s.id, s.id, 'PLAN_GRATUITO'::"PlanName", 'mensual'::"BillingCycle", NULL, true, false, $11
+       INSERT INTO "subscriptions" ("id", "storeId", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
+       SELECT 'sub_' || s.id, s.id, 'mensual'::"BillingCycle", NULL, true, false, $11
        FROM s
        ON CONFLICT ("storeId") DO NOTHING
      ),
      tx AS (
        INSERT INTO "balance_transactions" ("id", "storeId", "type", "title", "amount", "bonusAmount", "status", "approvedAt", "adminNotes")
-       SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12, 'Acreditación automática por registro de tienda en plataforma.'
+       SELECT 'tx_bono_' || substr(s.id, 1, 8), s.id, 'recarga_manual_admin'::"BalanceTransactionType", 'Bono promocional de bienvenida', $10::numeric(10,2), NULL, 'completado'::"BalanceTransactionStatus", $12::timestamptz, 'Acreditación automática por registro de tienda en plataforma.'
        FROM s
        WHERE $10::numeric > 0
        ON CONFLICT ("id") DO NOTHING

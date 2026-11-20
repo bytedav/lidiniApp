@@ -616,8 +616,17 @@ export function buildStoreContextFromFullStore(
   const promoCodesByCode = new Map<string, ChatbotPromoCode>();
   const activePromotions: ChatbotActivePromotion[] = [];
 
+  const toPromoDateStr = (val: unknown): string | null => {
+    if (!val) return null;
+    if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val.toISOString().slice(0, 10);
+    const str = String(val).trim();
+    return str || null;
+  };
+
   for (const p of rawPromotions) {
     if (!p || p.isActive === false) continue;
+    const startStr = toPromoDateStr(p.startDate);
+    const endStr = toPromoDateStr(p.endDate);
     activePromotions.push({
       id: String(p.id),
       name: String(p.name || '').trim(),
@@ -631,8 +640,8 @@ export function buildStoreContextFromFullStore(
       scope: String(p.scope || 'tienda'),
       minPurchase: Number(p.minPurchase) || 0,
       maxDiscountCap: p.maxDiscountCap != null ? Number(p.maxDiscountCap) : null,
-      startDate: p.startDate ? String(p.startDate) : null,
-      endDate: p.endDate ? String(p.endDate) : null,
+      startDate: startStr,
+      endDate: endStr,
       applyLabel: p.applyLabel ? String(p.applyLabel) : null,
     });
 
@@ -646,8 +655,8 @@ export function buildStoreContextFromFullStore(
       value: Number(p.discountValue) || 0,
       minPurchase: Number(p.minPurchase) || 0,
       maxDiscountCap: p.maxDiscountCap != null ? Number(p.maxDiscountCap) : null,
-      startDate: p.startDate ? String(p.startDate) : null,
-      expirationDate: p.endDate ? String(p.endDate) : null,
+      startDate: startStr,
+      expirationDate: endStr,
       isActive: true,
     });
   }

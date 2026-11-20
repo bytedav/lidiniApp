@@ -158,9 +158,13 @@ export async function ensureUnlinkedConversationsSynced(
 
       let customerId = byExactDigits.get(digits) || (tail ? byTail.get(tail) : undefined);
       if (!customerId) {
+        const rawConvName = (cc.customerName || '').trim();
+        const convNameDigits = rawConvName.replace(/\D/g, '');
+        const safeName =
+          rawConvName && !(convNameDigits && convNameDigits === digits) ? rawConvName : '';
         const created = await createStoreCustomerInRepo(prisma, {
           storeId,
-          name: (cc.customerName || '').trim(),
+          name: safeName,
           phone: digits,
           countryCode: '+51',
           email: cc.contactEmail || null,
@@ -268,51 +272,32 @@ export async function buildEnrichedContactPayload(prisma: PrismaClient, storeId:
     await loadEnrichedContactsSnapshotInRepo(prisma, storeId);
 
   const ordersByCustId = new Map<string, typeof rawOrders>();
-  const ordersByTail = new Map<string, typeof rawOrders>();
   for (const o of rawOrders) {
     if (o.customerId) {
       const list = ordersByCustId.get(o.customerId) || [];
       list.push(o);
       ordersByCustId.set(o.customerId, list);
     }
-    const t = normalizePhoneTail(o.customerPhone);
-    if (t) {
-      const list = ordersByTail.get(t) || [];
-      list.push(o);
-      ordersByTail.set(t, list);
-    }
   }
 
   const contacts = rawCustomers.map((c) => {
-    const custTail = normalizePhoneTail(c.phone);
-    const matchedMap = new Map<string, (typeof rawOrders)[number]>();
-    for (const o of ordersByCustId.get(c.id) || []) matchedMap.set(o.id, o);
-    if (custTail) {
-      for (const o of ordersByTail.get(custTail) || []) {
-        if (!matchedMap.has(o.id) && (!o.customerId || o.customerId === c.id)) {
-          matchedMap.set(o.id, o);
-        }
-      }
-    }
-
-    const allCustOrders = Array.from(matchedMap.values()).sort(
+    const allCustOrders = (ordersByCustId.get(c.id) || []).slice().sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
     const validOrders = allCustOrders.filter(
-      (o) => o.status !== 'Cancelado' && o.status !== 'Rechazado'
+      (o) =>
+        o.workflowStage !== 'cancelado' &&
+        o.workflowStage !== 'rechazado' &&
+        o.status !== 'Cancelado' &&
+        o.status !== 'Rechazado'
     );
 
-    const effectiveOrdersCount =
-      validOrders.length > 0 ? validOrders.length : Number(c.ordersCount || 0);
-    const effectiveTotalSpent =
-      validOrders.length > 0
-        ? validOrders.reduce((sum, o) => sum + Number(o.amount || 0), 0)
-        : Number(c.totalSpent || 0);
+    // Fuente única de verdad: agregados mantenidos en StoreCustomer por triggers SQL (recompute_store_customer_stats)
+    const effectiveOrdersCount = Number(c.ordersCount || 0);
+    const effectiveTotalSpent = Number(c.totalSpent || 0);
     const avgTicket =
       effectiveOrdersCount > 0 ? Number((effectiveTotalSpent / effectiveOrdersCount).toFixed(2)) : 0;
-    const effectiveLastOrderAt =
-      validOrders[0]?.createdAt?.toISOString() ||
-      (c.lastOrderAt ? new Date(c.lastOrderAt).toISOString() : null);
+    const effectiveLastOrderAt = c.lastOrderAt ? new Date(c.lastOrderAt).toISOString() : null;
 
     const prodCountMap = new Map<string, number>();
     for (const o of validOrders) {

@@ -427,17 +427,18 @@ export async function getAdminSaasMetrics(
 
   for (const s of stores) {
     const sub = s.subscription;
-    const planName = String(sub?.planName || 'PLAN_GRATUITO').toUpperCase();
-    const isFree = planName === 'PLAN_GRATUITO' || !sub || sub.isCancelled || !sub.planIsActive;
+    const planKey = String(sub?.planConfig?.planKey || 'gratuito').toLowerCase();
+    const isFree = planKey === 'gratuito' || !sub || sub.isCancelled || !sub.planIsActive;
+    const planName = isFree ? 'PLAN_GRATUITO' : `PLAN_${planKey.toUpperCase()}`;
 
     if (sub?.planIsActive) activeSubs++;
     if (isFree) {
       freeSubs++;
-    } else if (planName === 'PLAN_INICIAL') {
+    } else if (planKey === 'inicial') {
       inicialSubs++;
-    } else if (planName === 'PLAN_COMERCIAL') {
+    } else if (planKey === 'comercial') {
       commercialSubs++;
-    } else if (planName === 'PLAN_PREMIUM') {
+    } else if (planKey === 'premium') {
       premiumSubs++;
     }
 
@@ -453,7 +454,10 @@ export async function getAdminSaasMetrics(
           email: s.email || '',
           planName,
           billingCycle: sub.billingCycle,
-          planExpiryDate: sub.planExpiryDate,
+          planExpiryDate:
+            sub.planExpiryDate instanceof Date
+              ? sub.planExpiryDate.toISOString()
+              : String(sub.planExpiryDate),
           daysRemaining,
         };
         if (expMs < nowMs) {
@@ -561,23 +565,25 @@ export async function listAdminStores(
 
   let items = stores.map((st) => {
     const sub = st.subscription;
-    const rawPlanName = String(sub?.planName || 'PLAN_GRATUITO').toUpperCase();
+    const rawPlanKey = String(sub?.planConfig?.planKey || 'gratuito').toLowerCase();
     const isFree =
-      rawPlanName === 'PLAN_GRATUITO' ||
-      !sub?.planName ||
-      sub?.isCancelled ||
-      sub?.planIsActive === false;
-    const planKey = isFree ? 'gratuito' : rawPlanName.replace('PLAN_', '').toLowerCase();
+      rawPlanKey === 'gratuito' ||
+      !sub ||
+      sub.isCancelled ||
+      sub.planIsActive === false;
+    const planKey = isFree ? 'gratuito' : rawPlanKey;
+    const rawPlanName = `PLAN_${planKey.toUpperCase()}`;
     const hasPlanConfig = Object.prototype.hasOwnProperty.call(plansLimitMap, planKey);
     const resolvedLimit = hasPlanConfig
       ? plansLimitMap[planKey]
-      : planKey === 'premium'
-        ? null
-        : planKey === 'comercial'
-          ? 100
-          : planKey === 'inicial'
-            ? 50
-            : 25;
+      : sub?.planConfig?.productLimit ??
+        (planKey === 'premium'
+          ? null
+          : planKey === 'comercial'
+            ? 100
+            : planKey === 'inicial'
+              ? 50
+              : 25);
 
     return {
       id: st.id,
@@ -592,9 +598,17 @@ export async function listAdminStores(
       isDisabled: Boolean(st.isDisabled),
       disabledReason: st.disabledReason || '',
       adminNotes: st.adminNotes || '',
-      planName: isFree ? 'PLAN_GRATUITO' : rawPlanName,
+      planName: rawPlanName,
+      planKey,
+      planConfigId: sub?.planConfigId || `plan_${planKey}`,
+      planConfigName: sub?.planConfig?.name || rawPlanName.replace('_', ' '),
       billingCycle: sub?.billingCycle || 'mensual',
-      planExpiryDate: isFree ? '' : sub?.planExpiryDate || '',
+      planExpiryDate:
+        isFree || !sub?.planExpiryDate
+          ? ''
+          : sub.planExpiryDate instanceof Date
+            ? sub.planExpiryDate.toISOString()
+            : String(sub.planExpiryDate),
       planIsActive: sub?.planIsActive ?? true,
       productLimit: resolvedLimit,
       productCount: st._count?.products ?? 0,
@@ -718,21 +732,20 @@ export async function updateAdminStoreSubscription(
   const planKey = params.normalizedPlan.replace('PLAN_', '').toLowerCase();
   const planCfg = await findPlanConfigByKey(prisma, planKey);
 
-  let normalizedExpiry: string | null = null;
+  let normalizedExpiry: Date | null = null;
   if (!isFree && params.planExpiryDate) {
     const dt = new Date(params.planExpiryDate);
     if (!isNaN(dt.getTime())) {
-      normalizedExpiry = dt.toISOString();
+      normalizedExpiry = dt;
     }
   } else if (!isFree && !params.planExpiryDate) {
     const days =
       params.normalizedCycle === 'anual' ? 365 : params.normalizedCycle === 'trimestral' ? 90 : 30;
-    normalizedExpiry = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    normalizedExpiry = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
   }
 
   const sub = await upsertStoreSubscription(prisma, {
     storeId: params.storeId,
-    normalizedPlan: params.normalizedPlan,
     normalizedCycle: params.normalizedCycle,
     normalizedExpiry,
     isFree,
@@ -753,13 +766,16 @@ export async function updateAdminStoreSubscription(
       storeId: params.storeId,
       planName: params.normalizedPlan,
       billingCycle: params.normalizedCycle,
-      planExpiryDate: normalizedExpiry,
+      planExpiryDate: normalizedExpiry ? normalizedExpiry.toISOString() : null,
       planIsActive: sub.planIsActive,
       reason: String(params.reason || '').trim() || 'Actualización manual desde SuperAdmin',
     },
   });
 
-  return sub;
+  return {
+    ...sub,
+    planExpiryDate: sub.planExpiryDate ? new Date(sub.planExpiryDate).toISOString() : null,
+  };
 }
 
 export async function toggleAdminStoreStatus(

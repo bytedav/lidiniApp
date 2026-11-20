@@ -32,7 +32,6 @@ import {
 } from '../services/workspaceConfigService';
 import { simulateChatbotApi } from '../services/chatbotService';
 import { AgentConversationState, generateAgentResponse } from '../services/agentEngineService';
-import { formatPublishedTimestamp } from '../views/settings/SellerPageHeader';
 
 interface TestSellerMayaWidgetProps {
   settings: StoreSettings;
@@ -359,7 +358,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
   const hasDraftPending = wsBundle.sellerOverview.hasUnpublishedDraft;
 
   const handlePublishFromDrawer = async () => {
-    const ts = formatPublishedTimestamp(new Date());
+    const ts = new Date().toISOString();
     const ok = await publishAgentSnapshot(slug, ts, settings.id);
     await Promise.resolve(onPublishSettings?.());
     notifyAction(

@@ -97,7 +97,6 @@ async function main() {
   await prisma.subscription.upsert({
     where: { storeId: storeDemon1.id },
     update: {
-      planName: 'PLAN_GRATUITO',
       planConfigId: 'plan_gratuito',
       billingCycle: 'trimestral',
       planExpiryDate: null,
@@ -106,7 +105,6 @@ async function main() {
     },
     create: {
       storeId: storeDemon1.id,
-      planName: 'PLAN_GRATUITO',
       planConfigId: 'plan_gratuito',
       billingCycle: 'trimestral',
       planExpiryDate: null,
@@ -443,7 +441,7 @@ async function main() {
       bonusAmount: 3.00,
       status: 'completado',
       operationCode: '849201',
-      approvedAt: '2026-11-04T14:35:00.000Z',
+      approvedAt: new Date('2026-11-04T14:35:00.000Z'),
       createdAt: new Date('2026-11-04T14:32:00.000Z'),
     },
   });
@@ -458,7 +456,7 @@ async function main() {
       title: 'Pago Plan Comercial (Trimestral)',
       amount: 20.40,
       status: 'completado',
-      planName: 'PLAN_COMERCIAL',
+      planConfigId: 'plan_comercial',
       createdAt: new Date('2026-11-04T14:40:00.000Z'),
     },
   });

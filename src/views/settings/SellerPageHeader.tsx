@@ -42,6 +42,16 @@ export const formatPublishedTimestamp = (date: Date = new Date()): string => {
   return `${day} ${month}, ${hh}:${mm}`;
 };
 
+export const formatPublishedLabel = (raw?: string | null, fallback = 'Sin publicar aún'): string => {
+  const str = String(raw || '').trim();
+  if (!str) return fallback;
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime()) && (str.includes('T') || /^\d{4}-\d{2}-\d{2}/.test(str))) {
+    return formatPublishedTimestamp(parsed);
+  }
+  return str;
+};
+
 export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
   title,
   subtitle,
@@ -150,7 +160,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
           {/* Meta row on mobile (< md) */}
           <div className="md:hidden flex flex-wrap items-center gap-2 mb-1.5">
             <p className="text-[12px] text-slate-400">
-              Última publicación: {lastPublishedAt ? lastPublishedAt : 'Sin publicar aún'}
+              Última publicación: {formatPublishedLabel(lastPublishedAt)}
             </p>
             {renderStatusBadge()}
           </div>
@@ -250,7 +260,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
           </div>
 
           <p className="text-[11.5px] text-slate-400 lg:text-right">
-            Última publicación: {lastPublishedAt ? lastPublishedAt : 'Sin publicar aún'}
+            Última publicación: {formatPublishedLabel(lastPublishedAt)}
           </p>
         </div>
       </div>

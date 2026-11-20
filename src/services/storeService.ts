@@ -972,6 +972,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     targetAudience: storeRow.targetAudience ?? '',
     websiteUrl: storeRow.websiteUrl ?? '',
     lastPublishedAt: storeRow.lastPublishedAt ?? '',
+    currency: storeRow.currency || 'PEN',
     shippingZones:
       Array.isArray(storeRow.shippingZones) && storeRow.shippingZones.length > 0
         ? storeRow.shippingZones.map((z: any) => ({
@@ -1118,9 +1119,17 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
 
   let subscription: any = storeRow.subscription ? { ...storeRow.subscription } : null;
   if (subscription) {
-    const rawName = String(subscription.planName || '').toUpperCase();
-    if (rawName === 'PLAN_GRATUITO' || !subscription.planName) {
-      subscription.planName = 'PLAN_GRATUITO';
+    const derivedKey = String(
+      subscription.planKey ||
+        subscription.planConfig?.planKey ||
+        subscription.planName ||
+        'gratuito'
+    )
+      .replace(/^PLAN_/i, '')
+      .toLowerCase();
+    const derivedName = `PLAN_${derivedKey.toUpperCase()}`;
+    subscription.planName = derivedName;
+    if (derivedKey === 'gratuito') {
       subscription.planExpiryDate = null;
       subscription.isCancelled = false;
       subscription.planIsActive = true;
@@ -1426,15 +1435,21 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
 
       if (subData) {
         resolvedSubscription = { ...subData };
-        const rawPlanName = (resolvedSubscription.planName || '').toUpperCase();
+        const matchedFromId = resolvedSubscription.planConfigId
+          ? planById.get(resolvedSubscription.planConfigId)
+          : null;
+        const derivedKey = String(
+          matchedFromId?.planKey ||
+            String(resolvedSubscription.planConfigId || 'plan_gratuito').replace(/^plan_/, '')
+        ).toLowerCase();
         const isFree =
-          rawPlanName === 'PLAN_GRATUITO' ||
-          !resolvedSubscription.planName ||
+          derivedKey === 'gratuito' ||
           resolvedSubscription.isCancelled ||
           !resolvedSubscription.planIsActive;
 
         if (isFree) {
           resolvedSubscription.planName = 'PLAN_GRATUITO';
+          resolvedSubscription.planKey = 'gratuito';
           resolvedSubscription.planExpiryDate = null;
           resolvedSubscription.planIsActive = true;
           resolvedSubscription.isCancelled = false;
@@ -1444,9 +1459,9 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
           resolvedSubscription.planConfigName = freePlanCfg?.name || 'PLAN GRATUITO';
           resolvedSubscription.planConfigId = freePlanCfg?.id || resolvedSubscription.planConfigId || 'plan_gratuito';
         } else {
-          const derivedKey = rawPlanName.replace('PLAN_', '').toLowerCase();
-          const matchedCfg = (resolvedSubscription.planConfigId && planById.get(resolvedSubscription.planConfigId))
-            || planByKey.get(derivedKey);
+          const matchedCfg = matchedFromId || planByKey.get(derivedKey);
+          resolvedSubscription.planKey = derivedKey;
+          resolvedSubscription.planName = `PLAN_${derivedKey.toUpperCase()}`;
           if (matchedCfg) {
             resolvedSubscription.productLimit = matchedCfg.productLimit ?? null;
             resolvedSubscription.planConfigName = matchedCfg.name;
@@ -1459,6 +1474,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         const freeLimit = freePlanCfg ? freePlanCfg.productLimit : 25;
         resolvedSubscription = {
           planName: 'PLAN_GRATUITO',
+          planKey: 'gratuito',
           productLimit: freeLimit,
           planMaxProducts: freeLimit !== null && freeLimit !== undefined ? String(freeLimit) : 'Sin límite.',
           planConfigName: freePlanCfg?.name || 'PLAN GRATUITO',
@@ -1476,11 +1492,12 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
         .order('createdAt', { ascending: false });
 
       if (txData && txData.length > 0) {
-        resolvedTransactions = txData.map((t) => {
+        resolvedTransactions = txData.map((t: any) => {
           const isPureBonus = (t.title && /bienvenida/i.test(t.title)) || (t.id && /^tx[-_]bono/i.test(t.id)) || (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
           const amountNum = Number(t.amount || 0);
           const bonusNum = (!isPureBonus && t.bonusAmount) ? Number(t.bonusAmount) : undefined;
           const totalCredit = isPureBonus ? (amountNum || Number(t.bonusAmount) || 15.00) : (amountNum + (bonusNum || 0));
+          const txPlanCfg = t.planConfigId ? planById.get(t.planConfigId) : null;
 
           return {
             id: t.id,
@@ -1494,7 +1511,7 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
             receiptUrl: t.receiptUrl || undefined,
             receiptName: t.receiptName || undefined,
             operationCode: t.operationCode || undefined,
-            planName: t.planName || undefined,
+            planName: txPlanCfg?.planKey ? `PLAN_${String(txPlanCfg.planKey).toUpperCase()}` : undefined,
             approvedAt: t.approvedAt || undefined,
           };
         });
@@ -2897,9 +2914,31 @@ export async function syncCatalogOrderToSupabase(
   }
 }
 
+const mapStatusToFallbackWorkflowStage = (s: OrderStatus): OrderWorkflowStage => {
+  switch (s) {
+    case 'Pendiente':
+      return 'en_validacion';
+    case 'Confirmado':
+    case 'Cobrado':
+      return 'en_preparacion';
+    case 'Enviado':
+      return 'enviado';
+    case 'Entregado':
+      return 'entregado';
+    case 'Cancelado':
+      return 'cancelado';
+    case 'Rechazado':
+      return 'rechazado';
+    case 'Histórico':
+      return 'finalizado';
+    default:
+      return 'en_validacion';
+  }
+};
+
 /**
  * Cambia el estado. El stock lo descuenta/devuelve el trigger orders_after_status_stock
- * en la base de datos según el estado (ver migración 20261108080000_order_stock_by_status).
+ * en la base de datos según workflowStage/status.
  */
 export async function updateOrderStatusInSupabase(orderId: string, status: OrderStatus, _storeSlug?: string): Promise<boolean> {
   // 1. Intento rápido vía API AJAX del backend (atómico en PostgreSQL)
@@ -2907,7 +2946,7 @@ export async function updateOrderStatusInSupabase(orderId: string, status: Order
     const res = await fetchWithAuthRetry('/api/orders/status', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId, status }),
+      body: JSON.stringify({ orderId, status, workflowStage: mapStatusToFallbackWorkflowStage(status) }),
     });
     if (res.ok) {
       const json = await res.json().catch(() => null);
@@ -2917,7 +2956,13 @@ export async function updateOrderStatusInSupabase(orderId: string, status: Order
 
   // 2. Fallback complementario directo a Supabase
   try {
-    const { error } = await supabase.from('orders').update({ status: orderStatusToDb(status) }).eq('id', orderId);
+    const { error } = await supabase
+      .from('orders')
+      .update({
+        status: orderStatusToDb(status),
+        workflowStage: mapStatusToFallbackWorkflowStage(status),
+      })
+      .eq('id', orderId);
     if (error) {
       console.warn('No se pudo actualizar el estado del pedido:', error.message);
       return false;
@@ -3125,7 +3170,7 @@ export async function createOrderInSupabase(
       amount: order.amount,
       currency: order.currency || 'PEN',
       status: orderStatusToDb(order.status || 'Pendiente'),
-      workflowStage: order.workflowStage || undefined,
+      workflowStage: order.workflowStage || mapStatusToFallbackWorkflowStage(order.status || 'Pendiente'),
       paymentCondition: order.paymentCondition || undefined,
       pendingPaymentAmount: order.pendingPaymentAmount ?? undefined,
       paidAmount: order.paidAmount ?? undefined,
@@ -3194,7 +3239,9 @@ export async function addBalanceTransactionToSupabase(tx: BalanceTransaction, st
       receiptUrl: tx.receiptUrl || null,
       receiptName: tx.receiptName || null,
       operationCode: tx.operationCode || null,
-      planName: tx.planName || null,
+      planConfigId: tx.planName
+        ? `plan_${String(tx.planName).toLowerCase().replace(/^plan_/, '')}`
+        : null,
       approvedAt: tx.approvedAt || null,
     });
   } catch (err) {

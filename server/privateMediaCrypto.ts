@@ -43,11 +43,12 @@ export const PRIVATE_ENVELOPE_MAGIC_V2 = Buffer.from('LDNP2'); // 5 bytes
 const HKDF_SALT = Buffer.from('lidini:private-media:hkdf-salt:v2', 'utf8');
 const DEV_ONLY_FALLBACK_SECRET = 'lidini-dev-only-private-media-secret-do-not-use-in-prod-32chars';
 
-export const PUBLIC_STORAGE_FOLDERS = new Set(['products', 'design']);
+export const PUBLIC_STORAGE_FOLDERS = new Set(['products', 'design', 'catalog']);
 export const PRIVATE_STORAGE_FOLDERS = new Set(['receipts', 'chatbot-media']);
 export const ALLOWED_STORAGE_FOLDERS = new Set([
   'products',
   'design',
+  'catalog',
   'receipts',
   'chatbot-media',
 ]);
@@ -367,7 +368,7 @@ export function normalizeAllowedUploadFolder(rawFolder: unknown): string {
   if (!clean || !ALLOWED_STORAGE_FOLDERS.has(clean)) {
     throw new StorageValidationError(
       400,
-      'Carpeta de almacenamiento no permitida. Usa products, design, receipts o chatbot-media.'
+      'Carpeta de almacenamiento no permitida. Usa products, design, catalog, receipts o chatbot-media.'
     );
   }
   return clean;
@@ -666,6 +667,13 @@ export function validateUploadAsset(
       throw new StorageValidationError(
         400,
         `La carpeta ${folder} solo acepta imágenes reales (JPG, PNG, WebP o GIF).`
+      );
+    }
+  } else if (folder === 'catalog') {
+    if (detected.category !== 'image' && detected.category !== 'pdf') {
+      throw new StorageValidationError(
+        400,
+        'La carpeta catalog solo acepta imágenes (JPG, PNG, WebP, GIF) o PDF.'
       );
     }
   } else if (folder === 'receipts') {

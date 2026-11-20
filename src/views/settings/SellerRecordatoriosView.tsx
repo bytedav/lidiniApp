@@ -12,7 +12,7 @@ import {
   SellerRemindersConfig,
 } from '../../services/workspaceConfigService';
 import { fetchRemindersPreviewApi } from '../../services/chatbotService';
-import { SellerPageHeader, SaveSyncStatus, formatPublishedTimestamp } from './SellerPageHeader';
+import { SellerPageHeader, SaveSyncStatus } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import {
   IoAddOutline,
@@ -207,7 +207,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
   const handlePublish = async () => {
     setSaveStatus('saving');
-    const stamp = formatPublishedTimestamp(new Date());
+    const stamp = new Date().toISOString();
     setConfig((prev) => {
       const next = { ...prev, lastPublishedAt: stamp };
       saveWorkspaceConfigSection(settings.username, 'reminders', next);

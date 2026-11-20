@@ -8,13 +8,11 @@ import {
   IoGlobeOutline,
   IoLinkOutline,
   IoLogoInstagram,
-  IoLogoTiktok,
   IoLogoWhatsapp,
   IoMegaphoneOutline,
   IoSearchOutline,
   IoSparklesOutline,
   IoStorefrontOutline,
-  MenuMessengerIcon,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
 import { StoreSettings } from '../types';
@@ -66,20 +64,6 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     icon: <IoLogoWhatsapp className="w-6 h-6" />,
   },
   {
-    id: 'instagram',
-    name: 'Instagram',
-    category: 'Canal',
-    description: 'Tu vendedor IA responde todos tus mensajes de Instagram automáticamente.',
-    actionLabel: 'Pronto',
-    comingSoon: true,
-    details: [
-      'Responde mensajes directos y menciones en historias automáticamente.',
-      'Cierra pedidos enviando variantes y métodos de pago desde tu catálogo.',
-    ],
-    iconBg: 'bg-rose-50 text-rose-600',
-    icon: <IoLogoInstagram className="w-6 h-6" />,
-  },
-  {
     id: 'claude_mcp',
     name: 'Claude (MCP)',
     category: 'ERP',
@@ -106,34 +90,6 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     ],
     iconBg: 'bg-emerald-50 text-[#164e43]',
     icon: <IoFlashOutline className="w-6 h-6" />,
-  },
-  {
-    id: 'messenger',
-    name: 'Messenger',
-    category: 'Canal',
-    description: 'Atiende a tus clientes desde tu página de Facebook sin salir de LIDINI.',
-    actionLabel: 'Pronto',
-    comingSoon: true,
-    details: [
-      'Centraliza las consultas de Messenger en la misma bandeja de conversaciones.',
-      'Mantén respuestas coherentes con la personalidad de tu vendedor IA.',
-    ],
-    iconBg: 'bg-sky-50 text-sky-600',
-    icon: <MenuMessengerIcon className="w-6 h-6" />,
-  },
-  {
-    id: 'tiktok',
-    name: 'TikTok',
-    category: 'Canal',
-    description: 'Convierte mensajes de tus videos en pedidos listos.',
-    actionLabel: 'Pronto',
-    comingSoon: true,
-    details: [
-      'Responde preguntas frecuentes de precios y envíos al instante.',
-      'Envía el link directo de checkout web o WhatsApp.',
-    ],
-    iconBg: 'bg-slate-100 text-slate-900',
-    icon: <IoLogoTiktok className="w-6 h-6" />,
   },
   {
     id: 'shopify',

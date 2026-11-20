@@ -329,7 +329,7 @@ export async function loadEnrichedContactsSnapshotInRepo(prisma: PrismaClient, s
       orderBy: [{ lastActivityAt: 'desc' }, { ordersCount: 'desc' }, { createdAt: 'desc' }],
     }),
     prisma.order.findMany({
-      where: { storeId, isTestOrder: false },
+      where: { storeId, isTestOrder: false, customerId: { not: null } },
       select: {
         id: true,
         orderNumber: true,
@@ -338,14 +338,13 @@ export async function loadEnrichedContactsSnapshotInRepo(prisma: PrismaClient, s
         status: true,
         workflowStage: true,
         customerId: true,
-        customerPhone: true,
         createdAt: true,
         items: {
           select: { name: true, quantity: true, price: true },
         },
       },
       orderBy: { createdAt: 'desc' },
-      take: 2500,
+      take: 1500,
     }),
     prisma.chatbotTag.findMany({
       where: { storeId },

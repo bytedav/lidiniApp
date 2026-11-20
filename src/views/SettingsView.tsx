@@ -22,7 +22,7 @@ import { SellerRecordatoriosView } from './settings/SellerRecordatoriosView';
 import { SellerFaqView } from './settings/SellerFaqTemplatesView';
 import { SellerOverviewView } from './settings/SellerOverviewView';
 import { BusinessConfigTabId, BusinessConfigView } from './settings/BusinessConfigView';
-import { SaveSyncStatus, formatPublishedTimestamp } from './settings/SellerPageHeader';
+import { SaveSyncStatus } from './settings/SellerPageHeader';
 import { pathFromState } from '../routing/dashboardRoutes';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
@@ -153,6 +153,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [category, setCategory] = useState(settings.category);
   const [keywords, setKeywords] = useState(settings.keywords);
   const [country, setCountry] = useState(settings.country);
+  const [currency, setCurrency] = useState(settings.currency || 'PEN');
   const [hasBusinessHours, setHasBusinessHours] = useState(settings.hasBusinessHours ?? false);
   const [businessHoursTimezone, setBusinessHoursTimezone] = useState(
     settings.businessHoursTimezone || 'America/Lima'
@@ -206,6 +207,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setCategory(settings.category || 'Moda y accesorios');
     setKeywords(settings.keywords || '');
     setCountry(settings.country || 'Perú');
+    setCurrency(settings.currency || 'PEN');
     setHasBusinessHours(settings.hasBusinessHours ?? false);
     setBusinessHoursTimezone(settings.businessHoursTimezone || 'America/Lima');
     const nextSchedule = normalizeBusinessHoursSchedule(settings.businessHoursSchedule);
@@ -359,6 +361,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       if (category !== (settings.category || 'Moda y accesorios')) settingsPayload.category = category;
       if (keywords !== (settings.keywords || '')) settingsPayload.keywords = keywords;
       if (country !== (settings.country || 'Perú')) settingsPayload.country = country;
+      if (currency !== (settings.currency || 'PEN')) settingsPayload.currency = currency;
       if (hasBusinessHours !== (settings.hasBusinessHours ?? false)) settingsPayload.hasBusinessHours = hasBusinessHours;
       if (businessHoursTimezone !== (settings.businessHoursTimezone || 'America/Lima')) settingsPayload.businessHoursTimezone = businessHoursTimezone;
       if (facebookPage !== (settings.facebookPage || '')) settingsPayload.facebookPage = facebookPage;
@@ -478,7 +481,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       }
     }
     await triggerSaveNotification('publish', {
-      publishTimestamp: formatPublishedTimestamp(new Date()),
+      publishTimestamp: new Date().toISOString(),
     });
   };
 
@@ -624,6 +627,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           setBusinessName={setBusinessName}
           country={country}
           setCountry={setCountry}
+          currency={currency}
+          setCurrency={setCurrency}
           email={email}
           isAccountDisabled={isAccountDisabled}
           onOpenEmailModal={() => {

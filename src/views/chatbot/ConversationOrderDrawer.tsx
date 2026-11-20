@@ -252,7 +252,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
         dateStr: `${String(now.getDate()).padStart(2, '0')} ${months[now.getMonth()]} - ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}hs`,
         createdAt: now.toISOString(),
         amount: finalTotal,
-        currency: 'PEN',
+        currency: settings.currency || 'PEN',
         status: 'Pendiente',
         workflowStage: 'en_validacion',
         paymentCondition,

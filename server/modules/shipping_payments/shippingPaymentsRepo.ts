@@ -223,7 +223,7 @@ export async function upsertStorePaymentConfigInTx(
       onlinePaymentEnabled: boolean;
       mercadoPagoConnected: boolean;
       mercadoPagoAccountLabel: string;
-      mercadoPagoConnectedAt: string | null;
+      mercadoPagoConnectedAt: Date | null;
       paymentTiming: string;
       qrAttachmentEnabled: boolean;
       qrImages: string[];

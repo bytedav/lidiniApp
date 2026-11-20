@@ -29,14 +29,16 @@ export async function queryStoreBalanceAndTransactionsRow(
              'receiptUrl', bt."receiptUrl",
              'receiptName', bt."receiptName",
              'operationCode', bt."operationCode",
-             'planName', bt."planName",
-             'approvedAt', bt."approvedAt",
+             'planConfigId', bt."planConfigId",
+             'planName', CASE WHEN btp."planKey" IS NOT NULL THEN 'PLAN_' || UPPER(btp."planKey") ELSE NULL END,
+             'approvedAt', CASE WHEN bt."approvedAt" IS NOT NULL THEN to_char(bt."approvedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
              'createdAt', to_char(bt."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
            ) ORDER BY bt."createdAt" DESC
          )
          FROM (
            SELECT * FROM balance_transactions WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 50
          ) bt
+         LEFT JOIN plans btp ON btp.id = bt."planConfigId"
        ), '[]'::json) AS transactions
      FROM stores s
      WHERE s.username = $1 OR s.id = $1 OR LOWER(s."businessName") = LOWER($1)
@@ -75,8 +77,8 @@ export async function createBalanceTransactionRecord(
     receiptUrl: string | null;
     receiptName: string | null;
     operationCode: string | null;
-    planName: string | null;
-    approvedAt: string | null;
+    planConfigId?: string | null;
+    approvedAt: Date | null;
   }
 ) {
   return prisma.balanceTransaction.create({ data });
@@ -166,6 +168,7 @@ export async function fetchStorePlanAndBalanceSnapshot(prisma: PrismaClient, sto
       where: { storeId },
       orderBy: { createdAt: 'desc' },
       take: 10,
+      include: { planConfig: { select: { planKey: true, name: true } } },
     }),
   ]);
 }

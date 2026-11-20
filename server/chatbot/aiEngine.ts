@@ -1842,9 +1842,9 @@ function buildDeterministicPaymentAnswer(ctx: ChatbotStoreContext): string | und
 
   if (parts.length === 0) return undefined;
   const timingHint =
-    ctx.paymentConfig?.paymentTiming === 'antes_de_enviar'
+    ctx.paymentConfig?.paymentTiming === 'antes_enviar'
       ? ' Se paga antes de despachar el pedido.'
-      : ctx.paymentConfig?.paymentTiming === 'al_recibir'
+      : ctx.paymentConfig?.paymentTiming === 'contraentrega'
         ? ' Disponible pago contra entrega según zona.'
         : '';
   return `Medios de pago disponibles en *${ctx.businessName}*: ${parts.join('; ')}.${timingHint}`;
@@ -1855,7 +1855,7 @@ function buildDeterministicPromotionsAnswer(ctx: ChatbotStoreContext): string | 
   if (active.length === 0) return undefined;
   const lines = active.slice(0, 6).map((p) => {
     let detail = p.name;
-    if (p.type === '2x1' || (p.buyQuantity && p.payQuantity)) {
+    if (p.type === '2x1' || p.type === 'por_cantidad' || (p.buyQuantity && p.payQuantity)) {
       detail += ` (${p.buyQuantity || 2}x${p.payQuantity || 1})`;
     } else if (p.discountValue != null && p.discountValue > 0) {
       detail +=

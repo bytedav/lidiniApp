@@ -336,6 +336,7 @@ export const initialSettings: StoreSettings = {
   targetAudience: '',
   websiteUrl: '',
   lastPublishedAt: '',
+  currency: 'PEN',
   shippingZones: createDefaultShippingZones(),
   paymentConfig: createDefaultPaymentPageConfig(),
   primaryColor: '#1e5144',

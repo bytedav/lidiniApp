@@ -23,7 +23,7 @@ import {
   SellerChecklistSteps,
   WorkspaceConfigBundle,
 } from '../../services/workspaceConfigService';
-import { formatPublishedTimestamp } from './SellerPageHeader';
+import { formatPublishedLabel } from './SellerPageHeader';
 
 interface SellerOverviewViewProps {
   settings: StoreSettings;
@@ -137,7 +137,7 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
   };
 
   const handlePublishSeller = async () => {
-    const ts = formatPublishedTimestamp(new Date());
+    const ts = new Date().toISOString();
     await publishAgentSnapshot(slug, ts, settings.id);
     setBundle(
       loadWorkspaceConfig(slug, {
@@ -172,7 +172,10 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
     .join(', ') || 'Por configurar';
 
   const hasDraft = bundle.sellerOverview.hasUnpublishedDraft;
-  const lastPublished = bundle.sellerOverview.lastPublishedAt || settings.lastPublishedAt || '18 nov, 16:22';
+  const lastPublished = formatPublishedLabel(
+    bundle.sellerOverview.lastPublishedAt || settings.lastPublishedAt,
+    'Sin publicar aún'
+  );
 
   const activeTemp = bundle.reminders.activeTemp;
   const activeStep = bundle.reminders.steps[activeTemp];

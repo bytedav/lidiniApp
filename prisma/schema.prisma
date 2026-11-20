@@ -73,7 +73,7 @@ model Store {
   cajaAskNote                Boolean                     @default(false)
   targetAudience             String                      @default("")
   websiteUrl                 String                      @default("")
-  lastPublishedAt            String                      @default("")
+  lastPublishedAt            DateTime?                   @db.Timestamptz(6)
   currency                   String                      @default("PEN")
   webBuilderDraft            Json?
   webBuilderPublished        Json?
@@ -121,9 +121,8 @@ model Store {
 model Subscription {
   id             String       @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId        String       @unique
-  planName       PlanName     @default(PLAN_GRATUITO)
   billingCycle   BillingCycle @default(trimestral)
-  planExpiryDate String?
+  planExpiryDate DateTime?    @db.Timestamptz(6)
   planIsActive   Boolean      @default(true)
   isCancelled    Boolean      @default(false)
   planConfigId   String       @default("plan_gratuito")
@@ -271,17 +270,19 @@ model BalanceTransaction {
   receiptUrl    String?
   receiptName   String?
   operationCode String?
-  planName      String?
-  approvedAt    String?
+  planConfigId  String?
+  approvedAt    DateTime?                @db.Timestamptz(6)
   createdAt     DateTime                 @default(now())
   adminNotes    String?
   adminUserId   String?
   adminUser     User?                    @relation("AdminBalanceTransactions", fields: [adminUserId], references: [id], onDelete: SetNull)
+  planConfig    PlanConfig?              @relation(fields: [planConfigId], references: [id], onDelete: SetNull)
   store         Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, status])
   @@index([storeId, createdAt])
   @@index([storeId, operationCode])
+  @@index([planConfigId])
   @@index([adminUserId])
   @@map("balance_transactions")
 }
@@ -381,7 +382,7 @@ model StoreCustomer {
   totalSpent          Decimal                   @default(0.00) @db.Decimal(10, 2)
   lastOrderAt         DateTime?
   memorySummary       String?
-  memoryUpdatedAt     DateTime?
+  memoryUpdatedAt     DateTime?                 @db.Timestamptz(6)
   createdAt           DateTime                  @default(now())
   updatedAt           DateTime                  @default(now()) @updatedAt
   store               Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -618,9 +619,10 @@ model PlanConfig {
   features                   String[]       @default([])
   isActive                   Boolean        @default(true)
   sortOrder                  Int            @default(0)
-  createdAt                  DateTime       @default(now())
-  updatedAt                  DateTime       @default(now()) @updatedAt
+  createdAt                  DateTime             @default(now())
+  updatedAt                  DateTime             @default(now()) @updatedAt
   subscriptions              Subscription[]
+  balanceTransactions        BalanceTransaction[]
 
   @@map("plans")
 }
@@ -808,13 +810,6 @@ enum OrderPaymentCondition {
   completo
   por_validar
   contra_entrega
-}
-
-enum PlanName {
-  PLAN_GRATUITO
-  PLAN_INICIAL
-  PLAN_COMERCIAL
-  PLAN_PREMIUM
 }
 
 enum BillingCycle {
@@ -1007,8 +1002,8 @@ model Promotion {
   tagFilterMode       String              @default("todos")
   firstPurchaseOnly   Boolean             @default(false)
   code                String?
-  startDate           String?
-  endDate             String?
+  startDate           DateTime?           @db.Date
+  endDate             DateTime?           @db.Date
   maxTotalUses        Int?
   maxUsesPerCustomer  Int?
   isActive            Boolean             @default(true)
@@ -1272,7 +1267,7 @@ model StorePaymentConfig {
   onlinePaymentEnabled    Boolean                    @default(false)
   mercadoPagoConnected    Boolean                    @default(false)
   mercadoPagoAccountLabel String                     @default("")
-  mercadoPagoConnectedAt  String?
+  mercadoPagoConnectedAt  DateTime?                  @db.Timestamptz(6)
   paymentTiming           OnlinePaymentTiming        @default(al_confirmar)
   qrAttachmentEnabled     Boolean                    @default(false)
   qrImages                String[]                   @default([])
@@ -1475,7 +1470,7 @@ model ChatbotAgentConfig {
   storeId       String   @id
   draftJson     Json     @default("{}")
   publishedJson Json?
-  publishedAt   String?
+  publishedAt   DateTime? @db.Timestamptz(6)
   updatedAt     DateTime @default(now()) @updatedAt @db.Timestamptz(6)
   store         Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 

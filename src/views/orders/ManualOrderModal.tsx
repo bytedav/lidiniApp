@@ -288,7 +288,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
         dateStr: `${String(now.getDate()).padStart(2, '0')} ${['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'][now.getMonth()]} - ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}hs`,
         createdAt: now.toISOString(),
         amount: finalTotal,
-        currency: 'PEN',
+        currency: settings.currency || 'PEN',
         status: isCaja && paymentCondition === 'completo' ? 'Confirmado' : 'Pendiente',
         workflowStage: isCaja && paymentCondition === 'completo' ? 'en_preparacion' : 'en_validacion',
         paymentCondition,

@@ -4,7 +4,9 @@ export const promotionPayloadSchema = z
   .object({
     id: z.string().optional().nullable(),
     name: z.string().optional().nullable(),
-    type: z.enum(['descuento', '2x1', 'combo', 'envio_gratis', 'regalo']).optional(),
+    type: z
+      .enum(['descuento', 'por_cantidad', '2x1', 'pack', 'combo', 'envio_gratis', 'regalo_compra', 'regalo'])
+      .optional(),
     discountMode: z.enum(['porcentaje', 'monto_fijo']).optional().nullable(),
     discountValue: z.coerce.number().min(0).optional().nullable(),
     minPurchase: z.coerce.number().min(0).optional().nullable(),
@@ -54,7 +56,7 @@ export const promotionsListToolArgsSchema = z.object({
 export const promotionsCreateOrUpdateToolArgsSchema = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(1),
-  type: z.enum(['descuento', '2x1', 'combo', 'envio_gratis', 'regalo']),
+  type: z.enum(['descuento', 'por_cantidad', '2x1', 'pack', 'combo', 'envio_gratis', 'regalo_compra', 'regalo']),
   discountMode: z.enum(['porcentaje', 'monto_fijo']).optional(),
   discountValue: z.coerce.number().min(0).optional(),
   buyQuantity: z.coerce.number().int().min(1).optional(),

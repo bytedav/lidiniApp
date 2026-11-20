@@ -3,24 +3,19 @@ import { createPortal } from 'react-dom';
 import {
   IoAddOutline,
   IoCalendarOutline,
-  IoChatbubbleEllipsesOutline,
   IoCheckmarkSharp,
   IoChevronBackOutline,
   IoChevronDownOutline,
   IoChevronForwardOutline,
   IoCloseOutline,
   IoFunnelOutline,
-  IoLogoInstagram,
-  IoLogoTiktok,
   IoLogoWhatsapp,
-  IoPaperPlaneOutline,
   IoPencilOutline,
   IoPricetagOutline,
   IoRefreshOutline,
   IoSearchOutline,
   IoSettingsOutline,
   IoTrashOutline,
-  MenuMessengerIcon,
 } from '../../components/Icons';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { notifyAction } from '../../components/ActionToast';
@@ -490,36 +485,6 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
       id: 'whatsapp',
       label: 'WhatsApp',
       icon: <IoLogoWhatsapp className="w-[17px] h-[17px] text-[#16a34a]" />,
-    },
-    {
-      id: 'instagram',
-      label: 'Instagram',
-      icon: <IoLogoInstagram className="w-[15px] h-[15px] text-[#e1306c]/75" />,
-      comingSoon: true,
-    },
-    {
-      id: 'messenger',
-      label: 'Messenger',
-      icon: <MenuMessengerIcon className="w-[15px] h-[15px] text-[#0084ff]/75" />,
-      comingSoon: true,
-    },
-    {
-      id: 'tiktok',
-      label: 'TikTok',
-      icon: <IoLogoTiktok className="w-[14px] h-[14px] text-slate-700/75" />,
-      comingSoon: true,
-    },
-    {
-      id: 'telegram',
-      label: 'Telegram',
-      icon: <IoPaperPlaneOutline className="w-[14px] h-[14px] text-[#0ea5e9]/75" />,
-      comingSoon: true,
-    },
-    {
-      id: 'webchat',
-      label: 'Chat web',
-      icon: <IoChatbubbleEllipsesOutline className="w-[15px] h-[15px] text-[#10b981]/75" />,
-      comingSoon: true,
     },
   ];
 

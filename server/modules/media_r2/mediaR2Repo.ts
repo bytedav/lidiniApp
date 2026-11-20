@@ -4,7 +4,7 @@ export async function findReferencedMediaUrls(
   prisma: PrismaClient,
   uniqueUrls: string[]
 ): Promise<Set<string>> {
-  const [refStores, refProducts, refTxs, refChatPay, refChatMsgs, refPayConfigs] = await Promise.all([
+  const [refStores, refProducts, refTxs, refChatPay, refChatMsgs, refPayConfigs, refAgentConfigs] = await Promise.all([
     prisma.store.findMany({
       where: {
         OR: [
@@ -35,6 +35,9 @@ export async function findReferencedMediaUrls(
       where: { qrImages: { hasSome: uniqueUrls } },
       select: { qrImages: true },
     }),
+    prisma.chatbotAgentConfig.findMany({
+      select: { draftJson: true, publishedJson: true },
+    }),
   ]);
 
   const stillReferenced = new Set<string>();
@@ -55,6 +58,22 @@ export async function findReferencedMediaUrls(
     for (const qr of pc.qrImages || []) {
       if (qr) stillReferenced.add(qr.trim());
     }
+  }
+  const uniqueUrlSet = new Set(uniqueUrls);
+  for (const ac of refAgentConfigs) {
+    const collectCatalogUrls = (node: any) => {
+      const vc = node?.visualCatalog;
+      if (!vc || typeof vc !== 'object') return;
+      for (const list of [vc.draftItems, vc.publishedItems]) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+          const u = typeof item?.url === 'string' ? item.url.trim() : '';
+          if (u && uniqueUrlSet.has(u)) stillReferenced.add(u);
+        }
+      }
+    };
+    collectCatalogUrls(ac.draftJson);
+    collectCatalogUrls(ac.publishedJson);
   }
 
   return stillReferenced;

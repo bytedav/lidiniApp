@@ -2395,7 +2395,10 @@ export async function getAgentConfigForStore(
         };
         const normalized = sanitizeAgentConfigBundle(combined, storeName);
         if (row.publishedAt && !normalized.sellerOverview.lastPublishedAt) {
-          normalized.sellerOverview.lastPublishedAt = row.publishedAt;
+          normalized.sellerOverview.lastPublishedAt =
+            row.publishedAt instanceof Date
+              ? row.publishedAt.toISOString()
+              : String(row.publishedAt);
         }
         memAgentConfigByStore.set(storeId, normalized);
         return normalized;
@@ -2408,7 +2411,7 @@ export async function getAgentConfigForStore(
       const rows = (await (prisma as any).$queryRawUnsafe(
         `SELECT "draftJson", "publishedJson", "publishedAt" FROM "chatbot_agent_configs" WHERE "storeId" = $1 LIMIT 1`,
         storeId
-      )) as Array<{ draftJson: any; publishedJson: any; publishedAt: string | null }>;
+      )) as Array<{ draftJson: any; publishedJson: any; publishedAt: Date | string | null }>;
       if (Array.isArray(rows) && rows.length > 0) {
         const row = rows[0];
         const combined = {
@@ -2417,7 +2420,10 @@ export async function getAgentConfigForStore(
         };
         const normalized = sanitizeAgentConfigBundle(combined, storeName);
         if (row.publishedAt && !normalized.sellerOverview.lastPublishedAt) {
-          normalized.sellerOverview.lastPublishedAt = row.publishedAt;
+          normalized.sellerOverview.lastPublishedAt =
+            row.publishedAt instanceof Date
+              ? row.publishedAt.toISOString()
+              : String(row.publishedAt);
         }
         memAgentConfigByStore.set(storeId, normalized);
         return normalized;
@@ -2523,7 +2529,13 @@ export async function saveAgentConfigForStore(
       sellerOverview: bundle.sellerOverview,
     };
     const pubJsonObj = bundle.publishedSnapshot ?? null;
-    const pubAt = bundle.publishedSnapshot?.publishedAt || bundle.sellerOverview.lastPublishedAt || null;
+    const pubAtRaw = bundle.publishedSnapshot?.publishedAt || bundle.sellerOverview.lastPublishedAt || null;
+    const pubAtDate =
+      pubAtRaw && !Number.isNaN(Date.parse(String(pubAtRaw)))
+        ? new Date(pubAtRaw)
+        : params.publish
+          ? new Date()
+          : null;
 
     if (typeof (prisma as any)?.chatbotAgentConfig?.upsert === 'function') {
       try {
@@ -2533,12 +2545,12 @@ export async function saveAgentConfigForStore(
             storeId,
             draftJson: draftOnly as any,
             ...(pubJsonObj ? { publishedJson: pubJsonObj as any } : {}),
-            ...(pubAt ? { publishedAt: pubAt } : {}),
+            ...(pubAtDate ? { publishedAt: pubAtDate } : {}),
           },
           update: {
             draftJson: draftOnly as any,
             ...(pubJsonObj ? { publishedJson: pubJsonObj as any } : {}),
-            ...(pubAt ? { publishedAt: pubAt } : {}),
+            ...(pubAtDate ? { publishedAt: pubAtDate } : {}),
           },
         });
       } catch (err: any) {
@@ -2565,7 +2577,7 @@ export async function saveAgentConfigForStore(
             snapshotJson: pubJsonObj as any,
             changeSummary: params.changeSummary || 'Publicación desde panel',
             actorLabel: params.actorLabel || 'Tienda',
-            publishedAt: pubAt ? new Date(pubAt) : new Date(),
+            publishedAt: pubAtDate ?? new Date(),
           },
         });
       } catch {

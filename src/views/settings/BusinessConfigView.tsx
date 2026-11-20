@@ -57,6 +57,8 @@ interface BusinessConfigViewProps {
   setBusinessName: (v: string) => void;
   country: string;
   setCountry: (v: string) => void;
+  currency: string;
+  setCurrency: (v: string) => void;
   email: string;
   isAccountDisabled: boolean;
   onOpenEmailModal: () => void;
@@ -83,6 +85,8 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   setBusinessName,
   country,
   setCountry,
+  currency,
+  setCurrency,
   email,
   isAccountDisabled,
   onOpenEmailModal,
@@ -387,8 +391,17 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               <div>
                 <label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">Moneda</label>
                 <select
-                  value={biz.currency}
-                  onChange={(e) => updateBusiness({ currency: e.target.value })}
+                  value={
+                    CURRENCY_OPTIONS.find((opt) =>
+                      opt.startsWith(String(currency || 'PEN').toUpperCase())
+                    ) || biz.currency
+                  }
+                  onChange={(e) => {
+                    const selected = e.target.value;
+                    const code = selected.split(' - ')[0].trim().toUpperCase();
+                    if (code) setCurrency(code);
+                    updateBusiness({ currency: selected });
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-[#164e43] outline-none text-[13px] text-slate-800"
                 >
                   {CURRENCY_OPTIONS.map((curr) => (

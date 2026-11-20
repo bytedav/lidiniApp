@@ -35,7 +35,6 @@ function createPlanMockPrisma(planKey: string, overrides: Record<string, any> = 
       findUnique: async () => ({
         planIsActive: true,
         isCancelled: false,
-        planName: planKey,
         planConfig: {
           planKey,
           name: planKey,

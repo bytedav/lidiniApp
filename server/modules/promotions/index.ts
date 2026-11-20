@@ -106,7 +106,7 @@ export const promotionsModule: PlatformModule = {
           },
           type: {
             type: 'string',
-            enum: ['descuento', '2x1', 'combo', 'envio_gratis', 'regalo'],
+            enum: ['descuento', 'por_cantidad', '2x1', 'pack', 'combo', 'envio_gratis', 'regalo_compra', 'regalo'],
             description: 'Tipo de promoción.',
           },
           discountMode: {

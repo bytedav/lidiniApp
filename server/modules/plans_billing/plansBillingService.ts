@@ -110,6 +110,16 @@ export async function createBalanceTransaction(
     }
   }
 
+  let resolvedPlanConfigId: string | null =
+    typeof transaction.planConfigId === 'string' && transaction.planConfigId.trim()
+      ? transaction.planConfigId.trim()
+      : null;
+  if (!resolvedPlanConfigId && typeof transaction.planName === 'string' && transaction.planName.trim()) {
+    const key = transaction.planName.trim().toLowerCase().replace(/^plan_/, '');
+    const cfg = await findActivePlanConfigByKey(prisma, key);
+    if (cfg) resolvedPlanConfigId = cfg.id;
+  }
+
   const created = await createBalanceTransactionRecord(prisma, {
     id: String(transaction.id),
     storeId,
@@ -121,8 +131,11 @@ export async function createBalanceTransaction(
     receiptUrl: rawReceiptUrl,
     receiptName: transaction.receiptName || null,
     operationCode: cleanOpCode,
-    planName: transaction.planName || null,
-    approvedAt: isAdmin && transaction.approvedAt ? transaction.approvedAt : null,
+    planConfigId: resolvedPlanConfigId,
+    approvedAt:
+      isAdmin && transaction.approvedAt && !Number.isNaN(Date.parse(String(transaction.approvedAt)))
+        ? new Date(transaction.approvedAt)
+        : null,
   });
 
   return { ok: true, transaction: created };
@@ -258,11 +271,15 @@ export async function getStorePlanAndBalanceForAgent(prisma: PrismaClient, store
     subscription: subscription
       ? {
           planKey: subscription.planConfig?.planKey || 'gratuito',
-          planName: subscription.planName,
+          planName:
+            subscription.planConfig?.name ||
+            `PLAN ${String(subscription.planConfig?.planKey || 'gratuito').toUpperCase()}`,
           billingCycle: subscription.billingCycle,
           planIsActive: subscription.planIsActive,
           isCancelled: subscription.isCancelled,
-          planExpiryDate: subscription.planExpiryDate || null,
+          planExpiryDate: subscription.planExpiryDate
+            ? new Date(subscription.planExpiryDate).toISOString()
+            : null,
           productLimit: subscription.planConfig?.productLimit ?? null,
           features: subscription.planConfig?.features || [],
         }
@@ -280,14 +297,15 @@ export async function getStorePlanAndBalanceForAgent(prisma: PrismaClient, store
       activeProducts: activeProductsCount,
       archivedProducts: archivedProductsCount,
     },
-    recentTransactions: recentTxs.map((tx) => ({
+    recentTransactions: recentTxs.map((tx: any) => ({
       id: tx.id,
       type: tx.type,
       title: tx.title,
       amount: Number(tx.amount || 0),
       bonusAmount: tx.bonusAmount != null ? Number(tx.bonusAmount) : null,
       status: tx.status,
-      planName: tx.planName || null,
+      planConfigId: tx.planConfigId || null,
+      planName: tx.planConfig?.planKey ? `PLAN_${tx.planConfig.planKey.toUpperCase()}` : null,
       createdAt: tx.createdAt instanceof Date ? tx.createdAt.toISOString() : String(tx.createdAt),
     })),
     availablePlans: availablePlans.map((p: any) => ({

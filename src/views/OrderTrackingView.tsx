@@ -21,6 +21,11 @@ interface TrackedOrderData {
   id: string;
   status: string;
   rawStatus: string;
+  workflowStage?: string;
+  stageLabel?: string;
+  paymentCondition?: string;
+  paidAmount?: number | null;
+  pendingPaymentAmount?: number | null;
   step: number;
   isTerminal: boolean;
   isCancelled: boolean;
@@ -50,12 +55,20 @@ interface OrderTrackingViewProps {
 }
 
 const STEPS = [
-  { step: 1, label: 'Pendiente' },
-  { step: 2, label: 'Confirmado' },
-  { step: 3, label: 'Cobrado' },
+  { step: 1, label: 'En validación' },
+  { step: 2, label: 'En preparación' },
+  { step: 3, label: 'Listo envío' },
   { step: 4, label: 'Enviado' },
   { step: 5, label: 'Entregado' },
 ];
+
+const PAYMENT_CONDITION_LABELS: Record<string, string> = {
+  completo: 'Pago completo',
+  parcial: 'Pago parcial',
+  por_validar: 'Pago por validar',
+  contra_entrega: 'Contra entrega',
+  pendiente: 'Pago pendiente',
+};
 
 function formatMoney(amount: number, currency: string): string {
   const c = (currency || 'PEN').toUpperCase();
@@ -213,17 +226,24 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                   </p>
                 </div>
 
-                <span
-                  className={`px-3 py-1 rounded-lg text-xs font-bold border ${
-                    order.isCancelled
-                      ? 'bg-rose-50 text-rose-800 border-rose-200'
-                      : order.step >= 5
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-sky-50 text-sky-800 border-sky-200'
-                  }`}
-                >
-                  {order.status}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`px-3 py-1 rounded-lg text-xs font-bold border ${
+                      order.isCancelled
+                        ? 'bg-rose-50 text-rose-800 border-rose-200'
+                        : order.step >= 5
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-sky-50 text-sky-800 border-sky-200'
+                    }`}
+                  >
+                    {order.stageLabel || order.status}
+                  </span>
+                  {order.paymentCondition && (
+                    <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                      {PAYMENT_CONDITION_LABELS[order.paymentCondition] || order.paymentCondition}
+                    </span>
+                  )}
+                </div>
               </div>
 
               {order.isCancelled ? (

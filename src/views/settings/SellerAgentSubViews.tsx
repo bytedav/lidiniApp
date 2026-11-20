@@ -53,7 +53,7 @@ import {
   interpretCopilotFlowCommand,
 } from '../../services/agentEngineService';
 import { simulateChatbotApi } from '../../services/chatbotService';
-import { SellerPageHeader, SaveSyncStatus, formatPublishedTimestamp } from './SellerPageHeader';
+import { SellerPageHeader, SaveSyncStatus } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import {
   IoAddOutline,
@@ -149,7 +149,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
 
   const handlePublish = async () => {
     setSaveStatus('saving');
-    const stamp = formatPublishedTimestamp(new Date());
+    const stamp = new Date().toISOString();
     setConfig((prev) => {
       const next = { ...prev, lastPublishedAt: stamp };
       saveWorkspaceConfigSection(settings.username, 'personality', next);
@@ -574,7 +574,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
 
   const handlePublish = async () => {
     setSaveStatus('saving');
-    const stamp = formatPublishedTimestamp(new Date());
+    const stamp = new Date().toISOString();
     setConfig((prev) => {
       const next = { ...prev, lastPublishedAt: stamp };
       saveWorkspaceConfigSection(settings.username, 'messages', next);
@@ -1922,7 +1922,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   }, [config.nodes, config.edges, hasUnsaved]);
 
   const handlePublish = async () => {
-    const stamp = formatPublishedTimestamp(new Date());
+    const stamp = new Date().toISOString();
     updateFlows((prev) => ({ ...prev, lastPublishedAt: stamp }), false);
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
     setHasUnsaved(false);

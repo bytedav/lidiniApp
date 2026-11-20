@@ -7,6 +7,28 @@ export function hasDatabaseUrl(): boolean {
   return Boolean(process.env.DATABASE_URL);
 }
 
+function formatPromoDateOnly(val: any): string | null {
+  if (!val) return null;
+  if (val instanceof Date) {
+    return Number.isNaN(val.getTime()) ? null : val.toISOString().slice(0, 10);
+  }
+  const str = String(val).trim();
+  if (!str) return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(str)) return str.slice(0, 10);
+  const parsed = new Date(str);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+}
+
+function parsePromoDateOnly(val: any): Date | null {
+  if (!val) return null;
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val;
+  const str = String(val).trim();
+  if (!str) return null;
+  const datePart = /^\d{4}-\d{2}-\d{2}/.test(str) ? str.slice(0, 10) : null;
+  const dt = datePart ? new Date(`${datePart}T00:00:00.000Z`) : new Date(str);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
 export function mapDbPromotionRow(row: any) {
   if (!row) return null;
   const productIds: string[] = Array.isArray(row.promotionProducts)
@@ -48,8 +70,8 @@ export function mapDbPromotionRow(row: any) {
     excludedProductIds,
     firstPurchaseOnly: Boolean(row.firstPurchaseOnly),
     code: row.code ? String(row.code) : null,
-    startDate: row.startDate ? String(row.startDate) : null,
-    endDate: row.endDate ? String(row.endDate) : null,
+    startDate: formatPromoDateOnly(row.startDate),
+    endDate: formatPromoDateOnly(row.endDate),
     maxTotalUses: row.maxTotalUses != null ? Number(row.maxTotalUses) : null,
     maxUsesPerCustomer: row.maxUsesPerCustomer != null ? Number(row.maxUsesPerCustomer) : null,
     isActive: row.isActive !== false,
@@ -250,8 +272,8 @@ export async function upsertPromotionInStoreRepo(
     tagFilterMode: normalized.tagFilterMode,
     firstPurchaseOnly: normalized.firstPurchaseOnly,
     code: normalized.code,
-    startDate: normalized.startDate,
-    endDate: normalized.endDate,
+    startDate: parsePromoDateOnly(normalized.startDate),
+    endDate: parsePromoDateOnly(normalized.endDate),
     maxTotalUses: normalized.maxTotalUses,
     maxUsesPerCustomer: normalized.maxUsesPerCustomer,
     isActive: normalized.isActive,

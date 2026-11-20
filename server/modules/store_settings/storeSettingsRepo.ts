@@ -1,7 +1,17 @@
 import type { PrismaClient } from '@prisma/client';
 
 export const FULL_STORE_SUBQUERIES_SQL = `
-  (to_jsonb(s) - 'adminNotes') AS store,
+  (
+    to_jsonb(s) - 'adminNotes'
+    || jsonb_build_object(
+      'lastPublishedAt',
+      CASE
+        WHEN s."lastPublishedAt" IS NOT NULL
+        THEN to_char(s."lastPublishedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        ELSE ''
+      END
+    )
+  ) AS store,
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -93,9 +103,9 @@ export const FULL_STORE_SUBQUERIES_SQL = `
     SELECT json_build_object(
       'id', sub.id,
       'storeId', sub."storeId",
-      'planName', sub."planName"::text,
+      'planName', 'PLAN_' || UPPER(COALESCE(p."planKey", 'gratuito')),
       'billingCycle', sub."billingCycle"::text,
-      'planExpiryDate', CASE WHEN sub."planName"::text = 'PLAN_GRATUITO' THEN NULL ELSE sub."planExpiryDate" END,
+      'planExpiryDate', CASE WHEN LOWER(COALESCE(p."planKey", 'gratuito')) = 'gratuito' OR sub."planExpiryDate" IS NULL THEN NULL ELSE to_char(sub."planExpiryDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
       'planIsActive', sub."planIsActive",
       'isCancelled', sub."isCancelled",
       'productLimit', p."productLimit",
@@ -104,12 +114,8 @@ export const FULL_STORE_SUBQUERIES_SQL = `
       'planKey', p."planKey"
     )
     FROM subscriptions sub
-    LEFT JOIN plans p ON (
-      p.id = sub."planConfigId"
-      OR LOWER(p."planKey") = LOWER(REPLACE(sub."planName"::text, 'PLAN_', ''))
-    )
+    LEFT JOIN plans p ON p.id = sub."planConfigId"
     WHERE sub."storeId" = s.id
-    ORDER BY CASE WHEN p.id = sub."planConfigId" THEN 0 ELSE 1 END
     LIMIT 1
   ) AS subscription,
   COALESCE((
@@ -125,12 +131,16 @@ export const FULL_STORE_SUBQUERIES_SQL = `
         'receiptUrl', bt."receiptUrl",
         'receiptName', bt."receiptName",
         'operationCode', bt."operationCode",
-        'planName', bt."planName",
-        'approvedAt', bt."approvedAt",
+        'planConfigId', bt."planConfigId",
+        'planName', CASE WHEN btp."planKey" IS NOT NULL THEN 'PLAN_' || UPPER(btp."planKey") ELSE NULL END,
+        'approvedAt', CASE WHEN bt."approvedAt" IS NOT NULL THEN to_char(bt."approvedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
         'createdAt', to_char(bt."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
       ) ORDER BY bt."createdAt" DESC
     )
-    FROM (SELECT * FROM balance_transactions WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 50) bt
+    FROM (
+      SELECT * FROM balance_transactions WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 50
+    ) bt
+    LEFT JOIN plans btp ON btp.id = bt."planConfigId"
   ), '[]'::json) AS transactions,
   COALESCE((
     SELECT json_agg(
@@ -338,7 +348,7 @@ export const FULL_STORE_SUBQUERIES_SQL = `
       'onlinePaymentEnabled', spc."onlinePaymentEnabled",
       'mercadoPagoConnected', spc."mercadoPagoConnected",
       'mercadoPagoAccountLabel', spc."mercadoPagoAccountLabel",
-      'mercadoPagoConnectedAt', spc."mercadoPagoConnectedAt",
+      'mercadoPagoConnectedAt', CASE WHEN spc."mercadoPagoConnectedAt" IS NOT NULL THEN to_char(spc."mercadoPagoConnectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
       'paymentTiming', spc."paymentTiming"::text,
       'qrAttachmentEnabled', spc."qrAttachmentEnabled",
       'qrImages', COALESCE(spc."qrImages", ARRAY[]::TEXT[]),

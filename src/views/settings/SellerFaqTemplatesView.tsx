@@ -9,7 +9,6 @@ import {
   publishAgentSnapshot,
   saveWorkspaceConfigSection,
 } from '../../services/workspaceConfigService';
-import { formatPublishedTimestamp } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import {
   IoAddOutline,
@@ -96,7 +95,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
     if (isPublishingFaq) return;
     setIsPublishingFaq(true);
     try {
-      const ts = formatPublishedTimestamp(new Date());
+      const ts = new Date().toISOString();
       await publishAgentSnapshot(settings.username, ts, settings.id);
       notifyAction('Preguntas frecuentes publicadas para tu vendedor IA', 'success');
     } finally {

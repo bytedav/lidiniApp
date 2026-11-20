@@ -171,6 +171,7 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
       subscription: fallbackStore.subscription
         ? {
             ...fallbackStore.subscription,
+            planName: `PLAN_${String(fallbackStore.subscription.planConfig?.planKey || 'gratuito').toUpperCase()}`,
             productLimit: fallbackStore.subscription.planConfig?.productLimit ?? null,
             planConfigName: fallbackStore.subscription.planConfig?.name,
             planKey: fallbackStore.subscription.planConfig?.planKey,
@@ -322,8 +323,26 @@ export async function updateStoreSettings(
     storeUpdateData.targetAudience = String(updatedSettings.targetAudience || '').trim();
   if (updatedSettings.websiteUrl !== undefined)
     storeUpdateData.websiteUrl = String(updatedSettings.websiteUrl || '').trim();
-  if (updatedSettings.lastPublishedAt !== undefined)
-    storeUpdateData.lastPublishedAt = String(updatedSettings.lastPublishedAt || '').trim();
+  if (updatedSettings.lastPublishedAt !== undefined) {
+    const rawPub = String(updatedSettings.lastPublishedAt || '').trim();
+    if (!rawPub) {
+      storeUpdateData.lastPublishedAt = null;
+    } else {
+      const parsed = new Date(rawPub);
+      storeUpdateData.lastPublishedAt = !Number.isNaN(parsed.getTime()) ? parsed : new Date();
+    }
+  }
+  if (updatedSettings.currency !== undefined) {
+    const rawCurr = String(updatedSettings.currency || '')
+      .trim()
+      .split(/\s+/)[0]
+      .toUpperCase()
+      .replace(/[^A-Z]/g, '')
+      .slice(0, 3);
+    if (rawCurr.length === 3) {
+      storeUpdateData.currency = rawCurr;
+    }
+  }
   if (updatedSettings.webBuilderDraft !== undefined)
     storeUpdateData.webBuilderDraft = updatedSettings.webBuilderDraft ?? undefined;
   if (updatedSettings.webBuilderPublished !== undefined)

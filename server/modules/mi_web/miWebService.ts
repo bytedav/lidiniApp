@@ -102,11 +102,11 @@ export async function publishMiWebStorefront(
     }
   }
 
-  const publishedAtStr = new Date().toISOString();
+  const publishedAtDate = new Date();
   const storeUpdate: any = {
     webBuilderDraft: config,
     webBuilderPublished: config,
-    lastPublishedAt: publishedAtStr,
+    lastPublishedAt: publishedAtDate,
   };
 
   if (targetUsername !== store.username) storeUpdate.username = targetUsername;
@@ -202,7 +202,9 @@ export async function publishMiWebStorefront(
 
   return {
     newUsername: updatedStore.username,
-    lastPublishedAt: updatedStore.lastPublishedAt,
+    lastPublishedAt: updatedStore.lastPublishedAt
+      ? new Date(updatedStore.lastPublishedAt).toISOString()
+      : null,
     webBuilderDraft: updatedStore.webBuilderDraft,
     webBuilderPublished: updatedStore.webBuilderPublished,
   };
@@ -480,7 +482,9 @@ export async function getMiWebSummaryForAgent(prisma: PrismaClient, storeId: str
       websiteUrl: storeRow.websiteUrl || null,
       isDisabled: Boolean(storeRow.isDisabled),
       disabledReason: storeRow.disabledReason || null,
-      lastPublishedAt: storeRow.lastPublishedAt || null,
+      lastPublishedAt: storeRow.lastPublishedAt
+        ? new Date(storeRow.lastPublishedAt).toISOString()
+        : null,
       theme: {
         primaryColor: storeRow.primaryColor,
         isDarkMode: storeRow.isDarkMode,

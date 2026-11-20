@@ -17,6 +17,7 @@ import {
   inferMimeFromExtension,
   isAssetOwnedByOtherUser,
   isPrivateStorageKey,
+  localPublicCatalogDir,
   localPublicDesignDir,
   localPublicProductsDir,
   normalizeStorageKey,
@@ -76,6 +77,7 @@ export function createMediaR2Router(deps: MediaR2RouterDeps) {
 
   router.use('/uploads/products', express.static(localPublicProductsDir));
   router.use('/uploads/design', express.static(localPublicDesignDir));
+  router.use('/uploads/catalog', express.static(localPublicCatalogDir));
   router.use('/uploads', (_req, res) => {
     return res.status(403).json({ success: false, error: 'Acceso denegado' });
   });

@@ -273,9 +273,10 @@ export async function saveStorePaymentConfig(
       onlinePaymentEnabled: Boolean(pc.onlinePaymentEnabled),
       mercadoPagoConnected: Boolean(pc.mercadoPagoConnected),
       mercadoPagoAccountLabel: String(pc.mercadoPagoAccountLabel || ''),
-      mercadoPagoConnectedAt: pc.mercadoPagoConnectedAt
-        ? String(pc.mercadoPagoConnectedAt)
-        : null,
+      mercadoPagoConnectedAt:
+        pc.mercadoPagoConnectedAt && !Number.isNaN(Date.parse(String(pc.mercadoPagoConnectedAt)))
+          ? new Date(pc.mercadoPagoConnectedAt)
+          : null,
       paymentTiming,
       qrAttachmentEnabled: Boolean(pc.qrAttachmentEnabled),
       qrImages: nextQrImages,

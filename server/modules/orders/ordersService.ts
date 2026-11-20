@@ -1260,21 +1260,36 @@ export async function createFullOrder(
       ? providedOrderOrigin.trim()
       : 'Catálogo web';
 
-  const normalizedPendingPayment =
-    resolvedPayCondition === 'completo'
-      ? 0
-      : pendingPaymentAmount != null
-        ? Math.min(calculatedAmount, Math.max(0, +(Number(pendingPaymentAmount) || 0).toFixed(2)))
-        : calculatedAmount;
+  let normalizedPaidAmount = 0;
+  let normalizedPendingPayment = calculatedAmount;
 
-  const normalizedPaidAmount =
-    resolvedPayCondition === 'completo'
-      ? calculatedAmount
-      : resolvedPayCondition === 'parcial'
-        ? paidAmount != null
-          ? Math.min(calculatedAmount, Math.max(0, +(Number(paidAmount) || 0).toFixed(2)))
-          : Math.max(0, +(calculatedAmount - normalizedPendingPayment).toFixed(2))
-        : 0;
+  if (resolvedPayCondition === 'completo') {
+    normalizedPaidAmount = calculatedAmount;
+    normalizedPendingPayment = 0;
+  } else if (resolvedPayCondition === 'parcial') {
+    if (paidAmount != null && Number.isFinite(Number(paidAmount))) {
+      normalizedPaidAmount = Math.min(
+        calculatedAmount,
+        Math.max(0, +(Number(paidAmount) || 0).toFixed(2))
+      );
+      normalizedPendingPayment = Math.max(
+        0,
+        +(calculatedAmount - normalizedPaidAmount).toFixed(2)
+      );
+    } else if (pendingPaymentAmount != null && Number.isFinite(Number(pendingPaymentAmount))) {
+      normalizedPendingPayment = Math.min(
+        calculatedAmount,
+        Math.max(0, +(Number(pendingPaymentAmount) || 0).toFixed(2))
+      );
+      normalizedPaidAmount = Math.max(
+        0,
+        +(calculatedAmount - normalizedPendingPayment).toFixed(2)
+      );
+    } else {
+      normalizedPaidAmount = 0;
+      normalizedPendingPayment = calculatedAmount;
+    }
+  }
 
   let resolvedCustomerId: string | null = null;
   const cleanCustName = customerName ? String(customerName).trim() : '';
@@ -1697,30 +1712,41 @@ export async function trackOrderPublic(
     return null;
   }
 
-  const statusProgression: { [key: string]: number } = {
-    Pendiente: 1,
-    Confirmado: 2,
-    Cobrado: 3,
-    Enviado: 4,
-    Entregado: 5,
-    Cancelado: -1,
-    Rechazado: -1,
-    Historico: 5,
+  const effectiveStage = (order.workflowStage ||
+    mapDbStatusToDefaultStage(order.status)) as ServerWorkflowStage;
+
+  const stageProgression: Record<ServerWorkflowStage, number> = {
+    en_validacion: 1,
+    en_preparacion: 2,
+    listo_para_envio: 3,
+    enviado: 4,
+    entregado: 5,
+    finalizado: 5,
+    cancelado: -1,
+    rechazado: -1,
   };
 
-  const currentStep = statusProgression[order.status] ?? 1;
+  const currentStep = stageProgression[effectiveStage] ?? 1;
+  const stageLabel = STAGE_LABELS_ES[effectiveStage] || (order.status === 'Historico' ? 'Histórico' : order.status);
+  const isCancelled = effectiveStage === 'cancelado' || effectiveStage === 'rechazado';
+  const isTerminal =
+    isCancelled || effectiveStage === 'entregado' || effectiveStage === 'finalizado';
 
   return {
     id: order.id,
-    status: order.status === 'Historico' ? 'Histórico' : order.status,
+    status: stageLabel,
     rawStatus: order.status,
+    workflowStage: effectiveStage,
+    stageLabel,
+    paymentCondition: order.paymentCondition || 'pendiente',
+    paidAmount: order.paidAmount != null ? Number(order.paidAmount) : 0,
+    pendingPaymentAmount:
+      order.pendingPaymentAmount != null
+        ? Number(order.pendingPaymentAmount)
+        : Number(order.amount || 0),
     step: currentStep,
-    isTerminal:
-      order.status === 'Entregado' ||
-      order.status === 'Cancelado' ||
-      order.status === 'Rechazado' ||
-      order.status === 'Historico',
-    isCancelled: order.status === 'Cancelado' || order.status === 'Rechazado',
+    isTerminal,
+    isCancelled,
     amount: Number(order.amount),
     currency: order.currency || 'PEN',
     customerName: maskers.maskPersonName(order.customerName),

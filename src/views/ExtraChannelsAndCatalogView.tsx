@@ -22,7 +22,7 @@ import {
   VisualCatalogItem,
   VisualCatalogItemType,
 } from '../services/workspaceConfigService';
-import { formatPublishedTimestamp } from './settings/SellerPageHeader';
+import { uploadImageToR2 } from '../services/r2Service';
 
 interface CatalogoVisualViewProps {
   products: Product[];
@@ -93,7 +93,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     const nextCfg = {
       draftItems: nextItems,
       publishedItems: publishedList,
-      lastPublishedAt: nextPublished ? formatPublishedTimestamp(new Date()) : catalogConfig.lastPublishedAt,
+      lastPublishedAt: nextPublished ? new Date().toISOString() : catalogConfig.lastPublishedAt,
     };
     setItems(nextItems);
     setCatalogConfig(nextCfg);
@@ -106,7 +106,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   const handlePublish = async () => {
     persistDraftItems(items, items);
     markSellerDraftDirty(slug, false);
-    const ts = formatPublishedTimestamp(new Date());
+    const ts = new Date().toISOString();
     await publishAgentSnapshot(slug, ts, settings.id);
     notifyAction('Catálogo visual publicado para tu vendedor IA', 'success');
   };
@@ -156,7 +156,6 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   const handleFilesAdded = async (files: FileList | null, expectedType: 'pdf' | 'image') => {
     if (!files || files.length === 0) return;
     const created: VisualCatalogItem[] = [];
-    const storeKey = (slug || 'tienda').toLowerCase().replace(/[^a-z0-9-_]/g, '');
 
     for (const file of Array.from(files)) {
       if (expectedType === 'pdf') {
@@ -165,16 +164,20 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
           notifyAction(`"${file.name}" no es un archivo PDF válido.`, 'error');
           continue;
         }
-        if (file.size > 100 * 1024 * 1024) {
-          notifyAction(`"${file.name}" supera el límite de 100 MB.`, 'error');
+        if (file.size > 10 * 1024 * 1024) {
+          notifyAction(`"${file.name}" supera el límite de 10 MB.`, 'error');
           continue;
         }
-        const safeName = file.name.replace(/\s+/g, '-');
+        const uploadRes = await uploadImageToR2(file, 'catalog');
+        if (!uploadRes.success || !uploadRes.url) {
+          notifyAction(uploadRes.error || `No se pudo subir "${file.name}".`, 'error');
+          continue;
+        }
         created.push({
           id: `vc-pdf-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           type: 'pdf',
           title: file.name,
-          url: `https://cdn.lidini.com/${storeKey || 'tienda'}/catalog/${safeName}`,
+          url: uploadRes.url,
           description: '',
           fileSizeLabel: formatBytes(file.size),
         });
@@ -188,17 +191,16 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
           notifyAction(`"${file.name}" supera el límite de 5 MB.`, 'error');
           continue;
         }
-        const dataUrl = await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-          reader.onerror = () => resolve('');
-          reader.readAsDataURL(file);
-        });
+        const uploadRes = await uploadImageToR2(file, 'catalog');
+        if (!uploadRes.success || !uploadRes.url) {
+          notifyAction(uploadRes.error || `No se pudo subir "${file.name}".`, 'error');
+          continue;
+        }
         created.push({
           id: `vc-img-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           type: 'image',
           title: file.name,
-          url: dataUrl || `https://cdn.lidini.com/${storeKey || 'tienda'}/catalog/${file.name}`,
+          url: uploadRes.url,
           description: '',
           fileSizeLabel: formatBytes(file.size),
         });
@@ -287,7 +289,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                   </div>
                   <div className="flex items-start gap-2.5 text-[12.5px] text-slate-700 leading-snug">
                     <IoCloudUploadOutline className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                    <span>PDF de hasta 100 MB. Imágenes JPG, PNG o WEBP de hasta 5 MB.</span>
+                    <span>PDF de hasta 10 MB. Imágenes JPG, PNG o WEBP de hasta 5 MB.</span>
                   </div>
                 </div>
               </div>

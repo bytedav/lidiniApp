@@ -30,6 +30,7 @@ export interface MaintenanceR2Config {
 const KNOWN_STORAGE_PREFIXES = [
   'products/',
   'design/',
+  'catalog/',
   'private/',
   'receipts/',
   'chatbot-media/',

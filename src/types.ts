@@ -200,6 +200,7 @@ export interface StoreSettings {
   targetAudience?: string;
   websiteUrl?: string;
   lastPublishedAt?: string;
+  currency?: string;
   shippingZones?: ShippingZone[];
   paymentConfig?: PaymentPageConfig;
   webBuilderDraft?: MiWebConfig | null;

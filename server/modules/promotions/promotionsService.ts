@@ -188,7 +188,10 @@ export async function evaluatePromotionForOrder(
   const isScopedToProducts =
     (promo.scope === 'productos' || promo.scope === 'productos_especificos') && targetProdSet.size > 0;
   const isScopedToCategories =
-    (promo.scope === 'categorias' || promo.scope === 'categorias_especificas') && targetCatSet.size > 0;
+    (promo.scope === 'categorias' ||
+      promo.scope === 'categorias_especificas' ||
+      promo.tagFilterMode === 'por_categoria') &&
+    targetCatSet.size > 0;
 
   const eligibleItems = (params.items || []).filter((it) => {
     if (it.productId && excludedSet.has(it.productId)) return false;
@@ -218,7 +221,11 @@ export async function evaluatePromotionForOrder(
   let freeShipping = false;
   let giftDescription: string | null = null;
 
-  if (promo.type === '2x1') {
+  if (
+    promo.type === '2x1' ||
+    promo.type === 'por_cantidad' ||
+    ((promo.type === 'pack' || promo.type === 'combo') && promo.buyQuantity && promo.payQuantity)
+  ) {
     const buyQty = Math.max(2, Number(promo.buyQuantity || 2));
     const payQty = Math.min(buyQty - 1, Math.max(1, Number(promo.payQuantity || 1)));
     const freePerGroup = buyQty - payQty;
@@ -237,7 +244,7 @@ export async function evaluatePromotionForOrder(
     }
   } else if (promo.type === 'envio_gratis') {
     freeShipping = true;
-  } else if (promo.type === 'regalo') {
+  } else if (promo.type === 'regalo' || promo.type === 'regalo_compra') {
     giftDescription = promo.giftDescription ? String(promo.giftDescription) : promo.name;
   } else {
     const val = Math.max(0, Number(promo.discountValue || 0));
