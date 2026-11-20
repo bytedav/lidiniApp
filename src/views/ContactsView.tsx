@@ -55,7 +55,6 @@ import {
   deleteSegmentApi,
   exportContactsCsv,
   fetchContactsData,
-  formatCurrencyPen,
   formatOptInLabel,
   formatShortDateEs,
   importContactsCsvApi,
@@ -96,7 +95,7 @@ const COLUMNS_VISIBILITY_STORAGE_KEY = 'lidini_crm_columns_visibility_v1';
 
 export const ContactsView: React.FC<ContactsViewProps> = ({
   settings,
-  balance,
+  balance: _balance,
   selectedContactId: controlledSelectedContactId,
   onSelectedContactChange,
   externalSyncTick = 0,
@@ -118,7 +117,6 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     isEnabled: false,
     hasConnectedBefore: false,
   });
-  const [serverBalance, setServerBalance] = useState<number>(balance);
 
   // Navigation & Filters
   const [internalSelectedContactId, setInternalSelectedContactId] = useState<string | null>(
@@ -206,9 +204,6 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         setCustomFields(res.data.customFields);
         setSegments(res.data.segments);
         setWhatsappStatus(res.data.whatsappStatus);
-        if (typeof res.data.balance === 'number') {
-          setServerBalance(res.data.balance);
-        }
       } else if (!silent && res.error) {
         notifyAction(res.error, 'error');
       }
@@ -254,8 +249,6 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       onMobileDetailOpenChange?.(false);
     };
   }, [onMobileDetailOpenChange]);
-
-  const effectiveBalance = Math.max(balance, serverBalance);
 
   // Selected contact entity
   const selectedContact = useMemo(
@@ -1286,7 +1279,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
             {/* Summary KPI + WhatsApp connection card */}
             <div className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-3.5 shadow-2xs">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <p className="text-[11px] text-slate-500">Contactos</p>
                   <p className="text-[17px] font-bold text-slate-900 tabular-nums mt-0.5">
@@ -1297,12 +1290,6 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   <p className="text-[11px] text-slate-500">Con permiso</p>
                   <p className="text-[17px] font-bold text-slate-900 tabular-nums mt-0.5">
                     {totalConfirmadoCount}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-slate-500">Saldo WhatsApp</p>
-                  <p className="text-[17px] font-bold text-slate-900 tabular-nums mt-0.5">
-                    {formatCurrencyPen(effectiveBalance)}
                   </p>
                 </div>
               </div>

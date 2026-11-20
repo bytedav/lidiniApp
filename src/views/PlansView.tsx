@@ -34,7 +34,6 @@ import {
 import {
   IoArrowBackOutline,
   IoArrowForwardOutline,
-  IoCardOutline,
   IoCheckmarkCircle,
   IoCheckmarkOutline,
   IoChevronDownOutline,
@@ -48,7 +47,6 @@ import {
   IoStar,
   IoWalletOutline,
   MenuMessengerIcon,
-  MenuMetaAdsIcon,
 } from '../components/Icons';
 
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
@@ -75,18 +73,8 @@ interface PlanFeatureItem {
   info: string;
   pronto?: boolean;
   isStar?: boolean;
-  icons?: 'channels' | 'meta';
+  icons?: 'channels';
 }
-
-const EXTRA_CONVERSATION_TIERS = [
-  { count: 1000, label: '1000', totalUSD: 66, perConv: '$0,066' },
-  { count: 2500, label: '2500', totalUSD: 155, perConv: '$0,062' },
-  { count: 3500, label: '3500', totalUSD: 206, perConv: '$0,059' },
-  { count: 5000, label: '5000', totalUSD: 280, perConv: '$0,056' },
-  { count: 8000, label: '8000', totalUSD: 424, perConv: '$0,053' },
-  { count: 10000, label: '10.000', totalUSD: 500, perConv: '$0,050' },
-  { count: 15000, label: '15.000', totalUSD: 705, perConv: '$0,047' },
-];
 
 export const PlansView: React.FC<PlansViewProps> = ({
   settings,
@@ -102,7 +90,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
   onShowComparisonChange,
 }) => {
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('trimestral');
-  const [extraConvStep, setExtraConvStep] = useState<number>(0);
   const [internalShowComparison, setInternalShowComparison] = useState<boolean>(
     Boolean(controlledShowComparison)
   );
@@ -457,8 +444,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
     }
   };
 
-  const selectedTier = EXTRA_CONVERSATION_TIERS[extraConvStep] || EXTRA_CONVERSATION_TIERS[0];
-
   const inicialFeatures: PlanFeatureItem[] = [
     {
       label: 'Vendedor de IA en WhatsApp',
@@ -480,13 +465,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
       label: 'Promociones y pagos',
       info: 'Descuentos con código, promociones 2x1, regalos con compra y configuración de Yape/Plin o transferencia.',
       isStar: true,
-    },
-    {
-      label: 'Métricas con Pixel + Meta Ads',
-      info: 'Integración de conversiones con Meta Ads.',
-      isStar: true,
-      icons: 'meta',
-      pronto: true,
     },
   ];
 
@@ -546,13 +524,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
       label: 'Prioridad en soporte técnico',
       info: 'Atención prioritaria vía canal directo de WhatsApp de soporte.',
       isStar: true,
-    },
-    {
-      label: 'Gestionamos tu publicidad en Meta Ads',
-      info: 'Administración de campañas y optimización de anuncios en Meta.',
-      isStar: true,
-      icons: 'meta',
-      pronto: true,
     },
     {
       label: 'Acompañamiento estratégico dedicado',
@@ -658,19 +629,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                 </div>
               )}
-
-              {item.icons === 'meta' && (
-                <span
-                  title="Meta Ads (Pronto)"
-                  className={`inline-flex items-center justify-center w-5 h-5 rounded-full mt-1 ${
-                    dark
-                      ? 'bg-white/10 text-emerald-200/70'
-                      : 'bg-slate-100 text-slate-400'
-                  }`}
-                >
-                  <MenuMetaAdsIcon className="w-3.5 h-3.5" />
-                </span>
-              )}
             </div>
           </div>
 
@@ -762,8 +720,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <span className="text-xs text-slate-500">{formattedExpirySentence}</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {currentPlanKey !== 'gratuito' && !isStorePlanDeactivated && (
+          {currentPlanKey !== 'gratuito' && !isStorePlanDeactivated && (
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -774,34 +732,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
               >
                 Dar de baja
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => triggerPronto('Gestionar métodos de pago')}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <IoCardOutline className="w-4 h-4 text-slate-500 shrink-0" />
-              <span>Gestionar métodos de pago</span>
-              {renderProntoPill()}
-            </button>
-          </div>
+            </div>
+          )}
         </div>
 
-        {/* 3 Metric Columns */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 pt-1 pb-4 border-b border-slate-100">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-slate-500">Conversaciones mensuales</span>
-              {renderProntoPill()}
-            </div>
-            <div className="text-lg font-bold text-slate-400 tabular-nums">—</div>
-            <div className="flex items-center gap-1 text-xs text-slate-400">
-              <span>Conversaciones en tu plan</span>
-              <IoInformationCircleOutline className="w-3.5 h-3.5 shrink-0" />
-            </div>
-          </div>
-
+        {/* Active Catalog Limit Metric */}
+        <div className="pt-1">
           <div className="space-y-1">
             <div className="text-xs font-medium text-slate-500">Productos</div>
             <div className="text-lg font-bold text-slate-900 tabular-nums">
@@ -816,171 +752,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <IoInformationCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             </div>
           </div>
-
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-slate-500">Asesor de Negocio</span>
-              {renderProntoPill()}
-            </div>
-            <div className="text-lg font-bold text-slate-400 tabular-nums">—</div>
-            <div className="flex items-center gap-1 text-xs text-slate-400">
-              <span>mensajes/día</span>
-              <IoInformationCircleOutline className="w-3.5 h-3.5 shrink-0" />
-            </div>
-          </div>
-        </div>
-
-        {/* Conversaciones adicionales toggle row (Pronto) */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-slate-800">
-                Conversaciones adicionales
-              </span>
-              {renderProntoPill()}
-            </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Al llegar al 100% de tu plan, tu vendedor sigue atendiendo tus conversaciones con tarifa adicional.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={false}
-            onClick={() => triggerPronto('Conversaciones adicionales')}
-            className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-slate-200 cursor-pointer transition-colors"
-            title="Disponible pronto"
-          >
-            <span className="inline-block h-4.5 w-4.5 translate-x-1 rounded-full bg-white shadow-xs" />
-          </button>
         </div>
       </section>
 
-      {/* Section 2: Saldo WhatsApp */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 px-5 py-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-500">Saldo WhatsApp</span>
-            {renderProntoPill()}
-          </div>
-          <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-            <span>Sin saldo</span>
-          </div>
-          <p className="text-xs text-slate-500">
-            Aparte de las conversaciones del plan · Tu saldo de plataforma disponible:{' '}
-            <strong className="text-[#164e43] tabular-nums">
-              S/ {userBalance.toFixed(2)}
-            </strong>
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {onOpenBalanceModal && (
-            <button
-              type="button"
-              onClick={onOpenBalanceModal}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f0fdf4] hover:bg-emerald-100/80 text-[#164e43] border border-emerald-200/80 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <IoWalletOutline className="w-4 h-4 shrink-0" />
-              <span>Mi Saldo (S/ {userBalance.toFixed(2)})</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => triggerPronto('Saldo WhatsApp')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <span>Ver Saldo WhatsApp</span>
-            <IoArrowForwardOutline className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </section>
-
-      {/* Section 3: Comprar más conversaciones */}
-      <section className="space-y-3 pt-1">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-bold text-slate-900">Comprar más conversaciones</h2>
-            {renderProntoPill()}
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Agrega conversaciones extra a tu plan. Se cobran todos los meses junto con tu suscripción.
-          </p>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          {/* Left slider */}
-          <div className="flex-1 space-y-5">
-            <p className="text-sm font-semibold text-slate-900">
-              ¿Cuántas conversaciones extra necesitas al mes?
-            </p>
-
-            <div className="relative pt-1">
-              <input
-                type="range"
-                min={0}
-                max={EXTRA_CONVERSATION_TIERS.length - 1}
-                step={1}
-                value={extraConvStep}
-                onChange={(e) => setExtraConvStep(Number(e.target.value))}
-                aria-label="Cantidad de conversaciones extra al mes"
-                className="w-full accent-[#164e43] cursor-pointer h-1.5 bg-slate-200 rounded-lg"
-              />
-              <div className="grid grid-cols-7 mt-2 text-center">
-                {EXTRA_CONVERSATION_TIERS.map((tier, idx) => (
-                  <button
-                    key={tier.count}
-                    type="button"
-                    onClick={() => setExtraConvStep(idx)}
-                    className={`text-[11px] sm:text-xs tabular-nums transition-colors cursor-pointer ${
-                      idx === extraConvStep
-                        ? 'font-bold text-[#164e43]'
-                        : 'font-medium text-slate-400 hover:text-slate-700'
-                    }`}
-                  >
-                    {tier.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Right summary */}
-          <div className="lg:w-72 lg:pl-6 lg:border-l border-slate-100 space-y-2.5 shrink-0">
-            <div className="flex items-baseline gap-1.5 tabular-nums">
-              <span className="text-2xl font-bold text-slate-900">{selectedTier.count}</span>
-              <span className="text-xs text-slate-500">conversaciones</span>
-            </div>
-            <div>
-              <div className="flex items-baseline gap-1 tabular-nums">
-                <span className="text-lg font-bold text-slate-900">
-                  US$ {selectedTier.totalUSD}
-                </span>
-                <span className="text-xs text-slate-500">/mes</span>
-              </div>
-              <p className="text-[11.5px] text-slate-400 tabular-nums">
-                {selectedTier.perConv} por conversación
-              </p>
-            </div>
-            <p className="text-[11.5px] text-slate-500 leading-relaxed">
-              El primer mes se cobra proporcional a los días que faltan para tu renovación.
-            </p>
-            <button
-              type="button"
-              onClick={() => triggerPronto('Comprar más conversaciones')}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <span>Comprar {selectedTier.count} conversaciones</span>
-              <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold">
-                Pronto
-              </span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 4: Todos los planes */}
+      {/* Section 2: Todos los planes */}
       <section className="space-y-5 pt-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <h2 className="text-lg font-bold text-slate-900">Todos los planes</h2>
@@ -1098,11 +873,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 </div>
               </div>
             </div>
-
-            <div className="pt-6 mt-6 border-t border-slate-100 text-[11px] text-slate-400">
-              Opcional: conversaciones adicionales ·{' '}
-              <span className="font-semibold text-[#164e43]">Pronto</span>
-            </div>
           </div>
 
           {/* Card 2: Comercial (Más popular) */}
@@ -1168,11 +938,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 </div>
               </div>
             </div>
-
-            <div className="pt-6 mt-6 border-t border-slate-100 text-[11px] text-slate-400">
-              Opcional: conversaciones adicionales ·{' '}
-              <span className="font-semibold text-[#164e43]">Pronto</span>
-            </div>
           </div>
 
           {/* Card 3: Premium (Dark Emerald #062019 — replacing purple) */}
@@ -1232,11 +997,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   )}
                 </div>
               </div>
-            </div>
-
-            <div className="pt-6 mt-6 border-t border-white/10 text-[11px] text-emerald-100/60">
-              Opcional: conversaciones adicionales ·{' '}
-              <span className="font-semibold text-[#34d399]">Pronto</span>
             </div>
           </div>
         </div>

@@ -198,8 +198,6 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
       const updateData: {
         customerName?: string | null;
         leadTemperature?: ChatbotLeadTemperatureType | null;
-        adSource?: string | null;
-        adTitle?: string | null;
         isSale?: boolean;
         pauseReason?: ChatbotPauseReasonType | null;
         unsubscribed?: boolean;
@@ -221,22 +219,6 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
         } else {
           return res.status(400).json({ success: false, error: 'Temperatura no válida' });
         }
-      }
-
-      if ('adSource' in body) {
-        updateData.adSource =
-          typeof body.adSource === 'string' && body.adSource.trim()
-            ? body.adSource.trim().slice(0, 120)
-            : null;
-        eventPatch.adSource = updateData.adSource;
-      }
-
-      if ('adTitle' in body) {
-        updateData.adTitle =
-          typeof body.adTitle === 'string' && body.adTitle.trim()
-            ? body.adTitle.trim().slice(0, 200)
-            : null;
-        eventPatch.adTitle = updateData.adTitle;
       }
 
       if ('customerName' in body) {

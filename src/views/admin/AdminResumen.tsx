@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts';
 import {
   IoStorefrontOutline,
   IoWalletOutline,
@@ -17,6 +18,7 @@ import {
 } from '../../components/Icons';
 import { SaaSMetrics } from '../../services/adminService';
 import { SubTabsNav } from '../../components/SubTabsNav';
+import { ChartContainer, ChartTooltip, ChartTooltipContent } from '../../components/ui/chart';
 
 interface AdminResumenProps {
   metrics: SaaSMetrics;
@@ -317,10 +319,10 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
           </div>
 
           {/* Distribución de planes */}
-          <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-4">
+          <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <h3 className="text-base font-bold text-slate-900">Distribución de Suscripciones</h3>
-              <span className="text-xs font-bold text-[#1b4d3e]">
+              <span className="text-xs font-bold text-[#1b4d3e] tabular-nums">
                 Conversión a pago: {metrics.conversionRate}% ({metrics.paidSubs} de pago)
               </span>
             </div>
@@ -342,6 +344,58 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 <div className="text-xl font-bold tabular-nums text-purple-900 mt-1">{metrics.premiumSubs}</div>
               </div>
             </div>
+
+            {(() => {
+              const tierData = [
+                { name: 'Gratuito', count: Number(metrics.freeSubs || 0), fill: '#64748b' },
+                { name: 'Inicial', count: Number(metrics.inicialSubs || 0), fill: '#10b981' },
+                { name: 'Comercial', count: Number(metrics.commercialSubs || 0), fill: '#f59e0b' },
+                { name: 'Premium', count: Number(metrics.premiumSubs || 0), fill: '#7c3aed' },
+              ];
+              const totalTierCount = Math.max(
+                1,
+                tierData.reduce((acc, item) => acc + item.count, 0)
+              );
+
+              return (
+                <ChartContainer
+                  config={{ count: { label: 'Tiendas', color: '#1b4d3e' } }}
+                  className="h-[190px] pt-1"
+                >
+                  <BarChart data={tierData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                    <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                    <XAxis dataKey="name" axisLine={false} tickLine={false} tickMargin={8} />
+                    <YAxis allowDecimals={false} axisLine={false} tickLine={false} width={40} />
+                    <ChartTooltip
+                      content={({ active, payload, label }) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const entry = (payload[0] as any)?.payload;
+                        const pct = Math.round(((entry?.count || 0) / totalTierCount) * 100);
+                        return (
+                          <ChartTooltipContent
+                            active={active}
+                            label={label}
+                            payload={[
+                              {
+                                name: 'Tiendas',
+                                value: `${entry?.count ?? 0} (${pct}%)`,
+                                color: entry?.fill || '#1b4d3e',
+                                dataKey: 'count',
+                              } as any,
+                            ]}
+                          />
+                        );
+                      }}
+                    />
+                    <Bar dataKey="count" name="Tiendas" radius={[6, 6, 0, 0]} maxBarSize={48}>
+                      {tierData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.fill} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ChartContainer>
+              );
+            })()}
           </div>
         </div>
       )}

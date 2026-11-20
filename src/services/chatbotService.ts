@@ -82,8 +82,6 @@ export interface ChatbotConversationDTO {
   completed: boolean;
   unreadCount: number;
   leadTemperature?: ChatbotLeadTemperatureType | null;
-  adSource?: string | null;
-  adTitle?: string | null;
   autoResumeAt?: string | null;
   tagIds?: string[];
   createdAt?: string;
@@ -310,8 +308,6 @@ export async function updateConversationMetadataApi(
   patch: {
     customerName?: string | null;
     leadTemperature?: ChatbotLeadTemperatureType | null;
-    adSource?: string | null;
-    adTitle?: string | null;
     isSale?: boolean;
     pauseReason?: ChatbotPauseReasonType | null;
     unsubscribed?: boolean;

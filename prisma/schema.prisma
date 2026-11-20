@@ -950,8 +950,6 @@ model ChatbotConversation {
   completed             Boolean                  @default(false)
   unreadCount           Int                      @default(0)
   leadTemperature       ChatbotLeadTemperature?
-  adSource              String?
-  adTitle               String?
   autoResumeAt          DateTime?
   isSale                Boolean                  @default(false)
   pauseReason           ChatbotPauseRuleKey?

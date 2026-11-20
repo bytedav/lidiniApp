@@ -1,5 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Funnel,
+  FunnelChart,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { Order, Product, StoreVisit } from '../types';
 import {
   IoAddOutline,
@@ -13,19 +25,21 @@ import {
   IoEllipsisHorizontal,
   IoFunnelOutline,
   IoHelpCircleOutline,
-  IoOpenOutline,
   IoTrashOutline,
-  MenuMetaAdsIcon,
 } from '../components/Icons';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { notifyAction } from '../components/ActionToast';
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '../components/ui/chart';
 import {
   DEFAULT_WIDGET_IDS,
   loadWorkspaceConfig,
   MetricsWorkspaceConfig,
   saveWorkspaceConfigSection,
 } from '../services/workspaceConfigService';
-import { isPlainLeftClick, pathFromState, ReportsSection } from '../routing/dashboardRoutes';
 
 interface ReportsViewProps {
   orders?: Order[];
@@ -33,8 +47,6 @@ interface ReportsViewProps {
   products?: Product[];
   categories?: string[];
   storeSlug?: string;
-  section?: ReportsSection;
-  onSectionChange?: (section: ReportsSection) => void;
 }
 
 type DateRangeKey = '7d' | '30d' | 'month' | 'custom';
@@ -114,12 +126,6 @@ const ALL_WIDGET_DEFS: WidgetDefinition[] = [
     description: 'Productos con mayor volumen e ingresos en el período.',
     kind: 'Gráfico',
   },
-  {
-    id: 'rendimiento_anuncio',
-    title: 'Rendimiento por anuncio',
-    description: 'Atribución de mensajes y ventas provenientes de Meta Ads.',
-    kind: 'Gráfico',
-  },
 ];
 
 const STATUS_OPTIONS = [
@@ -185,12 +191,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   visits = [],
   products = [],
   storeSlug,
-  section: controlledSection,
-  onSectionChange,
 }) => {
   const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(storeSlug));
   const metricsCfg: MetricsWorkspaceConfig = wsBundle.metrics;
-  const metaAdsCfg = wsBundle.integrations.metaAds;
 
   useEffect(() => {
     setWsBundle(loadWorkspaceConfig(storeSlug));
@@ -201,21 +204,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     setWsBundle((prev) => ({ ...prev, metrics: merged }));
     saveWorkspaceConfigSection(storeSlug, 'metrics', merged);
   };
-
-  const [internalMainSection, setInternalMainSection] = useState<ReportsSection>(
-    controlledSection ?? 'principales'
-  );
-  const mainSection = controlledSection ?? internalMainSection;
-  const setMainSection = (nextSection: ReportsSection) => {
-    setInternalMainSection(nextSection);
-    onSectionChange?.(nextSection);
-  };
-  useEffect(() => {
-    if (controlledSection) setInternalMainSection(controlledSection);
-  }, [controlledSection]);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([...STATUS_OPTIONS]);
   const [selectedChannels, setSelectedChannels] = useState<string[]>([...CHANNEL_OPTIONS]);
   const [isEditingWidgets, setIsEditingWidgets] = useState(false);
+  const [topProductsView, setTopProductsView] = useState<'chart' | 'list'>('chart');
 
   // Popovers & Modals
   const [panelDropdownOpen, setPanelDropdownOpen] = useState(false);
@@ -235,12 +227,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [addWidgetOpen, setAddWidgetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  // Meta Ads quick connect form & modal
-  const [metaAdsModalOpen, setMetaAdsModalOpen] = useState(false);
-  const [metaPixelInput, setMetaPixelInput] = useState(metaAdsCfg.pixelId || '');
-  const [metaAdAccountInput, setMetaAdAccountInput] = useState(metaAdsCfg.adAccountId || '');
-  const [metaCapiInput, setMetaCapiInput] = useState(metaAdsCfg.capiEnabled);
 
   const today = useMemo(() => new Date(), []);
   const todayYmd = useMemo(() => toYMD(today), [today]);
@@ -571,44 +557,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     notifyAction('Reporte exportado en CSV', 'success');
   };
 
-  const handleSaveMetaAds = () => {
-    const isConnected = Boolean(metaPixelInput.trim() || metaAdAccountInput.trim());
-    const nextIntegrations = {
-      ...wsBundle.integrations,
-      connectedIds: isConnected
-        ? Array.from(new Set([...wsBundle.integrations.connectedIds, 'meta_pixel']))
-        : wsBundle.integrations.connectedIds.filter((id) => id !== 'meta_pixel'),
-      metaAds: {
-        ...wsBundle.integrations.metaAds,
-        connected: isConnected,
-        pixelId: metaPixelInput.trim(),
-        adAccountId: metaAdAccountInput.trim(),
-        capiEnabled: metaCapiInput,
-      },
-    };
-    setWsBundle((prev) => ({ ...prev, integrations: nextIntegrations }));
-    saveWorkspaceConfigSection(storeSlug, 'integrations', nextIntegrations);
-    setMetaAdsModalOpen(false);
-    notifyAction(
-      isConnected ? 'Cuenta de Meta Ads conectada y guardada' : 'Configuración de Meta Ads actualizada',
-      'success'
-    );
-  };
-
-  const handleDisconnectMetaAds = () => {
-    const nextIntegrations = {
-      ...wsBundle.integrations,
-      connectedIds: wsBundle.integrations.connectedIds.filter((id) => id !== 'meta_pixel'),
-      metaAds: {
-        ...wsBundle.integrations.metaAds,
-        connected: false,
-      },
-    };
-    setWsBundle((prev) => ({ ...prev, integrations: nextIntegrations }));
-    saveWorkspaceConfigSection(storeSlug, 'integrations', nextIntegrations);
-    notifyAction('Cuenta publicitaria de Meta desconectada', 'info');
-  };
-
   const granularityLabel =
     metricsCfg.granularity === 'diario'
       ? 'Diario'
@@ -622,54 +570,42 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   // Funnel stats
   const funnelIncoming = Math.max(conversacionesCount, ventasCount);
-  const funnelReplied = Math.max(0, Math.round(funnelIncoming * 0.68) - (ventasCount > 0 ? 0 : 0));
+  const funnelReplied = Math.max(0, Math.round(funnelIncoming * 0.68));
   const funnelSales = ventasCount;
   const funnelRepliedPct = funnelIncoming > 0 ? Math.round((funnelReplied / funnelIncoming) * 100) : 0;
   const funnelSalesPct = funnelIncoming > 0 ? Math.round((funnelSales / funnelIncoming) * 100) : 0;
 
+  const funnelChartData = useMemo(() => {
+    const base = Math.max(1, funnelIncoming);
+    return [
+      {
+        stage: 'Entrantes',
+        value: base,
+        actualCount: funnelIncoming,
+        pct: 100,
+        fill: '#062019',
+      },
+      {
+        stage: 'Respondidas',
+        value: Math.max(base * 0.48, funnelReplied),
+        actualCount: funnelReplied,
+        pct: funnelRepliedPct,
+        fill: '#cbd5e1',
+      },
+      {
+        stage: 'Con venta',
+        value: Math.max(base * 0.24, funnelSales),
+        actualCount: funnelSales,
+        pct: funnelSalesPct,
+        fill: '#164e43',
+      },
+    ];
+  }, [funnelIncoming, funnelReplied, funnelSales, funnelRepliedPct, funnelSalesPct]);
+
   return (
     <div className="w-full max-w-[1180px] mx-auto px-3.5 sm:px-6 pt-3 pb-12 space-y-5">
-      {/* Top Segmented Pill Switcher */}
-      <div className="inline-flex items-center bg-slate-100/90 border border-slate-200/70 rounded-2xl p-1 gap-1 max-w-full overflow-x-auto">
-        <a
-          href={pathFromState({ tab: 'reportes', reportsSection: 'principales' })}
-          onClick={(e) => {
-            if (!isPlainLeftClick(e)) return;
-            e.preventDefault();
-            setMainSection('principales');
-          }}
-          className={`px-3.5 sm:px-4 py-1.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
-            mainSection === 'principales'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          Métricas Principales
-        </a>
-        <a
-          href={pathFromState({ tab: 'reportes', reportsSection: 'meta_ads' })}
-          onClick={(e) => {
-            if (!isPlainLeftClick(e)) return;
-            e.preventDefault();
-            setMainSection('meta_ads');
-          }}
-          className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-xl text-[13px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
-            mainSection === 'meta_ads'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <span>Integración con Meta Ads</span>
-          <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[10.5px] font-bold">
-            Nuevo
-          </span>
-        </a>
-      </div>
-
-      {mainSection === 'principales' ? (
-        <>
-          {/* Header & Controls */}
-          <div className="flex flex-col gap-3.5">
+      {/* Header & Controls */}
+      <div className="flex flex-col gap-3.5">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="relative inline-block" ref={panelDropdownRef}>
@@ -1208,15 +1144,49 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </p>
                 </div>
 
-                <div className="grid grid-cols-[1fr_110px] items-center gap-4 pt-1">
-                  <svg viewBox="0 0 280 186" className="w-full h-[186px]">
-                    {/* Incoming block (deep navy/emerald-slate) */}
-                    <polygon points="10,6 270,6 155,58 125,58" fill="#062019" />
-                    {/* Replied block (neutral cool slate) */}
-                    <polygon points="125,62 155,62 270,116 10,116" fill="#cbd5e1" />
-                    {/* Conversion block (brand emerald) */}
-                    <rect x="10" y="120" width="260" height="58" rx="2" fill="#164e43" />
-                  </svg>
+                <div className="grid grid-cols-[1fr_118px] items-center gap-4 pt-1">
+                  <ChartContainer
+                    config={{
+                      Entrantes: { label: 'Entrantes', color: '#062019' },
+                      Respondidas: { label: 'Respondidas', color: '#cbd5e1' },
+                      'Con venta': { label: 'Con venta', color: '#164e43' },
+                    }}
+                    className="h-[186px]"
+                  >
+                    <FunnelChart margin={{ top: 6, right: 8, bottom: 6, left: 8 }}>
+                      <ChartTooltip
+                        content={({ active, payload }) => {
+                          const item = (payload?.[0] as any)?.payload;
+                          if (!active || !item) return null;
+                          return (
+                            <div className="rounded-xl border border-slate-200 bg-white/95 backdrop-blur-xs px-3 py-2 shadow-lg text-xs">
+                              <div className="flex items-center gap-2 font-bold text-slate-900">
+                                <span
+                                  className="w-2.5 h-2.5 rounded-xs shrink-0"
+                                  style={{ backgroundColor: item.fill }}
+                                />
+                                <span>{item.stage}</span>
+                              </div>
+                              <div className="mt-1 text-slate-600 tabular-nums">
+                                <span className="font-bold text-slate-900">{item.actualCount}</span>{' '}
+                                ({item.pct}%)
+                              </div>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Funnel
+                        dataKey="value"
+                        nameKey="stage"
+                        data={funnelChartData}
+                        isAnimationActive
+                      >
+                        {funnelChartData.map((entry) => (
+                          <Cell key={entry.stage} fill={entry.fill} stroke="#ffffff" strokeWidth={2} />
+                        ))}
+                      </Funnel>
+                    </FunnelChart>
+                  </ChartContainer>
 
                   <div className="space-y-5 text-[12.5px]">
                     <div>
@@ -1261,54 +1231,72 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <span className="text-[11.5px] text-slate-400 font-medium">{granularityLabel}</span>
                 </div>
 
-                {(() => {
-                  const maxSales = Math.max(10, ...seriesBuckets.map((b) => b.sales));
-                  const step = Math.ceil(maxSales / 5);
-                  const yTicks = [0, step, step * 2, step * 3, step * 4, step * 5];
-                  const topTick = yTicks[yTicks.length - 1] || 10;
-                  const pts = seriesBuckets.map((b, i) => {
-                    const x =
-                      seriesBuckets.length === 1
-                        ? 175
-                        : 46 + (i / (seriesBuckets.length - 1)) * 246;
-                    const y = 152 - (b.sales / topTick) * 126;
-                    return { x, y, ...b };
-                  });
-
-                  return (
-                    <svg viewBox="0 0 320 185" className="w-full h-[186px]">
-                      {yTicks.map((tickVal) => {
-                        const y = 152 - (tickVal / topTick) * 126;
+                <ChartContainer
+                  config={{
+                    sales: { label: 'Ventas', color: '#164e43' },
+                    amount: { label: 'Monto', color: '#10b981' },
+                  }}
+                  className="h-[192px]"
+                >
+                  <AreaChart data={seriesBuckets} margin={{ top: 8, right: 10, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="lidiniSalesFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#164e43" stopOpacity={0.22} />
+                        <stop offset="95%" stopColor="#164e43" stopOpacity={0.01} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                    <XAxis
+                      dataKey="label"
+                      axisLine={false}
+                      tickLine={false}
+                      tickMargin={8}
+                      interval="preserveStartEnd"
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      axisLine={false}
+                      tickLine={false}
+                      width={42}
+                    />
+                    <ChartTooltip
+                      content={({ active, payload, label }) => {
+                        if (!active || !payload || payload.length === 0) return null;
+                        const point = (payload[0] as any)?.payload;
                         return (
-                          <g key={tickVal}>
-                            <line x1="36" y1={y} x2="306" y2={y} stroke="#f1f5f9" strokeWidth="1" />
-                            <text x="26" y={y + 3} textAnchor="end" fontSize="9.5" fill="#94a3b8">
-                              {tickVal}
-                            </text>
-                          </g>
+                          <ChartTooltipContent
+                            active={active}
+                            label={label}
+                            payload={[
+                              {
+                                name: 'Ventas',
+                                value: `${point?.sales ?? 0} ${point?.sales === 1 ? 'venta' : 'ventas'}`,
+                                color: '#164e43',
+                                dataKey: 'sales',
+                              } as any,
+                              {
+                                name: 'Ingresos',
+                                value: formatMoney(Number(point?.amount ?? 0)),
+                                color: '#10b981',
+                                dataKey: 'amount',
+                              } as any,
+                            ]}
+                          />
                         );
-                      })}
-                      {pts.length > 1 && (
-                        <polyline
-                          fill="none"
-                          stroke="#164e43"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          points={pts.map((p) => `${p.x},${p.y}`).join(' ')}
-                        />
-                      )}
-                      {pts.map((p) => (
-                        <g key={p.key}>
-                          <circle cx={p.x} cy={p.y} r="3.5" fill="#164e43" />
-                          <text x={p.x} y="172" textAnchor="middle" fontSize="9.5" fill="#94a3b8">
-                            {p.label}
-                          </text>
-                        </g>
-                      ))}
-                    </svg>
-                  );
-                })()}
+                      }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="sales"
+                      name="Ventas"
+                      stroke="#164e43"
+                      strokeWidth={2.2}
+                      fill="url(#lidiniSalesFill)"
+                      dot={{ r: 3.5, fill: '#164e43', strokeWidth: 0 }}
+                      activeDot={{ r: 5, fill: '#164e43', stroke: '#ffffff', strokeWidth: 2 }}
+                    />
+                  </AreaChart>
+                </ChartContainer>
               </div>
             )}
 
@@ -1332,31 +1320,41 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <span className="font-semibold text-[#164e43]">Clientes</span>
                     <span className="text-slate-400 tabular-nums">{uniqueCustomersCount} únicos</span>
                   </div>
-                  <svg viewBox="0 0 320 44" className="w-full h-11">
-                    <line x1="36" y1="10" x2="306" y2="10" stroke="#f1f5f9" />
-                    <line x1="36" y1="30" x2="306" y2="30" stroke="#f1f5f9" />
-                    <text x="28" y="13" textAnchor="end" fontSize="9" fill="#94a3b8">
-                      {Math.max(1, uniqueCustomersCount)}
-                    </text>
-                    <text x="28" y="33" textAnchor="end" fontSize="9" fill="#94a3b8">
-                      0.5
-                    </text>
-                    {seriesBuckets.map((b, idx) => {
-                      const x =
-                        seriesBuckets.length === 1
-                          ? 175
-                          : 46 + (idx / (seriesBuckets.length - 1)) * 246;
-                      return (
-                        <circle
-                          key={b.key}
-                          cx={x}
-                          cy={b.customers > 0 ? 10 : 30}
-                          r="3.2"
-                          fill="#164e43"
-                        />
-                      );
-                    })}
-                  </svg>
+                  <ChartContainer
+                    config={{ customers: { label: 'Clientes', color: '#164e43' } }}
+                    className="h-[52px]"
+                  >
+                    <AreaChart
+                      data={seriesBuckets}
+                      syncId="clientes-ventas"
+                      margin={{ top: 4, right: 8, left: -22, bottom: 0 }}
+                    >
+                      <CartesianGrid vertical={false} stroke="#f1f5f9" />
+                      <XAxis dataKey="label" hide />
+                      <YAxis allowDecimals={false} axisLine={false} tickLine={false} width={44} />
+                      <ChartTooltip
+                        content={({ active, payload, label }) => (
+                          <ChartTooltipContent
+                            active={active}
+                            payload={payload}
+                            label={label}
+                            valueFormatter={(v) => `${v} clientes`}
+                          />
+                        )}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="customers"
+                        name="Clientes"
+                        stroke="#164e43"
+                        strokeWidth={1.8}
+                        fill="#164e43"
+                        fillOpacity={0.12}
+                        dot={{ r: 2.8, fill: '#164e43', strokeWidth: 0 }}
+                        activeDot={{ r: 4, fill: '#164e43' }}
+                      />
+                    </AreaChart>
+                  </ChartContainer>
                 </div>
 
                 {/* Mini Band 2: Con venta */}
@@ -1365,34 +1363,37 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <span className="font-semibold text-[#062019]">Con venta</span>
                     <span className="text-slate-400 tabular-nums">{ventasCount} ventas</span>
                   </div>
-                  <svg viewBox="0 0 320 46" className="w-full h-12">
-                    <line x1="36" y1="8" x2="306" y2="8" stroke="#f1f5f9" />
-                    <line x1="36" y1="38" x2="306" y2="38" stroke="#f1f5f9" />
-                    <text x="28" y="11" textAnchor="end" fontSize="9" fill="#94a3b8">
-                      {Math.max(1, ventasCount)}
-                    </text>
-                    <text x="28" y="26" textAnchor="end" fontSize="9" fill="#94a3b8">
-                      0.5
-                    </text>
-                    {seriesBuckets.map((b, idx) => {
-                      const x =
-                        seriesBuckets.length === 1
-                          ? 162
-                          : 42 + (idx / (seriesBuckets.length - 1)) * 240;
-                      const h = b.sales > 0 ? Math.min(30, Math.max(10, (b.sales / Math.max(1, ventasCount)) * 30)) : 3;
-                      return (
-                        <rect
-                          key={b.key}
-                          x={x}
-                          y={38 - h}
-                          width="22"
-                          height={h}
-                          rx="3"
-                          fill="#062019"
-                        />
-                      );
-                    })}
-                  </svg>
+                  <ChartContainer
+                    config={{ sales: { label: 'Con venta', color: '#062019' } }}
+                    className="h-[56px]"
+                  >
+                    <BarChart
+                      data={seriesBuckets}
+                      syncId="clientes-ventas"
+                      margin={{ top: 4, right: 8, left: -22, bottom: 0 }}
+                    >
+                      <CartesianGrid vertical={false} stroke="#f1f5f9" />
+                      <XAxis dataKey="label" hide />
+                      <YAxis allowDecimals={false} axisLine={false} tickLine={false} width={44} />
+                      <ChartTooltip
+                        content={({ active, payload, label }) => (
+                          <ChartTooltipContent
+                            active={active}
+                            payload={payload}
+                            label={label}
+                            valueFormatter={(v) => `${v} ventas`}
+                          />
+                        )}
+                      />
+                      <Bar
+                        dataKey="sales"
+                        name="Con venta"
+                        fill="#062019"
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={22}
+                      />
+                    </BarChart>
+                  </ChartContainer>
                 </div>
 
                 {/* Mini Band 3: Tasa de conversión */}
@@ -1401,31 +1402,54 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <span className="font-semibold text-emerald-700">Tasa de conversión</span>
                     <span className="text-slate-400 tabular-nums">{conversionPct.toFixed(1)}%</span>
                   </div>
-                  <svg viewBox="0 0 320 56" className="w-full h-14">
-                    <line x1="36" y1="10" x2="306" y2="10" stroke="#f1f5f9" />
-                    <line x1="36" y1="28" x2="306" y2="28" stroke="#f1f5f9" />
-                    <text x="28" y="13" textAnchor="end" fontSize="8.5" fill="#94a3b8">
-                      100.0%
-                    </text>
-                    <text x="28" y="31" textAnchor="end" fontSize="8.5" fill="#94a3b8">
-                      50.0%
-                    </text>
-                    {seriesBuckets.map((b, idx) => {
-                      const x =
-                        seriesBuckets.length === 1
-                          ? 175
-                          : 46 + (idx / (seriesBuckets.length - 1)) * 246;
-                      const y = 34 - (b.conversion / 100) * 24;
-                      return (
-                        <g key={b.key}>
-                          <circle cx={x} cy={y} r="3" fill="#10b981" />
-                          <text x={x} y="49" textAnchor="middle" fontSize="9" fill="#94a3b8">
-                            {b.label}
-                          </text>
-                        </g>
-                      );
-                    })}
-                  </svg>
+                  <ChartContainer
+                    config={{ conversion: { label: 'Conversión', color: '#10b981' } }}
+                    className="h-[68px]"
+                  >
+                    <AreaChart
+                      data={seriesBuckets}
+                      syncId="clientes-ventas"
+                      margin={{ top: 4, right: 8, left: -14, bottom: 0 }}
+                    >
+                      <CartesianGrid vertical={false} stroke="#f1f5f9" />
+                      <XAxis
+                        dataKey="label"
+                        axisLine={false}
+                        tickLine={false}
+                        tickMargin={4}
+                        interval="preserveStartEnd"
+                      />
+                      <YAxis
+                        domain={[0, 100]}
+                        ticks={[0, 50, 100]}
+                        tickFormatter={(v) => `${v}%`}
+                        axisLine={false}
+                        tickLine={false}
+                        width={50}
+                      />
+                      <ChartTooltip
+                        content={({ active, payload, label }) => (
+                          <ChartTooltipContent
+                            active={active}
+                            payload={payload}
+                            label={label}
+                            valueFormatter={(v) => `${v}%`}
+                          />
+                        )}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="conversion"
+                        name="Conversión"
+                        stroke="#10b981"
+                        strokeWidth={1.8}
+                        fill="#10b981"
+                        fillOpacity={0.14}
+                        dot={{ r: 2.8, fill: '#10b981', strokeWidth: 0 }}
+                        activeDot={{ r: 4, fill: '#10b981' }}
+                      />
+                    </AreaChart>
+                  </ChartContainer>
                 </div>
               </div>
             )}
@@ -1530,12 +1554,104 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <IoCloseOutline className="w-4 h-4" />
                   </button>
                 )}
-                <h3 className="text-[15.5px] font-bold text-slate-900">Top productos vendidos</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                  <h3 className="text-[15.5px] font-bold text-slate-900">Top productos vendidos</h3>
+                  {topProducts.length > 0 && (
+                    <div className="inline-flex items-center rounded-xl bg-slate-100 p-0.5 text-[11.5px]">
+                      <button
+                        type="button"
+                        onClick={() => setTopProductsView('chart')}
+                        className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
+                          topProductsView === 'chart'
+                            ? 'bg-white text-[#164e43] shadow-2xs'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        Gráfico
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTopProductsView('list')}
+                        className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
+                          topProductsView === 'list'
+                            ? 'bg-white text-[#164e43] shadow-2xs'
+                            : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        Lista
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 {topProducts.length === 0 ? (
                   <div className="py-10 text-center text-[13px] text-slate-400">
                     Aún no hay productos vendidos en el rango seleccionado.
                   </div>
+                ) : topProductsView === 'chart' ? (
+                  <ChartContainer
+                    config={{
+                      revenue: { label: 'Ingresos', color: '#164e43' },
+                    }}
+                    className="h-[220px]"
+                  >
+                    <BarChart
+                      data={topProducts.map((p) => ({
+                        ...p,
+                        shortName: p.name.length > 18 ? `${p.name.slice(0, 17)}…` : p.name,
+                      }))}
+                      layout="vertical"
+                      margin={{ top: 4, right: 16, left: 6, bottom: 4 }}
+                    >
+                      <CartesianGrid horizontal={false} strokeDasharray="3 3" />
+                      <XAxis
+                        type="number"
+                        axisLine={false}
+                        tickLine={false}
+                        tickFormatter={(v) => `S/ ${v}`}
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="shortName"
+                        width={118}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <ChartTooltip
+                        content={({ active, payload }) => {
+                          if (!active || !payload || payload.length === 0) return null;
+                          const item = (payload[0] as any)?.payload;
+                          return (
+                            <ChartTooltipContent
+                              active={active}
+                              label={item?.name}
+                              payload={[
+                                {
+                                  name: 'Ingresos',
+                                  value: formatMoney(Number(item?.revenue ?? 0)),
+                                  color: '#164e43',
+                                  dataKey: 'revenue',
+                                } as any,
+                                {
+                                  name: 'Cantidad',
+                                  value: `${item?.qty ?? 0} ${item?.qty === 1 ? 'unidad' : 'unidades'}`,
+                                  color: '#10b981',
+                                  dataKey: 'qty',
+                                } as any,
+                              ]}
+                            />
+                          );
+                        }}
+                      />
+                      <Bar
+                        dataKey="revenue"
+                        name="Ingresos"
+                        fill="#164e43"
+                        radius={[0, 6, 6, 0]}
+                        maxBarSize={22}
+                      />
+                    </BarChart>
+                  </ChartContainer>
                 ) : (
                   <div className="space-y-3">
                     {topProducts.map((p, idx) => (
@@ -1563,326 +1679,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 )}
               </div>
             )}
-
-            {/* Rendimiento por anuncio */}
-            {activeWidgetIds.includes('rendimiento_anuncio') && (
-              <div className="relative bg-white rounded-2xl border border-slate-200/85 p-5 space-y-4">
-                {isEditingWidgets && (
-                  <button
-                    type="button"
-                    onClick={() => toggleWidgetInPanel('rendimiento_anuncio')}
-                    className="absolute top-4 right-4 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer"
-                  >
-                    <IoCloseOutline className="w-4 h-4" />
-                  </button>
-                )}
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[15.5px] font-bold text-slate-900">Rendimiento por anuncio</h3>
-                  <button
-                    type="button"
-                    onClick={() => setMainSection('meta_ads')}
-                    className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-                  >
-                    Conectar Meta Ads
-                  </button>
-                </div>
-
-                {metaAdsCfg.connected ? (
-                  <div className="space-y-3">
-                    <div className="p-3.5 rounded-xl bg-[#ecfdf5]/70 border border-[#bbf7d0] flex items-center justify-between">
-                      <div>
-                        <p className="text-[12.5px] font-semibold text-[#164e43]">
-                          Pixel activo: {metaAdsCfg.pixelId || 'Configurado'}
-                        </p>
-                        <p className="text-[11.5px] text-slate-600 mt-0.5">
-                          Los pedidos atribuidos desde tus campañas aparecerán aquí automáticamente.
-                        </p>
-                      </div>
-                      <span className="px-2.5 py-0.5 rounded-full bg-white text-[#164e43] text-[11px] font-bold">
-                        Conectado
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="py-8 flex flex-col items-center text-center space-y-2.5">
-                    <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center">
-                      <MenuMetaAdsIcon className="w-5 h-5" />
-                    </div>
-                    <p className="text-[13px] font-semibold text-slate-800">
-                      Conecta tu cuenta publicitaria de Meta
-                    </p>
-                    <p className="text-[12px] text-slate-500 max-w-xs">
-                      Mide qué anuncios generan más conversaciones y pedidos cerrados por WhatsApp.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setMainSection('meta_ads')}
-                      className="mt-1 px-4 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold cursor-pointer"
-                    >
-                      Configurar Meta Ads
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
-        </>
-      ) : (
-        /* TAB 2: Integración con Meta Ads (matches reference layout with LIDINI theme) */
-        <div className="space-y-5">
-          {/* Hero Card */}
-          <div className="rounded-2xl bg-[#f7f7f5] border border-slate-200/80 p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-            <div className="space-y-4 max-w-2xl">
-              <div className="space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h2 className="text-[21px] sm:text-[24px] font-bold text-slate-900 tracking-tight">
-                    Mide el rendimiento de tus campañas de Meta Ads a WhatsApp
-                  </h2>
-                  {metaAdsCfg.connected && (
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11.5px] font-bold">
-                      Conectado {metaAdsCfg.adAccountId ? `· ${metaAdsCfg.adAccountId}` : ''}
-                    </span>
-                  )}
-                </div>
-                <p className="text-[14px] text-slate-600 leading-relaxed">
-                  Conecta tu cuenta de anuncios y verás cuánto te devuelve cada campaña: ingresos y ROAS cruzados con los pedidos reales de tu cuenta.
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMetaPixelInput(metaAdsCfg.pixelId || '');
-                    setMetaAdAccountInput(metaAdsCfg.adAccountId || '');
-                    setMetaCapiInput(metaAdsCfg.capiEnabled);
-                    setMetaAdsModalOpen(true);
-                  }}
-                  className="px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-xs transition-colors cursor-pointer"
-                >
-                  {metaAdsCfg.connected ? 'Configurar cuenta de anuncios' : 'Conectar mi cuenta de anuncios'}
-                </button>
-                {metaAdsCfg.connected && (
-                  <button
-                    type="button"
-                    onClick={handleDisconnectMetaAds}
-                    className="px-4 py-2.5 rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[13px] font-semibold transition-colors cursor-pointer"
-                  >
-                    Desconectar
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div className="w-16 h-16 rounded-2xl bg-[#0073e6] text-white flex items-center justify-center shrink-0 shadow-sm">
-              <svg
-                className="w-8 h-8"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M5 5v12a2 2 0 0 0 2 2h12" />
-                <path d="M8.5 14.5c2.2 0 4.2-2.2 6.8-6.5" />
-                <path d="M12.5 7.5H16v3.5" />
-              </svg>
-            </div>
-          </div>
-
-          {/* Cómo funciona Card */}
-          <div className="rounded-2xl bg-[#f7f7f5] border border-slate-200/80 p-6 sm:p-7 space-y-6">
-            <h3 className="text-[15.5px] font-bold text-slate-900">Cómo funciona</h3>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[
-                {
-                  n: 1,
-                  title: 'El cliente llega desde tu anuncio',
-                  desc: 'Cae directo en tu WhatsApp y tu Vendedor IA lo atiende y le vende.',
-                },
-                {
-                  n: 2,
-                  title: 'Cruzamos tu gasto con tus pedidos',
-                  desc: 'Tomamos lo que invertiste en Meta y lo comparamos con las ventas registradas en tu cuenta.',
-                },
-                {
-                  n: 3,
-                  title: 'Ves qué campaña te devuelve más',
-                  desc: 'ROAS, ingresos, costo por venta y ticket promedio, por campaña, conjunto de anuncios y anuncio.',
-                },
-              ].map((step) => (
-                <div key={step.n} className="flex items-start gap-3">
-                  <span className="w-7 h-7 rounded-full bg-[#164e43] text-white text-[12.5px] font-bold flex items-center justify-center shrink-0">
-                    {step.n}
-                  </span>
-                  <div>
-                    <p className="text-[13.5px] font-bold text-slate-900">{step.title}</p>
-                    <p className="text-[12.5px] text-slate-500 mt-1 leading-relaxed">{step.desc}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-4 border-t border-slate-200/80 flex items-center gap-2 text-[12.5px] text-slate-500">
-              <span className="text-amber-500">💡</span>
-              <span>No tocamos tus campañas: solo leemos su gasto y sus resultados.</span>
-            </div>
-          </div>
-
-          {/* Connected Attribution Summary */}
-          {metaAdsCfg.connected && (
-            <div className="rounded-2xl bg-white border border-slate-200/85 p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-[15.5px] font-bold text-slate-900">Resumen de atribución Meta Ads</h3>
-                  <p className="text-[12.5px] text-slate-500">
-                    Cuenta: {metaAdsCfg.adAccountId || 'No especificada'} · Pixel: {metaAdsCfg.pixelId || 'No especificado'} · CAPI {metaAdsCfg.capiEnabled ? 'activa' : 'pausada'}
-                  </p>
-                </div>
-                <a
-                  href="https://business.facebook.com/events_manager2"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#164e43] hover:underline"
-                >
-                  <span>Abrir Administrador de Eventos</span>
-                  <IoOpenOutline className="w-4 h-4" />
-                </a>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="rounded-xl bg-[#ecfdf5]/60 border border-[#bbf7d0] p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pedidos registrados</p>
-                  <p className="text-[22px] font-bold text-[#164e43] tabular-nums mt-1">{pedidosCount}</p>
-                </div>
-                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ingresos del período</p>
-                  <p className="text-[22px] font-bold text-slate-900 tabular-nums mt-1">{formatMoney(totalOrderAmount)}</p>
-                </div>
-                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Ticket promedio</p>
-                  <p className="text-[22px] font-bold text-slate-900 tabular-nums mt-1">{formatMoney(avgTicket)}</p>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Modal: Conectar Meta Ads */}
-      {metaAdsModalOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
-            onClick={() => setMetaAdsModalOpen(false)}
-          >
-            <div
-              className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-[17px] font-bold text-slate-900">
-                    Conectar cuenta de anuncios de Meta
-                  </h3>
-                  <p className="text-[12.5px] text-slate-500 mt-0.5">
-                    Vincula tu cuenta publicitaria y tu Pixel para cruzar ventas con el ROAS real.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMetaAdsModalOpen(false)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">
-                    ID de Cuenta Publicitaria
-                  </label>
-                  <input
-                    type="text"
-                    value={metaAdAccountInput}
-                    onChange={(e) => setMetaAdAccountInput(e.target.value)}
-                    placeholder="Ej: act_847291038"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#164e43] outline-none text-[13px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">
-                    ID del Pixel de Meta
-                  </label>
-                  <input
-                    type="text"
-                    value={metaPixelInput}
-                    onChange={(e) => setMetaPixelInput(e.target.value)}
-                    placeholder="Ej: 102938475610293"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#164e43] outline-none text-[13px]"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200/70">
-                <div>
-                  <p className="text-[13px] font-semibold text-slate-900">
-                    API de Conversiones (CAPI) para pedidos por WhatsApp
-                  </p>
-                  <p className="text-[12px] text-slate-500 mt-0.5">
-                    Envía eventos Purchase cuando Maya o tu equipo cierran una venta.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setMetaCapiInput((v) => !v)}
-                  className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-                    metaCapiInput ? 'bg-[#164e43]' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                      metaCapiInput ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                <a
-                  href="https://business.facebook.com/events_manager2"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#164e43] hover:underline"
-                >
-                  <span>Administrador de Eventos</span>
-                  <IoOpenOutline className="w-4 h-4" />
-                </a>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMetaAdsModalOpen(false)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-[12.5px] font-semibold cursor-pointer hover:bg-slate-50"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveMetaAds}
-                    className="px-5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold cursor-pointer transition-colors"
-                  >
-                    Guardar conexión
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
 
       {/* Modal: Agregar widget */}
       {addWidgetOpen &&

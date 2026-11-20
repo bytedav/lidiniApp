@@ -97,7 +97,6 @@ import {
   normalizePathname,
   pathFromState,
   PromotionsStatusTab,
-  ReportsSection,
   resolveAccessibleDashboardState,
   stateFromPath,
 } from './routing/dashboardRoutes';
@@ -186,7 +185,6 @@ export default function App() {
   const [chatbotFilter, setChatbotFilter] = useState<ChatbotInboxFilter>('all');
   const [ordersView, setOrdersView] = useState<'table' | 'board'>('table');
   const [ordersBoardTab, setOrdersBoardTab] = useState<OrderBoardTab>('por-confirmar');
-  const [reportsSection, setReportsSection] = useState<ReportsSection>('principales');
   const [campaignsTab, setCampaignsTab] = useState<CampaignsSubTab>('campanas');
   const [campaignsAction, setCampaignsAction] = useState<'new-campaign' | 'new-template' | null>(null);
   const [promoFilter, setPromoFilter] = useState<PromotionsStatusTab>('todas');
@@ -240,7 +238,6 @@ export default function App() {
     ordersTab: ordersInitialTab,
     ordersBoardTab,
     businessConfigTab,
-    reportsSection,
     campaignsTab,
     campaignsAction,
     promoFilter,
@@ -288,9 +285,6 @@ export default function App() {
       setOrdersView(nextState.ordersView === 'board' ? 'board' : 'table');
       setOrdersInitialTab(nextState.ordersTab || 'por-confirmar');
       setOrdersBoardTab(nextState.ordersBoardTab || 'por-confirmar');
-    }
-    if (safeTab === 'reportes') {
-      setReportsSection(nextState.reportsSection || 'principales');
     }
     if (safeTab === 'campanas') {
       setCampaignsTab(nextState.campaignsTab || 'campanas');
@@ -1415,7 +1409,7 @@ export default function App() {
       };
     }
     if (tab === 'reportes') {
-      return { tab: 'reportes', reportsSection };
+      return { tab: 'reportes', reportsSection: 'principales' };
     }
     if (tab === 'campanas') {
       return { tab: 'campanas', campaignsTab, campaignsAction: null };
@@ -2121,10 +2115,6 @@ export default function App() {
                 products={products}
                 categories={categories}
                 storeSlug={settings.username}
-                section={reportsSection}
-                onSectionChange={(sec) =>
-                  navigateDashboardRoute({ tab: 'reportes', reportsSection: sec })
-                }
               />
             )}
             {activeTab === 'configuracion' && (

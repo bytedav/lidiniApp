@@ -437,7 +437,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [appliedDateRange, setAppliedDateRange] = useState<DateRangeFilter>({ start: null, end: null });
   const [selectedPriorities, setSelectedPriorities] = useState<PriorityFilterOption[]>(['todos']);
-  const [selectedAdSource, setSelectedAdSource] = useState<string | null>(null);
   const [showConnectionFlow, setShowConnectionFlow] = useState(false);
   const [storeTags, setStoreTags] = useState<ChatbotTagDTO[]>([]);
 
@@ -445,16 +444,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     () => storeTags.map((t) => ({ id: t.id, label: t.name, color: t.color })),
     [storeTags]
   );
-
-  const adSources: string[] = useMemo(() => {
-    const unique = new Set<string>();
-    for (const c of conversations) {
-      if (c.adSource && c.adSource.trim()) {
-        unique.add(c.adSource.trim());
-      }
-    }
-    return Array.from(unique).sort((a, b) => a.localeCompare(b));
-  }, [conversations]);
 
   const sellerConfigState: SellerConfigState = useMemo(
     () => ({
@@ -554,12 +543,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
         }
       }
 
-      if (selectedAdSource) {
-        if ((conv.adSource || '').trim() !== selectedAdSource) {
-          return false;
-        }
-      }
-
       if (appliedDateRange.start) {
         const msgDate = new Date(conv.lastMessageAt);
         if (isNaN(msgDate.getTime())) return false;
@@ -605,7 +588,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     isConvSale,
     searchQuery,
     selectedTagIds,
-    selectedAdSource,
     appliedDateRange,
     selectedPriorities,
   ]);
@@ -739,8 +721,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             completed: Boolean(patch?.completed),
             unreadCount: patch?.unreadCount ?? (incomingMsg.sender === 'client' ? 1 : 0),
             leadTemperature: patch?.leadTemperature ?? null,
-            adSource: patch?.adSource ?? null,
-            adTitle: patch?.adTitle ?? null,
             autoResumeAt: patch?.autoResumeAt ?? null,
             tagIds: patch?.tagIds || [],
             lastMessageAt: patch?.lastMessageAt || incomingMsg.createdAt,
@@ -2132,7 +2112,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     setSelectedTagIds([]);
     setAppliedDateRange({ start: null, end: null });
     setSelectedPriorities(['todos']);
-    setSelectedAdSource(null);
     setSearchQuery('');
     if (localInboxFilter !== 'all') {
       handleChangeInboxFilter('all');
@@ -2359,9 +2338,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             selectedPriorities={selectedPriorities}
             onTogglePriority={handleTogglePriority}
             onSetPriorities={(next) => setSelectedPriorities(next)}
-            adSources={adSources}
-            selectedAdSource={selectedAdSource}
-            onSelectAdSource={setSelectedAdSource}
             onResetAllFilters={handleResetAllFilters}
             onOpenSellerConfig={() => setIsSellerConfigOpen(true)}
             onToggleListCompact={() => setSelectedConvId(null)}

@@ -206,8 +206,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         completed: conv.completed,
         unreadCount: (conv.unreadCount || 0) + 1,
         leadTemperature: conv.leadTemperature,
-        adSource: conv.adSource,
-        adTitle: conv.adTitle,
         autoResumeAt: conv.autoResumeAt,
         tagIds: conv.tagIds,
         lastMessageAt: savedIncoming.createdAt,

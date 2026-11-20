@@ -23,8 +23,6 @@ export type ChatbotRealtimeEvent =
         completed?: boolean;
         unreadCount?: number;
         leadTemperature?: 'frio' | 'tibio' | 'caliente' | null;
-        adSource?: string | null;
-        adTitle?: string | null;
         autoResumeAt?: string | null;
         tagIds?: string[];
         isSale?: boolean;
@@ -59,8 +57,6 @@ export type ChatbotRealtimeEvent =
         unreadCount?: number;
         customerName?: string | null;
         leadTemperature?: 'frio' | 'tibio' | 'caliente' | null;
-        adSource?: string | null;
-        adTitle?: string | null;
         autoResumeAt?: string | null;
         tagIds?: string[];
         isSale?: boolean;

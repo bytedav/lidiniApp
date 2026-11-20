@@ -205,13 +205,6 @@ export interface BusinessWorkspaceConfig {
 
 export interface IntegrationsWorkspaceConfig {
   connectedIds: string[];
-  metaAds: {
-    connected: boolean;
-    adAccountId: string;
-    pixelId: string;
-    capiEnabled: boolean;
-    attributionWindow: '7d_click' | '1d_view';
-  };
 }
 
 export interface MetricsPanelConfig {
@@ -569,7 +562,6 @@ export const DEFAULT_WIDGET_IDS = [
   'clientes_ventas',
   'horarios_actividad',
   'top_productos',
-  'rendimiento_anuncio',
 ];
 
 export function buildDefaultWorkspaceConfig(
@@ -732,13 +724,6 @@ export function buildDefaultWorkspaceConfig(
     },
     integrations: {
       connectedIds: ['whatsapp'],
-      metaAds: {
-        connected: false,
-        adAccountId: '',
-        pixelId: '',
-        capiEnabled: false,
-        attributionWindow: '7d_click',
-      },
     },
     metrics: {
       activePanelId: 'principal',
@@ -888,10 +873,6 @@ export function loadWorkspaceConfig(
       integrations: {
         ...defaults.integrations,
         ...(parsed.integrations || {}),
-        metaAds: {
-          ...defaults.integrations.metaAds,
-          ...(parsed.integrations?.metaAds || {}),
-        },
       },
       metrics: {
         ...defaults.metrics,

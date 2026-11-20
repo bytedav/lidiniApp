@@ -14,7 +14,6 @@ import {
   IoSearchOutline,
   IoSparklesOutline,
   IoStorefrontOutline,
-  MenuMetaAdsIcon,
   MenuMessengerIcon,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
@@ -176,20 +175,6 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     iconBg: 'bg-sky-50 text-sky-600',
     icon: <IoLinkOutline className="w-6 h-6" />,
   },
-  {
-    id: 'meta_pixel',
-    name: 'Meta Pixel & Ads',
-    category: 'Marketing',
-    description: 'Mide el retorno real de tus anuncios de Facebook e Instagram.',
-    actionLabel: 'Configurar',
-    details: [
-      'Atribuye conversaciones y compras cerradas a cada campaña publicitaria.',
-      'Compatible con Pixel web y API de Conversiones (CAPI).',
-    ],
-    routeTarget: { tab: 'reportes' },
-    iconBg: 'bg-emerald-50 text-[#164e43]',
-    icon: <MenuMetaAdsIcon className="w-6 h-6" />,
-  },
 ];
 
 const HERO_SLIDES = [
@@ -208,10 +193,6 @@ const HERO_SLIDES = [
   {
     title: 'Conecta IA con tus datos',
     subtitle: 'Usa los conectores MCP de Claude y ChatGPT para consultar ventas en tiempo real.',
-  },
-  {
-    title: 'Mide tu retorno real',
-    subtitle: 'Enlaza Meta Ads para saber qué campañas generan mayores ventas cerradas.',
   },
 ];
 
@@ -269,7 +250,6 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
 
   const isConnected = (id: string) => {
     if (id === 'mercadopago' && settings.paymentConfig?.mercadoPagoConnected) return true;
-    if (id === 'meta_pixel' && wsBundle.integrations.metaAds.connected) return true;
     return wsBundle.integrations.connectedIds.includes(id);
   };
 
@@ -371,7 +351,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
             <IoLogoInstagram className="w-8 h-8 text-rose-500" />
           </div>
           <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center rotate-2">
-            <MenuMetaAdsIcon className="w-8 h-8 text-[#164e43]" />
+            <IoFlashOutline className="w-7 h-7 text-[#164e43]" />
           </div>
           <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center -rotate-2">
             <IoStorefrontOutline className="w-7 h-7 text-emerald-700" />

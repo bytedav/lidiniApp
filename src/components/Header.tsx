@@ -3271,14 +3271,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 if (onOpenBalance) {
                   onOpenBalance();
                 } else {
-                  triggerComingSoon('Saldo WhatsApp');
+                  triggerComingSoon('Saldo y Recargas');
                 }
               }}
               className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
             >
               <span className="flex items-center gap-2.5">
                 <IoWalletOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                <span>Saldo WhatsApp</span>
+                <span>Saldo y Recargas</span>
               </span>
             </button>
           </div>
@@ -3811,14 +3811,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         if (onOpenBalance) {
                           onOpenBalance();
                         } else {
-                          triggerComingSoon('Saldo WhatsApp');
+                          triggerComingSoon('Saldo y Recargas');
                         }
                       }}
                       className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
                     >
                       <span className="flex items-center gap-3">
                         <IoWalletOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                        <span>Saldo WhatsApp</span>
+                        <span>Saldo y Recargas</span>
                       </span>
                       <span className="text-xs font-bold text-[#164e43] tabular-nums">
                         S/ {balance.toFixed(2)}

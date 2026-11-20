@@ -15,7 +15,7 @@ export const ADMIN_BASE = '/admin';
 export type ProductsSubTab = 'mis-productos' | 'catalogo-visual';
 export type ChatbotSubTab = 'inbox' | 'canal-whatsapp';
 export type ChatbotInboxFilter = 'all' | 'unattended' | 'sales';
-export type ReportsSection = 'principales' | 'meta_ads';
+export type ReportsSection = 'principales';
 export type CampaignsSubTab = 'campanas' | 'plantillas';
 export type PromotionsStatusTab = 'todas' | 'activas' | 'programadas' | 'pausadas';
 export type IntegrationsCategorySlug =
@@ -501,9 +501,6 @@ export function pathFromState(state: DashboardRouteState): string {
     }
 
     case 'reportes': {
-      if (state.reportsSection === 'meta_ads') {
-        return `${DASHBOARD_BASE}/metricas/meta-ads`;
-      }
       return `${DASHBOARD_BASE}/metricas`;
     }
 
@@ -807,9 +804,6 @@ export function stateFromPath(pathname: string): DashboardRouteState | null {
       if (!seg1 || seg1 === 'principales') {
         return { tab: 'reportes', reportsSection: 'principales' };
       }
-      if (seg1 === 'meta-ads') {
-        return { tab: 'reportes', reportsSection: 'meta_ads' };
-      }
       return null;
     }
 
@@ -941,9 +935,7 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
     return 'Promociones · Lidini';
   }
   if (state.tab === 'reportes') {
-    return state.reportsSection === 'meta_ads'
-      ? 'Meta Ads · Métricas · Lidini'
-      : 'Métricas · Lidini';
+    return 'Métricas · Lidini';
   }
   if (state.tab === 'planes') {
     return state.plansCompare ? 'Comparar planes · Lidini' : 'Planes y precios · Lidini';

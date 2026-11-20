@@ -208,8 +208,6 @@ export interface ChatbotConversationRecord {
   completed: boolean;
   unreadCount: number;
   leadTemperature: ChatbotLeadTemperatureType | null;
-  adSource: string | null;
-  adTitle: string | null;
   autoResumeAt: string | null;
   tagIds: string[];
   cartData: any;
@@ -1088,8 +1086,6 @@ export async function listConversationsForStore(
           createdAt: c.createdAt || c.lastMessageAt,
           channel: c.channel || 'whatsapp',
           leadTemperature: c.leadTemperature ?? null,
-          adSource: c.adSource ?? null,
-          adTitle: c.adTitle ?? null,
           autoResumeAt: c.autoResumeAt ?? null,
           tagIds: [...(memConvTags.get(c.id) || c.tagIds || [])],
           ...(allExpired
@@ -1139,8 +1135,6 @@ export async function listConversationsForStore(
       completed: allExpired ? false : r.completed,
       unreadCount: allExpired ? 0 : r.unreadCount,
       leadTemperature: ((r as any).leadTemperature as ChatbotLeadTemperatureType | null) ?? null,
-      adSource: (r as any).adSource ?? null,
-      adTitle: (r as any).adTitle ?? null,
       autoResumeAt: allExpired ? null : toIso((r as any).autoResumeAt),
       tagIds: Array.isArray((r as any).tags) ? (r as any).tags.map((t: any) => t.tagId) : [],
       cartData: effectiveCartData,
@@ -1294,8 +1288,6 @@ export async function getOrCreateConversation(
       completed: false,
       unreadCount: 0,
       leadTemperature: null,
-      adSource: null,
-      adTitle: null,
       autoResumeAt: null,
       tagIds: [],
       cartData: createEmptyCartState(),
@@ -1411,8 +1403,6 @@ export async function getOrCreateConversation(
       completed: allExpired ? false : row.completed,
       unreadCount: allExpired ? 0 : row.unreadCount,
       leadTemperature: ((row as any).leadTemperature as ChatbotLeadTemperatureType | null) ?? null,
-      adSource: (row as any).adSource ?? null,
-      adTitle: (row as any).adTitle ?? null,
       autoResumeAt: allExpired ? null : toIso((row as any).autoResumeAt),
       tagIds: Array.isArray((row as any).tags) ? (row as any).tags.map((t: any) => t.tagId) : [],
       cartData: effectiveCartData,
@@ -1464,8 +1454,6 @@ export async function getConversationMetaById(
   completed: boolean;
   unreadCount: number;
   leadTemperature: ChatbotLeadTemperatureType | null;
-  adSource: string | null;
-  adTitle: string | null;
   autoResumeAt: string | null;
   isSale: boolean;
   pauseReason: ChatbotPauseReasonType | null;
@@ -1491,8 +1479,6 @@ export async function getConversationMetaById(
       completed: c.completed,
       unreadCount: c.unreadCount,
       leadTemperature: c.leadTemperature ?? null,
-      adSource: c.adSource ?? null,
-      adTitle: c.adTitle ?? null,
       autoResumeAt: c.autoResumeAt ?? null,
       isSale: c.isSale ?? crm.isSale,
       pauseReason: c.pauseReason ?? crm.pauseReason,
@@ -1517,8 +1503,6 @@ export async function getConversationMetaById(
       completed: true,
       unreadCount: true,
       leadTemperature: true,
-      adSource: true,
-      adTitle: true,
       autoResumeAt: true,
       isSale: true,
       pauseReason: true,
@@ -1543,8 +1527,6 @@ export async function getConversationMetaById(
     completed: r.completed,
     unreadCount: r.unreadCount,
     leadTemperature: (r.leadTemperature as ChatbotLeadTemperatureType | null) ?? null,
-    adSource: r.adSource ?? null,
-    adTitle: r.adTitle ?? null,
     autoResumeAt: toIso(r.autoResumeAt),
     isSale: (r as any).isSale ?? crm.isSale,
     pauseReason: ((r as any).pauseReason as ChatbotPauseReasonType | null) ?? crm.pauseReason,
@@ -1592,8 +1574,6 @@ export async function getConversationById(
       createdAt: c.createdAt || c.lastMessageAt,
       channel: c.channel || 'whatsapp',
       leadTemperature: c.leadTemperature ?? null,
-      adSource: c.adSource ?? null,
-      adTitle: c.adTitle ?? null,
       autoResumeAt: c.autoResumeAt ?? null,
       tagIds: [...(memConvTags.get(c.id) || c.tagIds || [])],
       ...(allExpired
@@ -1637,8 +1617,6 @@ export async function getConversationById(
     completed: allExpired ? false : r.completed,
     unreadCount: allExpired ? 0 : r.unreadCount,
     leadTemperature: ((r as any).leadTemperature as ChatbotLeadTemperatureType | null) ?? null,
-    adSource: (r as any).adSource ?? null,
-    adTitle: (r as any).adTitle ?? null,
     autoResumeAt: allExpired ? null : toIso((r as any).autoResumeAt),
     tagIds: Array.isArray((r as any).tags) ? (r as any).tags.map((t: any) => t.tagId) : [],
     cartData: effectiveCartData,
@@ -1687,8 +1665,6 @@ export async function updateConversationFields(
     completed: boolean;
     unreadCount: number;
     leadTemperature: ChatbotLeadTemperatureType | null;
-    adSource: string | null;
-    adTitle: string | null;
     autoResumeAt: Date | null;
     isSale: boolean;
     pauseReason: ChatbotPauseReasonType | null;
@@ -1719,8 +1695,6 @@ export async function updateConversationFields(
       ...(patch.completed !== undefined ? { completed: patch.completed } : {}),
       ...(patch.unreadCount !== undefined ? { unreadCount: patch.unreadCount } : {}),
       ...(patch.leadTemperature !== undefined ? { leadTemperature: patch.leadTemperature } : {}),
-      ...(patch.adSource !== undefined ? { adSource: patch.adSource } : {}),
-      ...(patch.adTitle !== undefined ? { adTitle: patch.adTitle } : {}),
       ...(patch.autoResumeAt !== undefined ? { autoResumeAt: toIso(patch.autoResumeAt) } : {}),
       ...(patch.isSale !== undefined ? { isSale: patch.isSale } : {}),
       ...(patch.pauseReason !== undefined ? { pauseReason: patch.pauseReason } : {}),
@@ -1762,8 +1736,6 @@ export async function updateConversation(
     completed: boolean;
     unreadCount: number;
     leadTemperature: ChatbotLeadTemperatureType | null;
-    adSource: string | null;
-    adTitle: string | null;
     autoResumeAt: Date | null;
     isSale: boolean;
     pauseReason: ChatbotPauseReasonType | null;

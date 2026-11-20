@@ -139,9 +139,6 @@ interface InboxFiltersBarProps {
   onOpenSellerConfig: () => void;
   onToggleListCompact?: () => void;
   isCompactHeader?: boolean;
-  adSources?: string[];
-  selectedAdSource?: string | null;
-  onSelectAdSource?: (adSource: string | null) => void;
 }
 
 const MONTH_NAMES_ES = [
@@ -242,9 +239,6 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   onResetAllFilters,
   onOpenSellerConfig,
   onToggleListCompact,
-  adSources = [],
-  selectedAdSource = null,
-  onSelectAdSource,
 }) => {
   const [openPopover, setOpenPopover] = useState<'tags' | 'calendar' | 'filters' | null>(null);
   const [popoverAnchorEl, setPopoverAnchorEl] = useState<HTMLElement | null>(null);
@@ -273,7 +267,6 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   // Mobile filters sheet staged drafts (committed on "Aplicar")
   const [mobileDraftPriorities, setMobileDraftPriorities] =
     useState<PriorityFilterOption[]>(selectedPriorities);
-  const [mobileDraftAdSource, setMobileDraftAdSource] = useState<string | null>(selectedAdSource);
   const [mobileDraftPreset, setMobileDraftPreset] = useState<MobileDatePresetId | null>(null);
   const [showMobileCustomCalendar, setShowMobileCustomCalendar] = useState(false);
 
@@ -347,9 +340,8 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   const hasDateFilter = Boolean(appliedDateRange.start);
   const hasTagFilter = selectedTagIds.length > 0;
   const hasPriorityFilter =
-    Boolean(selectedAdSource) ||
-    (selectedPriorities.length > 0 &&
-      !(selectedPriorities.length === 1 && selectedPriorities[0] === 'todos'));
+    selectedPriorities.length > 0 &&
+    !(selectedPriorities.length === 1 && selectedPriorities[0] === 'todos');
 
   const datePillLabel = useMemo(() => {
     if (!appliedDateRange.start) return 'Calendario';
@@ -412,7 +404,6 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   const openMobileFiltersSheet = () => {
     setDraftDateRange(appliedDateRange);
     setMobileDraftPriorities(selectedPriorities);
-    setMobileDraftAdSource(selectedAdSource);
     const detected = detectDatePreset(appliedDateRange);
     setMobileDraftPreset(detected);
     setShowMobileCustomCalendar(detected === 'personalizado');
@@ -476,7 +467,6 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
         if (!selectedPriorities.includes(p)) onTogglePriority(p);
       });
     }
-    onSelectAdSource?.(mobileDraftAdSource);
     setMobileSheet(null);
   };
 
@@ -485,7 +475,6 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
     setMobileDraftPreset(null);
     setShowMobileCustomCalendar(false);
     setMobileDraftPriorities(['todos']);
-    setMobileDraftAdSource(null);
     onResetAllFilters();
     setMobileSheet(null);
   };
@@ -1262,42 +1251,6 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
               })}
             </div>
 
-            <div className="border-t border-slate-100 pt-3 mb-3.5">
-              <h3 className="text-xs font-bold text-slate-900 mb-1.5">Anuncios</h3>
-              {adSources.length === 0 ? (
-                <p className="text-[11.5px] text-slate-500 leading-relaxed">
-                  Aquí podrás filtrar las conversaciones que lleguen por tus anuncios.
-                </p>
-              ) : (
-                <div className="space-y-1.5 max-h-32 overflow-y-auto">
-                  {adSources.map((src) => {
-                    const checked = selectedAdSource === src;
-                    return (
-                      <button
-                        key={src}
-                        type="button"
-                        onClick={() => onSelectAdSource?.(checked ? null : src)}
-                        className="w-full flex items-center gap-2.5 text-left group cursor-pointer"
-                      >
-                        <span
-                          className={`w-[17px] h-[17px] rounded-[5px] border flex items-center justify-center transition-colors shrink-0 ${
-                            checked
-                              ? 'bg-[#164e43] border-[#164e43] text-white'
-                              : 'bg-white border-emerald-700/45 group-hover:border-[#164e43]'
-                          }`}
-                        >
-                          {checked && <IoCheckmarkSharp className="w-3 h-3" />}
-                        </span>
-                        <span className="text-xs sm:text-[13px] text-slate-800 font-medium truncate">
-                          {src}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
             <div className="flex justify-end">
               <button
                 type="button"
@@ -1493,43 +1446,6 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                       </div>
                     </div>
                   )}
-                </section>
-
-                {/* Anuncios */}
-                <section>
-                  <h4 className="text-xs font-bold text-slate-500 mb-2.5">Anuncios</h4>
-                  <div className="rounded-2xl border border-slate-200 p-4 bg-white">
-                    {adSources.length === 0 ? (
-                      <p className="text-[13px] text-slate-500 leading-relaxed">
-                        Aquí podrás filtrar las conversaciones que lleguen por tus anuncios.
-                      </p>
-                    ) : (
-                      <div className="space-y-2.5">
-                        {adSources.map((src) => {
-                          const checked = mobileDraftAdSource === src;
-                          return (
-                            <button
-                              key={src}
-                              type="button"
-                              onClick={() => setMobileDraftAdSource(checked ? null : src)}
-                              className="w-full flex items-center gap-3 text-left cursor-pointer min-h-[36px]"
-                            >
-                              <span
-                                className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
-                                  checked
-                                    ? 'bg-[#164e43] border-[#164e43] text-white'
-                                    : 'bg-white border-emerald-700/45'
-                                }`}
-                              >
-                                {checked && <IoCheckmarkSharp className="w-3.5 h-3.5" />}
-                              </span>
-                              <span className="text-sm font-medium text-slate-800 truncate">{src}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
                 </section>
 
                 {/* Prioridad */}
