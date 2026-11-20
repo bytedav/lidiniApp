@@ -166,12 +166,18 @@ export const adminSaasModule: PlatformModule = {
       requiredPermissions: ['admin:all'],
       isMutating: false,
       execute: async (ctx) => {
-        const metrics = await getAdminSaasMetrics(
-          ctx.prisma,
-          (store) =>
-            Boolean(store.isDisabled) &&
+        const metrics = await getAdminSaasMetrics(ctx.prisma, (store) => {
+          if (!store.isDisabled) return false;
+          if ((store as any).suspensionReason) {
+            return (
+              (store as any).suspensionReason === 'admin_suspension' ||
+              (store as any).suspensionReason === 'admin_deleted'
+            );
+          }
+          return (
             String(store.disabledReason || '').trim().toLowerCase() !== 'pausada por el dueño'
-        );
+          );
+        });
         return {
           success: true,
           data: metrics,

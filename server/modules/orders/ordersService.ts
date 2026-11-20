@@ -1016,7 +1016,11 @@ export async function createFullOrder(
         const optObj = (dbProduct?.variants || [])
           .flatMap((v) => v.options || [])
           .find((o) => o.id === optId);
-        if (optObj && optObj.hasStock && typeof optObj.stockQuantity === 'number') {
+        if (
+          optObj &&
+          ((optObj as any).manageStock ?? optObj.hasStock) &&
+          typeof optObj.stockQuantity === 'number'
+        ) {
           if (info.qty > optObj.stockQuantity) {
             return {
               ok: false,
@@ -1188,7 +1192,12 @@ export async function createFullOrder(
         const optObj = (dbP?.variants || [])
           .flatMap((v) => v.options || [])
           .find((o) => o.id === optId);
-        if (optObj && optObj.hasStock && typeof optObj.stockQuantity === 'number' && info.qty > optObj.stockQuantity) {
+        if (
+          optObj &&
+          ((optObj as any).manageStock ?? optObj.hasStock) &&
+          typeof optObj.stockQuantity === 'number' &&
+          info.qty > optObj.stockQuantity
+        ) {
           return {
             ok: false,
             httpStatus: 400,
@@ -1202,14 +1211,30 @@ export async function createFullOrder(
     }
 
     const itemsSum = normalizedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
+    const expectedAmount = Math.max(
+      0,
+      Number((itemsSum - resolvedDiscountAmount + resolvedShippingCost).toFixed(2))
+    );
     const parsedAmount = Number(amount);
-    calculatedAmount =
-      Number.isFinite(parsedAmount) && parsedAmount >= 0
-        ? parsedAmount
-        : Math.max(
-            0,
-            Number((itemsSum - resolvedDiscountAmount + resolvedShippingCost).toFixed(2))
-          );
+    if (
+      !isTestOrder &&
+      normalizedItems.length > 0 &&
+      Number.isFinite(parsedAmount) &&
+      parsedAmount >= 0 &&
+      Math.abs(parsedAmount - expectedAmount) > 0.5
+    ) {
+      if (!isOwnerOrAdminCaller) {
+        return {
+          ok: false,
+          httpStatus: 400,
+          error: `El monto total del pedido (${parsedAmount.toFixed(2)}) no coincide con el cálculo esperado (${expectedAmount.toFixed(2)}).`,
+        };
+      }
+      calculatedAmount = parsedAmount;
+    } else {
+      calculatedAmount =
+        Number.isFinite(parsedAmount) && parsedAmount >= 0 ? parsedAmount : expectedAmount;
+    }
   }
 
   const cleanOrderId =
@@ -1344,7 +1369,7 @@ export async function createFullOrder(
           const newCust = await createStoreCustomerInRepo(prisma, {
             storeId: targetStoreId,
             name: isGenericCounterName ? '' : cleanCustName,
-            phone: cleanCustPhone,
+            phone: cleanCustPhone || null,
             countryCode: '+51',
             email: cleanCustEmail || null,
             docType: customerDocType ? String(customerDocType).trim() : null,

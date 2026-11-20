@@ -44,11 +44,16 @@ function createPlanMockPrisma(planKey: string, overrides: Record<string, any> = 
         },
       }),
     },
+    store: {
+      findUnique: async () => ({
+        showCampaignsModule: true,
+        showMiWebModule: true,
+        ...(overrides.store || {}),
+      }),
+    },
     chatbotConfig: {
       findUnique: async () => ({
         sellerActive: true,
-        showCampaignsModule: true,
-        showMiWebModule: true,
         ...(overrides.chatbotConfig || {}),
       }),
     },
@@ -113,7 +118,7 @@ async function runTests() {
   const freePrisma = createPlanMockPrisma('gratuito');
   const proPrisma = createPlanMockPrisma('comercial');
   const campaignsOffPrisma = createPlanMockPrisma('comercial', {
-    chatbotConfig: { showCampaignsModule: false },
+    store: { showCampaignsModule: false },
   });
 
   const freeCatalog = await moduleRegistry.getAgentCatalogForStore(freePrisma, 'store-plan-free');

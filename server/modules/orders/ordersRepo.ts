@@ -235,7 +235,7 @@ export async function findStoreCustomerByPhoneOrNameInRepo(
   return prisma.storeCustomer.findFirst({
     where: {
       storeId,
-      phone: '',
+      OR: [{ phone: null }, { phone: '' }],
       name: { equals: name, mode: 'insensitive' },
     },
   });
@@ -257,7 +257,7 @@ export async function createStoreCustomerInRepo(
   data: {
     storeId: string;
     name: string;
-    phone: string;
+    phone: string | null;
     countryCode: string;
     email: string | null;
     docType: string | null;
@@ -400,11 +400,7 @@ export async function resolveTargetStoreForOrderInRepo(
     return prisma.store.findFirst({
       where: {
         deletedAt: null,
-        OR: [
-          { username: cleanSlug },
-          { id: cleanSlug },
-          { businessName: { equals: cleanSlug, mode: 'insensitive' } },
-        ],
+        OR: [{ username: cleanSlug }, { id: cleanSlug }],
       },
       select: { id: true, userId: true, isDisabled: true },
     });

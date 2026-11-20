@@ -77,8 +77,6 @@ function createStatefulAgentMockPrisma() {
     chatbotConfig: {
       findUnique: async () => ({
         sellerActive: true,
-        showCampaignsModule: true,
-        showMiWebModule: true,
       }),
     },
     saasSetting: {
@@ -98,6 +96,10 @@ function createStatefulAgentMockPrisma() {
       return [];
     },
     store: {
+      findUnique: async () => ({
+        showCampaignsModule: true,
+        showMiWebModule: true,
+      }),
       update: async () => ({}),
     },
     product: {

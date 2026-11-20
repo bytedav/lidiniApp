@@ -20,9 +20,8 @@ model User {
   approvedTransactions    BalanceTransaction[]    @relation("AdminBalanceTransactions")
   feedbacks               Feedback[]
   authoredNews            NewsItem[]
-  stores                  Store[]
-  reviewedChatbotPayments ChatbotPaymentRequest[] @relation("ReviewedChatbotPayments")
-  pushSubscriptions       PushSubscription[]
+  stores               Store[]
+  pushSubscriptions    PushSubscription[]
 
   @@map("users")
 }
@@ -68,6 +67,8 @@ model Store {
   adminNotes                 String?
   deletedAt                  DateTime?
   disabledReason             String?
+  suspensionReason           StoreSuspensionReason?
+  businessCategoryId         String?
   cajaAskName                Boolean                     @default(true)
   cajaAskEmail               Boolean                     @default(false)
   cajaAskNote                Boolean                     @default(false)
@@ -75,6 +76,17 @@ model Store {
   websiteUrl                 String                      @default("")
   lastPublishedAt            DateTime?                   @db.Timestamptz(6)
   currency                   String                      @default("PEN")
+  showCampaignsModule        Boolean                     @default(true)
+  showMiWebModule            Boolean                     @default(true)
+  moduleMayoristas           Boolean                     @default(false)
+  moduleAsesores             Boolean                     @default(false)
+  notifySoundEnabled         Boolean                     @default(true)
+  notifyEmailNewOrder        Boolean                     @default(true)
+  notifyEmailLowStock        Boolean                     @default(true)
+  notifyEmailDailySummary    Boolean                     @default(false)
+  notifyRecipientEmails      String[]                    @default([])
+  metricsConfigJson          Json?
+  lastSeenNewsAt             DateTime?                   @db.Timestamptz(6)
   webBuilderDraft            Json?
   webBuilderPublished        Json?
   transactions               BalanceTransaction[]
@@ -89,13 +101,13 @@ model Store {
   shippingZones              ShippingZone[]
   visits                     StoreVisit[]
   user                       User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessCategory           BusinessCategory?           @relation(fields: [businessCategoryId], references: [id], onDelete: SetNull)
   subscription               Subscription?
   news                       NewsItem[]
   chatbotConfig              ChatbotConfig?
   chatbotAgentConfig         ChatbotAgentConfig?
   chatbotAgentConfigVersions ChatbotAgentConfigVersion[]
   chatbotConversations       ChatbotConversation[]
-  chatbotPaymentRequests     ChatbotPaymentRequest[]
   chatbotChannelConfigs      ChatbotChannelConfig[]
   chatbotPauseRules          ChatbotPauseRule[]
   chatbotTags                ChatbotTag[]
@@ -111,9 +123,15 @@ model Store {
   campaignCustomColumns      CampaignCustomColumn[]
   customerEvents             StoreCustomerEvent[]
   pushSubscriptions          PushSubscription[]
+  members                    StoreMember[]
+  mayaNumbers                StoreMayaNumber[]
+  billingCards               StoreBillingCard[]
+  apiKeys                    StoreApiKey[]
+  integrations               StoreIntegration[]
 
   @@index([userId])
   @@index([deletedAt])
+  @@index([businessCategoryId])
   @@map("stores")
 }
 
@@ -245,6 +263,7 @@ model ProductVariantOption {
   price         Decimal        @default(0.00) @db.Decimal(10, 2)
   hasStock      Boolean        @default(true)
   stockQuantity Int?
+  manageStock   Boolean        @default(false)
   visible       Boolean        @default(true)
   sortOrder     Int            @default(0)
   sku           String?
@@ -363,7 +382,7 @@ model StoreCustomer {
   id                  String                    @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId             String
   name                String                    @default("")
-  phone               String                    @default("")
+  phone               String?
   countryCode         String                    @default("+51")
   email               String?
   docType             String?
@@ -582,18 +601,18 @@ model Feedback {
 
 /// GLOBAL: visible para todas las empresas; solo el admin publica (RPC).
 model NewsItem {
-  id             String             @id @default(dbgenerated("(gen_random_uuid())::text"))
-  badge          NewsBadge          @default(NUEVO)
+  id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  badge          NewsBadge @default(NUEVO)
   title          String
   description    String
-  createdAt      DateTime           @default(now())
+  createdAt      DateTime  @default(now())
   authorId       String?
-  isPublished    Boolean            @default(true)
-  targetAudience NewsTargetAudience @default(todos)
-  updatedAt      DateTime           @default(now()) @updatedAt
+  isPublished    Boolean   @default(true)
+  targetAudience String    @default("todos")
+  updatedAt      DateTime  @default(now()) @updatedAt
   storeId        String?
-  store          Store?             @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  author         User?              @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  store          Store?    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  author         User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
 
   @@index([authorId])
   @@index([storeId])
@@ -603,22 +622,22 @@ model NewsItem {
 
 /// GLOBAL: planes visibles para todas las empresas; solo el admin edita (RPC).
 model PlanConfig {
-  id                         String         @id @default(dbgenerated("(gen_random_uuid())::text"))
-  planKey                    String         @unique
+  id                         String               @id @default(dbgenerated("(gen_random_uuid())::text"))
+  planKey                    String               @unique
   name                       String
   productLimit               Int?
-  badgeBg                    String         @default("bg-[#86efac]")
-  badgeText                  String         @default("text-slate-800")
-  monthlyRatePEN             Decimal        @db.Decimal(10, 2)
-  trimestralTotalPricePEN    Decimal        @db.Decimal(10, 2)
-  trimestralOriginalPricePEN Decimal        @db.Decimal(10, 2)
-  trimestralDiscountPercent  Int            @default(0)
-  anualTotalPricePEN         Decimal        @db.Decimal(10, 2)
-  anualOriginalPricePEN      Decimal        @db.Decimal(10, 2)
-  anualDiscountPercent       Int            @default(0)
-  features                   String[]       @default([])
-  isActive                   Boolean        @default(true)
-  sortOrder                  Int            @default(0)
+  badgeBg                    String               @default("bg-[#86efac]")
+  badgeText                  String               @default("text-slate-800")
+  monthlyRatePEN             Decimal              @db.Decimal(10, 2)
+  trimestralTotalPricePEN    Decimal              @db.Decimal(10, 2)
+  trimestralOriginalPricePEN Decimal              @db.Decimal(10, 2)
+  trimestralDiscountPercent  Int                  @default(0)
+  anualTotalPricePEN         Decimal              @db.Decimal(10, 2)
+  anualOriginalPricePEN      Decimal              @db.Decimal(10, 2)
+  anualDiscountPercent       Int                  @default(0)
+  features                   String[]             @default([])
+  isActive                   Boolean              @default(true)
+  sortOrder                  Int                  @default(0)
   createdAt                  DateTime             @default(now())
   updatedAt                  DateTime             @default(now()) @updatedAt
   subscriptions              Subscription[]
@@ -634,6 +653,7 @@ model BusinessCategory {
   sortOrder Int      @default(0)
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
+  stores    Store[]
 
   @@index([isActive, sortOrder])
   @@map("business_categories")
@@ -687,11 +707,10 @@ enum Role {
   superadmin
 }
 
-enum NewsTargetAudience {
-  todos
-  inicial
-  comercial
-  premium
+enum StoreSuspensionReason {
+  owner_pause
+  admin_suspension
+  admin_deleted
 }
 
 enum NewsBadge {
@@ -837,8 +856,6 @@ model ChatbotConfig {
   lastHealthCheckAt     DateTime?
   disconnectNotifiedAt  DateTime?
   excludedPhones        String[]                @default([])
-  showCampaignsModule   Boolean                 @default(true)
-  showMiWebModule       Boolean                 @default(true)
   createdAt             DateTime                @default(now())
   updatedAt             DateTime                @default(now()) @updatedAt
   store                 Store                   @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -909,29 +926,7 @@ model ChatbotConversationTag {
   @@map("chatbot_conversation_tags")
 }
 
-/// TENANT: Comprobantes de pago enviados por la tienda para activar/renovar el Chatbot.
-model ChatbotPaymentRequest {
-  id               String                   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId          String
-  amount           Decimal                  @db.Decimal(10, 2)
-  days             Int                      @default(30)
-  receiptUrl       String?
-  receiptName      String?
-  operationCode    String?
-  notes            String?
-  status           BalanceTransactionStatus @default(pendiente_verificacion)
-  adminNotes       String?
-  reviewedByUserId String?
-  reviewedAt       DateTime?
-  createdAt        DateTime                 @default(now())
-  updatedAt        DateTime                 @default(now()) @updatedAt
-  store            Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  reviewedByUser   User?                    @relation("ReviewedChatbotPayments", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
 
-  @@index([storeId, status])
-  @@index([reviewedByUserId])
-  @@map("chatbot_payment_requests")
-}
 
 /// TENANT: Hilo de conversación multicanal por cliente.
 model ChatbotConversation {
@@ -1599,4 +1594,93 @@ model PushVapidConfig {
 
   @@map("push_vapid_configs")
 }
+
+/// TENANT: Integrantes y roles del equipo de la tienda.
+model StoreMember {
+  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId   String
+  name      String   @default("")
+  email     String
+  phone     String   @default("")
+  role      String   @default("Operador")
+  status    String   @default("active")
+  isOwner   Boolean  @default(false)
+  invitedAt DateTime @default(now()) @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, email])
+  @@index([storeId])
+  @@map("store_members")
+}
+
+/// TENANT: Números de WhatsApp autorizados para operar con Maya en la tienda.
+model StoreMayaNumber {
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId     String
+  label       String   @default("")
+  phone       String
+  permissions String[] @default([])
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@map("store_maya_numbers")
+}
+
+/// TENANT: Metadatos de tarjetas de cobro/facturación (nunca PAN ni CVV).
+model StoreBillingCard {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId    String
+  brand      String   @default("Visa")
+  last4      String
+  expiry     String
+  holderName String   @default("")
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@map("store_billing_cards")
+}
+
+/// TENANT: Llaves API configuradas por la tienda (secreto almacenado solo como keyHash SHA-256).
+model StoreApiKey {
+  id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId       String
+  name          String
+  prefix        String    @default("sk_live_")
+  secretPreview String
+  keyHash       String    @default("")
+  scope         String    @default("Lectura y escritura")
+  lastUsedAt    DateTime? @db.Timestamptz(6)
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  store         Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@map("store_api_keys")
+}
+
+/// TENANT: Estado de integraciones externas conectadas por la tienda.
+model StoreIntegration {
+  id            String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId       String
+  providerKey   String
+  isConnected   Boolean   @default(false)
+  externalLabel String?
+  configJson    Json?
+  connectedAt   DateTime? @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  store         Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, providerKey])
+  @@index([storeId])
+  @@map("store_integrations")
+}
+
 

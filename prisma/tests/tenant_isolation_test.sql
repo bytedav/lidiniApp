@@ -59,6 +59,21 @@ BEGIN
   INSERT INTO public.ai_action_logs (id, "storeId", "toolName", summary) VALUES
     ('ai-a', s_a, 'catalog_list_products', 'A'), ('ai-b', s_b, 'catalog_list_products', 'B');
 
+  INSERT INTO public.store_members (id, "storeId", name, email, role) VALUES
+    ('mem-a', s_a, 'Miembro A', 'a@a.com', 'Dueño'), ('mem-b', s_b, 'Miembro B', 'b@b.com', 'Dueño');
+
+  INSERT INTO public.store_maya_numbers (id, "storeId", label, phone) VALUES
+    ('maya-a', s_a, 'Principal A', '51900000001'), ('maya-b', s_b, 'Principal B', '51900000002');
+
+  INSERT INTO public.store_billing_cards (id, "storeId", brand, last4, expiry) VALUES
+    ('card-a', s_a, 'Visa', '4242', '12/29'), ('card-b', s_b, 'Mastercard', '5555', '12/29');
+
+  INSERT INTO public.store_api_keys (id, "storeId", name, "secretPreview", "keyHash") VALUES
+    ('key-a', s_a, 'Key A', '****1111', 'hash-a'), ('key-b', s_b, 'Key B', '****2222', 'hash-b');
+
+  INSERT INTO public.store_integrations (id, "storeId", "providerKey", "isConnected") VALUES
+    ('int-a', s_a, 'mercadopago', true), ('int-b', s_b, 'mercadopago', true);
+
   -- Sesión autenticada de la empresa A
   PERFORM set_config('request.jwt.claims', json_build_object('sub', u_a, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
@@ -99,6 +114,21 @@ BEGIN
 
   SELECT count(*) INTO n FROM public.ai_action_logs WHERE "storeId" = s_b;
   RAISE NOTICE '% A no ve ai_action_logs de B (visibles: %)', CASE WHEN n = 0 THEN '✅' ELSE '❌' END, n;
+
+  SELECT count(*) INTO n FROM public.store_members WHERE "storeId" = s_b;
+  RAISE NOTICE '% A no ve store_members de B (visibles: %)', CASE WHEN n = 0 THEN '✅' ELSE '❌' END, n;
+
+  SELECT count(*) INTO n FROM public.store_maya_numbers WHERE "storeId" = s_b;
+  RAISE NOTICE '% A no ve store_maya_numbers de B (visibles: %)', CASE WHEN n = 0 THEN '✅' ELSE '❌' END, n;
+
+  SELECT count(*) INTO n FROM public.store_billing_cards WHERE "storeId" = s_b;
+  RAISE NOTICE '% A no ve store_billing_cards de B (visibles: %)', CASE WHEN n = 0 THEN '✅' ELSE '❌' END, n;
+
+  SELECT count(*) INTO n FROM public.store_api_keys WHERE "storeId" = s_b;
+  RAISE NOTICE '% A no ve store_api_keys de B (visibles: %)', CASE WHEN n = 0 THEN '✅' ELSE '❌' END, n;
+
+  SELECT count(*) INTO n FROM public.store_integrations WHERE "storeId" = s_b;
+  RAISE NOTICE '% A no ve store_integrations de B (visibles: %)', CASE WHEN n = 0 THEN '✅' ELSE '❌' END, n;
 
   BEGIN
     UPDATE public.stores SET "isDisabled" = false, "adminNotes" = 'x' WHERE id = s_a;

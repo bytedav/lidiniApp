@@ -267,7 +267,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [customHexInput, setCustomHexInput] = useState<string>(draft.design.primaryColor || '#164e43');
   const [fontTarget, setFontTarget] = useState<'title' | 'body'>('title');
   const [slugInput, setSlugInput] = useState<string>(settings.username || '');
-  const [newChannelType, setNewChannelType] = useState<'instagram' | 'tiktok' | 'whatsapp' | 'telegram' | 'messenger'>('instagram');
+  const [newChannelType, setNewChannelType] = useState<'instagram' | 'tiktok' | 'whatsapp'>('instagram');
   const [newChannelHandle, setNewChannelHandle] = useState<string>('');
 
   // Section form buffers (Nosotros, Sé revendedor, Cómo comprar, Contacto)
@@ -708,9 +708,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     if (draft.channels.whatsapp) parts.push('WhatsApp');
     if (draft.channels.instagram && draftInstagram) parts.push('Instagram');
     if (draft.channels.tiktok && draftTiktok) parts.push('TikTok');
-    if (draft.channels.webChat) parts.push('Chat web');
-    if (draft.channels.messenger) parts.push('Messenger');
-    if (draft.channels.telegram) parts.push('Telegram');
     return parts.length > 0 ? parts.join(' · ') : 'Ninguno activo';
   }, [draft.channels, draftInstagram, draftTiktok]);
 
@@ -2276,7 +2273,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
     if (drill === 'aj-canales') {
       const channelList: Array<{
-        id: 'whatsapp' | 'instagram' | 'tiktok' | 'webChat' | 'messenger' | 'telegram';
+        id: 'whatsapp' | 'instagram' | 'tiktok';
         label: string;
         value: string;
         isPrincipal?: boolean;
@@ -2313,33 +2310,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             setDraftTiktok('');
             setDraft((prev) => ({ ...prev, channels: { ...prev.channels, tiktok: false } }));
           },
-        });
-      }
-      if (draft.channels.webChat) {
-        channelList.push({
-          id: 'webChat',
-          label: 'Chat web',
-          value: 'Activo en la tienda',
-          onRemove: () =>
-            setDraft((prev) => ({ ...prev, channels: { ...prev.channels, webChat: false } })),
-        });
-      }
-      if (draft.channels.messenger) {
-        channelList.push({
-          id: 'messenger',
-          label: 'Messenger',
-          value: 'Conectado',
-          onRemove: () =>
-            setDraft((prev) => ({ ...prev, channels: { ...prev.channels, messenger: false } })),
-        });
-      }
-      if (draft.channels.telegram) {
-        channelList.push({
-          id: 'telegram',
-          label: 'Telegram',
-          value: 'Conectado',
-          onRemove: () =>
-            setDraft((prev) => ({ ...prev, channels: { ...prev.channels, telegram: false } })),
         });
       }
 
@@ -2381,8 +2351,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 <option value="instagram">Instagram</option>
                 <option value="tiktok">TikTok</option>
                 <option value="whatsapp">WhatsApp</option>
-                <option value="telegram">Telegram</option>
-                <option value="messenger">Messenger</option>
               </select>
               <input
                 type="text"
@@ -2413,16 +2381,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   setDraft((prev) => ({
                     ...prev,
                     channels: { ...prev.channels, whatsapp: true },
-                  }));
-                } else if (newChannelType === 'telegram') {
-                  setDraft((prev) => ({
-                    ...prev,
-                    channels: { ...prev.channels, telegram: true },
-                  }));
-                } else if (newChannelType === 'messenger') {
-                  setDraft((prev) => ({
-                    ...prev,
-                    channels: { ...prev.channels, messenger: true },
                   }));
                 }
                 setNewChannelHandle('');

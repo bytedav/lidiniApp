@@ -27,7 +27,6 @@ async function runAudit(): Promise<void> {
     database: {
       connected: Boolean(process.env.DATABASE_URL),
       nonPrivateBalanceTransactions: [] as Array<{ id: string; sample: string }>,
-      nonPrivatePaymentRequests: [] as Array<{ id: string; sample: string }>,
       nonPrivateChatbotMessages: [] as Array<{ id: string; sample: string }>,
       receiptsPointingToChatbotMedia: [] as Array<{ table: string; id: string }>,
     },
@@ -47,12 +46,8 @@ async function runAudit(): Promise<void> {
   if (process.env.DATABASE_URL) {
     const prisma = new PrismaClient();
     try {
-      const [txs, payReqs, chatMsgs] = await Promise.all([
+      const [txs, chatMsgs] = await Promise.all([
         prisma.balanceTransaction.findMany({
-          where: { receiptUrl: { not: null } },
-          select: { id: true, receiptUrl: true },
-        }),
-        prisma.chatbotPaymentRequest.findMany({
           where: { receiptUrl: { not: null } },
           select: { id: true, receiptUrl: true },
         }),
@@ -74,22 +69,6 @@ async function runAudit(): Promise<void> {
           report.database.receiptsPointingToChatbotMedia.push({
             table: 'balance_transactions',
             id: tx.id,
-          });
-        }
-      }
-
-      for (const pr of payReqs) {
-        const u = String(pr.receiptUrl || '').trim();
-        if (!u) continue;
-        if (!isValidPrivateMediaUrl(u)) {
-          report.database.nonPrivatePaymentRequests.push({
-            id: pr.id,
-            sample: redactStorageKeyForLog(u),
-          });
-        } else if (u.includes('chatbot-media')) {
-          report.database.receiptsPointingToChatbotMedia.push({
-            table: 'chatbot_payment_requests',
-            id: pr.id,
           });
         }
       }
@@ -176,7 +155,6 @@ async function runAudit(): Promise<void> {
   console.log('=== AUDITORÍA DE MEDIOS PRIVADOS (SOLO LECTURA) ===');
   console.log(`DB Conectada                             : ${report.database.connected}`);
   console.log(`balance_transactions fuera de /private   : ${report.database.nonPrivateBalanceTransactions.length}`);
-  console.log(`chatbot_payment_requests fuera /private  : ${report.database.nonPrivatePaymentRequests.length}`);
   console.log(`chatbot_messages fuera de /private       : ${report.database.nonPrivateChatbotMessages.length}`);
   console.log(`Comprobantes aún apuntando a chatbotMedia: ${report.database.receiptsPointingToChatbotMedia.length}`);
   console.log(`R2 Configurado                           : ${report.r2.configured}`);
@@ -187,9 +165,6 @@ async function runAudit(): Promise<void> {
 
   if (report.database.nonPrivateBalanceTransactions.length > 0) {
     console.log('\n[DB] balance_transactions con URL no privada:', report.database.nonPrivateBalanceTransactions);
-  }
-  if (report.database.nonPrivatePaymentRequests.length > 0) {
-    console.log('\n[DB] chatbot_payment_requests con URL no privada:', report.database.nonPrivatePaymentRequests);
   }
   if (report.database.nonPrivateChatbotMessages.length > 0) {
     console.log('\n[DB] chatbot_messages con URL no privada:', report.database.nonPrivateChatbotMessages);

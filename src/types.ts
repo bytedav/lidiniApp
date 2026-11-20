@@ -52,6 +52,7 @@ export interface ProductVariantOption {
   name: string;
   price: number;
   hasStock: boolean;
+  manageStock?: boolean;
   stockQuantity?: number;
   visible: boolean;
   sku?: string;
@@ -192,6 +193,18 @@ export interface StoreSettings {
   transactions?: BalanceTransaction[];
   isDisabled?: boolean;
   disabledReason?: string;
+  suspensionReason?: string | null;
+  showCampaignsModule?: boolean;
+  showMiWebModule?: boolean;
+  moduleMayoristas?: boolean;
+  moduleAsesores?: boolean;
+  notifySoundEnabled?: boolean;
+  notifyEmailNewOrder?: boolean;
+  notifyEmailLowStock?: boolean;
+  notifyEmailDailySummary?: boolean;
+  notifyRecipientEmails?: string[];
+  metricsConfigJson?: Record<string, any> | null;
+  lastSeenNewsAt?: string | null;
   isWhatsappVerified?: boolean;
   isPersonalPhoneVerified?: boolean;
   cajaAskName?: boolean;
@@ -207,6 +220,50 @@ export interface StoreSettings {
   webBuilderPublished?: MiWebConfig | null;
   categoriesFull?: StoreCategoryItem[];
   promotions?: Promotion[];
+  members?: Array<{
+    id: string;
+    name: string;
+    email: string;
+    phone?: string;
+    role: string;
+    status: string;
+    isOwner: boolean;
+    invitedAt?: string;
+    createdAt?: string;
+  }>;
+  mayaNumbers?: Array<{
+    id: string;
+    label: string;
+    phone: string;
+    permissions: string[];
+    active: boolean;
+  }>;
+  billingCards?: Array<{
+    id: string;
+    brand: string;
+    last4: string;
+    expiry: string;
+    holderName: string;
+    isDefault: boolean;
+  }>;
+  apiKeys?: Array<{
+    id: string;
+    name: string;
+    prefix: string;
+    secretPreview: string;
+    scope: string;
+    active: boolean;
+    lastUsedAt?: string | null;
+    createdAt?: string;
+  }>;
+  integrations?: Array<{
+    id: string;
+    providerKey: string;
+    isConnected: boolean;
+    externalLabel?: string | null;
+    configJson?: Record<string, any> | null;
+    connectedAt?: string | null;
+  }>;
 }
 
 export type MiWebSectionKey = 'announcement' | 'cover' | 'catalog' | 'promises';
@@ -473,10 +530,7 @@ export interface MiWebConfig {
     hideDecimals: boolean;
   };
   channels: {
-    webChat: boolean;
     whatsapp: boolean;
-    telegram: boolean;
-    messenger: boolean;
     instagram: boolean;
     tiktok: boolean;
   };
@@ -852,7 +906,7 @@ export interface StoreVisit {
 }
 
 export type Role = 'user' | 'admin' | 'superadmin';
-export type NewsTargetAudience = 'todos' | 'inicial' | 'comercial' | 'premium';
+export type NewsTargetAudience = string;
 export type NewsBadge =
   | 'NUEVO'
   | 'MEJORA'

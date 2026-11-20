@@ -197,6 +197,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   useEffect(() => {
     setWsBundle(loadWorkspaceConfig(storeSlug));
+    const onWsChanged = (e: Event) => {
+      const section = (e as CustomEvent)?.detail?.section;
+      if (section === 'workspaceHydration' || section === 'serverHydration') {
+        setWsBundle(loadWorkspaceConfig(storeSlug));
+      }
+    };
+    window.addEventListener('lidini:workspace-cfg-changed', onWsChanged);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', onWsChanged);
   }, [storeSlug]);
 
   const updateMetrics = (next: Partial<MetricsWorkspaceConfig>) => {

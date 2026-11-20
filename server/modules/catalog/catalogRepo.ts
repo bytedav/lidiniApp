@@ -325,6 +325,7 @@ export async function syncProductPostOpsInRepo(
       oNames: string[];
       oPrices: number[];
       oHasStk: boolean[];
+      oMgrStk: boolean[];
       oStkQty: Array<number | null>;
       oVis: boolean[];
       oSort: number[];
@@ -374,18 +375,19 @@ export async function syncProductPostOpsInRepo(
            RETURNING "id"
          )
          INSERT INTO "product_variant_options" (
-           "id", "variantId", "name", "price", "hasStock", "stockQuantity", "visible", "sortOrder", "sku", "barcode"
+           "id", "variantId", "name", "price", "hasStock", "manageStock", "stockQuantity", "visible", "sortOrder", "sku", "barcode"
          )
          SELECT
-           o.id, v_up.id, o.name, o.price::numeric(10,2), o.has_stk, o.stk_qty, o.vis, o.sort_ord, o.sku, o.barcode
+           o.id, v_up.id, o.name, o.price::numeric(10,2), o.has_stk, o.mgr_stk, o.stk_qty, o.vis, o.sort_ord, o.sku, o.barcode
          FROM unnest(
-           $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::int4[], $15::boolean[], $16::int4[], $17::text[], $18::text[]
-         ) AS o(id, var_id, name, price, has_stk, stk_qty, vis, sort_ord, sku, barcode)
+           $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::boolean[], $15::int4[], $16::boolean[], $17::int4[], $18::text[], $19::text[]
+         ) AS o(id, var_id, name, price, has_stk, mgr_stk, stk_qty, vis, sort_ord, sku, barcode)
          JOIN v_up ON v_up.id = o.var_id
          ON CONFLICT ("id") DO UPDATE SET
            "name" = EXCLUDED."name",
            "price" = EXCLUDED."price",
            "hasStock" = EXCLUDED."hasStock",
+           "manageStock" = EXCLUDED."manageStock",
            "stockQuantity" = EXCLUDED."stockQuantity",
            "visible" = EXCLUDED."visible",
            "sortOrder" = EXCLUDED."sortOrder",
@@ -404,6 +406,7 @@ export async function syncProductPostOpsInRepo(
         v.oNames,
         v.oPrices,
         v.oHasStk,
+        v.oMgrStk,
         v.oStkQty,
         v.oVis,
         v.oSort,

@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
+import { invalidateStoreFeatureFlagsCache } from '../../core';
 import { mapDbPromotionRow } from '../promotions';
 import { serializePublicStorefront } from '../mi_web';
 import {
@@ -10,12 +12,15 @@ import {
 import type { StoreSettingsUpdateProfileToolArgs } from './storeSettingsSchemas';
 import {
   findActiveBusinessCategories,
+  findBusinessCategoryIdByName,
   findFullStoreByOwnerRaw,
   findFullStoreBySlugPrismaFallback,
   findFullStoreBySlugRaw,
   findStoreMediaUrlsById,
   findStoreProfileSummaryById,
   findStoreSummaryBySlugOrId,
+  markStoreNewsSeenInRepo,
+  saveWorkspaceSettingsInRepo,
   updateStoreSettingsRecord,
 } from './storeSettingsRepo';
 
@@ -25,6 +30,7 @@ export type CachedStoreSummary = {
   userId: string;
   isDisabled: boolean;
   disabledReason: string | null;
+  suspensionReason: string | null;
   expiresAt: number;
 };
 
@@ -34,6 +40,7 @@ export type StoreSummaryInfo = {
   userId: string;
   isDisabled: boolean;
   disabledReason: string | null;
+  suspensionReason?: string | null;
 };
 
 const STORE_LOOKUP_TTL_MS = 30_000;
@@ -55,6 +62,7 @@ export function primeStoreLookupCache(
         userId: string;
         isDisabled?: boolean | null;
         disabledReason?: string | null;
+        suspensionReason?: string | null;
       }
     | null
     | undefined,
@@ -67,6 +75,7 @@ export function primeStoreLookupCache(
     userId: s.userId,
     isDisabled: Boolean(s.isDisabled),
     disabledReason: s.disabledReason || null,
+    suspensionReason: s.suspensionReason || null,
     expiresAt: Date.now() + STORE_LOOKUP_TTL_MS,
   };
   storeLookupCache.set(s.id.toLowerCase(), entry);
@@ -116,6 +125,7 @@ export async function getCachedStoreSummary(
     userId: store.userId,
     isDisabled: Boolean(store.isDisabled),
     disabledReason: store.disabledReason || null,
+    suspensionReason: (store as any).suspensionReason || null,
   };
 }
 
@@ -145,6 +155,11 @@ export function mapSqlRowToFullStore(r: any) {
     customers: r.customers || [],
     shippingZones: r.shippingZones || [],
     paymentConfig: r.paymentConfig || null,
+    members: Array.isArray(r.members) ? r.members : [],
+    mayaNumbers: Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [],
+    billingCards: Array.isArray(r.billingCards) ? r.billingCards : [],
+    apiKeys: Array.isArray(r.apiKeys) ? r.apiKeys : [],
+    integrations: Array.isArray(r.integrations) ? r.integrations : [],
   };
 }
 
@@ -290,7 +305,17 @@ export async function updateStoreSettings(
   if (targetUsername !== store.username) storeUpdateData.username = targetUsername;
   if (updatedSettings.businessName !== undefined) storeUpdateData.businessName = updatedSettings.businessName;
   if (updatedSettings.description !== undefined) storeUpdateData.description = updatedSettings.description;
-  if (updatedSettings.category !== undefined) storeUpdateData.category = String(updatedSettings.category).trim();
+  if (updatedSettings.category !== undefined) {
+    const cleanCat = String(updatedSettings.category).trim();
+    storeUpdateData.category = cleanCat;
+    storeUpdateData.businessCategoryId = await findBusinessCategoryIdByName(prisma, cleanCat);
+  }
+  if (updatedSettings.showCampaignsModule !== undefined) {
+    storeUpdateData.showCampaignsModule = Boolean(updatedSettings.showCampaignsModule);
+  }
+  if (updatedSettings.showMiWebModule !== undefined) {
+    storeUpdateData.showMiWebModule = Boolean(updatedSettings.showMiWebModule);
+  }
   if (updatedSettings.whatsappNumber !== undefined) storeUpdateData.whatsappNumber = updatedSettings.whatsappNumber;
   if (updatedSettings.isWhatsappVerified !== undefined)
     storeUpdateData.isWhatsappVerified = updatedSettings.isWhatsappVerified;
@@ -354,14 +379,21 @@ export async function updateStoreSettings(
     if (!auth.isAdmin) {
       // El dueño solo puede realizar pausa voluntaria temporal o reactivar esa misma pausa (nunca suspenderse)
       storeUpdateData.disabledReason = nextDisabled ? selfPauseReason : null;
+      storeUpdateData.suspensionReason = nextDisabled ? 'owner_pause' : null;
     } else {
       const incomingReason =
         updatedSettings.disabledReason !== undefined
           ? String(updatedSettings.disabledReason || '').trim()
           : '';
-      storeUpdateData.disabledReason = nextDisabled
+      const resolvedReason = nextDisabled
         ? incomingReason ||
           (store.disabledReason && isStoreAdminSuspended(store) ? store.disabledReason : selfPauseReason)
+        : null;
+      storeUpdateData.disabledReason = resolvedReason;
+      storeUpdateData.suspensionReason = nextDisabled
+        ? resolvedReason && resolvedReason.toLowerCase() === selfPauseReason.toLowerCase()
+          ? 'owner_pause'
+          : 'admin_suspension'
         : null;
     }
   } else if (auth.isAdmin && updatedSettings.disabledReason !== undefined) {
@@ -499,9 +531,17 @@ export async function updateStoreSettings(
   }
 
   if (
+    storeUpdateData.showCampaignsModule !== undefined ||
+    storeUpdateData.showMiWebModule !== undefined
+  ) {
+    invalidateStoreFeatureFlagsCache(store.id);
+  }
+
+  if (
     storeUpdateData.username !== undefined ||
     storeUpdateData.isDisabled !== undefined ||
-    storeUpdateData.disabledReason !== undefined
+    storeUpdateData.disabledReason !== undefined ||
+    storeUpdateData.suspensionReason !== undefined
   ) {
     invalidateStoreLookupCache(cleanSlug);
     invalidateStoreLookupCache(store.id);
@@ -517,6 +557,230 @@ export async function updateStoreSettings(
       ...(storeUpdateData.disabledReason !== undefined
         ? { disabledReason: storeUpdateData.disabledReason || '' }
         : {}),
+      ...(storeUpdateData.suspensionReason !== undefined
+        ? { suspensionReason: storeUpdateData.suspensionReason || null }
+        : {}),
+    },
+  };
+}
+
+export async function saveStoreWorkspaceSettings(params: {
+  prisma: PrismaClient;
+  cleanSlug: string;
+  store: StoreSummaryInfo | null;
+  auth: { authenticated: boolean; user?: any; isAdmin?: boolean };
+  payload: Record<string, any>;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreAdminSuspended: (store: any) => boolean;
+}): Promise<{ status: number; body: Record<string, any> }> {
+  const { prisma, cleanSlug, store, auth, payload, isStoreOwnerOrAdmin, isStoreAdminSuspended } =
+    params;
+  if (!store) {
+    return { status: 404, body: { success: false, error: 'Tienda no encontrada' } };
+  }
+  if (!auth.authenticated || !auth.user) {
+    return { status: 401, body: { success: false, error: 'No autenticado o sesión expirada' } };
+  }
+  if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+    return { status: 403, body: { success: false, error: 'Acceso denegado' } };
+  }
+  if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+    return {
+      status: 403,
+      body: { success: false, error: 'Tu cuenta está suspendida por el administrador.' },
+    };
+  }
+
+  const storePatch: Record<string, any> = {};
+  if (typeof payload.moduleMayoristas === 'boolean') {
+    storePatch.moduleMayoristas = payload.moduleMayoristas;
+  }
+  if (typeof payload.moduleAsesores === 'boolean') {
+    storePatch.moduleAsesores = payload.moduleAsesores;
+  }
+  if (typeof payload.notifySoundEnabled === 'boolean') {
+    storePatch.notifySoundEnabled = payload.notifySoundEnabled;
+  }
+  if (typeof payload.notifyEmailNewOrder === 'boolean') {
+    storePatch.notifyEmailNewOrder = payload.notifyEmailNewOrder;
+  }
+  if (typeof payload.notifyEmailLowStock === 'boolean') {
+    storePatch.notifyEmailLowStock = payload.notifyEmailLowStock;
+  }
+  if (typeof payload.notifyEmailDailySummary === 'boolean') {
+    storePatch.notifyEmailDailySummary = payload.notifyEmailDailySummary;
+  }
+  if (Array.isArray(payload.notifyRecipientEmails)) {
+    storePatch.notifyRecipientEmails = Array.from(
+      new Set(
+        payload.notifyRecipientEmails
+          .map((e: any) => String(e || '').trim().toLowerCase())
+          .filter((e: string) => Boolean(e) && e.includes('@'))
+      )
+    ).slice(0, 20);
+  }
+  if (payload.metricsConfigJson !== undefined) {
+    storePatch.metricsConfigJson = payload.metricsConfigJson ?? null;
+  }
+
+  const members = Array.isArray(payload.members)
+    ? payload.members
+        .map((m: any) => ({
+          id: typeof m?.id === 'string' && m.id.trim() ? m.id.trim() : undefined,
+          name: String(m?.name || '').trim().slice(0, 120),
+          email: String(m?.email || '').trim().toLowerCase().slice(0, 160),
+          phone: String(m?.phone || '').trim().slice(0, 40),
+          role: String(m?.role || 'Usuario').trim().slice(0, 60),
+          status: String(m?.status || 'active').trim().slice(0, 40),
+          isOwner: Boolean(m?.isOwner),
+          invitedAt: m?.invitedAt ? new Date(m.invitedAt) : undefined,
+        }))
+        .filter((m: any) => Boolean(m.name && m.email))
+    : undefined;
+
+  const mayaNumbers = Array.isArray(payload.mayaNumbers)
+    ? payload.mayaNumbers
+        .map((mn: any) => {
+          const perms = Array.isArray(mn?.permissions)
+            ? mn.permissions.map((p: any) => String(p || '').trim()).filter(Boolean)
+            : typeof mn?.permissions === 'string' && mn.permissions.trim()
+              ? [mn.permissions.trim()]
+              : [];
+          return {
+            id: typeof mn?.id === 'string' && mn.id.trim() ? mn.id.trim() : undefined,
+            label: String(mn?.label || '').trim().slice(0, 80) || 'Número',
+            phone: String(mn?.phone || '').trim().slice(0, 40),
+            permissions: perms,
+            active: mn?.active !== undefined ? Boolean(mn.active) : mn?.isActive !== false,
+          };
+        })
+        .filter((mn: any) => Boolean(mn.phone))
+    : undefined;
+
+  // Enforce strict metadata-only persistence for billing cards (never store full PAN or CVV)
+  const billingCards = Array.isArray(payload.billingCards)
+    ? payload.billingCards
+        .map((bc: any) => {
+          const digits = String(bc?.last4 || '').replace(/\D/g, '');
+          const last4 = digits.slice(-4);
+          return {
+            id: typeof bc?.id === 'string' && bc.id.trim() ? bc.id.trim() : undefined,
+            brand: String(bc?.brand || 'Visa').trim().slice(0, 40),
+            last4,
+            expiry: String(bc?.expiry || '').trim().slice(0, 10),
+            holderName: String(bc?.holderName || '').trim().slice(0, 120),
+            isDefault: Boolean(bc?.isDefault),
+          };
+        })
+        .filter((bc: any) => bc.last4.length === 4 && Boolean(bc.expiry))
+    : undefined;
+
+  const apiKeys = Array.isArray(payload.apiKeys)
+    ? payload.apiKeys
+        .map((ak: any) => {
+          const rawSecret = String(ak?.rawKey || ak?.secret || ak?.key || '').trim();
+          const keyHash = rawSecret
+            ? createHash('sha256').update(rawSecret).digest('hex')
+            : '';
+          const derivedPrefix = rawSecret
+            ? rawSecret.slice(0, 12)
+            : String(ak?.prefix || ak?.keyPrefix || 'sk_live_').trim().slice(0, 20);
+          const derivedPreview = rawSecret
+            ? `${rawSecret.slice(0, 10)}...${rawSecret.slice(-4)}`
+            : String(ak?.secretPreview || `${derivedPrefix}...****`).trim().slice(0, 40);
+          const parsedLastUsed = ak?.lastUsedAt ? new Date(ak.lastUsedAt) : null;
+          const validLastUsed =
+            parsedLastUsed && !Number.isNaN(parsedLastUsed.getTime()) ? parsedLastUsed : null;
+          return {
+            id: typeof ak?.id === 'string' && ak.id.trim() ? ak.id.trim() : undefined,
+            name: String(ak?.name || 'API Key').trim().slice(0, 80),
+            prefix: derivedPrefix || 'sk_live_',
+            secretPreview: derivedPreview,
+            keyHash,
+            scope: String(ak?.scope || 'Lectura y escritura').trim().slice(0, 60),
+            active: ak?.active !== undefined ? Boolean(ak.active) : ak?.isActive !== false,
+            lastUsedAt: validLastUsed,
+          };
+        })
+        .filter((ak: any) => Boolean(ak.name && (ak.keyHash || ak.secretPreview || ak.id)))
+    : undefined;
+
+  const integrations = Array.isArray(payload.integrations)
+    ? payload.integrations
+        .map((si: any) => {
+          const providerKey = String(si?.providerKey || si?.provider || '')
+            .trim()
+            .toLowerCase()
+            .slice(0, 60);
+          const isConnected =
+            typeof si?.isConnected === 'boolean'
+              ? si.isConnected
+              : String(si?.status || '').toLowerCase() === 'connected';
+          const parsedConnectedAt = si?.connectedAt ? new Date(si.connectedAt) : null;
+          const validConnectedAt =
+            parsedConnectedAt && !Number.isNaN(parsedConnectedAt.getTime())
+              ? parsedConnectedAt
+              : isConnected
+                ? new Date()
+                : null;
+          return {
+            id: typeof si?.id === 'string' && si.id.trim() ? si.id.trim() : undefined,
+            providerKey,
+            isConnected,
+            externalLabel: si?.externalLabel ? String(si.externalLabel).trim().slice(0, 120) : null,
+            configJson: si?.configJson ?? null,
+            connectedAt: validConnectedAt,
+          };
+        })
+        .filter((si: any) => Boolean(si.providerKey))
+    : undefined;
+
+  await saveWorkspaceSettingsInRepo(prisma, {
+    storeId: store.id,
+    storePatch,
+    members,
+    mayaNumbers,
+    billingCards,
+    apiKeys,
+    integrations,
+  });
+
+  invalidateStoreLookupCache(cleanSlug);
+  invalidateStoreLookupCache(store.id);
+
+  return { status: 200, body: { success: true } };
+}
+
+export async function markStoreNewsSeen(params: {
+  prisma: PrismaClient;
+  cleanSlug: string;
+  store: StoreSummaryInfo | null;
+  auth: { authenticated: boolean; user?: any; isAdmin?: boolean };
+  seenAt?: string | null;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+}): Promise<{ status: number; body: Record<string, any> }> {
+  const { prisma, cleanSlug, store, auth, seenAt, isStoreOwnerOrAdmin } = params;
+  if (!store) {
+    return { status: 404, body: { success: false, error: 'Tienda no encontrada' } };
+  }
+  if (!auth.authenticated || !auth.user) {
+    return { status: 401, body: { success: false, error: 'No autenticado' } };
+  }
+  if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+    return { status: 403, body: { success: false, error: 'Acceso denegado' } };
+  }
+
+  const parsed = seenAt ? new Date(seenAt) : new Date();
+  const effectiveDate = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  const updated = await markStoreNewsSeenInRepo(prisma, store.id, effectiveDate);
+  invalidateStoreLookupCache(cleanSlug);
+  invalidateStoreLookupCache(store.id);
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      lastSeenNewsAt: updated.lastSeenNewsAt ? updated.lastSeenNewsAt.toISOString() : effectiveDate.toISOString(),
     },
   };
 }
@@ -536,7 +800,11 @@ export async function updateStoreProfileForAgent(
   const updateData: Record<string, any> = {};
   if (input.businessName !== undefined) updateData.businessName = input.businessName;
   if (input.description !== undefined) updateData.description = input.description;
-  if (input.category !== undefined) updateData.category = input.category;
+  if (input.category !== undefined) {
+    const cleanCat = String(input.category).trim();
+    updateData.category = cleanCat;
+    updateData.businessCategoryId = await findBusinessCategoryIdByName(prisma, cleanCat);
+  }
   if (input.whatsappNumber !== undefined) updateData.whatsappNumber = input.whatsappNumber;
   if (input.address !== undefined) updateData.address = input.address;
   if (input.highlightMessage !== undefined) updateData.highlightMessage = input.highlightMessage;

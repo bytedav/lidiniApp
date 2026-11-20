@@ -224,6 +224,70 @@ BEGIN
     v_failed := v_failed + 1;
   END;
 
+  -- -----------------------------------------------------------------------
+  -- CASO 8: Verificar RLS habilitada en las 5 tablas workspace D6
+  -- -----------------------------------------------------------------------
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'store_members' AND c.relrowsecurity = true
+    ) AND EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'store_maya_numbers' AND c.relrowsecurity = true
+    ) AND EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'store_billing_cards' AND c.relrowsecurity = true
+    ) AND EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'store_api_keys' AND c.relrowsecurity = true
+    ) AND EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'store_integrations' AND c.relrowsecurity = true
+    ) THEN
+      RAISE NOTICE '✅ PASÓ Caso 8: RLS habilitada en las 5 tablas de configuración workspace.';
+      v_passed := v_passed + 1;
+    ELSE
+      RAISE NOTICE '❌ FALLÓ Caso 8: Alguna tabla de workspace no tiene RLS habilitada.';
+      v_failed := v_failed + 1;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '❌ FALLÓ Caso 8: Error verificando RLS workspace (% - %)', SQLSTATE, SQLERRM;
+    v_failed := v_failed + 1;
+  END;
+
+  -- -----------------------------------------------------------------------
+  -- CASO 9: protect_store_admin_fields permite owner_pause pero bloquea admin_suspension
+  -- -----------------------------------------------------------------------
+  BEGIN
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_test_owner_id, 'role', 'authenticated')::text, true);
+    UPDATE public.stores
+    SET "isDisabled" = true,
+        "disabledReason" = 'Pausada por el dueño',
+        "suspensionReason" = 'owner_pause'::"StoreSuspensionReason"
+    WHERE id = v_store_id;
+
+    UPDATE public.stores
+    SET "isDisabled" = false,
+        "disabledReason" = NULL,
+        "suspensionReason" = NULL
+    WHERE id = v_store_id;
+
+    BEGIN
+      UPDATE public.stores
+      SET "isDisabled" = true,
+          "suspensionReason" = 'admin_suspension'::"StoreSuspensionReason"
+      WHERE id = v_store_id;
+      RAISE NOTICE '❌ FALLÓ Caso 9: El dueño pudo asignarse admin_suspension.';
+      v_failed := v_failed + 1;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE '✅ PASÓ Caso 9: Dueño puede pausar con owner_pause pero no asignar admin_suspension (%).', SQLERRM;
+      v_passed := v_passed + 1;
+    END;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '❌ FALLÓ Caso 9: Error probando owner_pause (% - %)', SQLSTATE, SQLERRM;
+    v_failed := v_failed + 1;
+  END;
+
   -- Limpieza de pruebas
   DELETE FROM public.stores WHERE id = v_store_id;
 

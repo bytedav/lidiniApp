@@ -403,7 +403,12 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
     const defaults: Record<string, string[]> = {};
     if (product.variants && product.variants.length > 0) {
       product.variants.forEach((v) => {
-        const visibleOpts = v.options.filter((o) => o.visible !== false && o.hasStock !== false);
+        const visibleOpts = v.options.filter(
+          (o) =>
+            o.visible !== false &&
+            o.hasStock !== false &&
+            !(o.manageStock && typeof o.stockQuantity === 'number' && o.stockQuantity <= 0)
+        );
         const fallbackOpts = v.options.filter((o) => o.visible !== false);
         if (v.isRequired && visibleOpts.length > 0) {
           defaults[v.id] = [visibleOpts[0].id];
@@ -1044,7 +1049,11 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
                           .filter((o) => o.visible !== false)
                           .map((o) => {
                             const isPicked = chosen.includes(o.id);
-                            const isOptOut = o.hasStock === false;
+                            const isOptOut = o.manageStock
+                              ? typeof o.stockQuantity === 'number'
+                                ? o.stockQuantity <= 0
+                                : o.hasStock === false
+                              : o.hasStock === false;
                             return (
                               <button
                                 key={o.id}

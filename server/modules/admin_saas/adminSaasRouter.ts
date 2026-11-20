@@ -13,7 +13,11 @@ export interface AdminSaasRouterDeps {
   getVerifiedAuth: (req: express.Request, res: express.Response) => Promise<any>;
   getVerifiedAdminUser: (req: express.Request, res: express.Response) => Promise<any>;
   getCachedStoreSummary: (slugOrId: string) => Promise<any>;
-  isStoreAdminSuspended: (store: { isDisabled?: boolean | null; disabledReason?: string | null }) => boolean;
+  isStoreAdminSuspended: (store: {
+    isDisabled?: boolean | null;
+    disabledReason?: string | null;
+    suspensionReason?: string | null;
+  }) => boolean;
   invalidateStoreLookupCache: (keyOrId?: string) => void;
   invalidateUserCache: (userId: string) => void;
   invalidateRubrosCache?: () => void;

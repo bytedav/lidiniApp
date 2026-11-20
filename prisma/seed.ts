@@ -234,9 +234,9 @@ async function main() {
             selectionType: 'una',
             options: {
               create: [
-                { name: 'M', price: 0.00, hasStock: true, stockQuantity: 5, visible: true },
-                { name: 'L', price: 10.00, hasStock: true, stockQuantity: 3, visible: true },
-                { name: 'XL', price: 20.00, hasStock: true, stockQuantity: 2, visible: true },
+                { name: 'M', price: 0.00, manageStock: true, hasStock: true, stockQuantity: 5, visible: true },
+                { name: 'L', price: 10.00, manageStock: true, hasStock: true, stockQuantity: 3, visible: true },
+                { name: 'XL', price: 20.00, manageStock: true, hasStock: true, stockQuantity: 2, visible: true },
               ],
             },
           },

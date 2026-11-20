@@ -182,6 +182,18 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     onCategoryChange?.(slug);
   };
   useEffect(() => {
+    setWsBundle(loadWorkspaceConfig(settings.username));
+    const onWsChanged = (e: Event) => {
+      const section = (e as CustomEvent)?.detail?.section;
+      if (section === 'workspaceHydration' || section === 'serverHydration') {
+        setWsBundle(loadWorkspaceConfig(settings.username));
+      }
+    };
+    window.addEventListener('lidini:workspace-cfg-changed', onWsChanged);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', onWsChanged);
+  }, [settings.username]);
+
+  useEffect(() => {
     if (controlledCategory) {
       setInternalActiveCat(INTEGRATIONS_SLUG_TO_CAT_LABEL[controlledCategory] || 'Todas');
     }

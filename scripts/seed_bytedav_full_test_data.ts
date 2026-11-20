@@ -19,7 +19,6 @@ import {
   DayOfWeek,
   DayScheduleMode,
   NewsBadge,
-  NewsTargetAudience,
   OnlinePaymentTiming,
   OrderPaymentCondition,
   OrderStatus,
@@ -84,6 +83,8 @@ async function main() {
         cajaAskEmail: true,
         cajaAskNote: true,
         targetAudience: 'Emprendedores y compradores digitales en todo el Perú',
+        showCampaignsModule: true,
+        showMiWebModule: true,
         balance: 185.5,
       },
     });
@@ -986,8 +987,6 @@ async function main() {
       connectionStatus: ChatbotConnectionStatus.connected,
       hasConnectedBefore: true,
       connectedPhone: '51963793190',
-      showCampaignsModule: true,
-      showMiWebModule: true,
       excludedPhones: ['51999000111'],
     },
     create: {
@@ -999,8 +998,6 @@ async function main() {
       connectionStatus: ChatbotConnectionStatus.connected,
       hasConnectedBefore: true,
       connectedPhone: '51963793190',
-      showCampaignsModule: true,
-      showMiWebModule: true,
       excludedPhones: ['51999000111'],
     },
   });
@@ -1139,36 +1136,6 @@ async function main() {
         },
       });
     }
-  }
-
-  for (const payReq of [
-    {
-      id: 'seed_cbpay_pendiente',
-      amount: 120.0,
-      days: 30,
-      operationCode: 'YAPE-CHAT-4411',
-      notes: 'Renovación mensual asistente WhatsApp IA',
-      status: BalanceTransactionStatus.pendiente_verificacion,
-      createdAt: daysAgo(0, 4),
-    },
-    {
-      id: 'seed_cbpay_aprobado',
-      amount: 120.0,
-      days: 30,
-      operationCode: 'BCP-CHAT-1102',
-      notes: 'Activación inicial chatbot WhatsApp',
-      status: BalanceTransactionStatus.completado,
-      adminNotes: 'Verificado correctamente',
-      reviewedByUserId: USER_ID,
-      reviewedAt: daysAgo(14),
-      createdAt: daysAgo(14),
-    },
-  ]) {
-    await prisma.chatbotPaymentRequest.upsert({
-      where: { id: payReq.id },
-      update: { ...payReq, storeId: STORE_ID },
-      create: { ...payReq, storeId: STORE_ID },
-    });
   }
 
   // 9. Pedidos cubriendo TODOS los estados, workflowStage, paymentCondition, canales y tracking
@@ -1572,7 +1539,7 @@ async function main() {
       description:
         'Se aplicaron relaciones normalizadas para promociones, sincronización CRM-Inbox, métodos de pago unificados y control de stock.',
       isPublished: true,
-      targetAudience: NewsTargetAudience.todos,
+      targetAudience: 'todos',
       authorId: USER_ID,
       storeId: STORE_ID,
     },
@@ -1583,7 +1550,7 @@ async function main() {
       description:
         'Se aplicaron relaciones normalizadas para promociones, sincronización CRM-Inbox, métodos de pago unificados y control de stock.',
       isPublished: true,
-      targetAudience: NewsTargetAudience.todos,
+      targetAudience: 'todos',
       authorId: USER_ID,
       storeId: STORE_ID,
     },

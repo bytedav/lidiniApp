@@ -1399,10 +1399,7 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
       hideDecimals: stored?.design?.hideDecimals ?? Boolean(settings.hideDecimals),
     },
     channels: {
-      webChat: stored?.channels?.webChat ?? true,
       whatsapp: stored?.channels?.whatsapp ?? Boolean(settings.whatsappNumber),
-      telegram: stored?.channels?.telegram ?? false,
-      messenger: stored?.channels?.messenger ?? false,
       instagram: stored?.channels?.instagram ?? Boolean(settings.instagramUser),
       tiktok: stored?.channels?.tiktok ?? Boolean(settings.tiktokUser),
     },
@@ -1599,7 +1596,7 @@ export function computeMiWebReadiness(
   const hasProducts = productsCount > 0;
   const hasBrand = Boolean((settings.businessName || '').trim() && (config.design.logoUrl || settings.logoUrl));
   const hasContactChannel = Boolean(
-    (config.channels.whatsapp && (settings.whatsappNumber || '').trim()) || config.channels.webChat
+    config.channels.whatsapp && (settings.whatsappNumber || '').trim()
   );
   const hasCheckoutOrDelivery = Boolean(
     config.checkout.enabled &&
@@ -1624,7 +1621,7 @@ export function computeMiWebReadiness(
     },
     {
       id: 'channel',
-      label: 'Canal de pedidos activo (WhatsApp o Chat web)',
+      label: 'Canal de pedidos activo (WhatsApp)',
       done: hasContactChannel,
       target: { mode: 'rail', panel: 'ajustes', drill: 'channels' },
     },

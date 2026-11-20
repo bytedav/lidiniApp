@@ -292,6 +292,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       loadPlans(plans.length > 0);
     } else if (activeTab === 'novedades') {
       loadNews(newsList.length > 0);
+      if (plans.length === 0) {
+        void loadPlans(true);
+      }
     } else if (activeTab === 'feedbacks') {
       loadFeedbacks(feedbacks.length > 0);
     } else if (activeTab === 'auditoria') {
@@ -1660,9 +1663,13 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     className="w-full px-3 py-2 md:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800 font-medium"
                   >
                     <option value="todos">Todos los Planes</option>
-                    <option value="inicial">Solo Plan Inicial</option>
-                    <option value="comercial">Solo Plan Comercial</option>
-                    <option value="premium">Solo Plan Premium</option>
+                    {plans
+                      .filter((p) => p.isActive !== false && String(p.planKey || '').toLowerCase() !== 'gratuito')
+                      .map((p) => (
+                        <option key={p.id} value={p.planKey}>
+                          Solo {p.name}
+                        </option>
+                      ))}
                   </select>
                 </div>
               </div>

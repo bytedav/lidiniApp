@@ -173,7 +173,7 @@ async function run() {
           TO_CHAR(NOW(), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
           v_news_title,
           v_news_desc,
-          'todos'::"NewsTargetAudience",
+          'todos',
           TRUE,
           v_admin_id,
           v_tx."storeId",
@@ -297,7 +297,7 @@ async function run() {
         SET badge = COALESCE(v_badge, badge),
             title = COALESCE(p_title, title),
             description = COALESCE(p_description, description),
-            "targetAudience" = COALESCE(p_target_audience::"NewsTargetAudience", "targetAudience"),
+            "targetAudience" = COALESCE(NULLIF(TRIM(p_target_audience), ''), "targetAudience"),
             "isPublished" = COALESCE(p_is_published, "isPublished"),
             "storeId" = p_store_id,
             "updatedAt" = NOW()
@@ -312,7 +312,7 @@ async function run() {
           TO_CHAR(NOW(), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
           p_title,
           p_description,
-          COALESCE(p_target_audience::"NewsTargetAudience", 'todos'::"NewsTargetAudience"),
+          COALESCE(NULLIF(TRIM(p_target_audience), ''), 'todos'),
           COALESCE(p_is_published, TRUE),
           v_admin_id,
           p_store_id,
@@ -395,7 +395,7 @@ async function run() {
           'Tu comprobante de recarga por S/ 12.00 (Operación: 4555) fue rechazado.' || E'\\n\\n' ||
           'Motivo / Observación: intentar de nuevo no pudimos verificar el pago' || E'\\n\\n' ||
           'Por favor verifica los datos o sube un nuevo comprobante legible desde la sección de Saldo.',
-          'todos'::"NewsTargetAudience",
+          'todos',
           TRUE,
           $1,
           NOW(),

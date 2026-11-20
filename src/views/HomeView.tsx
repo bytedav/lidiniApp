@@ -18,7 +18,8 @@ import {
   submitFeedbackToSupabase,
   atomicPayPlanWithBalance,
   cancelAndDowngradeToFreePlan,
-  fetchNewsFromSupabase
+  fetchNewsFromSupabase,
+  markStoreNewsSeenInBackend
 } from '../services/storeService';
 import { formatOrderDate } from '../utils/orderPdfGenerator';
 import { PedidosModule } from './orders/PedidosModule';
@@ -733,11 +734,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const newsRequestSeqRef = useRef(0);
   const newsAbortRef = useRef<AbortController | null>(null);
   const [lastSeenNewsTime, setLastSeenNewsTime] = useState<string>(() => {
+    if (settings?.lastSeenNewsAt) return String(settings.lastSeenNewsAt);
     if (typeof window !== 'undefined' && settings?.username) {
       return localStorage.getItem(`lidini_news_seen_${settings.username}`) || '';
     }
     return '';
   });
+
+  useEffect(() => {
+    if (!settings?.lastSeenNewsAt) return;
+    const dbIso = String(settings.lastSeenNewsAt);
+    setLastSeenNewsTime((prev) => {
+      const prevTs = prev ? new Date(prev).getTime() : 0;
+      const dbTs = new Date(dbIso).getTime();
+      return !Number.isNaN(dbTs) && dbTs > prevTs ? dbIso : prev;
+    });
+  }, [settings?.lastSeenNewsAt]);
 
   const loadNewsData = async (silent = false, forceFresh = false) => {
     const seq = ++newsRequestSeqRef.current;
@@ -808,6 +820,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setLastSeenNewsTime(now);
     if (settings?.username) {
       localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
+      void markStoreNewsSeenInBackend(settings.username, now);
     }
   }, [showNewsModal, novedadesList, settings?.username]);
 
@@ -1854,6 +1867,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 setLastSeenNewsTime(now);
                 if (settings?.username) {
                   localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
+                  void markStoreNewsSeenInBackend(settings.username, now);
                 }
               }}
               className="relative inline-flex items-center gap-1.5 py-1.5 text-sm sm:text-base font-bold text-slate-900 hover:text-[#164e43] transition-colors cursor-pointer"

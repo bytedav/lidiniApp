@@ -52,6 +52,7 @@ import {
   submitFeedbackToSupabase,
   saveCajaFieldsToDB
 } from './services/storeService';
+import { hydrateStoreWorkspaceFromSettings } from './services/workspaceConfigService';
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
 import { DashboardLayout } from './components/Header';
@@ -444,6 +445,7 @@ export default function App() {
     if (!data) return false;
 
     lastStoreLoadedAtRef.current = Date.now();
+    hydrateStoreWorkspaceFromSettings(data.settings);
     setSettings(data.settings);
     setProducts(data.products || []);
     setCategories(data.categories || []);
@@ -943,6 +945,7 @@ export default function App() {
       }
       // Configuración (datos del negocio, horarios, medios de pago, campos del pedido, cupones, apariencia)
       if (!(activeTabRef.current === 'configuracion' && settingsDirtyRef.current)) {
+        hydrateStoreWorkspaceFromSettings(fresh.settings);
         setSettings((prev) => {
           const strip = (s: StoreSettings) => ({ ...s, balance: 0, transactions: [] });
           return sameJson(strip(prev), strip(fresh.settings)) ? prev : { ...fresh.settings, balance: prev.balance };
@@ -1484,7 +1487,7 @@ export default function App() {
                 return {
                   ...opt,
                   stockQuantity: nextOptStock,
-                  hasStock: opt.hasStock,
+                  hasStock: nextOptStock > 0,
                 };
               }),
             })),

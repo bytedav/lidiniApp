@@ -387,9 +387,22 @@ export function isStoreOwnerOrAdmin(
 export const SELF_PAUSE_REASON = 'Tienda pausada temporalmente';
 
 export function isStoreAdminSuspended(
-  store: { isDisabled?: boolean | null; disabledReason?: string | null } | null | undefined
+  store:
+    | {
+        isDisabled?: boolean | null;
+        disabledReason?: string | null;
+        suspensionReason?: string | null;
+      }
+    | null
+    | undefined
 ): boolean {
   if (!store?.isDisabled) return false;
+  if (store.suspensionReason) {
+    return (
+      store.suspensionReason === 'admin_suspension' ||
+      store.suspensionReason === 'admin_deleted'
+    );
+  }
   const reason = String(store.disabledReason || '').trim().toLowerCase();
   return reason !== SELF_PAUSE_REASON.toLowerCase();
 }
@@ -1037,5 +1050,6 @@ export async function getStoreAccessSummaryForAgent(prisma: PrismaClient, storeI
     ownerIsActive: Boolean(store.user?.isActive),
     storeIsDisabled: Boolean(store.isDisabled),
     storeDisabledReason: store.disabledReason || null,
+    storeSuspensionReason: store.suspensionReason || null,
   };
 }

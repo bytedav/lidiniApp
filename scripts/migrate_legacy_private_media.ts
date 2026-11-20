@@ -99,7 +99,7 @@ async function runLegacyMigration(): Promise<void> {
   let failedRecords = 0;
 
   try {
-    const [chatMsgs, txs, payReqs] = await Promise.all([
+    const [chatMsgs, txs] = await Promise.all([
       prisma.chatbotMessage.findMany({
         where: { mediaUrl: { not: null } },
         select: {
@@ -113,10 +113,6 @@ async function runLegacyMigration(): Promise<void> {
       prisma.balanceTransaction.findMany({
         where: { receiptUrl: { not: null } },
         select: { id: true, receiptUrl: true, receiptName: true, store: { select: { userId: true } } },
-      }),
-      prisma.chatbotPaymentRequest.findMany({
-        where: { receiptUrl: { not: null } },
-        select: { id: true, receiptUrl: true, store: { select: { userId: true } } },
       }),
     ]);
 
@@ -273,36 +269,6 @@ async function runLegacyMigration(): Promise<void> {
         }
         if (apply) {
           await prisma.balanceTransaction.update({ where: { id: tx.id }, data: { receiptUrl: newUrl } });
-        }
-        migratedRecords += 1;
-      } catch {
-        failedRecords += 1;
-      }
-    }
-
-    for (const pr of payReqs) {
-      const u = String(pr.receiptUrl || '').trim();
-      if (!u || isValidPrivateMediaUrl(u)) continue;
-      try {
-        let newUrl = urlCache.get(u);
-        if (!newUrl) {
-          const res = await migrateOne({
-            rawUrl: u,
-            folder: 'receipts',
-            ownerUserId: pr.store?.userId || null,
-          });
-          if (!res) {
-            failedRecords += 1;
-            continue;
-          }
-          newUrl = res.newUrl;
-          urlCache.set(u, newUrl);
-          if (res.oldKey && !res.oldKey.startsWith('private/') && !res.oldKey.startsWith('products/') && !res.oldKey.startsWith('design/')) {
-            keysToDelete.add(res.oldKey);
-          }
-        }
-        if (apply) {
-          await prisma.chatbotPaymentRequest.update({ where: { id: pr.id }, data: { receiptUrl: newUrl } });
         }
         migratedRecords += 1;
       } catch {

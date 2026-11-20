@@ -300,7 +300,7 @@ async function main() {
           id, badge, "dateStr", title, description, "targetAudience", "isPublished", "authorId", "storeId", "createdAt", "updatedAt"
         ) VALUES (
           v_news_id, v_badge, TO_CHAR(NOW(), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-          v_news_title, v_news_desc, 'todos'::"NewsTargetAudience", TRUE, v_admin_id, v_tx."storeId", NOW(), NOW()
+          v_news_title, v_news_desc, 'todos', TRUE, v_admin_id, v_tx."storeId", NOW(), NOW()
         );
       END IF;
 

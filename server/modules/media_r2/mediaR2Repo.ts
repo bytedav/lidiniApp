@@ -4,7 +4,7 @@ export async function findReferencedMediaUrls(
   prisma: PrismaClient,
   uniqueUrls: string[]
 ): Promise<Set<string>> {
-  const [refStores, refProducts, refTxs, refChatPay, refChatMsgs, refPayConfigs, refAgentConfigs] = await Promise.all([
+  const [refStores, refProducts, refTxs, refChatMsgs, refPayConfigs, refAgentConfigs] = await Promise.all([
     prisma.store.findMany({
       where: {
         OR: [
@@ -20,10 +20,6 @@ export async function findReferencedMediaUrls(
       select: { images: true },
     }),
     prisma.balanceTransaction.findMany({
-      where: { receiptUrl: { in: uniqueUrls } },
-      select: { receiptUrl: true },
-    }),
-    prisma.chatbotPaymentRequest.findMany({
       where: { receiptUrl: { in: uniqueUrls } },
       select: { receiptUrl: true },
     }),
@@ -52,7 +48,6 @@ export async function findReferencedMediaUrls(
     }
   }
   for (const t of refTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
-  for (const pr of refChatPay) if (pr.receiptUrl) stillReferenced.add(pr.receiptUrl.trim());
   for (const cm of refChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
   for (const pc of refPayConfigs) {
     for (const qr of pc.qrImages || []) {
@@ -81,7 +76,7 @@ export async function findReferencedMediaUrls(
 
 export async function findActiveChatbotAndReceiptMedia(prisma: PrismaClient) {
   if (typeof (prisma.chatbotMessage as any)?.findMany !== 'function') {
-    return [[], [], []] as const;
+    return [[], []] as const;
   }
   return Promise.all([
     prisma.chatbotMessage.findMany({
@@ -90,12 +85,6 @@ export async function findActiveChatbotAndReceiptMedia(prisma: PrismaClient) {
     }),
     typeof (prisma.balanceTransaction as any)?.findMany === 'function'
       ? prisma.balanceTransaction.findMany({
-          where: { receiptUrl: { not: null } },
-          select: { id: true, receiptUrl: true, store: { select: { userId: true } } },
-        })
-      : Promise.resolve([]),
-    typeof (prisma.chatbotPaymentRequest as any)?.findMany === 'function'
-      ? prisma.chatbotPaymentRequest.findMany({
           where: { receiptUrl: { not: null } },
           select: { id: true, receiptUrl: true, store: { select: { userId: true } } },
         })
@@ -109,17 +98,6 @@ export async function updateBalanceTransactionReceiptUrl(
   receiptUrl: string
 ) {
   return prisma.balanceTransaction.update({
-    where: { id },
-    data: { receiptUrl },
-  });
-}
-
-export async function updateChatbotPaymentRequestReceiptUrl(
-  prisma: PrismaClient,
-  id: string,
-  receiptUrl: string
-) {
-  return prisma.chatbotPaymentRequest.update({
     where: { id },
     data: { receiptUrl },
   });
@@ -157,14 +135,6 @@ export async function findLegacyPrivateMediaRows(prisma: PrismaClient) {
         store: { select: { userId: true } },
       },
     }),
-    prisma.chatbotPaymentRequest.findMany({
-      where: { receiptUrl: { not: null } },
-      select: {
-        id: true,
-        receiptUrl: true,
-        store: { select: { userId: true } },
-      },
-    }),
   ]);
 }
 
@@ -175,10 +145,6 @@ export async function findRemainingPrivateMediaUrls(prisma: PrismaClient) {
       select: { mediaUrl: true },
     }),
     prisma.balanceTransaction.findMany({
-      where: { receiptUrl: { not: null } },
-      select: { receiptUrl: true },
-    }),
-    prisma.chatbotPaymentRequest.findMany({
       where: { receiptUrl: { not: null } },
       select: { receiptUrl: true },
     }),
@@ -207,11 +173,6 @@ export async function checkAssetOwnedByOtherUserInDb(
        JOIN stores s ON s.id = bt."storeId"
        WHERE (s."userId" IS DISTINCT FROM $1)
          AND (bt."receiptUrl" LIKE $2 OR bt."receiptUrl" LIKE $3)
-       UNION ALL
-       SELECT 1 AS found FROM chatbot_payment_requests cpr
-       JOIN stores s ON s.id = cpr."storeId"
-       WHERE (s."userId" IS DISTINCT FROM $1)
-         AND (cpr."receiptUrl" LIKE $2 OR cpr."receiptUrl" LIKE $3)
        UNION ALL
        SELECT 1 AS found FROM chatbot_messages cm
        JOIN chatbot_conversations cc ON cc.id = cm."conversationId"
@@ -252,11 +213,6 @@ export async function checkUserAccessPrivateMediaInDb(
        JOIN stores s ON s.id = bt."storeId"
        WHERE (s."userId" = $1 OR s."userId" = $2)
          AND (bt."receiptUrl" LIKE $3 OR bt."receiptUrl" LIKE $4)
-       UNION ALL
-       SELECT 1 AS found FROM chatbot_payment_requests cpr
-       JOIN stores s ON s.id = cpr."storeId"
-       WHERE (s."userId" = $1 OR s."userId" = $2)
-         AND (cpr."receiptUrl" LIKE $3 OR cpr."receiptUrl" LIKE $4)
        LIMIT 1`,
       uid1,
       uid2,

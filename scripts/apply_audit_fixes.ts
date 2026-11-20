@@ -607,7 +607,7 @@ async function run() {
         SET badge = COALESCE(v_badge, badge),
             title = COALESCE(p_title, title),
             description = COALESCE(p_description, description),
-            "targetAudience" = COALESCE(p_target_audience::"NewsTargetAudience", "targetAudience"),
+            "targetAudience" = COALESCE(NULLIF(TRIM(p_target_audience), ''), "targetAudience"),
             "isPublished" = COALESCE(p_is_published, "isPublished"),
             "updatedAt" = NOW()
         WHERE id = p_news_id;
@@ -621,7 +621,7 @@ async function run() {
           TO_CHAR(NOW(), 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
           p_title,
           p_description,
-          COALESCE(p_target_audience::"NewsTargetAudience", 'todos'::"NewsTargetAudience"),
+          COALESCE(NULLIF(TRIM(p_target_audience), ''), 'todos'),
           COALESCE(p_is_published, true),
           v_admin_id,
           NOW(),

@@ -811,8 +811,8 @@ export function redactStorageKeyForLog(keyOrUrl: string | null | undefined): str
 }
 
 /**
- * Validates that a URL saved to balance_transactions.receiptUrl, chatbot_payment_requests.receiptUrl,
- * or chatbot_messages.mediaUrl uses the authenticated private proxy format.
+ * Validates that a URL saved to balance_transactions.receiptUrl or chatbot_messages.mediaUrl
+ * uses the authenticated private proxy format.
  */
 export function isValidPrivateMediaUrl(url: string | null | undefined): boolean {
   if (!url || typeof url !== 'string') return false;

@@ -5,6 +5,28 @@ export const updateStoreSettingsRequestSchema = z.object({
   settings: z.record(z.string(), z.any()),
 });
 
+export const updateWorkspaceSettingsRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1, 'Faltan parámetros requeridos'),
+  moduleMayoristas: z.boolean().optional(),
+  moduleAsesores: z.boolean().optional(),
+  notifySoundEnabled: z.boolean().optional(),
+  notifyEmailNewOrder: z.boolean().optional(),
+  notifyEmailLowStock: z.boolean().optional(),
+  notifyEmailDailySummary: z.boolean().optional(),
+  notifyRecipientEmails: z.array(z.string()).optional(),
+  metricsConfigJson: z.any().optional(),
+  members: z.array(z.record(z.string(), z.any())).optional(),
+  mayaNumbers: z.array(z.record(z.string(), z.any())).optional(),
+  billingCards: z.array(z.record(z.string(), z.any())).optional(),
+  apiKeys: z.array(z.record(z.string(), z.any())).optional(),
+  integrations: z.array(z.record(z.string(), z.any())).optional(),
+});
+
+export const markStoreNewsSeenRequestSchema = z.object({
+  storeSlug: z.string().trim().min(1, 'Faltan parámetros requeridos'),
+  seenAt: z.string().optional().nullable(),
+});
+
 export const storeSettingsGetSummaryToolArgsSchema = z.object({});
 
 export const storeSettingsUpdateProfileToolArgsSchema = z.object({

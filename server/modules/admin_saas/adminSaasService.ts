@@ -366,7 +366,11 @@ export async function deleteAdminNews(
 
 export async function getAdminSaasMetrics(
   prisma: PrismaClient,
-  isStoreAdminSuspended: (store: { isDisabled?: boolean | null; disabledReason?: string | null }) => boolean
+  isStoreAdminSuspended: (store: {
+    isDisabled?: boolean | null;
+    disabledReason?: string | null;
+    suspensionReason?: string | null;
+  }) => boolean
 ) {
   const now = new Date();
   const limaParts = new Intl.DateTimeFormat('en-CA', {
@@ -550,7 +554,11 @@ export async function listAdminStores(
   params: {
     q?: string;
     filter?: string;
-    isStoreAdminSuspended: (store: { isDisabled?: boolean | null; disabledReason?: string | null }) => boolean;
+    isStoreAdminSuspended: (store: {
+      isDisabled?: boolean | null;
+      disabledReason?: string | null;
+      suspensionReason?: string | null;
+    }) => boolean;
   }
 ) {
   const search = String(params.q || '').trim().toLowerCase();
@@ -597,6 +605,7 @@ export async function listAdminStores(
       balance: Number(st.balance) || 0,
       isDisabled: Boolean(st.isDisabled),
       disabledReason: st.disabledReason || '',
+      suspensionReason: st.suspensionReason || null,
       adminNotes: st.adminNotes || '',
       planName: rawPlanName,
       planKey,
@@ -861,9 +870,6 @@ export async function deleteAdminStore(
   for (const t of store.transactions) {
     if (t.receiptUrl) rawUrls.push(t.receiptUrl);
   }
-  for (const reqPay of store.chatbotPaymentRequests) {
-    if (reqPay.receiptUrl) rawUrls.push(reqPay.receiptUrl);
-  }
   const storeChatbotMedia = await findChatbotMessagesMediaByStore(prisma, store.id);
   for (const cm of storeChatbotMedia) {
     if (cm.mediaUrl) rawUrls.push(cm.mediaUrl);
@@ -890,7 +896,7 @@ export async function deleteAdminStore(
 
   let urlsToDelete = uniqueCandidateUrls;
   if (uniqueCandidateUrls.length > 0) {
-    const [otherStores, otherProducts, otherTxs, otherChatbotReceipts, otherChatbotMedia] =
+    const [otherStores, otherProducts, otherTxs, otherChatbotMedia] =
       await findSharedUrlsAcrossOtherStores(prisma, store.id, uniqueCandidateUrls);
 
     const sharedUrls = new Set<string>();
@@ -906,9 +912,6 @@ export async function deleteAdminStore(
     }
     for (const ot of otherTxs) {
       if (ot.receiptUrl) sharedUrls.add(ot.receiptUrl.trim());
-    }
-    for (const ocr of otherChatbotReceipts) {
-      if (ocr.receiptUrl) sharedUrls.add(ocr.receiptUrl.trim());
     }
     for (const ocm of otherChatbotMedia) {
       if (ocm.mediaUrl) sharedUrls.add(ocm.mediaUrl.trim());

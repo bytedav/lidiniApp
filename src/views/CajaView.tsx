@@ -156,10 +156,10 @@ function isProductStockTracked(p: Product): boolean {
 }
 
 // Regla de variantes en Productos + DB:
-// - hasStock = false OR stockQuantity == null => ILIMITADO
-// - hasStock = true y stockQuantity definido => controla stock (0 = Agotado)
+// - manageStock = false OR stockQuantity == null => ILIMITADO
+// - manageStock = true y stockQuantity definido => controla stock (0 = Agotado)
 function isOptionStockTracked(opt: ProductVariantOption): boolean {
-  return Boolean(opt.hasStock) && typeof opt.stockQuantity === 'number' && Number.isFinite(opt.stockQuantity);
+  return Boolean(opt.manageStock ?? opt.hasStock) && typeof opt.stockQuantity === 'number' && Number.isFinite(opt.stockQuantity);
 }
 
 function getCartUsageMaps(items: CajaCartItem[], excludeKey?: string) {

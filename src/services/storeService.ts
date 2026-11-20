@@ -945,6 +945,18 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     highlightMessage: storeRow.highlightMessage ?? '',
     isDisabled: storeRow.isDisabled ?? false,
     disabledReason: storeRow.disabledReason ?? '',
+    suspensionReason: storeRow.suspensionReason ?? null,
+    showCampaignsModule: storeRow.showCampaignsModule ?? true,
+    showMiWebModule: storeRow.showMiWebModule ?? true,
+    moduleMayoristas: Boolean(storeRow.moduleMayoristas),
+    moduleAsesores: Boolean(storeRow.moduleAsesores),
+    notifySoundEnabled: storeRow.notifySoundEnabled !== undefined ? Boolean(storeRow.notifySoundEnabled) : true,
+    notifyEmailNewOrder: storeRow.notifyEmailNewOrder !== undefined ? Boolean(storeRow.notifyEmailNewOrder) : true,
+    notifyEmailLowStock: storeRow.notifyEmailLowStock !== undefined ? Boolean(storeRow.notifyEmailLowStock) : true,
+    notifyEmailDailySummary: Boolean(storeRow.notifyEmailDailySummary),
+    notifyRecipientEmails: Array.isArray(storeRow.notifyRecipientEmails) ? storeRow.notifyRecipientEmails : [],
+    metricsConfigJson: storeRow.metricsConfigJson ?? null,
+    lastSeenNewsAt: storeRow.lastSeenNewsAt ?? null,
     cajaAskName: storeRow.cajaAskName !== undefined ? Boolean(storeRow.cajaAskName) : true,
     cajaAskEmail: Boolean(storeRow.cajaAskEmail),
     cajaAskNote: Boolean(storeRow.cajaAskNote),
@@ -1002,6 +1014,11 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
         }))
       : [],
     promotions: Array.isArray(storeRow.promotions) ? storeRow.promotions : [],
+    members: Array.isArray(storeRow.members) ? storeRow.members : undefined,
+    mayaNumbers: Array.isArray(storeRow.mayaNumbers) ? storeRow.mayaNumbers : undefined,
+    billingCards: Array.isArray(storeRow.billingCards) ? storeRow.billingCards : undefined,
+    apiKeys: Array.isArray(storeRow.apiKeys) ? storeRow.apiKeys : undefined,
+    integrations: Array.isArray(storeRow.integrations) ? storeRow.integrations : undefined,
     transactions: [],
     links: [],
   };
@@ -1047,16 +1064,28 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       selectionType: (v.selectionType as any) || 'una',
       minSelections: v.minSelections ?? undefined,
       maxSelections: v.maxSelections ?? undefined,
-      options: (v.options || []).map((opt: any) => ({
-        id: opt.id,
-        name: opt.name,
-        price: Number(opt.price) || 0,
-        hasStock: opt.hasStock ?? false,
-        stockQuantity: opt.stockQuantity ?? undefined,
-        visible: opt.visible ?? true,
-        sku: opt.sku || undefined,
-        barcode: opt.barcode || undefined,
-      })),
+      options: (v.options || []).map((opt: any) => {
+        const manageStock =
+          opt.manageStock !== undefined
+            ? Boolean(opt.manageStock)
+            : Boolean(opt.hasStock) && typeof opt.stockQuantity === 'number';
+        const hasStock = manageStock
+          ? typeof opt.stockQuantity === 'number'
+            ? opt.stockQuantity > 0
+            : opt.hasStock ?? true
+          : opt.hasStock ?? true;
+        return {
+          id: opt.id,
+          name: opt.name,
+          price: Number(opt.price) || 0,
+          hasStock,
+          manageStock,
+          stockQuantity: opt.stockQuantity ?? undefined,
+          visible: opt.visible ?? true,
+          sku: opt.sku || undefined,
+          barcode: opt.barcode || undefined,
+        };
+      }),
     })),
     weight: p.weight || undefined,
     depth: p.depth || undefined,
@@ -1254,24 +1283,14 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     if (data) {
       storeRow = data;
     } else {
-      const { data: storeByName } = await supabase
-        .from('stores')
+      const { data: pubData } = await supabase
+        .from('public_stores')
         .select('*')
-        .ilike('businessName', cleanSlug)
+        .eq('username', cleanSlug)
         .maybeSingle();
 
-      if (storeByName) {
-        storeRow = storeByName;
-      } else {
-        const { data: pubData } = await supabase
-          .from('public_stores')
-          .select('*')
-          .eq('username', cleanSlug)
-          .maybeSingle();
-
-        if (pubData) {
-          storeRow = pubData;
-        }
+      if (pubData) {
+        storeRow = pubData;
       }
     }
   } catch (err) {
@@ -1375,16 +1394,28 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
             selectionType: (v.selectionType as 'una' | 'ilimitadas' | 'definir') || 'una',
             minSelections: v.minSelections ?? undefined,
             maxSelections: v.maxSelections ?? undefined,
-            options: (v.product_variant_options || []).map((opt: any) => ({
-              id: opt.id,
-              name: opt.name,
-              price: Number(opt.price) || 0,
-              hasStock: opt.hasStock ?? false,
-              stockQuantity: opt.stockQuantity ?? undefined,
-              visible: opt.visible ?? true,
-              sku: opt.sku || undefined,
-              barcode: opt.barcode || undefined,
-            })),
+            options: (v.product_variant_options || []).map((opt: any) => {
+              const manageStock =
+                opt.manageStock !== undefined
+                  ? Boolean(opt.manageStock)
+                  : Boolean(opt.hasStock) && typeof opt.stockQuantity === 'number';
+              const hasStock = manageStock
+                ? typeof opt.stockQuantity === 'number'
+                  ? opt.stockQuantity > 0
+                  : opt.hasStock ?? true
+                : opt.hasStock ?? true;
+              return {
+                id: opt.id,
+                name: opt.name,
+                price: Number(opt.price) || 0,
+                hasStock,
+                manageStock,
+                stockQuantity: opt.stockQuantity ?? undefined,
+                visible: opt.visible ?? true,
+                sku: opt.sku || undefined,
+                barcode: opt.barcode || undefined,
+              };
+            }),
           })),
           weight: p.weight || undefined,
           depth: p.depth || undefined,
@@ -1854,14 +1885,6 @@ export async function syncStoreSettingsToSupabase(
         .maybeSingle();
       if (byUsername?.id) {
         store = byUsername;
-      } else {
-        const { data: byName } = await supabase
-          .from('stores')
-          .select('id, userId')
-          .ilike('businessName', currentSlug)
-          .limit(1)
-          .maybeSingle();
-        if (byName?.id) store = byName;
       }
 
       if (!store?.id) {
@@ -2170,14 +2193,6 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
         .limit(1)
         .maybeSingle();
       if (direct?.id) return cacheStoreRecord(direct);
-
-      const { data: byName } = await supabase
-        .from('stores')
-        .select('id, userId, username, balance')
-        .ilike('businessName', clean)
-        .limit(1)
-        .maybeSingle();
-      if (byName?.id) return cacheStoreRecord(byName);
 
       const { data: pubStore } = await supabase
         .from('public_stores')
@@ -2548,14 +2563,16 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
           await Promise.all(
             v.options.map((opt, oIdx) => {
               const optId = opt.id || `opt_${nowTs}_${vIdx}_${oIdx}`;
-              const optHasStk = opt.hasStock ?? false;
+              const tracksOptStock = Boolean(opt.manageStock ?? (opt.hasStock && typeof opt.stockQuantity === 'number'));
+              const optQty = tracksOptStock && typeof opt.stockQuantity === 'number' ? opt.stockQuantity : null;
               return supabase.from('product_variant_options').upsert({
                 id: optId,
                 variantId: vId,
                 name: opt.name,
                 price: opt.price || 0,
-                hasStock: optHasStk,
-                stockQuantity: optHasStk ? (opt.stockQuantity ?? null) : null,
+                manageStock: tracksOptStock,
+                hasStock: tracksOptStock ? (optQty !== null ? optQty > 0 : true) : true,
+                stockQuantity: optQty,
                 visible: opt.visible ?? true,
                 sku: typeof opt.sku === 'string' && opt.sku.trim() ? opt.sku.trim() : null,
                 barcode: typeof opt.barcode === 'string' && opt.barcode.trim() ? opt.barcode.trim() : null,
@@ -4158,3 +4175,94 @@ export async function saveCajaCustomerToDB(
     return { success: false, error: err?.message || 'Error guardando clienta en la base de datos.' };
   }
 }
+
+export async function saveWorkspaceSettingsToBackend(
+  storeSlug: string,
+  payload: Record<string, any>
+): Promise<{ success: boolean; error?: string }> {
+  const cleanSlug = (storeSlug || '').toLowerCase().trim();
+  if (!cleanSlug || cleanSlug === 'default') return { success: false, error: 'Store inválido' };
+  try {
+    let authHeader = await getClientAuthHeader();
+    let res = await fetch('/api/store/workspace-settings', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { Authorization: authHeader } : {}),
+      },
+      body: JSON.stringify({ storeSlug: cleanSlug, ...payload }),
+    });
+    if (res.status === 401) {
+      const refreshed = await refreshClientSessionToken();
+      if (refreshed && refreshed !== authHeader) {
+        authHeader = refreshed;
+        res = await fetch('/api/store/workspace-settings', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: refreshed,
+          },
+          body: JSON.stringify({ storeSlug: cleanSlug, ...payload }),
+        });
+      }
+    }
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { success: false, error: json?.error || `Error (${res.status})` };
+    }
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error guardando workspace settings' };
+  }
+}
+
+export async function markStoreNewsSeenInBackend(
+  storeSlug: string,
+  seenAt?: string
+): Promise<{ success: boolean; lastSeenNewsAt?: string; error?: string }> {
+  const cleanSlug = (storeSlug || '').toLowerCase().trim();
+  if (!cleanSlug) return { success: false, error: 'Store inválido' };
+  try {
+    let authHeader = await getClientAuthHeader();
+    let res = await fetch('/api/store/news-seen', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authHeader ? { Authorization: authHeader } : {}),
+      },
+      body: JSON.stringify({
+        storeSlug: cleanSlug,
+        seenAt: seenAt || new Date().toISOString(),
+      }),
+    });
+    if (res.status === 401) {
+      const refreshed = await refreshClientSessionToken();
+      if (refreshed && refreshed !== authHeader) {
+        authHeader = refreshed;
+        res = await fetch('/api/store/news-seen', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: refreshed,
+          },
+          body: JSON.stringify({
+            storeSlug: cleanSlug,
+            seenAt: seenAt || new Date().toISOString(),
+          }),
+        });
+      }
+    }
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { success: false, error: json?.error || `Error (${res.status})` };
+    }
+    return { success: true, lastSeenNewsAt: json?.lastSeenNewsAt };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error marcando novedades vistas' };
+  }
+}
+

@@ -119,15 +119,24 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     })
   );
 
+  const reloadBiz = () =>
+    loadWorkspaceConfig(settings.username, {
+      storeName: settings.businessName,
+      email: settings.email,
+      phone: settings.whatsappNumber || settings.personalPhone,
+      country: settings.country,
+    });
+
   useEffect(() => {
-    setWsBundle(
-      loadWorkspaceConfig(settings.username, {
-        storeName: settings.businessName,
-        email: settings.email,
-        phone: settings.whatsappNumber || settings.personalPhone,
-        country: settings.country,
-      })
-    );
+    setWsBundle(reloadBiz());
+    const onWsChanged = (e: Event) => {
+      const section = (e as CustomEvent)?.detail?.section;
+      if (section === 'workspaceHydration' || section === 'serverHydration') {
+        setWsBundle(reloadBiz());
+      }
+    };
+    window.addEventListener('lidini:workspace-cfg-changed', onWsChanged);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', onWsChanged);
   }, [settings.username, settings.businessName, settings.email]);
 
   const biz: BusinessWorkspaceConfig = wsBundle.business;
@@ -188,6 +197,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   const [newKeyName, setNewKeyName] = useState('');
   const [newKeyScope, setNewKeyScope] = useState<BusinessApiKeyItem['scope']>('Lectura y escritura');
   const [revealedKeyIds, setRevealedKeyIds] = useState<Record<string, boolean>>({});
+  const [sessionPlaintextKeys, setSessionPlaintextKeys] = useState<Record<string, string>>({});
   const [apiDocsModalOpen, setApiDocsModalOpen] = useState(false);
 
   const tabs: Array<{ id: BusinessConfigTabId; label: string }> = [
@@ -298,21 +308,25 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     const name = newKeyName.trim() || 'Integración principal';
     const rand = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
     const full = `ldn_live_${rand}`;
+    const maskedPreview = `${full.slice(0, 12)}...${full.slice(-4)}`;
+    const newId = `key-${Date.now()}`;
     const item: BusinessApiKeyItem = {
-      id: `key-${Date.now()}`,
+      id: newId,
       name,
-      prefix: full.slice(0, 14),
-      secretPreview: full,
+      prefix: full.slice(0, 12),
+      secretPreview: maskedPreview,
+      rawKey: full,
       scope: newKeyScope,
       createdAt: new Date().toLocaleDateString('es-PE'),
       lastUsedAt: 'Sin uso aún',
       active: true,
     };
+    setSessionPlaintextKeys((prev) => ({ ...prev, [newId]: full }));
     updateBusiness({ apiKeys: [item, ...biz.apiKeys] });
-    setRevealedKeyIds((prev) => ({ ...prev, [item.id]: true }));
+    setRevealedKeyIds((prev) => ({ ...prev, [newId]: true }));
     setNewKeyName('');
     setCreateKeyModalOpen(false);
-    notifyAction('Clave API creada', 'success');
+    notifyAction('Clave API creada. Guárdala ahora, no se volverá a mostrar completa.', 'success');
   };
 
   return (
@@ -1148,7 +1162,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                         </span>
                       </div>
                       <p className="text-[12px] font-mono text-slate-600 break-all">
-                        {revealed ? k.secretPreview : `${k.prefix}••••••••••••••••`}
+                        {revealed
+                          ? sessionPlaintextKeys[k.id] || k.secretPreview
+                          : `${k.prefix}••••••••••••••••`}
                       </p>
                       <p className="text-[11px] text-slate-400">
                         Creada: {k.createdAt} · Último uso: {k.lastUsedAt}
@@ -1169,8 +1185,12 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          navigator.clipboard?.writeText(k.secretPreview);
-                          notifyAction('API Key copiada', 'success');
+                          const toCopy = sessionPlaintextKeys[k.id] || k.secretPreview;
+                          navigator.clipboard?.writeText(toCopy);
+                          notifyAction(
+                            sessionPlaintextKeys[k.id] ? 'API Key copiada' : 'Vista previa copiada',
+                            'success'
+                          );
                         }}
                         className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                         title="Copiar"

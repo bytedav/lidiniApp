@@ -134,7 +134,7 @@ export async function resolveStorePlanSnapshot(
     }
   }
 
-  const [sub, chatbotCfg, saasCfg] = await Promise.all([
+  const [sub, storeFlags, chatbotCfg, saasCfg] = await Promise.all([
     prisma.subscription.findUnique({
       where: { storeId },
       include: {
@@ -149,12 +149,17 @@ export async function resolveStorePlanSnapshot(
         },
       },
     }),
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: {
+        showCampaignsModule: true,
+        showMiWebModule: true,
+      },
+    }),
     prisma.chatbotConfig.findUnique({
       where: { storeId },
       select: {
         sellerActive: true,
-        showCampaignsModule: true,
-        showMiWebModule: true,
       },
     }),
     prisma.saasSetting.findUnique({
@@ -218,8 +223,8 @@ export async function resolveStorePlanSnapshot(
     planFeatures: resolvedFeatures,
     storeToggles: {
       sellerActive: chatbotCfg?.sellerActive ?? DEFAULT_STORE_TOGGLES.sellerActive,
-      showCampaignsModule: chatbotCfg?.showCampaignsModule ?? DEFAULT_STORE_TOGGLES.showCampaignsModule,
-      showMiWebModule: chatbotCfg?.showMiWebModule ?? DEFAULT_STORE_TOGGLES.showMiWebModule,
+      showCampaignsModule: storeFlags?.showCampaignsModule ?? DEFAULT_STORE_TOGGLES.showCampaignsModule,
+      showMiWebModule: storeFlags?.showMiWebModule ?? DEFAULT_STORE_TOGGLES.showMiWebModule,
     },
     saasFlags: extractSaasModuleFlags(saasCfg),
   };

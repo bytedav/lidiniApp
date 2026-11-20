@@ -306,7 +306,6 @@ export interface BrokenDbMediaRef {
     | 'stores'
     | 'products'
     | 'balance_transactions'
-    | 'chatbot_payment_requests'
     | 'chatbot_messages'
     | 'store_payment_configs';
   recordId: string;
@@ -428,7 +427,7 @@ export async function runR2AndMediaAudit(
   }
 
   // 1. Collect all DB media references
-  const [stores, products, transactions, paymentRequests, chatbotMessages, paymentConfigs] = await Promise.all([
+  const [stores, products, transactions, chatbotMessages, paymentConfigs] = await Promise.all([
     deps.prisma.store.findMany({
       select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
     }),
@@ -436,10 +435,6 @@ export async function runR2AndMediaAudit(
       select: { id: true, images: true },
     }),
     deps.prisma.balanceTransaction.findMany({
-      where: { receiptUrl: { not: null } },
-      select: { id: true, receiptUrl: true },
-    }),
-    deps.prisma.chatbotPaymentRequest.findMany({
       where: { receiptUrl: { not: null } },
       select: { id: true, receiptUrl: true },
     }),
@@ -528,10 +523,6 @@ export async function runR2AndMediaAudit(
 
   for (const tx of transactions) {
     if (tx.receiptUrl) registerUrl('balance_transactions', tx.id, 'receiptUrl', tx.receiptUrl);
-  }
-
-  for (const pr of paymentRequests) {
-    if (pr.receiptUrl) registerUrl('chatbot_payment_requests', pr.id, 'receiptUrl', pr.receiptUrl);
   }
 
   for (const cm of chatbotMessages) {
@@ -951,17 +942,6 @@ export async function runR2AndMediaAudit(
       }
     }
 
-    for (const pr of paymentRequests) {
-      if (pr.receiptUrl && brokenDbUrlSetByRecord.has(`chatbot_payment_requests:${pr.id}:receiptUrl`)) {
-        await deps.prisma.chatbotPaymentRequest.update({
-          where: { id: pr.id },
-          data: { receiptUrl: null },
-        });
-        report.summary.dbRecordsCleaned += 1;
-        report.summary.dbMediaEntriesRemoved += 1;
-      }
-    }
-
     for (const cm of chatbotMessages) {
       if (cm.mediaUrl && brokenDbUrlSetByRecord.has(`chatbot_messages:${cm.id}:mediaUrl`)) {
         await deps.prisma.chatbotMessage.update({
@@ -1016,7 +996,6 @@ export interface DbOrphansAuditReport {
     orphanStoresWithoutUser: number;
     orphanChatbotMessages: number;
     orphanChatbotConversations: number;
-    orphanChatbotPaymentRequests: number;
     orphanChatbotConfigs: number;
     orphanStoreVisits: number;
     orphanOrderItems: number;
@@ -1043,7 +1022,6 @@ export interface DbOrphansAuditReport {
     brokenFkOrdersConversation: number;
     brokenFkOrdersPromotion: number;
     brokenFkTransactionsAdmin: number;
-    brokenFkChatbotPaymentsReviewer: number;
     brokenFkNewsAuthor: number;
     brokenFkFeedbacksUser: number;
     brokenFkAuditLogsAdmin: number;
@@ -1116,7 +1094,6 @@ export async function runDatabaseOrphansAudit(
       orphanStoresWithoutUser: 0,
       orphanChatbotMessages: 0,
       orphanChatbotConversations: 0,
-      orphanChatbotPaymentRequests: 0,
       orphanChatbotConfigs: 0,
       orphanStoreVisits: 0,
       orphanOrderItems: 0,
@@ -1143,7 +1120,6 @@ export async function runDatabaseOrphansAudit(
       brokenFkOrdersConversation: 0,
       brokenFkOrdersPromotion: 0,
       brokenFkTransactionsAdmin: 0,
-      brokenFkChatbotPaymentsReviewer: 0,
       brokenFkNewsAuthor: 0,
       brokenFkFeedbacksUser: 0,
       brokenFkAuditLogsAdmin: 0,
@@ -1210,7 +1186,6 @@ export async function runDatabaseOrphansAudit(
   const [
     cChatMsgs,
     cChatConvs,
-    cChatPays,
     cChatCfgs,
     cVisits,
     cOrderItems,
@@ -1235,7 +1210,6 @@ export async function runDatabaseOrphansAudit(
     fkOrdConv,
     fkOrdPromo,
     fkTxAdm,
-    fkCpRev,
     fkNewsAuth,
     fkFbUser,
     fkAuditAdm,
@@ -1250,11 +1224,6 @@ export async function runDatabaseOrphansAudit(
     countSql(
       deps.prisma,
       `SELECT COUNT(*)::bigint AS cnt FROM public.chatbot_conversations cc WHERE ${remainingStoreCheck('cc')}`,
-      ...paramArr
-    ),
-    countSql(
-      deps.prisma,
-      `SELECT COUNT(*)::bigint AS cnt FROM public.chatbot_payment_requests cpr WHERE ${remainingStoreCheck('cpr')}`,
       ...paramArr
     ),
     countSql(
@@ -1432,14 +1401,6 @@ export async function runDatabaseOrphansAudit(
     ),
     countSql(
       deps.prisma,
-      `SELECT COUNT(*)::bigint AS cnt FROM public.chatbot_payment_requests cpr
-       WHERE cpr."reviewedByUserId" IS NOT NULL
-         AND NOT (${remainingStoreCheck('cpr')})
-         AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = cpr."reviewedByUserId")`,
-      ...paramArr
-    ),
-    countSql(
-      deps.prisma,
       `SELECT COUNT(*)::bigint AS cnt FROM public.news n
        WHERE n."authorId" IS NOT NULL
          AND n."storeId" IS NULL
@@ -1463,7 +1424,6 @@ export async function runDatabaseOrphansAudit(
 
   report.counts.orphanChatbotMessages = cChatMsgs;
   report.counts.orphanChatbotConversations = cChatConvs;
-  report.counts.orphanChatbotPaymentRequests = cChatPays;
   report.counts.orphanChatbotConfigs = cChatCfgs;
   report.counts.orphanStoreVisits = cVisits;
   report.counts.orphanOrderItems = cOrderItems;
@@ -1489,7 +1449,6 @@ export async function runDatabaseOrphansAudit(
   report.counts.brokenFkOrdersConversation = fkOrdConv;
   report.counts.brokenFkOrdersPromotion = fkOrdPromo;
   report.counts.brokenFkTransactionsAdmin = fkTxAdm;
-  report.counts.brokenFkChatbotPaymentsReviewer = fkCpRev;
   report.counts.brokenFkNewsAuthor = fkNewsAuth;
   report.counts.brokenFkFeedbacksUser = fkFbUser;
   report.counts.brokenFkAuditLogsAdmin = fkAuditAdm;
@@ -1557,7 +1516,6 @@ export async function runDatabaseOrphansAudit(
     report.counts.orphanStoresWithoutUser +
     report.counts.orphanChatbotMessages +
     report.counts.orphanChatbotConversations +
-    report.counts.orphanChatbotPaymentRequests +
     report.counts.orphanChatbotConfigs +
     report.counts.orphanStoreVisits +
     report.counts.orphanOrderItems +
@@ -1581,7 +1539,7 @@ export async function runDatabaseOrphansAudit(
     report.counts.orphanAuthUsers;
 
   report.counts.totalBrokenFkFixes =
-    fkProdCat + fkOiProd + fkOrdConv + fkOrdPromo + fkTxAdm + fkCpRev + fkNewsAuth + fkFbUser + fkAuditAdm;
+    fkProdCat + fkOiProd + fkOrdConv + fkOrdPromo + fkTxAdm + fkNewsAuth + fkFbUser + fkAuditAdm;
 
   if (dryRun) {
     return report;
@@ -1616,7 +1574,7 @@ export async function runDatabaseOrphansAudit(
     }
   }
 
-  const [orphanProdImgs, orphanTxUrls, orphanCpUrls, orphanChatUrls, orphanQrConfigs] = await Promise.all([
+  const [orphanProdImgs, orphanTxUrls, orphanChatUrls, orphanQrConfigs] = await Promise.all([
     deps.prisma.$queryRawUnsafe<Array<{ images: string[] }>>(
       `SELECT p.images FROM public.products p WHERE ${remainingStoreCheck('p')}`,
       ...paramArr
@@ -1624,11 +1582,6 @@ export async function runDatabaseOrphansAudit(
     deps.prisma.$queryRawUnsafe<Array<{ receiptUrl: string }>>(
       `SELECT bt."receiptUrl" FROM public.balance_transactions bt
        WHERE bt."receiptUrl" IS NOT NULL AND ${remainingStoreCheck('bt')}`,
-      ...paramArr
-    ),
-    deps.prisma.$queryRawUnsafe<Array<{ receiptUrl: string }>>(
-      `SELECT cpr."receiptUrl" FROM public.chatbot_payment_requests cpr
-       WHERE cpr."receiptUrl" IS NOT NULL AND ${remainingStoreCheck('cpr')}`,
       ...paramArr
     ),
     deps.prisma.$queryRawUnsafe<Array<{ mediaUrl: string }>>(
@@ -1650,7 +1603,6 @@ export async function runDatabaseOrphansAudit(
     }
   }
   for (const r of orphanTxUrls) if (r.receiptUrl) mediaCandidateSet.add(r.receiptUrl.trim());
-  for (const r of orphanCpUrls) if (r.receiptUrl) mediaCandidateSet.add(r.receiptUrl.trim());
   for (const r of orphanChatUrls) if (r.mediaUrl) mediaCandidateSet.add(r.mediaUrl.trim());
   for (const r of orphanQrConfigs) {
     for (const qr of r.qrImages || []) {
@@ -1750,10 +1702,6 @@ export async function runDatabaseOrphansAudit(
 
       rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.chatbot_conversations cc WHERE ${remainingStoreCheck('cc')}`,
-        ...paramArr
-      );
-      rowsDeleted += await tx.$executeRawUnsafe(
-        `DELETE FROM public.chatbot_payment_requests cpr WHERE ${remainingStoreCheck('cpr')}`,
         ...paramArr
       );
       rowsDeleted += await tx.$executeRawUnsafe(
@@ -1968,6 +1916,32 @@ export async function runDatabaseOrphansAudit(
         ...paramArr
       );
 
+      // Workspace persistence & push subscriptions belonging to deleted/orphan stores
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_members sm WHERE ${remainingStoreCheck('sm')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_maya_numbers smn WHERE ${remainingStoreCheck('smn')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_billing_cards sbc WHERE ${remainingStoreCheck('sbc')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_api_keys sak WHERE ${remainingStoreCheck('sak')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.store_integrations si WHERE ${remainingStoreCheck('si')}`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.push_subscriptions ps WHERE ${remainingStoreCheck('ps')}`,
+        ...paramArr
+      );
+
       // Delete soft-deleted and ownerless stores
       if (purgeStoreIds.length > 0) {
         rowsDeleted += await tx.$executeRawUnsafe(
@@ -1980,10 +1954,6 @@ export async function runDatabaseOrphansAudit(
       if (orphanUserIds.length > 0) {
         await tx.$executeRawUnsafe(
           `UPDATE public.balance_transactions SET "adminUserId" = NULL WHERE "adminUserId" = ANY($1::text[])`,
-          orphanUserIds
-        );
-        await tx.$executeRawUnsafe(
-          `UPDATE public.chatbot_payment_requests SET "reviewedByUserId" = NULL WHERE "reviewedByUserId" = ANY($1::text[])`,
           orphanUserIds
         );
         await tx.$executeRawUnsafe(
@@ -2027,11 +1997,6 @@ export async function runDatabaseOrphansAudit(
          WHERE bt."adminUserId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = bt."adminUserId")`
       );
       fkPointersRepaired += await tx.$executeRawUnsafe(
-        `UPDATE public.chatbot_payment_requests cpr
-         SET "reviewedByUserId" = NULL
-         WHERE cpr."reviewedByUserId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = cpr."reviewedByUserId")`
-      );
-      fkPointersRepaired += await tx.$executeRawUnsafe(
         `UPDATE public.news n
          SET "authorId" = NULL
          WHERE n."authorId" IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id = n."authorId")`
@@ -2071,7 +2036,7 @@ export async function runDatabaseOrphansAudit(
 
   // 5. Cleanup storage media belonging to deleted orphan rows (only if not referenced by any remaining row)
   if (candidateMediaUrls.length > 0 && deps.deleteStorageUrl) {
-    const [keptStores, keptProducts, keptTxs, keptPayReqs, keptChatMsgs, keptPayConfigs] = await Promise.all([
+    const [keptStores, keptProducts, keptTxs, keptChatMsgs, keptPayConfigs] = await Promise.all([
       deps.prisma.store.findMany({
         where: {
           OR: [
@@ -2087,10 +2052,6 @@ export async function runDatabaseOrphansAudit(
         select: { images: true },
       }),
       deps.prisma.balanceTransaction.findMany({
-        where: { receiptUrl: { in: candidateMediaUrls } },
-        select: { receiptUrl: true },
-      }),
-      deps.prisma.chatbotPaymentRequest.findMany({
         where: { receiptUrl: { in: candidateMediaUrls } },
         select: { receiptUrl: true },
       }),
@@ -2114,7 +2075,6 @@ export async function runDatabaseOrphansAudit(
       for (const img of p.images || []) if (img) stillReferenced.add(img.trim());
     }
     for (const t of keptTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
-    for (const pr of keptPayReqs) if (pr.receiptUrl) stillReferenced.add(pr.receiptUrl.trim());
     for (const cm of keptChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
     for (const pc of keptPayConfigs) {
       for (const qr of pc.qrImages || []) if (qr) stillReferenced.add(qr.trim());

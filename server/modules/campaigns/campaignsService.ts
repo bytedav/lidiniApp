@@ -253,10 +253,17 @@ export async function ensureStoreCampaignDefaults(prisma: PrismaClient, storeId:
 
 export async function getCampaignsDashboardPayload(prisma: PrismaClient, storeId: string) {
   await ensureStoreCampaignDefaults(prisma, storeId);
-  const chatbotCfg = await getOrCreateChatbotConfig(prisma, storeId);
+  const [chatbotCfg, storeFlags, dashboardRecords] = await Promise.all([
+    getOrCreateChatbotConfig(prisma, storeId),
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: { showCampaignsModule: true, showMiWebModule: true },
+    }),
+    fetchCampaignsDashboardRecords(prisma, storeId),
+  ]);
 
   const [campaigns, templates, customColumns, segments, optInCount, totalCustomers] =
-    await fetchCampaignsDashboardRecords(prisma, storeId);
+    dashboardRecords;
 
   return {
     campaigns: campaigns.map(serializeCampaign),
@@ -281,18 +288,24 @@ export async function getCampaignsDashboardPayload(prisma: PrismaClient, storeId
     },
     teamModules: {
       sellerActive: chatbotCfg.sellerActive,
-      showCampaignsModule: chatbotCfg.showCampaignsModule,
-      showMiWebModule: chatbotCfg.showMiWebModule,
+      showCampaignsModule: storeFlags?.showCampaignsModule ?? true,
+      showMiWebModule: storeFlags?.showMiWebModule ?? true,
     },
   };
 }
 
 export async function getTeamModulesState(prisma: PrismaClient, storeId: string) {
-  const cfg = await getOrCreateChatbotConfig(prisma, storeId);
+  const [cfg, storeFlags] = await Promise.all([
+    getOrCreateChatbotConfig(prisma, storeId),
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: { showCampaignsModule: true, showMiWebModule: true },
+    }),
+  ]);
   return {
     sellerActive: cfg.sellerActive,
-    showCampaignsModule: cfg.showCampaignsModule,
-    showMiWebModule: cfg.showMiWebModule,
+    showCampaignsModule: storeFlags?.showCampaignsModule ?? true,
+    showMiWebModule: storeFlags?.showMiWebModule ?? true,
   };
 }
 
@@ -306,20 +319,38 @@ export async function updateTeamModulesState(
   },
   actor = 'owner'
 ) {
-  const cfg = await getOrCreateChatbotConfig(prisma, storeId);
-  const updated = await updateChatbotConfig(prisma, storeId, {
-    ...(typeof patch.sellerActive === 'boolean' ? { sellerActive: patch.sellerActive } : {}),
-    ...(typeof patch.showCampaignsModule === 'boolean'
-      ? { showCampaignsModule: patch.showCampaignsModule }
-      : {}),
-    ...(typeof patch.showMiWebModule === 'boolean'
-      ? { showMiWebModule: patch.showMiWebModule }
-      : {}),
-  });
+  const [cfg, currentStoreFlags] = await Promise.all([
+    getOrCreateChatbotConfig(prisma, storeId),
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: { showCampaignsModule: true, showMiWebModule: true },
+    }),
+  ]);
+
+  const storePatch: { showCampaignsModule?: boolean; showMiWebModule?: boolean } = {};
+  if (typeof patch.showCampaignsModule === 'boolean') {
+    storePatch.showCampaignsModule = patch.showCampaignsModule;
+  }
+  if (typeof patch.showMiWebModule === 'boolean') {
+    storePatch.showMiWebModule = patch.showMiWebModule;
+  }
+
+  const [updatedCfg, updatedStore] = await Promise.all([
+    typeof patch.sellerActive === 'boolean'
+      ? updateChatbotConfig(prisma, storeId, { sellerActive: patch.sellerActive })
+      : Promise.resolve(cfg),
+    Object.keys(storePatch).length > 0
+      ? prisma.store.update({
+          where: { id: storeId },
+          data: storePatch,
+          select: { showCampaignsModule: true, showMiWebModule: true },
+        })
+      : Promise.resolve(currentStoreFlags),
+  ]);
 
   invalidateStoreFeatureFlagsCache(storeId);
 
-  const nextSellerActive = updated?.sellerActive ?? cfg.sellerActive;
+  const nextSellerActive = updatedCfg?.sellerActive ?? cfg.sellerActive;
   if (typeof patch.sellerActive === 'boolean' && nextSellerActive !== cfg.sellerActive) {
     await domainEventBus.emit(
       'agent.config_changed',
@@ -336,8 +367,8 @@ export async function updateTeamModulesState(
 
   return {
     sellerActive: nextSellerActive,
-    showCampaignsModule: updated?.showCampaignsModule ?? cfg.showCampaignsModule,
-    showMiWebModule: updated?.showMiWebModule ?? cfg.showMiWebModule,
+    showCampaignsModule: updatedStore?.showCampaignsModule ?? currentStoreFlags?.showCampaignsModule ?? true,
+    showMiWebModule: updatedStore?.showMiWebModule ?? currentStoreFlags?.showMiWebModule ?? true,
   };
 }
 

@@ -24,7 +24,6 @@ import {
   IoSparklesOutline,
   IoSunnyOutline,
   MenuChatWebIcon,
-  MenuMessengerIcon,
 } from '../../components/Icons';
 
 export type StorefrontBlockPropsMap = {
@@ -1266,26 +1265,12 @@ const SocialChannelsBlock: React.FC<StorefrontBlockPropsMap['SocialChannels']> =
           {showChannelPills &&
           ((config.channels.instagram && settings.instagramUser) ||
             (config.channels.tiktok && settings.tiktokUser) ||
-            (config.channels.whatsapp && cleanWaPhone) ||
-            config.channels.webChat ||
-            config.channels.messenger) ? (
+            (config.channels.whatsapp && cleanWaPhone)) ? (
             <div className="flex items-center justify-center gap-2 flex-wrap">
               {config.channels.whatsapp && cleanWaPhone && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
                   <IoLogoWhatsapp className="w-3.5 h-3.5 text-[#25D366]" />
                   <span>WhatsApp</span>
-                </span>
-              )}
-              {config.channels.webChat && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
-                  <MenuChatWebIcon className="w-3.5 h-3.5 text-[#164e43]" />
-                  <span>Chat web</span>
-                </span>
-              )}
-              {config.channels.messenger && (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-medium">
-                  <MenuMessengerIcon className="w-3.5 h-3.5 text-sky-600" />
-                  <span>Messenger</span>
                 </span>
               )}
               {config.channels.instagram && settings.instagramUser && (

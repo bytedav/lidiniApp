@@ -9,6 +9,12 @@ export const FULL_STORE_SUBQUERIES_SQL = `
         WHEN s."lastPublishedAt" IS NOT NULL
         THEN to_char(s."lastPublishedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
         ELSE ''
+      END,
+      'lastSeenNewsAt',
+      CASE
+        WHEN s."lastSeenNewsAt" IS NOT NULL
+        THEN to_char(s."lastSeenNewsAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        ELSE NULL
       END
     )
   ) AS store,
@@ -371,7 +377,78 @@ export const FULL_STORE_SUBQUERIES_SQL = `
     FROM store_payment_configs spc
     WHERE spc."storeId" = s.id
     LIMIT 1
-  ) AS "paymentConfig"
+  ) AS "paymentConfig",
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', sm.id,
+        'name', sm.name,
+        'email', sm.email,
+        'phone', sm.phone,
+        'role', sm.role,
+        'status', sm.status,
+        'isOwner', sm."isOwner",
+        'invitedAt', to_char(sm."invitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'createdAt', to_char(sm."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY sm."isOwner" DESC, sm."createdAt" ASC
+    )
+    FROM store_members sm WHERE sm."storeId" = s.id
+  ), '[]'::json) AS members,
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', mn.id,
+        'label', mn.label,
+        'phone', mn.phone,
+        'permissions', COALESCE(mn.permissions, ARRAY[]::TEXT[]),
+        'active', mn.active,
+        'createdAt', to_char(mn."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY mn."createdAt" ASC
+    )
+    FROM store_maya_numbers mn WHERE mn."storeId" = s.id
+  ), '[]'::json) AS "mayaNumbers",
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', bc.id,
+        'brand', bc.brand,
+        'last4', bc.last4,
+        'expiry', bc.expiry,
+        'holderName', bc."holderName",
+        'isDefault', bc."isDefault",
+        'createdAt', to_char(bc."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY bc."isDefault" DESC, bc."createdAt" ASC
+    )
+    FROM store_billing_cards bc WHERE bc."storeId" = s.id
+  ), '[]'::json) AS "billingCards",
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', ak.id,
+        'name', ak.name,
+        'prefix', ak.prefix,
+        'secretPreview', ak."secretPreview",
+        'scope', ak.scope,
+        'active', ak.active,
+        'lastUsedAt', CASE WHEN ak."lastUsedAt" IS NOT NULL THEN to_char(ak."lastUsedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+        'createdAt', to_char(ak."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) ORDER BY ak."createdAt" DESC
+    )
+    FROM store_api_keys ak WHERE ak."storeId" = s.id
+  ), '[]'::json) AS "apiKeys",
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', si.id,
+        'providerKey', si."providerKey",
+        'isConnected', si."isConnected",
+        'externalLabel', si."externalLabel",
+        'configJson', si."configJson",
+        'connectedAt', CASE WHEN si."connectedAt" IS NOT NULL THEN to_char(si."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END
+      ) ORDER BY si."createdAt" ASC
+    )
+    FROM store_integrations si WHERE si."storeId" = s.id
+  ), '[]'::json) AS integrations
 `;
 
 export async function findStoreSummaryBySlugOrId(prisma: PrismaClient, cleanSlug: string) {
@@ -386,6 +463,7 @@ export async function findStoreSummaryBySlugOrId(prisma: PrismaClient, cleanSlug
       userId: true,
       isDisabled: true,
       disabledReason: true,
+      suspensionReason: true,
     },
   });
 }
@@ -397,12 +475,27 @@ export async function findActiveBusinessCategories(prisma: PrismaClient) {
   });
 }
 
+export async function findBusinessCategoryIdByName(
+  prisma: PrismaClient,
+  categoryName: string
+): Promise<string | null> {
+  const clean = String(categoryName || '').trim();
+  if (!clean) return null;
+  const row = await prisma.businessCategory
+    .findFirst({
+      where: { name: { equals: clean, mode: 'insensitive' } },
+      select: { id: true },
+    })
+    .catch(() => null);
+  return row?.id || null;
+}
+
 export async function findFullStoreBySlugRaw(prisma: PrismaClient, cleanSlug: string) {
   const rows = await prisma.$queryRawUnsafe<any[]>(
     `SELECT ${FULL_STORE_SUBQUERIES_SQL}
      FROM stores s
-     WHERE s.username = $1 OR s.id = $1 OR LOWER(s."businessName") = LOWER($1)
-     ORDER BY CASE WHEN s.username = $1 THEN 0 WHEN s.id = $1 THEN 1 ELSE 2 END ASC
+     WHERE s.username = $1 OR s.id = $1
+     ORDER BY CASE WHEN s.username = $1 THEN 0 ELSE 1 END ASC
      LIMIT 1`,
     cleanSlug
   );
@@ -412,11 +505,7 @@ export async function findFullStoreBySlugRaw(prisma: PrismaClient, cleanSlug: st
 export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cleanSlug: string) {
   return prisma.store.findFirst({
     where: {
-      OR: [
-        { username: cleanSlug },
-        { id: cleanSlug },
-        { businessName: { equals: cleanSlug, mode: 'insensitive' } },
-      ],
+      OR: [{ username: cleanSlug }, { id: cleanSlug }],
     },
     include: {
       products: {
@@ -470,6 +559,23 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
           manualMethods: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
         },
       },
+      members: { orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }] },
+      mayaNumbers: { orderBy: { createdAt: 'asc' } },
+      billingCards: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] },
+      apiKeys: {
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          prefix: true,
+          secretPreview: true,
+          scope: true,
+          active: true,
+          lastUsedAt: true,
+          createdAt: true,
+        },
+      },
+      integrations: { orderBy: { createdAt: 'asc' } },
     },
   });
 }
@@ -544,11 +650,184 @@ export async function findStoreProfileSummaryById(prisma: PrismaClient, storeId:
       hideDecimals: true,
       isDisabled: true,
       disabledReason: true,
+      suspensionReason: true,
       hasBusinessHours: true,
       businessHoursTimezone: true,
       minOrderGeneral: true,
       minOrderPickup: true,
       minOrderDelivery: true,
     },
+  });
+}
+
+export async function markStoreNewsSeenInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  seenAt: Date
+) {
+  return prisma.store.update({
+    where: { id: storeId },
+    data: { lastSeenNewsAt: seenAt },
+    select: { id: true, lastSeenNewsAt: true },
+  });
+}
+
+export async function saveWorkspaceSettingsInRepo(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    storePatch: Record<string, any>;
+    members?: Array<{
+      id?: string;
+      name: string;
+      email: string;
+      phone: string;
+      role: string;
+      status: string;
+      isOwner: boolean;
+      invitedAt?: Date;
+    }>;
+    mayaNumbers?: Array<{
+      id?: string;
+      label: string;
+      phone: string;
+      permissions: string[];
+      active: boolean;
+    }>;
+    billingCards?: Array<{
+      id?: string;
+      brand: string;
+      last4: string;
+      expiry: string;
+      holderName: string;
+      isDefault: boolean;
+    }>;
+    apiKeys?: Array<{
+      id?: string;
+      name: string;
+      prefix: string;
+      secretPreview: string;
+      keyHash: string;
+      scope: string;
+      active: boolean;
+      lastUsedAt?: Date | null;
+    }>;
+    integrations?: Array<{
+      id?: string;
+      providerKey: string;
+      isConnected: boolean;
+      externalLabel?: string | null;
+      configJson?: any;
+      connectedAt?: Date | null;
+    }>;
+  }
+) {
+  return prisma.$transaction(async (tx) => {
+    if (Object.keys(params.storePatch).length > 0) {
+      await tx.store.update({
+        where: { id: params.storeId },
+        data: params.storePatch,
+      });
+    }
+
+    if (params.members !== undefined) {
+      await tx.storeMember.deleteMany({ where: { storeId: params.storeId } });
+      if (params.members.length > 0) {
+        await tx.storeMember.createMany({
+          data: params.members.map((m) => ({
+            ...(m.id ? { id: m.id } : {}),
+            storeId: params.storeId,
+            name: m.name,
+            email: m.email,
+            phone: m.phone,
+            role: m.role,
+            status: m.status,
+            isOwner: m.isOwner,
+            ...(m.invitedAt ? { invitedAt: m.invitedAt } : {}),
+          })),
+        });
+      }
+    }
+
+    if (params.mayaNumbers !== undefined) {
+      await tx.storeMayaNumber.deleteMany({ where: { storeId: params.storeId } });
+      if (params.mayaNumbers.length > 0) {
+        await tx.storeMayaNumber.createMany({
+          data: params.mayaNumbers.map((mn) => ({
+            ...(mn.id ? { id: mn.id } : {}),
+            storeId: params.storeId,
+            label: mn.label,
+            phone: mn.phone,
+            permissions: mn.permissions,
+            active: mn.active,
+          })),
+        });
+      }
+    }
+
+    if (params.billingCards !== undefined) {
+      await tx.storeBillingCard.deleteMany({ where: { storeId: params.storeId } });
+      if (params.billingCards.length > 0) {
+        await tx.storeBillingCard.createMany({
+          data: params.billingCards.map((bc) => ({
+            ...(bc.id ? { id: bc.id } : {}),
+            storeId: params.storeId,
+            brand: bc.brand,
+            last4: bc.last4,
+            expiry: bc.expiry,
+            holderName: bc.holderName,
+            isDefault: bc.isDefault,
+          })),
+        });
+      }
+    }
+
+    if (params.apiKeys !== undefined) {
+      const existingKeys = await tx.storeApiKey.findMany({
+        where: { storeId: params.storeId },
+        select: { id: true, keyHash: true },
+      });
+      const existingHashById = new Map(existingKeys.map((k) => [k.id, k.keyHash]));
+      await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
+      if (params.apiKeys.length > 0) {
+        const toInsert = params.apiKeys
+          .map((ak) => {
+            const resolvedHash = ak.keyHash || (ak.id ? existingHashById.get(ak.id) || '' : '');
+            if (!resolvedHash && !ak.secretPreview) return null;
+            return {
+              ...(ak.id ? { id: ak.id } : {}),
+              storeId: params.storeId,
+              name: ak.name,
+              prefix: ak.prefix,
+              secretPreview: ak.secretPreview,
+              keyHash: resolvedHash,
+              scope: ak.scope,
+              active: ak.active,
+              lastUsedAt: ak.lastUsedAt ?? null,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => Boolean(x));
+        if (toInsert.length > 0) {
+          await tx.storeApiKey.createMany({ data: toInsert });
+        }
+      }
+    }
+
+    if (params.integrations !== undefined) {
+      await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
+      if (params.integrations.length > 0) {
+        await tx.storeIntegration.createMany({
+          data: params.integrations.map((si) => ({
+            ...(si.id ? { id: si.id } : {}),
+            storeId: params.storeId,
+            providerKey: si.providerKey,
+            isConnected: si.isConnected,
+            externalLabel: si.externalLabel ?? null,
+            configJson: si.configJson ?? undefined,
+            connectedAt: si.connectedAt ?? null,
+          })),
+        });
+      }
+    }
   });
 }

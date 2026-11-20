@@ -229,20 +229,26 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
       if (initialProduct.variants && initialProduct.variants.length > 0) {
         const now = Date.now();
-        const clonedVariants = isDuplicating
-          ? initialProduct.variants.map((v, vIdx) => ({
-              ...v,
-              id: `v-${now}-${vIdx}`,
-              options: (v.options || []).map((o, oIdx) => ({
-                ...o,
-                id: `opt-${now}-${vIdx}-${oIdx}`,
-              })),
-            }))
-          : initialProduct.variants;
-        setVariants(clonedVariants);
+        const normalizedVariants = initialProduct.variants.map((v, vIdx) => ({
+          ...v,
+          ...(isDuplicating ? { id: `v-${now}-${vIdx}` } : {}),
+          options: (v.options || []).map((o, oIdx) => {
+            const tracksOpt =
+              o.manageStock !== undefined
+                ? Boolean(o.manageStock)
+                : Boolean(o.hasStock) && typeof o.stockQuantity === 'number';
+            return {
+              ...o,
+              ...(isDuplicating ? { id: `opt-${now}-${vIdx}-${oIdx}` } : {}),
+              manageStock: tracksOpt,
+              hasStock: tracksOpt ? (typeof o.stockQuantity === 'number' ? o.stockQuantity > 0 : true) : true,
+            };
+          }),
+        }));
+        setVariants(normalizedVariants);
         setVariantsEnabled(true);
         const defaultCollapsedMap: Record<string, boolean> = {};
-        clonedVariants.forEach((v) => {
+        normalizedVariants.forEach((v) => {
           defaultCollapsedMap[v.id] = true;
         });
         setCollapsedVariants(defaultCollapsedMap);
@@ -414,7 +420,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       id: `opt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       name: '',
       price: 0,
-      hasStock: false,
+      hasStock: true,
+      manageStock: false,
       stockQuantity: undefined,
       visible: true,
     });
@@ -450,7 +457,8 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             id: `opt-${Date.now()}-1`,
             name: '',
             price: 0,
-            hasStock: false,
+            hasStock: true,
+            manageStock: false,
             stockQuantity: undefined,
             visible: true,
           },
@@ -498,15 +506,21 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             title: v.title.trim(),
             options: v.options
               .filter((o) => o.name.trim().length > 0 || o.price > 0)
-              .map((o, oIdx) => ({
-                ...o,
-                id: isDuplicating ? `opt-${now}-${rand}-${vIdx}-${oIdx}` : o.id,
-                name: o.name.trim(),
-                stockQuantity:
-                  o.hasStock && o.stockQuantity !== undefined && o.stockQuantity !== null
+              .map((o, oIdx) => {
+                const tracksOpt = Boolean(o.manageStock);
+                const optQty =
+                  tracksOpt && o.stockQuantity !== undefined && o.stockQuantity !== null
                     ? Number(o.stockQuantity)
-                    : undefined,
-              })),
+                    : undefined;
+                return {
+                  ...o,
+                  id: isDuplicating ? `opt-${now}-${rand}-${vIdx}-${oIdx}` : o.id,
+                  name: o.name.trim(),
+                  manageStock: tracksOpt,
+                  stockQuantity: optQty,
+                  hasStock: tracksOpt ? (optQty !== undefined ? optQty > 0 : true) : true,
+                };
+              }),
           }))
           .filter((v) => v.title.length > 0 || v.options.length > 0)
       : [];
@@ -1672,11 +1686,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                             <label className="relative inline-flex items-center cursor-pointer">
                                               <input
                                                 type="checkbox"
-                                                checked={opt.hasStock}
+                                                checked={Boolean(opt.manageStock)}
                                                 onChange={(e) => {
                                                   const updated = [...variants];
-                                                  updated[vIdx].options[oIdx].hasStock =
-                                                    e.target.checked;
+                                                  const checked = e.target.checked;
+                                                  const targetOpt = updated[vIdx].options[oIdx];
+                                                  targetOpt.manageStock = checked;
+                                                  targetOpt.hasStock = checked
+                                                    ? typeof targetOpt.stockQuantity === 'number'
+                                                      ? targetOpt.stockQuantity > 0
+                                                      : true
+                                                    : true;
                                                   setVariants(updated);
                                                   setIsDirty(true);
                                                 }}
@@ -1689,7 +1709,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                             </span>
                                           </div>
 
-                                          {opt.hasStock && (
+                                          {Boolean(opt.manageStock) && (
                                             <input
                                               type="number"
                                               min="0"
@@ -1698,10 +1718,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                               onChange={(e) => {
                                                 const updated = [...variants];
                                                 const raw = e.target.value.trim();
-                                                updated[vIdx].options[oIdx].stockQuantity =
+                                                const parsed =
                                                   raw === ''
                                                     ? undefined
                                                     : Math.max(0, parseInt(raw, 10) || 0);
+                                                updated[vIdx].options[oIdx].stockQuantity = parsed;
+                                                updated[vIdx].options[oIdx].hasStock =
+                                                  parsed !== undefined ? parsed > 0 : true;
                                                 setVariants(updated);
                                                 setIsDirty(true);
                                               }}

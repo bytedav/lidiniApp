@@ -561,11 +561,10 @@ export async function deleteStoreByAdmin(
     // 2. Fallback a RPC admin_delete_store (recolectando antes las URLs de imágenes para no dejarlas huérfanas en R2)
     const pendingMediaUrls: string[] = [];
     try {
-      const [{ data: stRow }, { data: prodRows }, { data: txRows }, { data: chatPayRows }, { data: chatConvRows }] = await Promise.all([
+      const [{ data: stRow }, { data: prodRows }, { data: txRows }, { data: chatConvRows }] = await Promise.all([
         supabase.from('stores').select('logoUrl, bannerUrl, mobileBannerUrl').eq('id', storeId).maybeSingle(),
         supabase.from('products').select('images').eq('storeId', storeId),
         supabase.from('balance_transactions').select('receiptUrl').eq('storeId', storeId),
-        supabase.from('chatbot_payment_requests').select('receiptUrl').eq('storeId', storeId),
         supabase.from('chatbot_conversations').select('id').eq('storeId', storeId),
       ]);
       if (stRow?.logoUrl) pendingMediaUrls.push(stRow.logoUrl);
@@ -578,9 +577,6 @@ export async function deleteStoreByAdmin(
       }
       for (const t of txRows || []) {
         if (t.receiptUrl) pendingMediaUrls.push(t.receiptUrl);
-      }
-      for (const c of chatPayRows || []) {
-        if (c.receiptUrl) pendingMediaUrls.push(c.receiptUrl);
       }
       const convIds = (chatConvRows || []).map((c: any) => c.id).filter(Boolean);
       if (convIds.length > 0) {
@@ -1657,7 +1653,6 @@ export interface DbOrphansAuditReport {
     orphanStoresWithoutUser: number;
     orphanChatbotMessages: number;
     orphanChatbotConversations: number;
-    orphanChatbotPaymentRequests: number;
     orphanChatbotConfigs: number;
     orphanStoreVisits: number;
     orphanOrderItems: number;
@@ -1684,7 +1679,6 @@ export interface DbOrphansAuditReport {
     brokenFkOrdersConversation: number;
     brokenFkOrdersPromotion: number;
     brokenFkTransactionsAdmin: number;
-    brokenFkChatbotPaymentsReviewer: number;
     brokenFkNewsAuthor: number;
     brokenFkFeedbacksUser: number;
     brokenFkAuditLogsAdmin: number;

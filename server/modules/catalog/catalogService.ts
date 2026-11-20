@@ -126,6 +126,12 @@ export async function syncCatalogProduct(
   const numericPrice = Number(product.price) || 0;
   const nextStockQty = tracksStock ? (product.stockQuantity ?? null) : null;
 
+  const resolvedProductType = product.productType || 'Disponible:';
+  const coercedIsAvailable =
+    resolvedProductType === 'Oculto:' || resolvedProductType === 'Sin stock:'
+      ? false
+      : product.isAvailable ?? true;
+
   const [saved, variantsSnapshot] = await Promise.all([
     upsertSingleProductRowInRepo(prisma, {
       catSeedId,
@@ -136,9 +142,9 @@ export async function syncCatalogProduct(
       numericPrice,
       description: product.description || '',
       finalImgs,
-      productType: product.productType || 'Disponible:',
-      isAvailable: product.isAvailable ?? true,
-      hasStock: hasStk,
+      productType: resolvedProductType,
+      isAvailable: coercedIsAvailable,
+      hasStock: tracksStock ? (nextStockQty !== null ? nextStockQty > 0 : Boolean(hasStk)) : hasStk,
       nextStockQty,
       manageStock: tracksStock ? (product.manageStock ?? false) : false,
       previousPrice:
@@ -189,6 +195,7 @@ export async function syncCatalogProduct(
     const oNames: string[] = [];
     const oPrices: number[] = [];
     const oHasStk: boolean[] = [];
+    const oMgrStk: boolean[] = [];
     const oStkQty: Array<number | null> = [];
     const oVis: boolean[] = [];
     const oSort: number[] = [];
@@ -236,14 +243,24 @@ export async function syncCatalogProduct(
               ? opt.id
               : `opt_${nowTs}_${rand}_${vIdx}_${oIdx}`;
           const resolvedOptId = optById.get(rawOptId) || optByName.get(safeOptName) || rawOptId;
-          const optHasStk = opt.hasStock ?? false;
+          const optManageStk =
+            opt.manageStock !== undefined
+              ? Boolean(opt.manageStock)
+              : Boolean(opt.hasStock && opt.stockQuantity !== undefined && opt.stockQuantity !== null);
+          const optQty = optManageStk
+            ? opt.stockQuantity !== undefined && opt.stockQuantity !== null && Number.isFinite(Number(opt.stockQuantity))
+              ? Math.max(0, Math.trunc(Number(opt.stockQuantity)))
+              : 0
+            : null;
+          const optHasStk = optManageStk ? (optQty ?? 0) > 0 : opt.hasStock ?? true;
 
           oIds.push(resolvedOptId);
           oVarIds.push(resolvedVId);
           oNames.push(safeOptName);
           oPrices.push(Number(opt.price) || 0);
           oHasStk.push(optHasStk);
-          oStkQty.push(optHasStk ? (opt.stockQuantity ?? null) : null);
+          oMgrStk.push(optManageStk);
+          oStkQty.push(optQty);
           oVis.push(opt.visible ?? true);
           oSort.push(oIdx);
           oSkus.push(opt.sku ? String(opt.sku).trim() : null);
@@ -266,6 +283,7 @@ export async function syncCatalogProduct(
         oNames,
         oPrices,
         oHasStk,
+        oMgrStk,
         oStkQty,
         oVis,
         oSort,
@@ -407,16 +425,23 @@ function buildBulkProductArrays(
     const finalImgUrl = cleanImgUrl || (cleanImgs.length > 0 ? cleanImgs[0] : null);
     const finalImgs = cleanImgs.length > 0 ? cleanImgs : finalImgUrl ? [finalImgUrl] : [];
 
+    const resolvedBulkType = p.productType || 'Disponible:';
+    const coercedBulkAvail =
+      resolvedBulkType === 'Oculto:' || resolvedBulkType === 'Sin stock:'
+        ? false
+        : p.isAvailable ?? true;
+    const bulkQty = tracksStock ? (p.stockQuantity ?? null) : null;
+
     ids.push(String(p.id));
     catIds.push(catIdByName.get(catName) || null);
     names.push(String(p.name || 'Producto'));
     prices.push(Number(p.price) || 0);
     descs.push(p.description || '');
     imgsJson.push(JSON.stringify(finalImgs));
-    pTypes.push(p.productType || 'Disponible:');
-    avails.push(p.isAvailable ?? true);
-    hasStks.push(hasStk);
-    stkQtys.push(tracksStock ? (p.stockQuantity ?? null) : null);
+    pTypes.push(resolvedBulkType);
+    avails.push(coercedBulkAvail);
+    hasStks.push(tracksStock ? (bulkQty !== null ? Number(bulkQty) > 0 : Boolean(hasStk)) : hasStk);
+    stkQtys.push(bulkQty);
     mgrStks.push(tracksStock ? (p.manageStock ?? false) : false);
     prevPrices.push(
       isPromo &&

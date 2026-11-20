@@ -89,6 +89,7 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
         balance: true,
         isDisabled: true,
         disabledReason: true,
+        suspensionReason: true,
         createdAt: true,
         subscription: {
           select: {
@@ -157,6 +158,7 @@ export async function findAdminStoresWithPlanCounts(
         balance: true,
         isDisabled: true,
         disabledReason: true,
+        suspensionReason: true,
         adminNotes: true,
         createdAt: true,
         subscription: {
@@ -327,8 +329,15 @@ export async function updateStoreDisabledStatus(
     data: {
       isDisabled: params.isDisabled,
       disabledReason: params.disabledReason,
+      suspensionReason: params.isDisabled ? 'admin_suspension' : null,
     },
-    select: { id: true, username: true, isDisabled: true, disabledReason: true },
+    select: {
+      id: true,
+      username: true,
+      isDisabled: true,
+      disabledReason: true,
+      suspensionReason: true,
+    },
   });
 }
 
@@ -340,7 +349,6 @@ export async function findStoreForDelete(prisma: PrismaClient, storeId: string) 
       products: { select: { id: true, images: true } },
       transactions: { select: { receiptUrl: true } },
       chatbotConfig: { select: { evolutionInstanceName: true } },
-      chatbotPaymentRequests: { select: { receiptUrl: true } },
     },
   });
 }
@@ -362,6 +370,7 @@ export async function softDeleteStoreRecord(prisma: PrismaClient, storeId: strin
       deletedAt: new Date(),
       isDisabled: true,
       disabledReason: 'Eliminada por el administrador',
+      suspensionReason: 'admin_deleted',
     },
   });
 }
@@ -391,13 +400,6 @@ export async function findSharedUrlsAcrossOtherStores(
       select: { images: true },
     }),
     prisma.balanceTransaction.findMany({
-      where: {
-        storeId: { not: storeId },
-        receiptUrl: { in: uniqueCandidateUrls },
-      },
-      select: { receiptUrl: true },
-    }),
-    prisma.chatbotPaymentRequest.findMany({
       where: {
         storeId: { not: storeId },
         receiptUrl: { in: uniqueCandidateUrls },
@@ -435,7 +437,6 @@ export async function hardDeleteStoreGraphInTransaction(
         params.storeId
       );
       await tx.chatbotConversation.deleteMany({ where: { storeId: params.storeId } });
-      await tx.chatbotPaymentRequest.deleteMany({ where: { storeId: params.storeId } });
       await tx.chatbotConfig.deleteMany({ where: { storeId: params.storeId } });
 
       await tx.storeVisit.deleteMany({ where: { storeId: params.storeId } });
@@ -510,6 +511,12 @@ export async function hardDeleteStoreGraphInTransaction(
       await tx.shippingZone.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeManualPaymentMethod.deleteMany({ where: { storeId: params.storeId } });
       await tx.storePaymentConfig.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeMember.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeMayaNumber.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeBillingCard.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
+      await tx.pushSubscription.deleteMany({ where: { storeId: params.storeId } });
 
       await tx.store.delete({ where: { id: params.storeId } });
 
@@ -526,10 +533,6 @@ export async function hardDeleteStoreGraphInTransaction(
           await tx.balanceTransaction.updateMany({
             where: { adminUserId: params.targetUserId },
             data: { adminUserId: null },
-          });
-          await tx.chatbotPaymentRequest.updateMany({
-            where: { reviewedByUserId: params.targetUserId },
-            data: { reviewedByUserId: null },
           });
           await tx.adminAuditLog.updateMany({
             where: { adminUserId: params.targetUserId },
@@ -560,10 +563,6 @@ export async function hardDeleteStoreGraphInTransaction(
                 await tx.balanceTransaction.updateMany({
                   where: { adminUserId: ru.id },
                   data: { adminUserId: null },
-                });
-                await tx.chatbotPaymentRequest.updateMany({
-                  where: { reviewedByUserId: ru.id },
-                  data: { reviewedByUserId: null },
                 });
                 await tx.adminAuditLog.updateMany({
                   where: { adminUserId: ru.id },

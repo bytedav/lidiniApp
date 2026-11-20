@@ -51,17 +51,22 @@ export async function executeRegisterStoreRpc(
     userId: string;
   }
 ) {
-  const rows = await prisma.$queryRawUnsafe<Array<{ result: any }>>(
-    `SELECT public.register_store($1::text, $2::text, $3::text, $4::text, $5::text, $6::text, $7::uuid) AS result`,
-    params.cleanUsername,
-    params.businessName,
-    params.category,
-    params.country,
-    params.whatsapp,
-    params.phone,
-    params.userId
-  );
-  return rows?.[0]?.result ?? null;
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe(
+      `SELECT set_config('request.jwt.claim.sub', $1, true)`,
+      params.userId
+    );
+    const rows = await tx.$queryRawUnsafe<Array<{ result: any }>>(
+      `SELECT public.register_store($1::text, $2::text, $3::text, $4::text, $5::text, $6::text) AS result`,
+      params.cleanUsername,
+      params.businessName,
+      params.category,
+      params.country,
+      params.whatsapp,
+      params.phone
+    );
+    return rows?.[0]?.result ?? null;
+  });
 }
 
 export async function checkRegisterPreconditions(
@@ -237,16 +242,18 @@ export async function createStoreAtomicOnRegister(
        ),
        s AS (
          INSERT INTO "stores" (
-           "id", "userId", "username", "businessName", "description", "category", "keywords",
+           "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
            "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
            "email", "highlightMessage", "primaryColor", "groupingMode", "layoutBlock", "balance", "updatedAt"
          )
          SELECT
-           u.id, u.id, $3, $4, $5, $6, $6,
+           u.id, u.id, $3, $4, $5, $6,
+           (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1),
+           $6,
            $7, $8, true, $9, true,
            $2, '¡Bienvenido a nuestra tienda online!', '#1e5144', 'fluida'::"GroupingMode", 'horizontal'::"LayoutBlock", $10::numeric(10,2), NOW()
          FROM u
-         RETURNING "id", "username", "businessName", "description", "category", "whatsappNumber", "personalPhone", "country", "email", "balance", "primaryColor", "highlightMessage", "groupingMode", "layoutBlock"
+         RETURNING "id", "username", "businessName", "description", "category", "businessCategoryId", "whatsappNumber", "personalPhone", "country", "email", "balance", "primaryColor", "highlightMessage", "groupingMode", "layoutBlock"
        ),
        sub AS (
          INSERT INTO "subscriptions" ("id", "storeId", "billingCycle", "planExpiryDate", "planIsActive", "isCancelled", "planConfigId")
@@ -304,6 +311,15 @@ export async function createStoreAtomicOnRegister(
       txPrisma.$executeRawUnsafe(`SET LOCAL app.allow_balance_update = 'true';`),
     ]);
 
+    const matchedBizCategory = cleanCategory
+      ? await txPrisma.businessCategory
+          .findFirst({
+            where: { name: { equals: cleanCategory, mode: 'insensitive' } },
+            select: { id: true },
+          })
+          .catch(() => null)
+      : null;
+
     const store = await txPrisma.store.create({
       data: {
         id: userId,
@@ -312,6 +328,7 @@ export async function createStoreAtomicOnRegister(
         businessName: cleanBusinessName,
         description: `Bienvenido a ${cleanBusinessName}. Explora nuestro catálogo y haz pedidos por WhatsApp.`,
         category: cleanCategory,
+        businessCategoryId: matchedBizCategory?.id || null,
         keywords: cleanCategory,
         country: cleanCountry,
         whatsappNumber: cleanWhatsapp,
@@ -431,12 +448,14 @@ export async function createPendingStoreOnLogin(
      ),
      s AS (
        INSERT INTO "stores" (
-         "id", "userId", "username", "businessName", "description", "category", "keywords",
+         "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
          "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
          "email", "highlightMessage", "primaryColor", "balance", "updatedAt"
        )
        SELECT
-         $1, $1, $3, $4, $5, $6, $6,
+         $1, $1, $3, $4, $5, $6,
+         (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1),
+         $6,
          $7, $8, true, $9, true,
          $2, '¡Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
        FROM cfg
@@ -519,6 +538,7 @@ export async function findStoreAccessSummary(prisma: PrismaClient, storeId: stri
       userId: true,
       isDisabled: true,
       disabledReason: true,
+      suspensionReason: true,
       user: {
         select: {
           id: true,

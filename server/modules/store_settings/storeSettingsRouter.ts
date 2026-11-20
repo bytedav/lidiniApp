@@ -1,11 +1,17 @@
 import { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
-import { updateStoreSettingsRequestSchema } from './storeSettingsSchemas';
+import {
+  markStoreNewsSeenRequestSchema,
+  updateStoreSettingsRequestSchema,
+  updateWorkspaceSettingsRequestSchema,
+} from './storeSettingsSchemas';
 import {
   buildStorefrontGetResponse,
   fetchFullStoreBySlug,
   getActiveRubros,
   getCachedStoreSummary,
+  markStoreNewsSeen,
+  saveStoreWorkspaceSettings,
   updateStoreSettings,
 } from './storeSettingsService';
 
@@ -104,6 +110,66 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
       return res
         .status(status)
         .json({ success: false, error: err?.message || 'Error al actualizar configuración' });
+    }
+  });
+
+  // AJAX API: Persistencia de módulos workspace (Equipo, Maya, Tarjetas, API Keys, Integraciones, Notificaciones, Métricas)
+  router.post('/api/store/workspace-settings', async (req, res) => {
+    try {
+      const parsed = updateWorkspaceSettingsRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Parámetros inválidos' });
+      }
+      const { storeSlug, ...payload } = parsed.data;
+      const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
+      const [store, auth] = await Promise.all([
+        getCachedStoreSummary(prisma, cleanSlug),
+        getVerifiedAuth(req, res),
+      ]);
+
+      const result = await saveStoreWorkspaceSettings({
+        prisma,
+        cleanSlug,
+        store,
+        auth,
+        payload,
+        isStoreOwnerOrAdmin,
+        isStoreAdminSuspended,
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error('Error in /api/store/workspace-settings:', err);
+      return res
+        .status(err?.statusCode || 500)
+        .json({ success: false, error: err?.message || 'Error al guardar configuración del workspace' });
+    }
+  });
+
+  // AJAX API: Persistencia del timestamp de última lectura de novedades
+  router.post('/api/store/news-seen', async (req, res) => {
+    try {
+      const parsed = markStoreNewsSeenRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+      }
+      const cleanSlug = String(parsed.data.storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      const [store, auth] = await Promise.all([
+        getCachedStoreSummary(prisma, cleanSlug),
+        getVerifiedAuth(req, res),
+      ]);
+      const result = await markStoreNewsSeen({
+        prisma,
+        cleanSlug,
+        store,
+        auth,
+        seenAt: parsed.data.seenAt,
+        isStoreOwnerOrAdmin,
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error('Error in /api/store/news-seen:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al marcar novedades vistas' });
     }
   });
 

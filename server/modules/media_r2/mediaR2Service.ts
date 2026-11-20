@@ -29,7 +29,6 @@ import {
   findRemainingPrivateMediaUrls,
   updateBalanceTransactionReceiptUrl,
   updateChatbotMessageMediaUrl,
-  updateChatbotPaymentRequestReceiptUrl,
 } from './mediaR2Repo';
 
 export const localUploadsDir = path.resolve('public/uploads');
@@ -450,7 +449,7 @@ export async function cleanupExpiredChatbotStorage(
   const activeMediaKeys = new Set<string>();
   if (process.env.DATABASE_URL) {
     try {
-      const [msgRows, txRows, payReqRows] = await findActiveChatbotAndReceiptMedia(prisma);
+      const [msgRows, txRows] = await findActiveChatbotAndReceiptMedia(prisma);
 
       for (const row of msgRows) {
         if (typeof row.mediaUrl === 'string') {
@@ -477,36 +476,6 @@ export async function cleanupExpiredChatbotStorage(
             );
             if (promotedUrl) {
               await updateBalanceTransactionReceiptUrl(prisma, tx.id, promotedUrl);
-            }
-          } catch {
-            promotedUrl = null;
-          }
-          if (!promotedUrl) {
-            activeMediaKeys.add(k);
-          }
-        } else {
-          activeMediaKeys.add(k);
-        }
-      }
-
-      for (const pr of payReqRows as Array<{
-        id: string;
-        receiptUrl: string | null;
-        store?: { userId?: string | null };
-      }>) {
-        if (!pr.receiptUrl) continue;
-        const k = extractStorageKey(pr.receiptUrl);
-        if (!k) continue;
-        if (k.startsWith('private/chatbot-media/') || k.startsWith('chatbot-media/')) {
-          let promotedUrl: string | null = null;
-          try {
-            promotedUrl = await promoteChatbotMediaToReceipt(
-              prisma,
-              pr.receiptUrl,
-              pr.store?.userId || null
-            );
-            if (promotedUrl) {
-              await updateChatbotPaymentRequestReceiptUrl(prisma, pr.id, promotedUrl);
             }
           } catch {
             promotedUrl = null;
@@ -697,7 +666,7 @@ export async function migrateLegacyPublicPrivateAssets(prisma: PrismaClient): Pr
   };
 
   try {
-    const [chatMsgs, txs, payReqs] = await findLegacyPrivateMediaRows(prisma);
+    const [chatMsgs, txs] = await findLegacyPrivateMediaRows(prisma);
     const urlCache = new Map<string, { newUrl: string; oldKey: string | null }>();
 
     for (const msg of chatMsgs) {
@@ -759,38 +728,6 @@ export async function migrateLegacyPublicPrivateAssets(prisma: PrismaClient): Pr
       migratedDbRecords += 1;
     }
 
-    for (const pr of payReqs) {
-      if (!isLegacyUrl(pr.receiptUrl)) continue;
-      const oldUrl = pr.receiptUrl.trim();
-      const oldKey = extractStorageKey(oldUrl);
-      let migrated = urlCache.get(oldUrl);
-
-      if (!migrated) {
-        try {
-          const loaded = await fetchLegacyBytes(oldUrl, oldKey);
-          if (!loaded) continue;
-          const up = await uploadToStorage(
-            prisma,
-            loaded.buffer,
-            'receipt',
-            loaded.mimeType,
-            'receipts',
-            undefined,
-            {
-              ownerUserId: pr.store?.userId || null,
-            }
-          );
-          migrated = { newUrl: up.url, oldKey };
-          urlCache.set(oldUrl, migrated);
-        } catch {
-          continue;
-        }
-      }
-
-      await updateChatbotPaymentRequestReceiptUrl(prisma, pr.id, migrated.newUrl);
-      migratedDbRecords += 1;
-    }
-
     for (const { oldKey } of urlCache.values()) {
       if (oldKey && isPrivateStorageKey(oldKey) && !oldKey.startsWith('private/')) {
         const ok = await deleteFromStorage(oldKey);
@@ -798,9 +735,9 @@ export async function migrateLegacyPublicPrivateAssets(prisma: PrismaClient): Pr
       }
     }
 
-    const [remainingChat, remainingTx, remainingPay] = await findRemainingPrivateMediaUrls(prisma);
+    const [remainingChat, remainingTx] = await findRemainingPrivateMediaUrls(prisma);
     const stillReferencedKeys = new Set<string>();
-    for (const r of [...remainingChat, ...remainingTx, ...remainingPay]) {
+    for (const r of [...remainingChat, ...remainingTx]) {
       const u = (r as any).mediaUrl || (r as any).receiptUrl;
       if (typeof u === 'string') {
         const k = extractStorageKey(u);

@@ -287,7 +287,7 @@ async function runTests() {
     'ChatbotView.tsx must not mention 1-week / 7-day automatic deletion'
   );
 
-  // 5. Verify expired chatbot media referenced by balance_transactions or chatbot_payment_requests is promoted to private/receipts/ instead of deleted
+  // 5. Verify expired chatbot media referenced by balance_transactions is promoted to private/receipts/ instead of deleted
   const receiptLinkedChatbotUrl = '/api/media/private?key=private%2Fchatbot-media%2Flinked-voucher.jpg';
   const unpromotedProtectedUrl = '/api/media/private?key=private%2Fchatbot-media%2Fprotect-if-fail.jpg';
   const disposableChatbotUrl = '/api/media/private?key=private%2Fchatbot-media%2Fdisposable.jpg';
@@ -300,9 +300,7 @@ async function runTests() {
   ];
   const promoTxs = [
     { id: 'tx-promo-1', receiptUrl: receiptLinkedChatbotUrl, store: { userId: 'owner-1' } },
-  ];
-  const promoPayReqs = [
-    { id: 'pr-promo-1', receiptUrl: unpromotedProtectedUrl, store: { userId: 'owner-1' } },
+    { id: 'tx-promo-2', receiptUrl: unpromotedProtectedUrl, store: { userId: 'owner-1' } },
   ];
 
   const promoPrisma = {
@@ -329,15 +327,6 @@ async function runTests() {
         promoTxs.filter((t) => where?.receiptUrl?.in?.includes(t.receiptUrl)),
       update: async ({ where, data }: any) => {
         const target = promoTxs.find((t) => t.id === where.id);
-        if (target) Object.assign(target, data);
-        return target;
-      },
-    },
-    chatbotPaymentRequest: {
-      findMany: async ({ where }: any) =>
-        promoPayReqs.filter((p) => where?.receiptUrl?.in?.includes(p.receiptUrl)),
-      update: async ({ where, data }: any) => {
-        const target = promoPayReqs.find((p) => p.id === where.id);
         if (target) Object.assign(target, data);
         return target;
       },

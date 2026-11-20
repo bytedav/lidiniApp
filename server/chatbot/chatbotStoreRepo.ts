@@ -56,8 +56,6 @@ export interface ChatbotConfigRecord {
   storeId: string;
   isEnabled: boolean;
   sellerActive: boolean;
-  showCampaignsModule: boolean;
-  showMiWebModule: boolean;
   channels: SellerChannelsState;
   rules: SellerPauseRulesState;
   evolutionInstanceName: string | null;
@@ -501,8 +499,6 @@ export async function getOrCreateChatbotConfig(
         storeId,
         isEnabled: true,
         sellerActive: true,
-        showCampaignsModule: true,
-        showMiWebModule: true,
         channels: { ...DEFAULT_SELLER_CHANNELS },
         rules: { ...DEFAULT_SELLER_PAUSE_RULES },
         evolutionInstanceName: null,
@@ -532,8 +528,6 @@ export async function getOrCreateChatbotConfig(
     storeId: row.storeId,
     isEnabled: (row as any).isEnabled ?? true,
     sellerActive: (row as any).sellerActive ?? true,
-    showCampaignsModule: (row as any).showCampaignsModule ?? true,
-    showMiWebModule: (row as any).showMiWebModule ?? true,
     channels: sellerSettings.channels,
     rules: sellerSettings.rules,
     evolutionInstanceName: row.evolutionInstanceName,
@@ -554,8 +548,6 @@ export async function updateChatbotConfig(
   patch: Partial<{
     isEnabled: boolean;
     sellerActive: boolean;
-    showCampaignsModule: boolean;
-    showMiWebModule: boolean;
     evolutionInstanceName: string | null;
     connectionStatus: 'disconnected' | 'connecting' | 'qr' | 'connected';
     hasConnectedBefore: boolean;
@@ -583,12 +575,6 @@ export async function updateChatbotConfig(
         : {}),
       ...(sanitizedPatch.sellerActive !== undefined
         ? { sellerActive: Boolean(sanitizedPatch.sellerActive) }
-        : {}),
-      ...(sanitizedPatch.showCampaignsModule !== undefined
-        ? { showCampaignsModule: Boolean(sanitizedPatch.showCampaignsModule) }
-        : {}),
-      ...(sanitizedPatch.showMiWebModule !== undefined
-        ? { showMiWebModule: Boolean(sanitizedPatch.showMiWebModule) }
         : {}),
       ...(sanitizedPatch.evolutionInstanceName !== undefined
         ? { evolutionInstanceName: sanitizedPatch.evolutionInstanceName }
@@ -631,8 +617,6 @@ export async function updateChatbotConfig(
     storeId: row.storeId,
     isEnabled: (row as any).isEnabled ?? true,
     sellerActive: (row as any).sellerActive ?? true,
-    showCampaignsModule: (row as any).showCampaignsModule ?? true,
-    showMiWebModule: (row as any).showMiWebModule ?? true,
     channels: sellerSettings.channels,
     rules: sellerSettings.rules,
     evolutionInstanceName: row.evolutionInstanceName,
@@ -2170,24 +2154,17 @@ export async function purgeExpiredChatbotData(
     )
   );
 
-  // Protect & promote any expired chatbot media referenced by balance_transactions or chatbot_payment_requests
+  // Protect & promote any expired chatbot media referenced by balance_transactions
   const protectedUnpromotedKeys = new Set<string>();
   if (candidateUrls.length > 0) {
     const matchVariants = buildUrlMatchVariants(candidateUrls);
-    const [linkedTxs, linkedPayReqs] = await Promise.all([
+    const linkedTxs =
       typeof (prisma.balanceTransaction as any)?.findMany === 'function'
-        ? prisma.balanceTransaction.findMany({
+        ? await prisma.balanceTransaction.findMany({
             where: { receiptUrl: { in: matchVariants } },
             select: { id: true, receiptUrl: true, store: { select: { userId: true } } },
           })
-        : Promise.resolve([]),
-      typeof (prisma.chatbotPaymentRequest as any)?.findMany === 'function'
-        ? prisma.chatbotPaymentRequest.findMany({
-            where: { receiptUrl: { in: matchVariants } },
-            select: { id: true, receiptUrl: true, store: { select: { userId: true } } },
-          })
-        : Promise.resolve([]),
-    ]);
+        : [];
 
     const promotionCache = new Map<string, string | null>();
     const promoteOrProtect = async (receiptUrl: string, ownerUserId?: string | null): Promise<string | null> => {
@@ -2222,17 +2199,6 @@ export async function purgeExpiredChatbotData(
       if (promotedUrl && promotedUrl !== tx.receiptUrl && typeof (prisma.balanceTransaction as any)?.update === 'function') {
         await prisma.balanceTransaction.update({
           where: { id: tx.id },
-          data: { receiptUrl: promotedUrl },
-        });
-      }
-    }
-
-    for (const pr of linkedPayReqs as Array<{ id: string; receiptUrl: string | null; store?: { userId?: string | null } }>) {
-      if (!pr.receiptUrl) continue;
-      const promotedUrl = await promoteOrProtect(pr.receiptUrl, pr.store?.userId || null);
-      if (promotedUrl && promotedUrl !== pr.receiptUrl && typeof (prisma.chatbotPaymentRequest as any)?.update === 'function') {
-        await prisma.chatbotPaymentRequest.update({
-          where: { id: pr.id },
           data: { receiptUrl: promotedUrl },
         });
       }
