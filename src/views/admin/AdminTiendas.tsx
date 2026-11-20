@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   IoStorefrontOutline,
   IoSearchOutline,
@@ -23,7 +23,16 @@ import {
   IoArrowUpCircleOutline,
   IoArrowDownCircleOutline,
 } from '../../components/Icons';
-import { Skeleton, TableRowsSkeleton } from '../../components/Skeleton';
+import { Skeleton } from '../../components/Skeleton';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { DataTable, type LidiniColumnDef } from '../../components/ui/data-table';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '../../components/ui/sheet';
 import {
   AdminStoreItem,
   downloadCsv,
@@ -58,10 +67,11 @@ const getPlanLabel = (planName: string) => {
   return planName.replace('PLAN_', '');
 };
 
-const getPlanBadgeClasses = (planName: string) => {
-  if (planName === 'PLAN_PREMIUM') return 'bg-purple-100 text-purple-800';
-  if (planName === 'PLAN_COMERCIAL') return 'bg-amber-100 text-amber-800';
-  return 'bg-emerald-100 text-emerald-800';
+const getPlanBadgeVariant = (planName: string): 'primary' | 'warning' | 'success' | 'secondary' => {
+  if (planName === 'PLAN_PREMIUM') return 'primary';
+  if (planName === 'PLAN_COMERCIAL') return 'warning';
+  if (planName === 'PLAN_INICIAL') return 'success';
+  return 'secondary';
 };
 
 const cleanWhatsappDigits = (raw: string) => {
@@ -76,6 +86,12 @@ const isStoreExpiringOrExpired = (store: AdminStoreItem) => {
   const expMs = new Date(store.planExpiryDate).getTime();
   if (isNaN(expMs)) return false;
   return expMs <= Date.now() + 7 * 24 * 60 * 60 * 1000;
+};
+
+const getStoreStatusOrder = (store: AdminStoreItem) => {
+  if (isAdminSuspendedStore(store)) return 2;
+  if (isClientDisabledStore(store)) return 1;
+  return 0;
 };
 
 export const AdminTiendas: React.FC<AdminTiendasProps> = ({
@@ -100,11 +116,6 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
-  const [visibleLimit, setVisibleLimit] = useState(20);
-
-  useEffect(() => {
-    setVisibleLimit(20);
-  }, [searchQuery, statusFilter]);
 
   useEffect(() => {
     if (initialSelectedStoreId) {
@@ -155,9 +166,116 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
     debounceMs: 400,
   });
 
-  const displayedStores =
-    statusFilter === 'por_vencer' ? stores.filter((s) => isStoreExpiringOrExpired(s)) : stores;
-  const visibleStores = displayedStores.slice(0, visibleLimit);
+  const displayedStores = useMemo(
+    () => (statusFilter === 'por_vencer' ? stores.filter((s) => isStoreExpiringOrExpired(s)) : stores),
+    [stores, statusFilter]
+  );
+
+  const columns = useMemo<LidiniColumnDef<AdminStoreItem>[]>(
+    () => [
+      {
+        id: 'businessName',
+        accessorFn: (row) => row.businessName || '',
+        header: 'Comercio',
+        meta: { cellClassName: 'max-w-[260px]' },
+        cell: ({ row }) => {
+          const store = row.original;
+          return (
+            <>
+              <div className="font-bold text-slate-900 truncate">{store.businessName}</div>
+              <div className="text-xs font-mono text-[#164e43] truncate mt-0.5">
+                /{store.username}
+              </div>
+            </>
+          );
+        },
+      },
+      {
+        id: 'planName',
+        accessorFn: (row) => getPlanLabel(row.planName),
+        header: 'Plan',
+        meta: { cellClassName: 'whitespace-nowrap' },
+        cell: ({ row }) => {
+          const store = row.original;
+          return (
+            <div className="flex items-center gap-1.5">
+              <Badge variant={getPlanBadgeVariant(store.planName)} appearance="light" size="md">
+                {getPlanLabel(store.planName)}
+              </Badge>
+              {isStoreExpiringOrExpired(store) && (
+                <Badge variant="warning" appearance="light" size="xs">
+                  Por vencer
+                </Badge>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'balance',
+        accessorFn: (row) => Number(row.balance || 0),
+        header: () => <span className="ml-auto">Saldo</span>,
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right whitespace-nowrap' },
+        cell: ({ row }) => (
+          <span className="font-bold font-mono tabular-nums text-slate-900 text-sm whitespace-nowrap">
+            S/ {Number(row.original.balance || 0).toFixed(2)}
+          </span>
+        ),
+      },
+      {
+        id: 'status',
+        accessorFn: (row) => getStoreStatusOrder(row),
+        header: 'Estado',
+        meta: { headerClassName: 'text-center', cellClassName: 'text-center whitespace-nowrap' },
+        cell: ({ row }) => {
+          const store = row.original;
+          if (isAdminSuspendedStore(store)) {
+            return (
+              <Badge variant="destructive" appearance="light" size="md">
+                <IoCloseCircleOutline className="w-3.5 h-3.5 shrink-0" />
+                Suspendida
+              </Badge>
+            );
+          }
+          if (isClientDisabledStore(store)) {
+            return (
+              <Badge variant="warning" appearance="light" size="md">
+                <IoAlertCircleOutline className="w-3.5 h-3.5 shrink-0" />
+                Deshabilitada
+              </Badge>
+            );
+          }
+          return (
+            <Badge variant="success" appearance="light" size="md">
+              <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
+              Activa
+            </Badge>
+          );
+        },
+      },
+      {
+        id: 'actions',
+        enableSorting: false,
+        header: 'Detalle',
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right whitespace-nowrap' },
+        cell: ({ row }) => (
+          <Button
+            type="button"
+            variant="soft"
+            size="xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedStoreId(row.original.id);
+            }}
+          >
+            <span>Ver</span>
+            <IoChevronForwardOutline className="w-3.5 h-3.5" />
+          </Button>
+        ),
+      },
+    ],
+    []
+  );
 
   const handleExportCsv = () => {
     downloadCsv(
@@ -283,182 +401,96 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
           </div>
 
           <div className="flex items-center justify-end gap-2 shrink-0">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={handleExportCsv}
               disabled={displayedStores.length === 0}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1b4d3e] bg-white hover:bg-emerald-50 border border-slate-300 rounded-md transition disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              className="text-[#1b4d3e] hover:bg-emerald-50"
               title="Exportar directorio a CSV"
             >
               <IoDownloadOutline className="w-4 h-4" />
               <span>CSV</span>
-            </button>
+            </Button>
 
-            <button
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
               onClick={onRefresh}
               title="Refrescar lista"
-              className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition shrink-0 cursor-pointer"
             >
               <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-            </button>
+            </Button>
           </div>
         </div>
       </div>
 
-      {/* Tabla resumida */}
-      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs md:text-sm border-collapse">
-            <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Comercio</th>
-                <th className="py-3 px-4 whitespace-nowrap">Plan</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">Saldo</th>
-                <th className="py-3 px-4 text-center whitespace-nowrap">Estado</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">Detalle</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {isLoading ? (
-                <TableRowsSkeleton rows={6} cols={5} />
-              ) : displayedStores.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    <IoStorefrontOutline className="w-10 h-10 mx-auto mb-2 text-slate-300" />
-                    <span>No se encontraron tiendas que coincidan con la búsqueda.</span>
-                  </td>
-                </tr>
-              ) : (
-                visibleStores.map((store) => (
-                  <tr
-                    key={store.id}
-                    onClick={() => setSelectedStoreId(store.id)}
-                    className={`cursor-pointer hover:bg-slate-50/80 transition-colors ${
-                      isAdminSuspendedStore(store)
-                        ? 'bg-rose-50/30'
-                        : isClientDisabledStore(store)
-                        ? 'bg-amber-50/30'
-                        : ''
-                    }`}
-                  >
-                    <td className="py-3.5 px-4 max-w-[260px]">
-                      <div className="font-bold text-slate-900 truncate">{store.businessName}</div>
-                      <div className="text-xs font-mono text-[#164e43] truncate mt-0.5">
-                        /{store.username}
-                      </div>
-                    </td>
-
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${getPlanBadgeClasses(
-                            store.planName
-                          )}`}
-                        >
-                          {getPlanLabel(store.planName)}
-                        </span>
-                        {isStoreExpiringOrExpired(store) && (
-                          <span className="px-1.5 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-800">
-                            Por vencer
-                          </span>
-                        )}
-                      </div>
-                    </td>
-
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <span className="font-bold font-mono text-slate-900 text-sm whitespace-nowrap">
-                        S/ {Number(store.balance || 0).toFixed(2)}
-                      </span>
-                    </td>
-
-                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      {isAdminSuspendedStore(store) ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
-                          <IoCloseCircleOutline className="w-3.5 h-3.5 shrink-0" />
-                          Suspendida
-                        </span>
-                      ) : isClientDisabledStore(store) ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
-                          <IoAlertCircleOutline className="w-3.5 h-3.5 shrink-0" />
-                          Deshabilitada
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
-                          <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
-                          Activa
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedStoreId(store.id);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition whitespace-nowrap cursor-pointer"
-                      >
-                        <span>Ver</span>
-                        <IoChevronForwardOutline className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        {displayedStores.length > visibleLimit && (
-          <div className="p-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-slate-500">
-              Mostrando {visibleStores.length} de {displayedStores.length} empresas
-            </span>
-            <button
-              type="button"
-              onClick={() => setVisibleLimit((v) => v + 20)}
-              className="px-3.5 py-1.5 font-bold text-[#1b4d3e] bg-white border border-slate-300 hover:bg-emerald-50 rounded-md transition cursor-pointer"
-            >
-              Mostrar más ({displayedStores.length - visibleLimit} restantes)
-            </button>
+      {/* Tabla TanStack Table + ReUI */}
+      <DataTable
+        columns={columns}
+        data={displayedStores}
+        isLoading={isLoading}
+        loadingRows={6}
+        pageSize={20}
+        getRowId={(row) => row.id}
+        onRowClick={(store) => setSelectedStoreId(store.id)}
+        getRowClassName={(store) =>
+          isAdminSuspendedStore(store)
+            ? 'bg-rose-50/30'
+            : isClientDisabledStore(store)
+            ? 'bg-amber-50/30'
+            : ''
+        }
+        emptyState={
+          <div className="flex flex-col items-center">
+            <IoStorefrontOutline className="w-10 h-10 mb-2 text-slate-300" />
+            <span>No se encontraron tiendas que coincidan con la búsqueda.</span>
           </div>
-        )}
-      </div>
+        }
+      />
 
-      {/* Ventana lateral (Drawer) de Detalle de Comercio */}
-      {selectedStore && (
-        <div
-          onClick={() => setSelectedStoreId(null)}
-          className="fixed inset-0 z-[100] overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden"
+      {/* Ventana lateral (Radix Sheet) de Detalle de Comercio */}
+      <Sheet
+        open={Boolean(selectedStore)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedStoreId(null);
+        }}
+      >
+        {selectedStore && (
+          <SheetContent
+            side="right"
+            showCloseButton={false}
+            className="w-full max-w-lg p-0 flex flex-col justify-between overflow-y-auto overflow-x-hidden"
           >
             {/* Header sticky */}
             <div className="p-5 sm:p-6 border-b border-slate-200 flex items-start justify-between gap-3 sticky top-0 bg-white z-20">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg md:text-xl font-bold text-slate-900 truncate">
+                  <SheetTitle className="text-lg md:text-xl font-bold text-slate-900 truncate">
                     {selectedStore.businessName}
-                  </h2>
+                  </SheetTitle>
                   {isAdminSuspendedStore(selectedStore) ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
+                    <Badge variant="destructive" appearance="light" size="sm">
                       <IoCloseCircleOutline className="w-3.5 h-3.5" />
                       Suspendida
-                    </span>
+                    </Badge>
                   ) : isClientDisabledStore(selectedStore) ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                    <Badge variant="warning" appearance="light" size="sm">
                       <IoAlertCircleOutline className="w-3.5 h-3.5" />
                       Deshabilitada por cliente
-                    </span>
+                    </Badge>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                    <Badge variant="success" appearance="light" size="sm">
                       <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
                       Activa
-                    </span>
+                    </Badge>
                   )}
                 </div>
+                <SheetDescription className="sr-only">
+                  Detalle financiero, catálogo y acciones de {selectedStore.businessName}
+                </SheetDescription>
                 <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
                   <span className="font-mono text-[#164e43] font-semibold">/{selectedStore.username}</span>
                 </div>
@@ -492,13 +524,9 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     Plan actual
                   </span>
                   <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                    <span
-                      className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${getPlanBadgeClasses(
-                        selectedStore.planName
-                      )}`}
-                    >
+                    <Badge variant={getPlanBadgeVariant(selectedStore.planName)} appearance="light" size="md">
                       {getPlanLabel(selectedStore.planName)}
-                    </span>
+                    </Badge>
                   </div>
                   <div className="text-xs text-slate-500 mt-1">
                     {selectedStore.planName === 'PLAN_GRATUITO' ? (
@@ -798,9 +826,9 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
+          </SheetContent>
+        )}
+      </Sheet>
     </div>
   );
 };

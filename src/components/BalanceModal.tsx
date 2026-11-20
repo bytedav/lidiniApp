@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { 
+import {
   IoWalletOutline, 
-  IoCloseOutline, 
   IoQrCodeOutline, 
   IoArrowUpCircleOutline, 
   IoArrowDownCircleOutline, 
@@ -13,7 +11,8 @@ import {
   IoCheckmarkOutline, 
   IoTrashOutline, 
   IoShieldCheckmarkOutline, 
-  IoCloseCircleOutline
+  IoCloseCircleOutline,
+  IoCloseOutline
 } from './Icons';
 import { BalanceTransaction } from '../types';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
@@ -21,6 +20,10 @@ import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { isPrivateMediaUrl, usePrivateMediaStatus, usePrivateMediaUrl } from '../utils/privateMedia';
 import { Skeleton } from './Skeleton';
+import { Sheet, SheetContent, SheetTitle } from './ui/sheet';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import { useInvalidatePlatformQueries, useSaasConfigQuery } from '../hooks/usePlatformQueries';
 
 interface BalanceModalProps {
   isOpen: boolean;
@@ -72,9 +75,11 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'resumen' | 'recargar'>('resumen');
   const [rechargeMethod, setRechargeMethod] = useState<'yape' | 'transferencia'>('yape');
+  const { data: queriedSaasConfig, isLoading: isQueryLoadingConfig } = useSaasConfigQuery(isOpen);
+  const { invalidateSaasConfig } = useInvalidatePlatformQueries();
   const [saasConfig, setSaasConfig] = useState<SaasConfig | null>(null);
   const [isLoadingConfig, setIsLoadingConfig] = useState(false);
-  
+
   // Selection: '20' | '50' | '100' | 'otro'
   const [selectedTierAmount, setSelectedTierAmount] = useState<number | 'otro'>(50);
   const [customAmount, setCustomAmount] = useState<string>('50');
@@ -92,12 +97,19 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     viewingReceipt?.url
   );
 
+  useEffect(() => {
+    if (queriedSaasConfig && !saasConfig) {
+      setSaasConfig(queriedSaasConfig);
+    }
+  }, [queriedSaasConfig, saasConfig]);
+
   const syncModalConfig = async (initial = false, forceFresh = false) => {
-    if (initial && !saasConfig) setIsLoadingConfig(true);
+    if (initial && !saasConfig && !queriedSaasConfig && isQueryLoadingConfig) setIsLoadingConfig(true);
     try {
       const cfg = await fetchSaasConfig(forceFresh);
       if (!cfg) return;
       setSaasConfig(cfg);
+      if (forceFresh) void invalidateSaasConfig();
       if (initial) {
         if (cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
           setRechargeMethod('transferencia');
@@ -288,62 +300,48 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     onClose();
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-[140] bg-black/60 backdrop-blur-xs flex justify-end">
-      {/* Click outside backdrop */}
-      <div className="absolute inset-0" onClick={handleCloseModal} />
-
-      {/* Right-side attached panel */}
-      <div className="bg-white w-full sm:w-[500px] md:w-[540px] h-full shadow-2xl border-l border-slate-200 relative flex flex-col z-10 animate-in slide-in-from-right duration-200">
-        {/* Header */}
-        <div className="p-4 sm:p-5 pb-3 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
-          <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100 shadow-2xs">
-              <IoWalletOutline className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
-                Mi Saldo y Recargas
-              </h3>
+  return (
+    <>
+      <Sheet
+        open={isOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) handleCloseModal();
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="w-full sm:w-[500px] sm:max-w-[540px] md:w-[540px] p-0 flex flex-col z-[141]"
+        >
+          {/* Header */}
+          <div className="p-4 sm:p-5 pb-3 pr-12 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100 shadow-2xs">
+                <IoWalletOutline className="w-5 h-5" />
+              </div>
+              <div>
+                <SheetTitle className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                  Mi Saldo y Recargas
+                </SheetTitle>
+              </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleCloseModal}
-            className="text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
-            title="Cerrar ventana"
-          >
-            <IoCloseOutline className="w-6 h-6" />
-          </button>
-        </div>
 
-        {/* Tab switch */}
-        <div className="px-5 pt-3.5 pb-2 shrink-0 bg-white">
-          <div className="flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => setActiveTab('resumen')}
-              className={`flex-1 py-2 rounded-lg transition-all cursor-pointer flex items-center justify-center gap-2 ${
-                activeTab === 'resumen'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span>Mi Saldo</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('recargar')}
-              className={`flex-1 py-2 rounded-lg transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
-                activeTab === 'recargar'
-                  ? 'bg-[#1b4d3e] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span>+ Recargar</span>
-            </button>
+          {/* Radix Tab switch */}
+          <div className="px-5 pt-3.5 pb-2 shrink-0 bg-white">
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'resumen' | 'recargar')}>
+              <TabsList className="w-full grid grid-cols-2 h-auto p-1">
+                <TabsTrigger value="resumen" className="py-2 text-xs font-bold">
+                  Mi Saldo
+                </TabsTrigger>
+                <TabsTrigger
+                  value="recargar"
+                  className="py-2 text-xs font-bold data-[state=active]:bg-[#1b4d3e] data-[state=active]:text-white"
+                >
+                  + Recargar
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
           </div>
-        </div>
 
         {/* Success Alert */}
         {successMessage && (
@@ -807,53 +805,44 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               </div>
             </form>
           )}
-        </div>
-      </div>
-
-      {/* RECEIPT LIGHTBOX MODAL */}
-      {viewingReceipt && (
-        <div className="fixed inset-0 z-[150] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl space-y-3 p-4 relative">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 shrink-0">
-              <h4 className="font-bold text-sm text-slate-800 truncate pr-2">
-                {viewingReceipt.name}
-              </h4>
-              <button
-                type="button"
-                onClick={() => setViewingReceipt(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-lg shrink-0"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="max-h-[65dvh] overflow-auto flex items-center justify-center bg-slate-100 rounded-xl p-2 flex-1 min-h-0">
-              {resolvedViewingReceiptUrl || !isPrivateMediaUrl(viewingReceipt.url) ? (
-                <img
-                  src={resolvedViewingReceiptUrl || viewingReceipt.url}
-                  alt="Comprobante completo"
-                  className="max-h-[60dvh] object-contain rounded-lg"
-                />
-              ) : viewingReceiptStatus === 'expired' || viewingReceiptStatus === 'error' ? (
-                <div className="py-12 text-xs text-slate-500">
-                  Comprobante no disponible
-                </div>
-              ) : (
-                <Skeleton className="w-56 h-72 rounded-xl my-4" />
-              )}
-            </div>
-            <div className="text-right shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewingReceipt(null)}
-                className="px-4 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer hover:bg-slate-900"
-              >
-                Cerrar vista
-              </button>
-            </div>
           </div>
-        </div>
-      )}
-    </div>,
-    document.body
+        </SheetContent>
+      </Sheet>
+
+      {/* RECEIPT LIGHTBOX DIALOG (Radix) */}
+      <Dialog open={Boolean(viewingReceipt)} onOpenChange={(next) => !next && setViewingReceipt(null)}>
+        <DialogContent className="max-w-lg max-h-[90dvh] flex flex-col p-4 z-[160]">
+          <DialogHeader className="pb-2 border-b border-slate-100 pr-8">
+            <DialogTitle className="text-sm font-bold text-slate-800 truncate">
+              {viewingReceipt?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[65dvh] overflow-auto flex items-center justify-center bg-slate-100 rounded-xl p-2 flex-1 min-h-0">
+            {viewingReceipt && (resolvedViewingReceiptUrl || !isPrivateMediaUrl(viewingReceipt.url)) ? (
+              <img
+                src={resolvedViewingReceiptUrl || viewingReceipt.url}
+                alt="Comprobante completo"
+                className="max-h-[60dvh] object-contain rounded-lg"
+              />
+            ) : viewingReceiptStatus === 'expired' || viewingReceiptStatus === 'error' ? (
+              <div className="py-12 text-xs text-slate-500">
+                Comprobante no disponible
+              </div>
+            ) : (
+              <Skeleton className="w-56 h-72 rounded-xl my-4" />
+            )}
+          </div>
+          <div className="text-right shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewingReceipt(null)}
+              className="px-4 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer hover:bg-slate-900"
+            >
+              Cerrar vista
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 };

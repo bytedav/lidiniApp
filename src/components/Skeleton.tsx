@@ -1,11 +1,7 @@
 import React from 'react';
+import { Skeleton } from './ui/skeleton';
 
-export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div
-    aria-hidden="true"
-    className={`animate-pulse bg-slate-200/75 rounded-lg ${className}`}
-  />
-);
+export { Skeleton };
 
 export const DashboardShellSkeleton: React.FC = () => (
   <div

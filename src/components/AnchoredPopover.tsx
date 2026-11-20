@@ -1,5 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'motion/react';
+import { cn } from '@/src/lib/utils';
 
 export type PopoverPlacement = 'bottom-start' | 'bottom-end' | 'top-start' | 'top-end';
 
@@ -64,14 +66,12 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
       const vh = window.innerHeight;
       const maxViewportWidth = Math.max(180, vw - viewportPadding * 2);
 
-      // Measure natural panel dimensions without letting previous maxHeight restrict width
       const pWidth = Math.min(
         maxViewportWidth,
         Math.max(panel.offsetWidth || 0, matchAnchorWidth ? tRect.width : 0)
       );
       const pHeight = Math.max(panel.scrollHeight || panel.offsetHeight || 120, 40);
 
-      // Horizontal clamp inside viewport
       const wantsEnd = placement.endsWith('-end');
       const rawLeft = wantsEnd ? tRect.right - pWidth : tRect.left;
       const left = Math.max(
@@ -79,7 +79,6 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
         Math.min(vw - pWidth - viewportPadding, rawLeft)
       );
 
-      // Vertical flip & clamp inside viewport
       const wantsTop = placement.startsWith('top');
       const spaceBelow = vh - tRect.bottom - offset - viewportPadding;
       const spaceAbove = tRect.top - offset - viewportPadding;
@@ -125,7 +124,6 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
     }
 
     const onScrollOrResize = (e?: Event) => {
-      // Do not recompute/jump if user is scrolling inside the popover itself
       if (e?.type === 'scroll' && panelRef.current && e.target instanceof Node) {
         if (panelRef.current.contains(e.target)) return;
       }
@@ -152,7 +150,6 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
       if (panelRef.current?.contains(target)) return;
       const trigger = anchorEl ?? anchorRef?.current ?? null;
       if (trigger?.contains(target)) return;
-      // If another nested popover portal is clicked inside, do not close parent prematurely
       const closestPortal = target.closest?.('[data-popover-portal="true"]');
       if (closestPortal && panelRef.current?.contains(closestPortal)) return;
       onClose();
@@ -176,8 +173,11 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div
+    <motion.div
       ref={panelRef}
+      initial={{ opacity: 0, scale: 0.97, y: placement.startsWith('top') ? 4 : -4 }}
+      animate={{ opacity: coords.ready ? 1 : 0, scale: coords.ready ? 1 : 0.97, y: 0 }}
+      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
       data-popover-portal="true"
       data-orders-portal="true"
       onMouseDown={(e) => e.stopPropagation()}
@@ -192,10 +192,10 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
         zIndex,
         visibility: coords.ready ? 'visible' : 'hidden',
       }}
-      className={`overflow-y-auto overscroll-contain ${className}`}
+      className={cn('overflow-y-auto overscroll-contain', className)}
     >
       {children}
-    </div>,
+    </motion.div>,
     document.body
   );
 };

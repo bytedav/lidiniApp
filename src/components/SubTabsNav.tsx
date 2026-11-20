@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { isPlainLeftClick } from '../routing/dashboardRoutes';
 
 export interface SubTabItem<T extends string = string> {
@@ -20,7 +21,7 @@ export interface SubTabsNavProps<T extends string = string> {
 
 /**
  * Reusable SubTabs navigation bar for secondary views.
- * Provides unified design, active indicator, typography and responsive scrolling.
+ * Provides unified design, Motion active indicator, typography and responsive scrolling.
  */
 export function SubTabsNav<T extends string = string>({
   tabs,
@@ -31,6 +32,8 @@ export function SubTabsNav<T extends string = string>({
   className = '',
   labelClassName = 'text-sm sm:text-base',
 }: SubTabsNavProps<T>) {
+  const layoutGroupId = React.useId();
+
   return (
     <div
       className={`flex items-center justify-between border-b border-slate-200/90 ${className}`}
@@ -39,7 +42,7 @@ export function SubTabsNav<T extends string = string>({
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const href = tab.href ?? getTabHref?.(tab.id);
-          const itemClassName = `shrink-0 py-2.5 text-sm sm:text-base font-semibold transition-all relative cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+          const itemClassName = `shrink-0 py-2.5 text-sm sm:text-base font-semibold transition-colors relative cursor-pointer whitespace-nowrap flex items-center gap-2 ${
             isActive
               ? 'text-[#164e43]'
               : 'text-slate-500 hover:text-slate-900'
@@ -49,7 +52,11 @@ export function SubTabsNav<T extends string = string>({
               <span className={labelClassName}>{tab.label}</span>
               {tab.badge}
               {isActive && (
-                <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#164e43] rounded-full" />
+                <motion.span
+                  layoutId={`subtab-indicator-${layoutGroupId}`}
+                  transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                  className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#164e43] rounded-full"
+                />
               )}
             </>
           );

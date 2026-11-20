@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   IoReceiptOutline,
   IoCheckmarkCircleOutline,
@@ -19,7 +19,16 @@ import {
   triggerPrivateMediaAction,
   usePrivateMediaStatus,
 } from '../../utils/privateMedia';
-import { Skeleton, TableRowsSkeleton } from '../../components/Skeleton';
+import { Skeleton } from '../../components/Skeleton';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { DataTable, type LidiniColumnDef } from '../../components/ui/data-table';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '../../components/ui/sheet';
 
 interface AdminRecargasProps {
   recharges: any[];
@@ -54,24 +63,117 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   const [selectedTxId, setSelectedTxId] = useState<string | null>(null);
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
-  const [visibleLimit, setVisibleLimit] = useState<number>(20);
 
-  const filteredRecharges = recharges.filter((tx) => {
-    if (!dateFrom && !dateTo) return true;
-    const rawDate = tx.createdAt ? new Date(tx.createdAt) : null;
-    if (!rawDate || isNaN(rawDate.getTime())) return false;
-    if (dateFrom) {
-      const fromMs = new Date(`${dateFrom}T00:00:00`).getTime();
-      if (rawDate.getTime() < fromMs) return false;
-    }
-    if (dateTo) {
-      const toMs = new Date(`${dateTo}T23:59:59.999`).getTime();
-      if (rawDate.getTime() > toMs) return false;
-    }
-    return true;
-  });
+  const filteredRecharges = useMemo(
+    () =>
+      recharges.filter((tx) => {
+        if (!dateFrom && !dateTo) return true;
+        const rawDate = tx.createdAt ? new Date(tx.createdAt) : null;
+        if (!rawDate || isNaN(rawDate.getTime())) return false;
+        if (dateFrom) {
+          const fromMs = new Date(`${dateFrom}T00:00:00`).getTime();
+          if (rawDate.getTime() < fromMs) return false;
+        }
+        if (dateTo) {
+          const toMs = new Date(`${dateTo}T23:59:59.999`).getTime();
+          if (rawDate.getTime() > toMs) return false;
+        }
+        return true;
+      }),
+    [recharges, dateFrom, dateTo]
+  );
 
-  const visibleRecharges = filteredRecharges.slice(0, visibleLimit);
+  const columns = useMemo<LidiniColumnDef<any>[]>(
+    () => [
+      {
+        id: 'storeName',
+        accessorFn: (row) => row.storeName || '',
+        header: 'Comercio',
+        meta: { cellClassName: 'max-w-[240px]' },
+        cell: ({ row }) => {
+          const tx = row.original;
+          return (
+            <>
+              <div className="font-bold text-slate-900 truncate">{tx.storeName}</div>
+              <div className="text-xs font-mono text-slate-500 truncate mt-0.5">
+                /{tx.storeUsername}
+              </div>
+            </>
+          );
+        },
+      },
+      {
+        id: 'method',
+        accessorFn: (row) => getMethodLabel(row.type),
+        header: 'Método',
+        meta: { cellClassName: 'whitespace-nowrap font-medium text-slate-800' },
+        cell: ({ row }) => getMethodLabel(row.original.type),
+      },
+      {
+        id: 'total',
+        accessorFn: (row) => getTotalCredit(row),
+        header: () => <span className="ml-auto">Total</span>,
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right whitespace-nowrap' },
+        cell: ({ row }) => (
+          <span className="font-bold font-mono tabular-nums text-slate-900 text-sm whitespace-nowrap">
+            S/ {getTotalCredit(row.original).toFixed(2)}
+          </span>
+        ),
+      },
+      {
+        id: 'status',
+        accessorFn: (row) => row.status || '',
+        header: 'Estado',
+        meta: { headerClassName: 'text-center', cellClassName: 'text-center whitespace-nowrap' },
+        cell: ({ row }) => {
+          const tx = row.original;
+          if (tx.status === 'pendiente_verificacion') {
+            return (
+              <Badge variant="warning" appearance="light" size="md">
+                <IoTimeOutline className="w-3.5 h-3.5 shrink-0" />
+                Por Auditar
+              </Badge>
+            );
+          }
+          if (tx.status === 'completado') {
+            return (
+              <Badge variant="success" appearance="light" size="md">
+                <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
+                Acreditado
+              </Badge>
+            );
+          }
+          return (
+            <Badge variant="destructive" appearance="light" size="md">
+              <IoCloseCircleOutline className="w-3.5 h-3.5 shrink-0" />
+              Rechazado
+            </Badge>
+          );
+        },
+      },
+      {
+        id: 'actions',
+        enableSorting: false,
+        header: 'Detalle',
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right whitespace-nowrap' },
+        cell: ({ row }) => (
+          <Button
+            type="button"
+            variant="soft"
+            size="xs"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedTxId(row.original.id);
+            }}
+          >
+            <span>Ver</span>
+            <IoChevronForwardOutline className="w-3.5 h-3.5" />
+          </Button>
+        ),
+      },
+    ],
+    []
+  );
 
   const selectedTx = selectedTxId
     ? filteredRecharges.find((r) => r.id === selectedTxId) ||
@@ -128,10 +230,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full md:w-auto">
           <div className="inline-flex rounded-md shadow-2xs max-w-full overflow-x-auto shrink-0 bg-white">
             <button
-              onClick={() => {
-                setStatusFilter('pendientes');
-                setVisibleLimit(20);
-              }}
+              onClick={() => setStatusFilter('pendientes')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 statusFilter === 'pendientes'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
@@ -141,10 +240,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               Pendientes
             </button>
             <button
-              onClick={() => {
-                setStatusFilter('completados');
-                setVisibleLimit(20);
-              }}
+              onClick={() => setStatusFilter('completados')}
               className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 statusFilter === 'completados'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
@@ -154,10 +250,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               Completados
             </button>
             <button
-              onClick={() => {
-                setStatusFilter('rechazados');
-                setVisibleLimit(20);
-              }}
+              onClick={() => setStatusFilter('rechazados')}
               className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 statusFilter === 'rechazados'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
@@ -167,10 +260,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               Rechazados
             </button>
             <button
-              onClick={() => {
-                setStatusFilter('todas');
-                setVisibleLimit(20);
-              }}
+              onClick={() => setStatusFilter('todas')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 statusFilter === 'todas'
                   ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
@@ -187,10 +277,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               <input
                 type="date"
                 value={dateFrom}
-                onChange={(e) => {
-                  setDateFrom(e.target.value);
-                  setVisibleLimit(20);
-                }}
+                onChange={(e) => setDateFrom(e.target.value)}
                 className="w-full bg-white border border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 outline-none min-w-0"
               />
             </div>
@@ -199,10 +286,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               <input
                 type="date"
                 value={dateTo}
-                onChange={(e) => {
-                  setDateTo(e.target.value);
-                  setVisibleLimit(20);
-                }}
+                onChange={(e) => setDateTo(e.target.value)}
                 className="w-full bg-white border border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 outline-none min-w-0"
               />
             </div>
@@ -223,162 +307,88 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         </div>
 
         <div className="flex items-center justify-end gap-2 w-full md:w-auto shrink-0">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={handleExportCsv}
             disabled={filteredRecharges.length === 0}
             title="Exportar lista filtrada a CSV (Excel)"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#1b4d3e] bg-white hover:bg-emerald-50 border border-slate-300 rounded-md transition disabled:opacity-50 cursor-pointer shrink-0"
+            className="text-[#1b4d3e] hover:bg-emerald-50"
           >
             <IoDownloadOutline className="w-4 h-4" />
             <span>CSV ({filteredRecharges.length})</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
+            type="button"
+            variant="outline"
+            size="icon-sm"
             onClick={onRefresh}
             title="Refrescar comprobantes"
-            className="p-2 text-slate-600 hover:text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition shrink-0 cursor-pointer"
           >
             <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
+          </Button>
         </div>
       </div>
 
-      {/* Tabla resumida: solo datos importantes */}
-      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs md:text-sm border-collapse tabular-nums">
-            <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4">Comercio</th>
-                <th className="py-3 px-4 whitespace-nowrap">Método</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">Total</th>
-                <th className="py-3 px-4 text-center whitespace-nowrap">Estado</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">Detalle</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {isLoading ? (
-                <TableRowsSkeleton rows={6} cols={5} />
-              ) : filteredRecharges.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    <IoReceiptOutline className="w-10 h-10 mx-auto mb-2 text-slate-300" />
-                    <span>No hay recargas registradas bajo este filtro.</span>
-                  </td>
-                </tr>
-              ) : (
-                visibleRecharges.map((tx) => (
-                  <tr
-                    key={tx.id}
-                    onClick={() => setSelectedTxId(tx.id)}
-                    className="cursor-pointer hover:bg-slate-50/80 transition-colors"
-                  >
-                    <td className="py-3.5 px-4 max-w-[240px]">
-                      <div className="font-bold text-slate-900 truncate">{tx.storeName}</div>
-                      <div className="text-xs font-mono text-slate-500 truncate mt-0.5">
-                        /{tx.storeUsername}
-                      </div>
-                    </td>
-
-                    <td className="py-3.5 px-4 whitespace-nowrap font-medium text-slate-800">
-                      {getMethodLabel(tx.type)}
-                    </td>
-
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <span className="font-bold font-mono tabular-nums text-slate-900 text-sm whitespace-nowrap">
-                        S/ {getTotalCredit(tx).toFixed(2)}
-                      </span>
-                    </td>
-
-                    <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                      {tx.status === 'pendiente_verificacion' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
-                          <IoTimeOutline className="w-3.5 h-3.5 shrink-0" />
-                          Por Auditar
-                        </span>
-                      ) : tx.status === 'completado' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
-                          <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
-                          Acreditado
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
-                          <IoCloseCircleOutline className="w-3.5 h-3.5 shrink-0" />
-                          Rechazado
-                        </span>
-                      )}
-                    </td>
-
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedTxId(tx.id);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition whitespace-nowrap"
-                      >
-                        <span>Ver</span>
-                        <IoChevronForwardOutline className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        {filteredRecharges.length > visibleLimit && (
-          <div className="p-3 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-slate-500">
-              Mostrando {visibleRecharges.length} de {filteredRecharges.length} recargas
-            </span>
-            <button
-              type="button"
-              onClick={() => setVisibleLimit((v) => v + 20)}
-              className="px-3.5 py-1.5 font-bold text-[#1b4d3e] bg-white border border-slate-300 hover:bg-emerald-50 rounded-md transition cursor-pointer"
-            >
-              Mostrar más ({filteredRecharges.length - visibleLimit} restantes)
-            </button>
+      {/* Tabla TanStack Table + ReUI */}
+      <DataTable
+        columns={columns}
+        data={filteredRecharges}
+        isLoading={isLoading}
+        loadingRows={6}
+        pageSize={20}
+        getRowId={(row) => row.id}
+        onRowClick={(tx) => setSelectedTxId(tx.id)}
+        emptyState={
+          <div className="flex flex-col items-center">
+            <IoReceiptOutline className="w-10 h-10 mb-2 text-slate-300" />
+            <span>No hay recargas registradas bajo este filtro.</span>
           </div>
-        )}
-      </div>
+        }
+      />
 
-      {/* Ventana lateral (Drawer) de Detalle de Recarga */}
-      {selectedTx && (
-        <div
-          onClick={() => setSelectedTxId(null)}
-          className="fixed inset-0 z-[100] overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden"
+      {/* Ventana lateral (Radix Sheet) de Detalle de Recarga */}
+      <Sheet
+        open={Boolean(selectedTx)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedTxId(null);
+        }}
+      >
+        {selectedTx && (
+          <SheetContent
+            side="right"
+            showCloseButton={false}
+            className="w-full max-w-lg p-0 flex flex-col justify-between overflow-y-auto overflow-x-hidden"
           >
             {/* Header sticky */}
             <div className="p-5 sm:p-6 border-b border-slate-200 flex items-start justify-between gap-3 sticky top-0 bg-white z-20">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h2 className="text-lg md:text-xl font-bold text-slate-900 truncate">
+                  <SheetTitle className="text-lg md:text-xl font-bold text-slate-900 truncate">
                     Detalle de Recarga
-                  </h2>
+                  </SheetTitle>
                   {selectedTx.status === 'pendiente_verificacion' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 whitespace-nowrap">
+                    <Badge variant="warning" appearance="light" size="sm">
                       <IoTimeOutline className="w-3.5 h-3.5" />
                       Por Auditar
-                    </span>
+                    </Badge>
                   ) : selectedTx.status === 'completado' ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                    <Badge variant="success" appearance="light" size="sm">
                       <IoCheckmarkCircleOutline className="w-3.5 h-3.5" />
                       Acreditado
-                    </span>
+                    </Badge>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-800 whitespace-nowrap">
+                    <Badge variant="destructive" appearance="light" size="sm">
                       <IoCloseCircleOutline className="w-3.5 h-3.5" />
                       Rechazado
-                    </span>
+                    </Badge>
                   )}
                 </div>
+                <SheetDescription className="sr-only">
+                  Detalle de la recarga de {selectedTx.storeName}
+                </SheetDescription>
                 <p className="text-xs text-slate-500 mt-1">
                   {selectedTx.storeName}{' '}
                   <span className="font-mono text-[#164e43]">/{selectedTx.storeUsername}</span>
@@ -568,9 +578,9 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 </button>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </SheetContent>
+        )}
+      </Sheet>
     </div>
   );
 };

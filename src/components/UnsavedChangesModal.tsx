@@ -1,5 +1,14 @@
 import React from 'react';
-import { IoCloseOutline } from './Icons';
+import { X } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
+import { Button } from './ui/button';
 
 interface UnsavedChangesModalProps {
   open: boolean;
@@ -23,28 +32,16 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
   onSave,
   isSaving = false,
 }) => {
-  React.useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSaving) onStay();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, isSaving, onStay]);
-
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-[200] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !isSaving) onStay();
+    <AlertDialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen && !isSaving) {
+          onStay();
+        }
       }}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="unsaved-changes-title"
     >
-      <div className="bg-white rounded-xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
+      <AlertDialogContent className="text-xs">
         <button
           type="button"
           onClick={onStay}
@@ -52,33 +49,34 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
           aria-label="Cerrar"
           className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded border border-slate-200 disabled:opacity-50"
         >
-          <IoCloseOutline className="w-4 h-4" />
+          <X className="w-4 h-4" />
         </button>
 
-        <h3 id="unsaved-changes-title" className="text-base sm:text-lg font-bold text-slate-900 pr-8">
-          Cambios sin guardar
-        </h3>
-        <p className="text-xs text-slate-700 leading-relaxed">
-          Si sales ahora, perderás los últimos cambios realizados. ¡Guarda los cambios para no perder tu trabajo!
-        </p>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Cambios sin guardar</AlertDialogTitle>
+          <AlertDialogDescription>
+            Si sales ahora, perderás los últimos cambios realizados. ¡Guarda los cambios para no perder tu trabajo!
+          </AlertDialogDescription>
+        </AlertDialogHeader>
 
-        <div className="flex items-center justify-end gap-2 pt-3">
-          <button
+        <AlertDialogFooter className="pt-2">
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             onClick={onDiscard}
             disabled={isSaving}
-            className="px-4 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 active:scale-95 cursor-pointer text-xs transition-all duration-150 disabled:opacity-50 disabled:active:scale-100"
+            className="bg-[#edf2f7] text-slate-700 font-bold hover:bg-slate-200 rounded"
           >
             Descartar
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             onClick={onSave}
             disabled={isSaving}
             aria-busy={isSaving}
-            className={`relative overflow-hidden inline-flex items-center justify-center gap-2 min-w-[116px] px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded cursor-pointer text-xs transition-all duration-150 shadow-2xs hover:shadow-md active:scale-95 disabled:cursor-not-allowed ${
-              isSaving ? 'scale-[0.98] opacity-90' : ''
-            }`}
+            className="relative overflow-hidden min-w-[116px] px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded shadow-2xs"
           >
             {isSaving && (
               <span
@@ -94,9 +92,9 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
             ) : (
               <span className="relative">Aceptar</span>
             )}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 };

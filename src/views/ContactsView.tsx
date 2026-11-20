@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { flexRender, useTable } from '@tanstack/react-table';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import {
   ContactCustomFieldDTO,
   ContactFilterGroup,
@@ -36,6 +38,12 @@ import {
 import { notifyAction } from '../components/ActionToast';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { Skeleton } from '../components/Skeleton';
+import { Badge } from '../components/ui/badge';
+import { Checkbox } from '../components/ui/checkbox';
+import {
+  lidiniSortableTableFeatures,
+  type LidiniSortableColumnDef,
+} from '../components/ui/data-table';
 import {
   addContactTagApi,
   bulkContactsActionApi,
@@ -518,16 +526,6 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     }
   };
 
-  const toggleSelectRow = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
   const toggleSelectAll = () => {
     if (filteredContacts.length === 0) return;
     if (selectedIds.size === filteredContacts.length) {
@@ -571,24 +569,205 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   const renderOptInPill = (optInStatus: ContactOptInStatus) => {
     if (optInStatus === 'confirmado') {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#ecfdf5] border border-emerald-200 text-[#164e43] text-xs font-medium whitespace-nowrap">
+        <Badge variant="primary" appearance="light" size="md">
           ✓ formulario
-        </span>
+        </Badge>
       );
     }
     if (optInStatus === 'de_baja') {
       return (
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-medium whitespace-nowrap">
+        <Badge variant="secondary" appearance="light" size="md">
           de baja
-        </span>
+        </Badge>
       );
     }
     return (
-      <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100/90 text-slate-600 text-xs font-medium leading-tight">
+      <Badge variant="secondary" appearance="light" size="md">
         sin confirmar
-      </span>
+      </Badge>
     );
   };
+
+  const toggleSelectIdOnly = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const contactColumns = useMemo<LidiniSortableColumnDef<CrmContact>[]>(() => {
+    const cols: LidiniSortableColumnDef<CrmContact>[] = [
+      {
+        id: 'select',
+        enableSorting: false,
+        header: () => (
+          <Checkbox
+            checked={
+              filteredContacts.length > 0 && selectedIds.size === filteredContacts.length
+            }
+            onCheckedChange={toggleSelectAll}
+            aria-label="Seleccionar todos"
+          />
+        ),
+        cell: ({ row }) => {
+          const c = row.original;
+          return (
+            <div onClick={(e) => e.stopPropagation()} className="flex items-center">
+              <Checkbox
+                checked={selectedIds.has(c.id)}
+                onCheckedChange={() => toggleSelectIdOnly(c.id)}
+                aria-label={`Seleccionar ${c.name || c.phone}`}
+              />
+            </div>
+          );
+        },
+      },
+      {
+        id: 'name',
+        accessorFn: (row) => (row.name || row.phone || '').toLowerCase(),
+        header: 'Contacto',
+        cell: ({ row }) => {
+          const c = row.original;
+          return (
+            <div className="min-w-0">
+              <p className="font-semibold text-slate-900 leading-snug truncate max-w-[260px]">
+                {c.name || '—'}
+              </p>
+              <p className="text-xs text-slate-500 tabular-nums mt-0.5">
+                {c.phone || '—'}
+              </p>
+            </div>
+          );
+        },
+      },
+    ];
+
+    if (colVisibility.ordersCount) {
+      cols.push({
+        id: 'ordersCount',
+        accessorFn: (row) => Number(row.ordersCount || 0),
+        header: () => <span className="ml-auto">Compras</span>,
+        cell: ({ row }) => (
+          <span className="font-medium text-slate-800 tabular-nums">
+            {row.original.ordersCount || 0}
+          </span>
+        ),
+      });
+    }
+
+    if (colVisibility.lastOrderAt) {
+      cols.push({
+        id: 'lastOrderAt',
+        accessorFn: (row) => (row.lastOrderAt ? new Date(row.lastOrderAt).getTime() : 0),
+        header: () => (
+          <span className="leading-tight text-left">
+            Última
+            <br />
+            compra
+          </span>
+        ),
+        cell: ({ row }) => (
+          <span className="text-slate-700 tabular-nums whitespace-nowrap">
+            {formatShortDateEs(row.original.lastOrderAt)}
+          </span>
+        ),
+      });
+    }
+
+    if (colVisibility.nextRepurchaseAt) {
+      cols.push({
+        id: 'nextRepurchaseAt',
+        accessorFn: (row) =>
+          row.nextRepurchaseAt ? new Date(row.nextRepurchaseAt).getTime() : 0,
+        header: () => (
+          <span className="leading-tight text-left">
+            Recompra
+            <br />
+            prevista
+          </span>
+        ),
+        cell: ({ row }) => (
+          <span className="text-slate-700 tabular-nums whitespace-nowrap">
+            {formatShortDateEs(row.original.nextRepurchaseAt)}
+          </span>
+        ),
+      });
+    }
+
+    if (colVisibility.optIn) {
+      cols.push({
+        id: 'optIn',
+        accessorFn: (row) => row.optInStatus || '',
+        header: 'Opt-in',
+        cell: ({ row }) => renderOptInPill(row.original.optInStatus),
+      });
+    }
+
+    if (colVisibility.tags) {
+      cols.push({
+        id: 'tags',
+        enableSorting: false,
+        header: 'Etiquetas',
+        cell: ({ row }) => {
+          const c = row.original;
+          return (
+            <div className="flex flex-wrap gap-1 max-w-[200px]">
+              {c.tags.slice(0, 3).map((t) => (
+                <Badge key={t.id} variant="secondary" appearance="light" size="sm">
+                  {t.name}
+                </Badge>
+              ))}
+              {c.tags.length > 3 && (
+                <span className="px-1.5 py-0.5 text-xs text-slate-400 font-medium">
+                  +{c.tags.length - 3}
+                </span>
+              )}
+            </div>
+          );
+        },
+      });
+    }
+
+    for (const cf of visibleCustomFields) {
+      cols.push({
+        id: `cf_${cf.id}`,
+        accessorFn: (row) => row.fieldValues?.[cf.id] || '',
+        header: cf.label,
+        cell: ({ row }) => (
+          <span className="text-slate-700 text-xs">
+            {row.original.fieldValues?.[cf.id] || '—'}
+          </span>
+        ),
+      });
+    }
+
+    cols.push({
+      id: 'addColumn',
+      enableSorting: false,
+      header: () => (
+        <button
+          type="button"
+          onClick={() => setColumnsModalState({ open: true, focusNew: true })}
+          className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-slate-500 hover:text-[#164e43] transition-colors cursor-pointer"
+        >
+          <span>+ Columna</span>
+        </button>
+      ),
+      cell: () => null,
+    });
+
+    return cols;
+  }, [colVisibility, visibleCustomFields, filteredContacts.length, selectedIds, toggleSelectAll, toggleSelectIdOnly]);
+
+  const contactsTable = useTable({
+    features: lidiniSortableTableFeatures,
+    data: filteredContacts,
+    columns: contactColumns,
+    getRowId: (row) => row.id,
+    initialState: { sorting: [] },
+  });
 
   // Filtered segments inside dropdown
   const filteredBuiltInSegments = useMemo(() => {
@@ -883,143 +1062,79 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           ) : (
             <table className="w-full text-left border-collapse min-w-[780px]">
               <thead>
-                <tr className="border-b border-slate-100 text-[12.5px] font-semibold text-slate-500">
-                  <th className="py-3.5 pl-5 pr-2 w-10">
-                    <button
-                      type="button"
-                      onClick={toggleSelectAll}
-                      aria-label="Seleccionar todos"
-                      className={`w-4 h-4 rounded border flex items-center justify-center transition-colors cursor-pointer ${
-                        selectedIds.size === filteredContacts.length && filteredContacts.length > 0
-                          ? 'bg-[#164e43] border-[#164e43] text-white'
-                          : 'border-slate-300 bg-white hover:border-[#164e43]'
-                      }`}
-                    >
-                      {selectedIds.size === filteredContacts.length && filteredContacts.length > 0 && (
-                        <IoCheckmarkOutline className="w-3 h-3" />
-                      )}
-                    </button>
-                  </th>
-                  <th className="py-3.5 px-3">Contacto</th>
-                  {colVisibility.ordersCount && <th className="py-3.5 px-3 text-right">Compras</th>}
-                  {colVisibility.lastOrderAt && (
-                    <th className="py-3.5 px-3 leading-tight">
-                      Última
-                      <br />
-                      compra
-                    </th>
-                  )}
-                  {colVisibility.nextRepurchaseAt && (
-                    <th className="py-3.5 px-3 leading-tight">
-                      Recompra
-                      <br />
-                      prevista
-                    </th>
-                  )}
-                  {colVisibility.optIn && <th className="py-3.5 px-3">Opt-in</th>}
-                  {colVisibility.tags && <th className="py-3.5 px-3">Etiquetas</th>}
-                  {visibleCustomFields.map((cf) => (
-                    <th key={cf.id} className="py-3.5 px-3 whitespace-nowrap">
-                      {cf.label}
-                    </th>
-                  ))}
-                  <th className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => setColumnsModalState({ open: true, focusNew: true })}
-                      className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-slate-500 hover:text-[#164e43] transition-colors cursor-pointer"
-                    >
-                      <span>+ Columna</span>
-                    </button>
-                  </th>
-                </tr>
+                {contactsTable.getHeaderGroups().map((headerGroup) => (
+                  <tr
+                    key={headerGroup.id}
+                    className="border-b border-slate-100 text-[12.5px] font-semibold text-slate-500"
+                  >
+                    {headerGroup.headers.map((header) => {
+                      const id = header.column.id;
+                      const canSort = header.column.getCanSort();
+                      const sorted = header.column.getIsSorted();
+                      const thClass =
+                        id === 'select'
+                          ? 'py-3.5 pl-5 pr-2 w-10'
+                          : id === 'ordersCount'
+                            ? 'py-3.5 px-3 text-right'
+                            : id === 'addColumn'
+                              ? 'py-3.5 pl-3 pr-5 text-right whitespace-nowrap'
+                              : id.startsWith('cf_')
+                                ? 'py-3.5 px-3 whitespace-nowrap'
+                                : 'py-3.5 px-3';
+                      return (
+                        <th key={header.id} className={thClass}>
+                          {header.isPlaceholder ? null : canSort ? (
+                            <button
+                              type="button"
+                              onClick={header.column.getToggleSortingHandler()}
+                              className="inline-flex items-center gap-1 hover:text-slate-900 transition-colors cursor-pointer select-none"
+                            >
+                              {flexRender(header.column.columnDef.header, header.getContext())}
+                              {sorted === 'asc' ? (
+                                <ArrowUp className="w-3 h-3 text-[#164e43] shrink-0" />
+                              ) : sorted === 'desc' ? (
+                                <ArrowDown className="w-3 h-3 text-[#164e43] shrink-0" />
+                              ) : (
+                                <ArrowUpDown className="w-3 h-3 opacity-35 shrink-0" />
+                              )}
+                            </button>
+                          ) : (
+                            flexRender(header.column.columnDef.header, header.getContext())
+                          )}
+                        </th>
+                      );
+                    })}
+                  </tr>
+                ))}
               </thead>
               <tbody className="divide-y divide-slate-100 text-[13.5px]">
-                {filteredContacts.map((c) => {
+                {contactsTable.getRowModel().rows.map((row) => {
+                  const c = row.original;
                   const isChecked = selectedIds.has(c.id);
                   return (
                     <tr
-                      key={c.id}
+                      key={row.id}
                       onClick={() => openContactDetail(c)}
                       className={`hover:bg-slate-50/80 transition-colors cursor-pointer ${
                         isChecked ? 'bg-[#ecfdf5]/40' : ''
                       }`}
                     >
-                      <td className="py-3.5 pl-5 pr-2 align-middle">
-                        <button
-                          type="button"
-                          onClick={(e) => toggleSelectRow(c.id, e)}
-                          aria-label={`Seleccionar ${c.name || c.phone}`}
-                          className={`w-4 h-4 rounded border flex items-center justify-center transition-colors cursor-pointer ${
-                            isChecked
-                              ? 'bg-[#164e43] border-[#164e43] text-white'
-                              : 'border-slate-300 bg-white hover:border-[#164e43]'
-                          }`}
-                        >
-                          {isChecked && <IoCheckmarkOutline className="w-3 h-3" />}
-                        </button>
-                      </td>
-
-                      <td className="py-3.5 px-3 align-middle">
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-900 leading-snug truncate max-w-[260px]">
-                            {c.name || '—'}
-                          </p>
-                          <p className="text-xs text-slate-500 tabular-nums mt-0.5">
-                            {c.phone || '—'}
-                          </p>
-                        </div>
-                      </td>
-
-                      {colVisibility.ordersCount && (
-                        <td className="py-3.5 px-3 text-right font-medium text-slate-800 tabular-nums align-middle">
-                          {c.ordersCount || 0}
-                        </td>
-                      )}
-
-                      {colVisibility.lastOrderAt && (
-                        <td className="py-3.5 px-3 text-slate-700 tabular-nums align-middle whitespace-nowrap">
-                          {formatShortDateEs(c.lastOrderAt)}
-                        </td>
-                      )}
-
-                      {colVisibility.nextRepurchaseAt && (
-                        <td className="py-3.5 px-3 text-slate-700 tabular-nums align-middle whitespace-nowrap">
-                          {formatShortDateEs(c.nextRepurchaseAt)}
-                        </td>
-                      )}
-
-                      {colVisibility.optIn && (
-                        <td className="py-3.5 px-3 align-middle">{renderOptInPill(c.optInStatus)}</td>
-                      )}
-
-                      {colVisibility.tags && (
-                        <td className="py-3.5 px-3 align-middle">
-                          <div className="flex flex-wrap gap-1 max-w-[200px]">
-                            {c.tags.slice(0, 3).map((t) => (
-                              <span
-                                key={t.id}
-                                className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium"
-                              >
-                                {t.name}
-                              </span>
-                            ))}
-                            {c.tags.length > 3 && (
-                              <span className="px-1.5 py-0.5 text-xs text-slate-400 font-medium">
-                                +{c.tags.length - 3}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                      )}
-
-                      {visibleCustomFields.map((cf) => (
-                        <td key={cf.id} className="py-3.5 px-3 text-slate-700 text-xs align-middle">
-                          {c.fieldValues?.[cf.id] || '—'}
-                        </td>
-                      ))}
-
-                      <td className="py-3.5 pl-3 pr-5 text-right align-middle" />
+                      {row.getAllCells().map((cell) => {
+                        const id = cell.column.id;
+                        const tdClass =
+                          id === 'select'
+                            ? 'py-3.5 pl-5 pr-2 align-middle'
+                            : id === 'ordersCount'
+                              ? 'py-3.5 px-3 text-right align-middle'
+                              : id === 'addColumn'
+                                ? 'py-3.5 pl-3 pr-5 text-right align-middle'
+                                : 'py-3.5 px-3 align-middle';
+                        return (
+                          <td key={cell.id} className={tdClass}>
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </td>
+                        );
+                      })}
                     </tr>
                   );
                 })}

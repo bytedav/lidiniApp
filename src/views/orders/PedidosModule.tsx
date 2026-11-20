@@ -1,5 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { flexRender, useTable } from '@tanstack/react-table';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { motion } from 'motion/react';
 import {
   Order,
   OrderPaymentCondition,
@@ -67,6 +70,12 @@ import {
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
+import { Checkbox } from '../../components/ui/checkbox';
+import {
+  lidiniSortableTableFeatures,
+  type LidiniSortableColumnDef,
+} from '../../components/ui/data-table';
+import { Switch } from '../../components/ui/switch';
 
 import { isPlainLeftClick, pathFromState } from '../../routing/dashboardRoutes';
 
@@ -751,6 +760,245 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
       : periodStart
     : 'Período';
 
+  const orderColumns = useMemo<LidiniSortableColumnDef<Order>[]>(
+    () => [
+      {
+        id: 'select',
+        enableSorting: false,
+        header: () => (
+          <Checkbox
+            checked={allTableSelected}
+            onCheckedChange={toggleSelectAllTable}
+            aria-label="Seleccionar todos los pedidos"
+          />
+        ),
+        cell: ({ row }) => {
+          const order = row.original;
+          return (
+            <div onClick={(e) => e.stopPropagation()} className="flex items-center">
+              <Checkbox
+                checked={selectedIds.includes(order.id)}
+                onCheckedChange={() => toggleSelectId(order.id)}
+                aria-label={`Seleccionar pedido #${getOrderDisplayNumber(order)}`}
+              />
+            </div>
+          );
+        },
+      },
+      {
+        id: 'id',
+        accessorFn: (row) => String(getOrderDisplayNumber(row)),
+        header: 'ID',
+        cell: ({ row }) => {
+          const order = row.original;
+          return (
+            <>
+              <div className="text-sm font-bold text-slate-900 tabular-nums">
+                #{getOrderDisplayNumber(order)}
+              </div>
+              {order.isTestOrder && (
+                <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700">
+                  Prueba
+                </span>
+              )}
+            </>
+          );
+        },
+      },
+      {
+        id: 'customer',
+        accessorFn: (row) => (row.customerName || row.customerPhone || '').toLowerCase(),
+        header: 'Cliente',
+        cell: ({ row }) => {
+          const order = row.original;
+          return (
+            <>
+              {order.customerName && (
+                <div className="text-xs font-bold text-slate-900 truncate max-w-[160px]">
+                  {order.customerName}
+                </div>
+              )}
+              {order.customerPhone && (
+                <div className="text-xs text-slate-500 tabular-nums">
+                  {order.customerPhone}
+                </div>
+              )}
+              <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
+                {getEffectiveChannel(order)}
+              </span>
+            </>
+          );
+        },
+      },
+      {
+        id: 'date',
+        accessorFn: (row) => new Date(row.createdAt || row.dateStr || 0).getTime(),
+        header: 'Fecha',
+        cell: ({ row }) => (
+          <span className="text-xs font-medium text-slate-700 whitespace-nowrap tabular-nums">
+            {formatOrderDateShort(row.original)}
+          </span>
+        ),
+      },
+      {
+        id: 'products',
+        accessorFn: (row) => getOrderUnitsCount(row),
+        header: 'Productos',
+        cell: ({ row }) => {
+          const order = row.original;
+          const units = getOrderUnitsCount(order);
+          const thumb = getPrimaryItemImage(order, products);
+          return (
+            <div className="flex items-center gap-2.5">
+              {thumb ? (
+                <img
+                  src={thumb}
+                  alt=""
+                  className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                  <IoCubeOutline className="w-4 h-4" />
+                </div>
+              )}
+              <span className="text-xs text-slate-600 tabular-nums">
+                {units} {units === 1 ? 'unidad' : 'unidades'}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
+        id: 'amount',
+        accessorFn: (row) => Number(row.amount || 0),
+        header: 'Total',
+        cell: ({ row }) => (
+          <span className="text-sm font-bold text-slate-900 whitespace-nowrap tabular-nums">
+            {formatMoney(row.original.amount, row.original.currency)}
+          </span>
+        ),
+      },
+      {
+        id: 'payment',
+        accessorFn: (row) => getEffectivePaymentCondition(row),
+        header: 'Pago',
+        cell: ({ row }) => {
+          const order = row.original;
+          const stage = getEffectiveWorkflowStage(order);
+          const orderIsFinalized = stage === 'finalizado' || stage === 'cancelado';
+          const pCond = getEffectivePaymentCondition(order);
+          const pMeta = PAYMENT_CONDITION_META[pCond];
+          return (
+            <div onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}>
+              {orderIsFinalized ? (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-default ${pMeta.badgeClass}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotClass}`} />
+                  <span>{pMeta.label}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => openRowMenu(e, 'payment', order.id)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-pointer ${pMeta.badgeClass}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotClass}`} />
+                  <span>{pMeta.label}</span>
+                  <IoChevronDownOutline className="w-3 h-3 opacity-70" />
+                </button>
+              )}
+              {pCond === 'parcial' && Number(order.pendingPaymentAmount || 0) > 0 && (
+                <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                  Falta {formatMoney(order.pendingPaymentAmount, order.currency)}
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'carrier',
+        accessorFn: (row) => getEffectiveCarrier(row) || '',
+        header: 'Envío',
+        cell: ({ row }) => {
+          const order = row.original;
+          const stage = getEffectiveWorkflowStage(order);
+          const orderIsFinalized = stage === 'finalizado' || stage === 'cancelado';
+          const carrier = getEffectiveCarrier(order);
+          return (
+            <div onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}>
+              {orderIsFinalized ? (
+                <span className="text-xs font-semibold text-slate-500 cursor-default">
+                  {carrier || 'Sin envío'}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => openRowMenu(e, 'carrier', order.id)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                >
+                  <span>{carrier || 'Elegir envío'}</span>
+                  <IoChevronDownOutline className="w-3 h-3 text-slate-400" />
+                </button>
+              )}
+              {order.trackingCode && (
+                <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
+                  Guía: {order.trackingCode}
+                </div>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'stage',
+        accessorFn: (row) => getEffectiveWorkflowStage(row),
+        header: () => <span className="ml-auto">Estado</span>,
+        cell: ({ row }) => {
+          const order = row.original;
+          const stage = getEffectiveWorkflowStage(order);
+          const orderIsFinalized = stage === 'finalizado' || stage === 'cancelado';
+          const sMeta = STAGE_META[stage];
+          return (
+            <div onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}>
+              {orderIsFinalized ? (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-default ${sMeta.badgeClass}`}
+                >
+                  <StageIcon stage={stage} className="w-3.5 h-3.5" />
+                  <span>{sMeta.label}</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => openRowMenu(e, 'stage', order.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 ${sMeta.badgeClass}`}
+                >
+                  <StageIcon stage={stage} className="w-3.5 h-3.5" />
+                  <span>{sMeta.label}</span>
+                  <IoChevronDownOutline className="w-3 h-3 opacity-70" />
+                </button>
+              )}
+            </div>
+          );
+        },
+      },
+    ],
+    [allTableSelected, products, selectedIds, toggleSelectAllTable]
+  );
+
+  const ordersTable = useTable({
+    features: lidiniSortableTableFeatures,
+    data: tableOrders,
+    columns: orderColumns,
+    getRowId: (row) => row.id,
+    initialState: { sorting: [] },
+  });
+
   return (
     <div ref={rootRef} className="w-full flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* =====================================================================
@@ -1260,7 +1508,13 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             DESKTOP TABLE MODE
            =================================================================== */}
         {viewMode === 'table' && (
-          <div className="flex-1 min-h-0 flex flex-col gap-3">
+          <motion.div
+            key="orders-desktop-table"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="flex-1 min-h-0 flex flex-col gap-3"
+          >
             {/* Filter Pills Row */}
             <div className="flex flex-wrap items-center gap-2 shrink-0 relative z-20">
               {/* Estado del pedido */}
@@ -1630,21 +1884,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   <span className="text-xs font-semibold text-slate-700">
                     Mostrar pedidos de prueba
                   </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={showTestOrders}
-                    onClick={() => setShowTestOrders((v) => !v)}
-                    className={`w-10 h-5.5 rounded-full p-0.5 transition-colors cursor-pointer ${
-                      showTestOrders ? 'bg-[#164e43]' : 'bg-slate-200'
-                    }`}
-                  >
-                    <div
-                      className={`w-4.5 h-4.5 rounded-full bg-white shadow-xs transition-transform ${
-                        showTestOrders ? 'translate-x-4.5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
+                  <Switch
+                    checked={showTestOrders}
+                    onCheckedChange={setShowTestOrders}
+                    aria-label="Mostrar pedidos de prueba"
+                  />
                 </label>
 
                 <div className="relative">
@@ -1797,195 +2041,80 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 <div className="flex-1 min-h-0 overflow-auto">
                   <table className="w-full text-left border-collapse">
                     <thead className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
-                      <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500">
-                        <th className="py-3 pl-4 pr-2 w-10">
-                          <input
-                            type="checkbox"
-                            checked={allTableSelected}
-                            onChange={toggleSelectAllTable}
-                            className="w-4 h-4 rounded border-slate-300 accent-[#164e43] cursor-pointer"
-                          />
-                        </th>
-                        <th className="py-3 px-3">ID</th>
-                        <th className="py-3 px-3">Cliente</th>
-                        <th className="py-3 px-3">Fecha</th>
-                        <th className="py-3 px-3">Productos</th>
-                        <th className="py-3 px-3">Total</th>
-                        <th className="py-3 px-3">Pago</th>
-                        <th className="py-3 px-3">Envío</th>
-                        <th className="py-3 pl-3 pr-4 bg-slate-100 text-right w-44">
-                          Estado
-                        </th>
-                      </tr>
+                      {ordersTable.getHeaderGroups().map((headerGroup) => (
+                        <tr
+                          key={headerGroup.id}
+                          className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-500"
+                        >
+                          {headerGroup.headers.map((header) => {
+                            const id = header.column.id;
+                            const canSort = header.column.getCanSort();
+                            const sorted = header.column.getIsSorted();
+                            const thClass =
+                              id === 'select'
+                                ? 'py-3 pl-4 pr-2 w-10'
+                                : id === 'stage'
+                                  ? 'py-3 pl-3 pr-4 bg-slate-100 text-right w-44'
+                                  : 'py-3 px-3';
+                            return (
+                              <th key={header.id} className={thClass}>
+                                {header.isPlaceholder ? null : canSort ? (
+                                  <button
+                                    type="button"
+                                    onClick={header.column.getToggleSortingHandler()}
+                                    className={`inline-flex items-center gap-1 hover:text-slate-900 transition-colors cursor-pointer select-none ${
+                                      id === 'stage' ? 'ml-auto' : ''
+                                    }`}
+                                  >
+                                    {flexRender(header.column.columnDef.header, header.getContext())}
+                                    {sorted === 'asc' ? (
+                                      <ArrowUp className="w-3 h-3 text-[#164e43] shrink-0" />
+                                    ) : sorted === 'desc' ? (
+                                      <ArrowDown className="w-3 h-3 text-[#164e43] shrink-0" />
+                                    ) : (
+                                      <ArrowUpDown className="w-3 h-3 opacity-35 shrink-0" />
+                                    )}
+                                  </button>
+                                ) : (
+                                  flexRender(header.column.columnDef.header, header.getContext())
+                                )}
+                              </th>
+                            );
+                          })}
+                        </tr>
+                      ))}
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {tableOrders.map((order) => {
-                        const checked = selectedIds.includes(order.id);
-                        const stage = getEffectiveWorkflowStage(order);
-                        const orderIsFinalized = stage === 'finalizado' || stage === 'cancelado';
-                        const sMeta = STAGE_META[stage];
-                        const pCond = getEffectivePaymentCondition(order);
-                        const pMeta = PAYMENT_CONDITION_META[pCond];
-                        const carrier = getEffectiveCarrier(order);
-                        const units = getOrderUnitsCount(order);
-                        const thumb = getPrimaryItemImage(order, products);
-
+                      {ordersTable.getRowModel().rows.map((row) => {
+                        const order = row.original;
                         return (
                           <tr
-                            key={order.id}
+                            key={row.id}
                             onClick={() => setSelectedOrderId(order.id)}
                             className="hover:bg-slate-50/70 transition-colors cursor-pointer"
                           >
-                            <td
-                              className="py-3.5 pl-4 pr-2"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => toggleSelectId(order.id)}
-                                className="w-4 h-4 rounded border-slate-300 accent-[#164e43] cursor-pointer"
-                              />
-                            </td>
-
-                            <td className="py-3.5 px-3 whitespace-nowrap">
-                              <div className="text-sm font-bold text-slate-900 tabular-nums">
-                                #{getOrderDisplayNumber(order)}
-                              </div>
-                              {order.isTestOrder && (
-                                <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-700">
-                                  Prueba
-                                </span>
-                              )}
-                            </td>
-
-                            <td className="py-3.5 px-3">
-                              {order.customerName && (
-                                <div className="text-xs font-bold text-slate-900 truncate max-w-[160px]">
-                                  {order.customerName}
-                                </div>
-                              )}
-                              {order.customerPhone && (
-                                <div className="text-xs text-slate-500 tabular-nums">
-                                  {order.customerPhone}
-                                </div>
-                              )}
-                              <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">
-                                {getEffectiveChannel(order)}
-                              </span>
-                            </td>
-
-                            <td className="py-3.5 px-3 text-xs font-medium text-slate-700 whitespace-nowrap tabular-nums">
-                              {formatOrderDateShort(order)}
-                            </td>
-
-                            <td className="py-3.5 px-3 whitespace-nowrap">
-                              <div className="flex items-center gap-2.5">
-                                {thumb ? (
-                                  <img
-                                    src={thumb}
-                                    alt=""
-                                    className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                                    <IoCubeOutline className="w-4 h-4" />
-                                  </div>
-                                )}
-                                <span className="text-xs text-slate-600 tabular-nums">
-                                  {units} {units === 1 ? 'unidad' : 'unidades'}
-                                </span>
-                              </div>
-                            </td>
-
-                            <td className="py-3.5 px-3 text-sm font-bold text-slate-900 whitespace-nowrap tabular-nums">
-                              {formatMoney(order.amount, order.currency)}
-                            </td>
-
-                            {/* Pago dropdown trigger (solo lectura si Finalizado) */}
-                            <td
-                              className="py-3.5 px-3 whitespace-nowrap relative"
-                              onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}
-                            >
-                              {orderIsFinalized ? (
-                                <span
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-default ${pMeta.badgeClass}`}
-                                >
-                                  <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotClass}`} />
-                                  <span>{pMeta.label}</span>
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onMouseDown={(e) => e.stopPropagation()}
-                                  onClick={(e) => openRowMenu(e, 'payment', order.id)}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-pointer ${pMeta.badgeClass}`}
-                                >
-                                  <span className={`w-1.5 h-1.5 rounded-full ${pMeta.dotClass}`} />
-                                  <span>{pMeta.label}</span>
-                                  <IoChevronDownOutline className="w-3 h-3 opacity-70" />
-                                </button>
-                              )}
-                              {pCond === 'parcial' &&
-                                Number(order.pendingPaymentAmount || 0) > 0 && (
-                                  <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                                    Falta {formatMoney(order.pendingPaymentAmount, order.currency)}
-                                  </div>
-                                )}
-                            </td>
-
-                            {/* Envío dropdown trigger (solo lectura si Finalizado) */}
-                            <td
-                              className="py-3.5 px-3 whitespace-nowrap relative"
-                              onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}
-                            >
-                              {orderIsFinalized ? (
-                                <span className="text-xs font-semibold text-slate-500 cursor-default">
-                                  {carrier || 'Sin envío'}
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onMouseDown={(e) => e.stopPropagation()}
-                                  onClick={(e) => openRowMenu(e, 'carrier', order.id)}
-                                  className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
-                                >
-                                  <span>{carrier || 'Elegir envío'}</span>
-                                  <IoChevronDownOutline className="w-3 h-3 text-slate-400" />
-                                </button>
-                              )}
-                              {order.trackingCode && (
-                                <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">
-                                  Guía: {order.trackingCode}
-                                </div>
-                              )}
-                            </td>
-
-                            {/* Estado dropdown trigger (solo lectura si Finalizado) */}
-                            <td
-                              className="py-3.5 pl-3 pr-4 bg-slate-50/70 text-right whitespace-nowrap relative"
-                              onClick={orderIsFinalized ? undefined : (e) => e.stopPropagation()}
-                            >
-                              {orderIsFinalized ? (
-                                <span
-                                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-default ${sMeta.badgeClass}`}
-                                >
-                                  <StageIcon stage={stage} className="w-3.5 h-3.5" />
-                                  <span>{sMeta.label}</span>
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onMouseDown={(e) => e.stopPropagation()}
-                                  onClick={(e) => openRowMenu(e, 'stage', order.id)}
-                                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 ${sMeta.badgeClass}`}
-                                >
-                                  <StageIcon stage={stage} className="w-3.5 h-3.5" />
-                                  <span>{sMeta.label}</span>
-                                  <IoChevronDownOutline className="w-3 h-3 opacity-70" />
-                                </button>
-                              )}
-                            </td>
+                            {row.getAllCells().map((cell) => {
+                              const id = cell.column.id;
+                              const tdClass =
+                                id === 'select'
+                                  ? 'py-3.5 pl-4 pr-2'
+                                  : id === 'id' ||
+                                      id === 'products' ||
+                                      id === 'amount'
+                                    ? 'py-3.5 px-3 whitespace-nowrap'
+                                    : id === 'date'
+                                      ? 'py-3.5 px-3 whitespace-nowrap'
+                                      : id === 'payment' || id === 'carrier'
+                                        ? 'py-3.5 px-3 whitespace-nowrap relative'
+                                        : id === 'stage'
+                                          ? 'py-3.5 pl-3 pr-4 bg-slate-50/70 text-right whitespace-nowrap relative'
+                                          : 'py-3.5 px-3';
+                              return (
+                                <td key={cell.id} className={tdClass}>
+                                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                </td>
+                              );
+                            })}
                           </tr>
                         );
                       })}
@@ -1994,14 +2123,20 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
         {/* ===================================================================
             DESKTOP KANBAN BOARD MODE
            =================================================================== */}
         {viewMode === 'board' && (
-          <div className="flex-1 min-h-0 flex flex-col">
+          <motion.div
+            key="orders-desktop-board"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            className="flex-1 min-h-0 flex flex-col"
+          >
             {/* Columns Strip (horizontal scroll when needed, vertical scroll inside each column) */}
             <div className="flex-1 min-h-0 flex gap-4 overflow-x-auto pb-2 items-stretch relative z-10">
               {boardColumnsForTab.map((colStage) => {
@@ -2189,7 +2324,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 );
               })}
             </div>
-          </div>
+          </motion.div>
         )}
       </div>
 
