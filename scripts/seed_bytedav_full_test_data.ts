@@ -24,7 +24,6 @@ import {
   OrderPaymentCondition,
   OrderStatus,
   OrderWorkflowStage,
-  PlanName,
   PrismaClient,
   ShippingCostMode,
   ShippingDeliveryTemplate,
@@ -94,22 +93,20 @@ async function main() {
   await prisma.subscription.upsert({
     where: { storeId: STORE_ID },
     update: {
-      planName: PlanName.PLAN_COMERCIAL,
       billingCycle: BillingCycle.mensual,
       planConfigId: 'plan_comercial',
       planIsActive: true,
       isCancelled: false,
-      planExpiryDate: daysAhead(25).toISOString(),
+      planExpiryDate: daysAhead(25),
     },
     create: {
       id: `sub_${STORE_ID}`,
       storeId: STORE_ID,
-      planName: PlanName.PLAN_COMERCIAL,
       billingCycle: BillingCycle.mensual,
       planConfigId: 'plan_comercial',
       planIsActive: true,
       isCancelled: false,
-      planExpiryDate: daysAhead(25).toISOString(),
+      planExpiryDate: daysAhead(25),
     },
   });
 

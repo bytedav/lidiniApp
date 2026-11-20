@@ -171,7 +171,10 @@ export async function resolveStorePlanSnapshot(
   const isCancelled = Boolean(sub?.isCancelled ?? false);
 
   if (sub?.planExpiryDate) {
-    const parsedExpiry = Date.parse(sub.planExpiryDate);
+    const parsedExpiry =
+      sub.planExpiryDate instanceof Date
+        ? sub.planExpiryDate.getTime()
+        : Date.parse(String(sub.planExpiryDate));
     if (!Number.isNaN(parsedExpiry) && parsedExpiry < Date.now()) {
       isPlanActive = false;
     }
