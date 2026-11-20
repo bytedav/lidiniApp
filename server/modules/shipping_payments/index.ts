@@ -1,7 +1,6 @@
 import type { PlatformModule } from '../../core';
 import {
   ALL_DB_DAYS,
-  connectOrDisconnectShalom,
   getShippingAndPaymentsSummaryForAgent,
   normalizeServerSchedules,
   saveStoreBusinessHoursSchedule,
@@ -13,7 +12,6 @@ import {
 } from './shippingPaymentsService';
 import {
   paymentsToggleManualMethodToolArgsSchema,
-  shalomIntegrationRequestSchema,
   shippingPaymentsSummaryToolArgsSchema,
   shippingToggleZoneToolArgsSchema,
   shippingUpdateMinOrderToolArgsSchema,
@@ -25,7 +23,6 @@ import {
 
 export {
   ALL_DB_DAYS,
-  connectOrDisconnectShalom,
   createShippingPaymentsRouter,
   getShippingAndPaymentsSummaryForAgent,
   normalizeServerSchedules,
@@ -33,7 +30,6 @@ export {
   saveStoreBusinessHoursSchedule,
   saveStorePaymentConfig,
   saveStoreShippingZones,
-  shalomIntegrationRequestSchema,
   shippingPaymentsSummaryToolArgsSchema,
   shippingToggleZoneToolArgsSchema,
   shippingUpdateMinOrderToolArgsSchema,
@@ -47,7 +43,7 @@ export const shippingPaymentsModule: PlatformModule = {
   key: 'shipping_payments',
   name: 'Envíos, Horarios y Métodos de Pago',
   description:
-    'Administra horarios de atención semanales, zonas y modalidades de envío (motorizado, Shalom, Olva, recojo en tienda), integración Shalom Pro, pedidos mínimos y métodos de pago manuales/online.',
+    'Administra horarios de atención semanales, zonas y modalidades de envío (motorizado, Olva, recojo en tienda), pedidos mínimos y métodos de pago manuales/online.',
   version: '1.0.0',
   requiresPlan: null,
   defaultEnabled: true,
@@ -55,9 +51,8 @@ export const shippingPaymentsModule: PlatformModule = {
   services: {
     normalizeServerSchedules,
     saveStoreBusinessHoursSchedule,
-    saveStoreShippingZones,
     saveStorePaymentConfig,
-    connectOrDisconnectShalom,
+    saveStoreShippingZones,
     getShippingAndPaymentsSummaryForAgent,
     toggleManualPaymentMethodForAgent,
     toggleShippingZoneStatusForAgent,
@@ -67,7 +62,7 @@ export const shippingPaymentsModule: PlatformModule = {
     {
       name: 'shipping_payments_get_summary',
       description:
-        'Consulta las zonas de envío, tarifas, puntos de recojo, horarios de atención, montos mínimos de pedido, métodos de pago activos e integración Shalom Pro de la tienda.',
+        'Consulta las zonas de envío, tarifas, puntos de recojo, horarios de atención, montos mínimos de pedido y métodos de pago activos de la tienda.',
       parameters: {
         type: 'object',
         properties: {},
@@ -89,7 +84,7 @@ export const shippingPaymentsModule: PlatformModule = {
         return {
           success: true,
           data,
-          summary: `${activeZones} zona(s) de envío activas, ${activePayMethods} método(s) de pago manuales activos; Shalom ${data.shalom.isConnected ? 'conectado' : 'no conectado'}.`,
+          summary: `${activeZones} zona(s) de envío activas y ${activePayMethods} método(s) de pago manuales activos.`,
         };
       },
     },

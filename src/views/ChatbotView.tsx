@@ -4,11 +4,7 @@ import QRCode from 'qrcode';
 import { playNotificationSound } from '../utils/notificationSound';
 import {
   IoLogoWhatsapp,
-  IoLogoInstagram,
-  IoLogoTiktok,
-  IoPaperPlaneOutline,
   IoChatbubbleEllipsesOutline,
-  MenuMessengerIcon,
   IoHelpCircleOutline,
   IoCheckmarkOutline,
   IoCheckmarkDoneOutline,
@@ -50,17 +46,13 @@ import {
   ChatbotMessageDTO,
   ChatbotRealtimeEvent,
   ChatbotTagDTO,
-  ChatbotTemplateDTO,
   changeConversationMode,
   completeConversation,
   connectChatbotWhatsapp,
   createChatbotTagApi,
-  createChatbotTemplateApi,
   deleteChatbotTagApi,
-  deleteChatbotTemplateApi,
   disconnectChatbotWhatsapp,
   fetchChatbotStatus,
-  fetchChatbotTemplates,
   markConversationRead,
   markConversationUnread,
   pollChatbotQr,
@@ -96,7 +88,6 @@ import {
 } from './chatbot/SellerConfigModal';
 import { AudioWaveformPlayer } from './chatbot/AudioWaveformPlayer';
 import { EmojiPickerPopover } from './chatbot/EmojiPickerPopover';
-import { TemplatesDrawer } from './chatbot/TemplatesDrawer';
 import { ContactDetailsDrawer } from './chatbot/ContactDetailsDrawer';
 import { ConversationOrderDrawer } from './chatbot/ConversationOrderDrawer';
 import {
@@ -107,7 +98,6 @@ import {
   Window24hInfoModal,
 } from './chatbot/ThreadActionMenus';
 import { WhatsAppChannelView } from './chatbot/WhatsAppChannelView';
-import { loadWorkspaceConfig } from '../services/workspaceConfigService';
 
 interface ChatbotViewProps {
   settings: StoreSettings;
@@ -164,21 +154,8 @@ function formatDateSeparatorLabel(iso: string): string {
   return `${dd}/${mm}/${d.getFullYear()}`;
 }
 
-function renderChannelGlyph(channel?: string | null, sizeClass = 'w-4 h-4'): React.ReactNode {
-  switch (channel) {
-    case 'instagram':
-      return <IoLogoInstagram className={`${sizeClass} text-[#e1306c] shrink-0`} />;
-    case 'messenger':
-      return <MenuMessengerIcon className={`${sizeClass} text-[#0084ff] shrink-0`} />;
-    case 'tiktok':
-      return <IoLogoTiktok className={`${sizeClass} text-slate-900 shrink-0`} />;
-    case 'telegram':
-      return <IoPaperPlaneOutline className={`${sizeClass} text-[#0ea5e9] shrink-0`} />;
-    case 'webchat':
-      return <IoChatbubbleEllipsesOutline className={`${sizeClass} text-[#164e43] shrink-0`} />;
-    default:
-      return <IoLogoWhatsapp className={`${sizeClass} text-[#16a34a] shrink-0`} />;
-  }
+function renderChannelGlyph(_channel?: string | null, sizeClass = 'w-4 h-4'): React.ReactNode {
+  return <IoLogoWhatsapp className={`${sizeClass} text-[#16a34a] shrink-0`} />;
 }
 
 const UnavailableHistoryMediaCard: React.FC<{ isDarkBubble: boolean; hasText?: boolean }> = ({
@@ -456,9 +433,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   // Filtros y vista de la bandeja
   const [selectedChannel, setSelectedChannel] = useState<InboxChannelId>('whatsapp');
-  const [extraChannelsState, setExtraChannelsState] = useState(
-    () => loadWorkspaceConfig(settings.username).integrations.extraChannels
-  );
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [appliedDateRange, setAppliedDateRange] = useState<DateRangeFilter>({ start: null, end: null });
@@ -466,15 +440,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [selectedAdSource, setSelectedAdSource] = useState<string | null>(null);
   const [showConnectionFlow, setShowConnectionFlow] = useState(false);
   const [storeTags, setStoreTags] = useState<ChatbotTagDTO[]>([]);
-
-  useEffect(() => {
-    const syncExtraChannels = () => {
-      setExtraChannelsState(loadWorkspaceConfig(settings.username).integrations.extraChannels);
-    };
-    syncExtraChannels();
-    window.addEventListener('lidini:workspace-cfg-changed', syncExtraChannels);
-    return () => window.removeEventListener('lidini:workspace-cfg-changed', syncExtraChannels);
-  }, [settings.username]);
 
   const inboxTags: InboxTagItem[] = useMemo(
     () => storeTags.map((t) => ({ id: t.id, label: t.name, color: t.color })),
@@ -674,9 +639,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [isContactDrawerOpen, setIsContactDrawerOpen] = useState(false);
   const [isOrderDrawerOpen, setIsOrderDrawerOpen] = useState(false);
   const [isPauseSheetOpen, setIsPauseSheetOpen] = useState(false);
-  const [isTemplatesDrawerOpen, setIsTemplatesDrawerOpen] = useState(false);
-  const [templatesList, setTemplatesList] = useState<ChatbotTemplateDTO[]>([]);
-  const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const [rowMenuConvId, setRowMenuConvId] = useState<string | null>(null);
@@ -912,25 +874,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     const timer = window.setInterval(() => setNowTick(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
-
-  // Load templates when templates drawer opens
-  useEffect(() => {
-    if (!isTemplatesDrawerOpen || !storeId && !storeSlug) return;
-    let cancelled = false;
-    setLoadingTemplates(true);
-    void fetchChatbotTemplates(storeSlug, storeId)
-      .then((res) => {
-        if (!cancelled && res.success) {
-          setTemplatesList(res.templates || []);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingTemplates(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isTemplatesDrawerOpen, storeSlug, storeId]);
 
   // Global click-outside dismissal handled by AnchoredPopover for inline composer / header / row popovers
 
@@ -1941,36 +1884,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const isLinkingScreen = effectiveConnectionStatus !== 'connected';
   const showInbox = effectiveConnectionStatus === 'connected';
   const isQrMode = effectiveConnectionStatus === 'qr';
-  const isExtraChannelSelected = selectedChannel !== 'all' && selectedChannel !== 'whatsapp';
-  const selectedExtraChannelConnected =
-    selectedChannel === 'instagram'
-      ? Boolean(extraChannelsState.instagram?.connected)
-      : selectedChannel === 'messenger'
-        ? Boolean(extraChannelsState.messenger?.connected)
-        : selectedChannel === 'tiktok'
-          ? Boolean(extraChannelsState.tiktok?.connected)
-          : selectedChannel === 'telegram'
-            ? Boolean(extraChannelsState.telegram?.connected)
-            : selectedChannel === 'webchat'
-              ? Boolean(extraChannelsState.chatweb?.connected)
-              : false;
-  const anyExtraChannelConnected = Boolean(
-    extraChannelsState.instagram?.connected ||
-      extraChannelsState.messenger?.connected ||
-      extraChannelsState.tiktok?.connected ||
-      extraChannelsState.telegram?.connected ||
-      extraChannelsState.chatweb?.connected
-  );
-  const hasSelectedChannelConversations = isExtraChannelSelected
-    ? conversations.some((c) => (c.channel || 'whatsapp') === selectedChannel)
-    : conversations.length > 0;
-  const showSelectedExtraChannelEmptyState =
-    isExtraChannelSelected &&
-    !selectedExtraChannelConnected &&
-    !(showInbox && hasSelectedChannelConversations);
-  const isSelectedChannelInboxActive = isExtraChannelSelected
-    ? selectedExtraChannelConnected || (showInbox && hasSelectedChannelConversations)
-    : showInbox || (selectedChannel === 'all' && anyExtraChannelConnected);
+  const isSelectedChannelInboxActive = showInbox;
   const showRightConnectionView = isLinkingScreen && (showConnectionFlow || isQrMode);
   const mobileShowRightPane =
     !loading &&
@@ -2332,30 +2246,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
   };
 
-  const handleCreateTemplate = async (name: string, content: string): Promise<boolean> => {
-    const res = await createChatbotTemplateApi(name, content, storeSlug, storeId);
-    if (res.success && res.templates) {
-      setTemplatesList(res.templates);
-      showToast('Plantilla creada');
-      return true;
-    }
-    showToast(res.error || 'No se pudo crear la plantilla', 'error');
-    return false;
-  };
-
-  const handleDeleteTemplate = async (templateId: string) => {
-    const prev = templatesList;
-    setTemplatesList((curr) => curr.filter((t) => t.id !== templateId));
-    const res = await deleteChatbotTemplateApi(templateId, storeSlug, storeId);
-    if (res.success) {
-      if (res.templates) setTemplatesList(res.templates);
-      showToast('Plantilla eliminada');
-    } else {
-      setTemplatesList(prev);
-      showToast(res.error || 'No se pudo eliminar la plantilla', 'error');
-    }
-  };
-
   const handleSaveContactFields = async (
     convId: string,
     patch: {
@@ -2494,71 +2384,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
           {/* Cuerpo de la columna izquierda */}
           <div className="flex-1 min-h-0 overflow-y-auto md:rounded-bl-2xl pb-20 md:pb-0">
-            {showSelectedExtraChannelEmptyState ? (
-              (() => {
-                const meta: Record<
-                  Exclude<InboxChannelId, 'all' | 'whatsapp'>,
-                  { label: string; circleClass: string; icon: React.ReactNode }
-                > = {
-                  instagram: {
-                    label: 'Instagram',
-                    circleClass: 'bg-pink-50 text-[#e1306c]',
-                    icon: <IoLogoInstagram className="w-5 h-5" />,
-                  },
-                  messenger: {
-                    label: 'Messenger',
-                    circleClass: 'bg-blue-50 text-[#0084ff]',
-                    icon: <MenuMessengerIcon className="w-5 h-5" />,
-                  },
-                  tiktok: {
-                    label: 'TikTok',
-                    circleClass: 'bg-slate-100 text-slate-900',
-                    icon: <IoLogoTiktok className="w-5 h-5" />,
-                  },
-                  telegram: {
-                    label: 'Telegram',
-                    circleClass: 'bg-sky-50 text-[#0ea5e9]',
-                    icon: <IoPaperPlaneOutline className="w-5 h-5" />,
-                  },
-                  webchat: {
-                    label: 'Chat web',
-                    circleClass: 'bg-[#ecfdf5] text-[#10b981]',
-                    icon: <IoChatbubbleEllipsesOutline className="w-5 h-5" />,
-                  },
-                };
-                const channelMeta =
-                  meta[selectedChannel as Exclude<InboxChannelId, 'all' | 'whatsapp'>];
-                return (
-                  <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
-                    <div
-                      className={`w-11 h-11 rounded-full flex items-center justify-center mb-3 ${channelMeta.circleClass}`}
-                    >
-                      {channelMeta.icon}
-                    </div>
-                    <h3 className="text-sm font-bold text-slate-900">
-                      Aún no conectaste {channelMeta.label}
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-1 max-w-[235px] leading-relaxed">
-                      Conéctalo para recibir y responder aquí los mensajes de tus clientes.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        notifyAction(
-                          `"Conectar ${channelMeta.label}" estará disponible pronto`,
-                          'pronto'
-                        )
-                      }
-                      className="w-full max-w-[250px] mt-4 py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs sm:text-[13px] font-semibold shadow-2xs transition-colors cursor-pointer"
-                    >
-                      Conectar {channelMeta.label}
-                    </button>
-                  </div>
-                );
-              })()
-            ) : !isExtraChannelSelected &&
-              isLinkingScreen &&
-              (selectedChannel === 'whatsapp' || !anyExtraChannelConnected) ? (
+            {isLinkingScreen ? (
               isQrMode ? (
                 <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
                   <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#10b981] flex items-center justify-center mb-3">
@@ -2596,9 +2422,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 <p className="text-xs text-slate-400 max-w-[230px] leading-relaxed">
                   {conversations.length > 0
                     ? 'No hay conversaciones que coincidan con tus filtros actuales.'
-                    : isExtraChannelSelected
-                      ? 'Aún no hay conversaciones en este canal.'
-                      : 'Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.'}
+                    : 'Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.'}
                 </p>
                 {conversations.length > 0 && (
                   <button
@@ -3410,29 +3234,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                               className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
                             >
                               <IoAddOutline className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsAttachMenuOpen(false);
-                                setIsEmojiPickerOpen(false);
-                                setIsTemplatesDrawerOpen(true);
-                              }}
-                              title="Gestionar plantillas"
-                              aria-label="Plantillas"
-                              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                            >
-                              <svg
-                                viewBox="0 0 24 24"
-                                className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                              >
-                                <rect x="3" y="4" width="18" height="16" rx="2" />
-                                <path d="M9 4v16M9 11h12" />
-                              </svg>
                             </button>
 
                             <button
@@ -4292,18 +4093,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       {/* =================================================================
           DRAWERS, SHEETS & MODALES DE CONVERSACIÓN
          ================================================================= */}
-      <TemplatesDrawer
-        isOpen={isTemplatesDrawerOpen}
-        onClose={() => setIsTemplatesDrawerOpen(false)}
-        templates={templatesList}
-        loading={loadingTemplates}
-        onCreateTemplate={handleCreateTemplate}
-        onDeleteTemplate={handleDeleteTemplate}
-        onSelectTemplate={(content) =>
-          setReplyDraft((prev) => (prev ? `${prev}\n${content}` : content))
-        }
-      />
-
       <ContactDetailsDrawer
         isOpen={isContactDrawerOpen}
         onClose={() => setIsContactDrawerOpen(false)}

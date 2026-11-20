@@ -4,7 +4,6 @@ export type MainTab =
   | 'productos' 
   | 'promociones'
   | 'contactos'
-  | 'comentarios'
   | 'campanas'
   | 'mi-web'
   | 'planes'
@@ -42,8 +41,7 @@ export type ConfiguracionSubTab =
   | 'agente-mensajes'
   | 'agente-flujos'
   | 'vendedor-recordatorios'
-  | 'vendedor-faq'
-  | 'vendedor-plantillas';
+  | 'vendedor-faq';
 
 export type PromocionarSubTab = 
   | 'compartir' 
@@ -203,7 +201,6 @@ export interface StoreSettings {
   websiteUrl?: string;
   lastPublishedAt?: string;
   shippingZones?: ShippingZone[];
-  shalomIntegration?: ShalomIntegrationConfig;
   paymentConfig?: PaymentPageConfig;
   webBuilderDraft?: MiWebConfig | null;
   webBuilderPublished?: MiWebConfig | null;
@@ -510,7 +507,6 @@ export interface MiWebConfig {
 
 export type ShippingDeliveryTemplate =
   | 'motorizado'
-  | 'shalom'
   | 'olva'
   | 'recojo_tienda'
   | 'personalizado';
@@ -591,13 +587,6 @@ export interface ShippingZone {
   isActive: boolean;
   regions: string[];
   deliveryTypes: ShippingDeliveryType[];
-}
-
-export interface ShalomIntegrationConfig {
-  isConnected: boolean;
-  accountUser?: string;
-  originAgency?: string;
-  connectedAt?: string | null;
 }
 
 export interface CajaOrderFieldsConfig {
@@ -1176,7 +1165,6 @@ export interface CampaignCustomColumnDTO {
 
 export interface TeamModulesConfig {
   sellerActive: boolean;
-  showCommentsModule?: boolean;
   showCampaignsModule: boolean;
   showMiWebModule: boolean;
 }
@@ -1186,8 +1174,6 @@ export interface CampaignsBootstrapPayload {
   templates: CampaignTemplateDTO[];
   customColumns: CampaignCustomColumnDTO[];
   segments: Array<{ id: string; name: string }>;
-  shalomConnected: boolean;
-  shalomAccountUser: string | null;
   hasMetaCredentials: boolean;
   reachableContactsCount: number;
   totalContactsCount: number;

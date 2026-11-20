@@ -19,7 +19,6 @@ import {
   createCampaignRow,
   createCampaignTemplateRecord,
   createDefaultOrderConfirmTemplate,
-  createDefaultShalomCampaign,
   deleteCampaignCustomColumnRecord,
   deleteCampaignRow,
   deleteCampaignTemplateById,
@@ -32,7 +31,6 @@ import {
   findCampaignWithTemplateVarsById,
   findContactSegmentWithConditionsById,
   findReachableCustomersForSend,
-  findShalomCampaign,
   markCampaignSent,
   updateCampaignRow,
   updateCampaignTemplateMetaSyncById,
@@ -247,11 +245,6 @@ export function serializeCampaign(row: any) {
 }
 
 export async function ensureStoreCampaignDefaults(prisma: PrismaClient, storeId: string) {
-  const existingShalom = await findShalomCampaign(prisma, storeId);
-  if (!existingShalom) {
-    await createDefaultShalomCampaign(prisma, storeId);
-  }
-
   const templateCount = await countCampaignTemplates(prisma, storeId);
   if (templateCount === 0) {
     await createDefaultOrderConfirmTemplate(prisma, storeId, META_REASON_UNCONFIGURED);
@@ -262,7 +255,7 @@ export async function getCampaignsDashboardPayload(prisma: PrismaClient, storeId
   await ensureStoreCampaignDefaults(prisma, storeId);
   const chatbotCfg = await getOrCreateChatbotConfig(prisma, storeId);
 
-  const [campaigns, templates, customColumns, segments, shalomRow, optInCount, totalCustomers] =
+  const [campaigns, templates, customColumns, segments, optInCount, totalCustomers] =
     await fetchCampaignsDashboardRecords(prisma, storeId);
 
   return {
@@ -277,8 +270,6 @@ export async function getCampaignsDashboardPayload(prisma: PrismaClient, storeId
       sortOrder: col.sortOrder,
     })),
     segments,
-    shalomConnected: Boolean(shalomRow?.isConnected),
-    shalomAccountUser: shalomRow?.accountUser || null,
     hasMetaCredentials: hasMetaCloudCredentials(),
     reachableContactsCount: optInCount,
     totalContactsCount: totalCustomers,
@@ -715,13 +706,10 @@ export async function deleteCampaignRecord(
   prisma: PrismaClient,
   storeId: string,
   campaignId: string
-): Promise<'not_found' | 'shalom_protected' | 'deleted'> {
+): Promise<'not_found' | 'deleted'> {
   const existing = await findCampaignById(prisma, storeId, campaignId);
   if (!existing) {
     return 'not_found';
-  }
-  if (existing.triggerKey === 'shalom_tracking') {
-    return 'shalom_protected';
   }
   await deleteCampaignRow(prisma, campaignId);
   return 'deleted';

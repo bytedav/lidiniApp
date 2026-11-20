@@ -1,15 +1,5 @@
 import { z } from 'zod';
 
-export const shalomIntegrationRequestSchema = z
-  .object({
-    storeSlug: z.any().optional(),
-    action: z.any().optional(),
-    accountUser: z.any().optional(),
-    password: z.any().optional(),
-    originAgency: z.any().optional(),
-  })
-  .passthrough();
-
 // Tool schemas (ModuleTools)
 
 export const shippingPaymentsSummaryToolArgsSchema = z.object({});

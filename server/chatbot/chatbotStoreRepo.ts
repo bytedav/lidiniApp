@@ -8,13 +8,7 @@ import {
   sanitizeAgentConfigBundle,
 } from './agentConfigTypes';
 
-export type ChatbotChannelType =
-  | 'whatsapp'
-  | 'instagram'
-  | 'messenger'
-  | 'tiktok'
-  | 'telegram'
-  | 'webchat';
+export type ChatbotChannelType = 'whatsapp';
 
 export type ChatbotLeadTemperatureType = 'frio' | 'tibio' | 'caliente';
 
@@ -22,9 +16,6 @@ export type ChatbotPauseRuleKeyType = 'manual' | 'handoff' | 'sale' | 'cell_repl
 
 export interface SellerChannelsState {
   whatsapp: boolean;
-  instagram: boolean;
-  messenger: boolean;
-  tiktok: boolean;
 }
 
 export interface SellerPauseRulesState {
@@ -40,9 +31,6 @@ export interface SellerPauseRulesState {
 
 export const DEFAULT_SELLER_CHANNELS: SellerChannelsState = {
   whatsapp: true,
-  instagram: true,
-  messenger: true,
-  tiktok: true,
 };
 
 export const DEFAULT_SELLER_PAUSE_RULES: SellerPauseRulesState = {
@@ -209,13 +197,6 @@ export interface ChatbotConversationCrmMeta {
   contactPermission?: boolean;
 }
 
-export interface ChatbotTemplateRecord {
-  id: string;
-  name: string;
-  content: string;
-  createdAt: string;
-}
-
 export interface ChatbotConversationRecord {
   id: string;
   storeId: string;
@@ -265,7 +246,6 @@ const memTagsByStore = new Map<string, ChatbotTagRecord[]>();
 const memConvTags = new Map<string, string[]>();
 const memConversations = new Map<string, ChatbotConversationRecord>();
 const memMessages = new Map<string, ChatbotMessageRecord[]>();
-const memTemplatesByStore = new Map<string, ChatbotTemplateRecord[]>();
 const memAgentConfigByStore = new Map<string, AgentConfigBundle>();
 let agentConfigTableEnsured = false;
 
@@ -329,7 +309,6 @@ export function preserveCartCrmMeta(_existingCartData: any, nextCartData: any): 
 export function purgeInMemoryChatbotStore(storeId: string): void {
   memConfigs.delete(storeId);
   memTagsByStore.delete(storeId);
-  memTemplatesByStore.delete(storeId);
   memAgentConfigByStore.delete(storeId);
   for (const [convId, conv] of memConversations.entries()) {
     if (conv.storeId === storeId) {
@@ -380,13 +359,8 @@ function buildChannelsFromRows(
 ): SellerChannelsState {
   const out: SellerChannelsState = { ...DEFAULT_SELLER_CHANNELS };
   for (const r of rows) {
-    if (
-      r.channel === 'whatsapp' ||
-      r.channel === 'instagram' ||
-      r.channel === 'messenger' ||
-      r.channel === 'tiktok'
-    ) {
-      out[r.channel] = Boolean(r.isEnabled);
+    if (r.channel === 'whatsapp') {
+      out.whatsapp = Boolean(r.isEnabled);
     }
   }
   return out;
@@ -439,7 +413,7 @@ async function ensureAndLoadSellerSettings(
     }),
   ]);
 
-  const missingChannels = (['whatsapp', 'instagram', 'messenger', 'tiktok'] as const).filter(
+  const missingChannels = (['whatsapp'] as const).filter(
     (ch) => !channelRows.some((r) => r.channel === ch)
   );
   if (missingChannels.length > 0 && typeof (prisma as any)?.chatbotChannelConfig?.createMany === 'function') {
@@ -712,7 +686,7 @@ export async function updateSellerConfig(
   }
 
   if (input.channels) {
-    const channelKeys: Array<keyof SellerChannelsState> = ['whatsapp', 'instagram', 'messenger', 'tiktok'];
+    const channelKeys: Array<keyof SellerChannelsState> = ['whatsapp'];
     for (const ch of channelKeys) {
       if (typeof input.channels[ch] === 'boolean') {
         await prisma.chatbotChannelConfig.upsert({
@@ -2402,95 +2376,6 @@ export async function purgeExpiredChatbotData(
   }
 
   return { deletedMessages, deletedMediaFiles, sanitizedConversations, promotedReceipts };
-}
-
-export async function listTemplatesForStore(
-  prisma: PrismaClient,
-  storeId: string
-): Promise<ChatbotTemplateRecord[]> {
-  if (!useDb() || typeof (prisma as any)?.chatbotTemplate?.findMany !== 'function') {
-    return [...(memTemplatesByStore.get(storeId) || [])];
-  }
-  try {
-    const rows = await prisma.chatbotTemplate.findMany({
-      where: { storeId },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-      select: { id: true, name: true, content: true, createdAt: true },
-    });
-    const list: ChatbotTemplateRecord[] = rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      content: r.content,
-      createdAt: r.createdAt.toISOString(),
-    }));
-    memTemplatesByStore.set(storeId, list);
-    return list;
-  } catch {
-    return [...(memTemplatesByStore.get(storeId) || [])];
-  }
-}
-
-export async function createStoreTemplate(
-  prisma: PrismaClient,
-  storeId: string,
-  name: string,
-  content: string
-): Promise<{ template: ChatbotTemplateRecord; templates: ChatbotTemplateRecord[] }> {
-  const cleanName = name.trim().slice(0, 80);
-  const cleanContent = content.trim().slice(0, 2000);
-
-  if (!useDb() || typeof (prisma as any)?.chatbotTemplate?.create !== 'function') {
-    const existing = [...(memTemplatesByStore.get(storeId) || [])];
-    const template: ChatbotTemplateRecord = {
-      id: genId('tpl'),
-      name: cleanName,
-      content: cleanContent,
-      createdAt: new Date().toISOString(),
-    };
-    const templates = [template, ...existing].slice(0, 100);
-    memTemplatesByStore.set(storeId, templates);
-    return { template, templates };
-  }
-
-  const created = await prisma.chatbotTemplate.create({
-    data: {
-      storeId,
-      name: cleanName,
-      content: cleanContent,
-    },
-    select: { id: true, name: true, content: true, createdAt: true },
-  });
-  const template: ChatbotTemplateRecord = {
-    id: created.id,
-    name: created.name,
-    content: created.content,
-    createdAt: created.createdAt.toISOString(),
-  };
-  const templates = await listTemplatesForStore(prisma, storeId);
-  return { template, templates };
-}
-
-export async function deleteStoreTemplate(
-  prisma: PrismaClient,
-  storeId: string,
-  templateId: string
-): Promise<{ deleted: boolean; templates: ChatbotTemplateRecord[] }> {
-  if (!useDb() || typeof (prisma as any)?.chatbotTemplate?.deleteMany !== 'function') {
-    const existing = [...(memTemplatesByStore.get(storeId) || [])];
-    const templates = existing.filter((t) => t.id !== templateId);
-    const deleted = templates.length !== existing.length;
-    if (deleted) {
-      memTemplatesByStore.set(storeId, templates);
-    }
-    return { deleted, templates };
-  }
-
-  const res = await prisma.chatbotTemplate.deleteMany({
-    where: { id: templateId, storeId },
-  });
-  const templates = await listTemplatesForStore(prisma, storeId);
-  return { deleted: (res.count || 0) > 0, templates };
 }
 
 export function getCachedAgentConfigFast(storeId: string): AgentConfigBundle | null {

@@ -1,8 +1,5 @@
-import crypto from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import {
-  connectShalomIntegrationRecord,
-  disconnectShalomIntegrationRecord,
   fetchShippingAndPaymentsSummaryRecords,
   findManualPaymentMethodByIdentifier,
   findShippingZoneByIdentifier,
@@ -115,7 +112,6 @@ export async function saveStoreShippingZones(
 ) {
   const validTemplates = new Set([
     'motorizado',
-    'shalom',
     'olva',
     'recojo_tienda',
     'personalizado',
@@ -313,76 +309,6 @@ export async function saveStorePaymentConfig(
   return { removedPaymentQrUrls };
 }
 
-export async function connectOrDisconnectShalom(
-  prisma: PrismaClient,
-  storeId: string,
-  params: {
-    action?: string;
-    accountUser?: string;
-    password?: string;
-    originAgency?: string;
-  }
-): Promise<
-  | {
-      ok: true;
-      integration: {
-        isConnected: boolean;
-        accountUser: string;
-        originAgency: string;
-        connectedAt: string | null;
-      };
-    }
-  | { ok: false; statusCode: number; error: string }
-> {
-  if (params.action === 'disconnect') {
-    await disconnectShalomIntegrationRecord(prisma, storeId);
-    return {
-      ok: true,
-      integration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
-    };
-  }
-
-  const cleanUser = String(params.accountUser || '').trim();
-  const cleanPass = String(params.password || '');
-  if (!cleanUser) {
-    return {
-      ok: false,
-      statusCode: 400,
-      error: 'Ingresa tu usuario o correo de Shalom Pro.',
-    };
-  }
-  if (cleanPass.length < 4) {
-    return {
-      ok: false,
-      statusCode: 400,
-      error: 'Ingresa tu contraseña de Shalom Pro.',
-    };
-  }
-
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(cleanPass, salt, 32).toString('hex');
-  const now = new Date();
-  const originAgency = params.originAgency ? String(params.originAgency).trim() : null;
-
-  await connectShalomIntegrationRecord(prisma, {
-    storeId,
-    accountUser: cleanUser,
-    originAgency,
-    connectedAt: now,
-    passwordHash: `${salt}:${derived}`,
-  });
-
-  return {
-    ok: true,
-    integration: {
-      isConnected: true,
-      accountUser: cleanUser,
-      originAgency: originAgency || '',
-      connectedAt: now.toISOString(),
-    },
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Helpers orientados al agente IA (ModuleTools)
 // ---------------------------------------------------------------------------
@@ -391,7 +317,7 @@ export async function getShippingAndPaymentsSummaryForAgent(
   prisma: PrismaClient,
   storeId: string
 ) {
-  const [store, schedules, zones, paymentConfig, shalomRow] =
+  const [store, schedules, zones, paymentConfig] =
     await fetchShippingAndPaymentsSummaryRecords(prisma, storeId);
 
   if (!store) return null;
@@ -442,11 +368,6 @@ export async function getShippingAndPaymentsSummaryForAgent(
         category: m.category,
         isActive: m.isActive,
       })),
-    },
-    shalom: {
-      isConnected: Boolean(shalomRow?.isConnected),
-      accountUser: shalomRow?.accountUser || null,
-      originAgency: shalomRow?.originAgency || null,
     },
   };
 }

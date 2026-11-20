@@ -45,11 +45,6 @@ interface ContactDetailsDrawerProps {
 
 const CHANNEL_LABEL: Record<string, string> = {
   whatsapp: 'WhatsApp',
-  instagram: 'Instagram',
-  messenger: 'Messenger',
-  tiktok: 'TikTok',
-  telegram: 'Telegram',
-  webchat: 'Chat web',
 };
 
 function formatDayMonthEs(iso?: string | null): string {

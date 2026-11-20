@@ -12,7 +12,6 @@ import {
   getOrCreateChatbotConfig,
   listConversationsForStore,
   listTagsForStore,
-  listTemplatesForStore,
   updateChatbotConfig,
   updateConversationFields,
   updateSellerConfig,
@@ -250,17 +249,13 @@ export async function setConversationModeForAgent(
   };
 }
 
-export async function listChatbotTagsAndTemplatesForAgent(
+export async function listChatbotTagsForAgent(
   prisma: PrismaClient,
   storeId: string
 ) {
-  const [tags, templates] = await Promise.all([
-    listTagsForStore(prisma, storeId),
-    listTemplatesForStore(prisma, storeId),
-  ]);
+  const tags = await listTagsForStore(prisma, storeId);
 
   return {
     tags,
-    templates,
   };
 }

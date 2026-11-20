@@ -143,7 +143,6 @@ export function mapSqlRowToFullStore(r: any) {
     orders: r.orders || [],
     visits: r.visits || [],
     customers: r.customers || [],
-    shippingIntegrations: r.shippingIntegrations || [],
     shippingZones: r.shippingZones || [],
     paymentConfig: r.paymentConfig || null,
   };
@@ -161,14 +160,6 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
     const { adminNotes: _omitAdminNotes, ...safeFallbackStore } = fallbackStore as any;
     return {
       ...safeFallbackStore,
-      shippingIntegrations: (fallbackStore.shippingIntegrations || []).map((ssi: any) => ({
-        provider: ssi.provider,
-        isConnected: ssi.isConnected,
-        accountUser: ssi.accountUser,
-        originAgency: ssi.originAgency,
-        connectedAt: ssi.connectedAt,
-        config: ssi.provider === 'shalom' ? {} : ssi.config,
-      })),
       schedules: normalizeServerSchedules(fallbackStore.schedules || []),
       products: fallbackStore.products.map((pr: any) => ({
         ...pr,

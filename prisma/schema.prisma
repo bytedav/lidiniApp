@@ -99,13 +99,11 @@ model Store {
   chatbotChannelConfigs      ChatbotChannelConfig[]
   chatbotPauseRules          ChatbotPauseRule[]
   chatbotTags                ChatbotTag[]
-  chatbotTemplates           ChatbotTemplate[]
   promotions                 Promotion[]
   promotionHistory           PromotionHistory[]
   productPriceHistory        ProductPriceHistory[]
   stockMovements             StockMovement[]
   aiActionLogs               AiActionLog[]
-  shippingIntegrations       StoreShippingIntegration[]
   contactCustomFields        ContactCustomField[]
   contactSegments            ContactSegment[]
   campaigns                  Campaign[]
@@ -553,25 +551,6 @@ model OrderHistory {
   @@map("order_history")
 }
 
-/// TENANT: Integraciones de envío (ej. Shalom Pro) por tienda
-model StoreShippingIntegration {
-  id             String    @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId        String
-  provider       String
-  isConnected    Boolean   @default(false)
-  accountUser    String?
-  accountCode    String?
-  documentNumber String?
-  originAgency   String?
-  config         Json?
-  connectedAt    DateTime?
-  updatedAt      DateTime  @default(now()) @updatedAt
-  store          Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@unique([storeId, provider])
-  @@map("store_shipping_integrations")
-}
-
 /// TENANT (el catálogo público registra visitas; solo la empresa o admin leen)
 model StoreVisit {
   id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
@@ -872,7 +851,7 @@ model ChatbotConfig {
   @@map("chatbot_configs")
 }
 
-/// TENANT: Estado de habilitación del vendedor por canal (WhatsApp, Instagram, Messenger, TikTok, etc.).
+/// TENANT: Estado de habilitación del vendedor por canal (WhatsApp).
 model ChatbotChannelConfig {
   id        String         @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId   String
@@ -1013,25 +992,6 @@ enum ContactOptInStatus {
   de_baja
 }
 
-/// TENANT: Plantillas de respuesta rápida del Chatbot por tienda.
-model ChatbotTemplate {
-  id        String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId   String
-  name      String
-  content   String
-  shortcut  String?
-  category  String   @default("general")
-  isActive  Boolean  @default(true)
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
-  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId, createdAt])
-  @@index([storeId, isActive, sortOrder])
-  @@map("chatbot_templates")
-}
-
 /// TENANT: Reglas de promociones y descuentos por tienda.
 model Promotion {
   id                  String              @id @default(dbgenerated("(gen_random_uuid())::text"))
@@ -1158,11 +1118,6 @@ enum ChatbotConversationMode {
 
 enum ChatbotChannel {
   whatsapp
-  instagram
-  messenger
-  tiktok
-  telegram
-  webchat
 }
 
 enum ChatbotLeadTemperature {
@@ -1194,7 +1149,6 @@ enum ChatbotDeliveryStatus {
 
 enum ShippingDeliveryTemplate {
   motorizado
-  shalom
   olva
   recojo_tienda
   personalizado
@@ -1448,7 +1402,7 @@ model CampaignTemplateVariable {
   @@map("campaign_template_variables")
 }
 
-/// TENANT: Campañas de envío masivo y automatizaciones (ej. Seguimiento de envíos Shalom).
+/// TENANT: Campañas de envío masivo y automatizaciones.
 model Campaign {
   id                String              @id @default(dbgenerated("(gen_random_uuid())::text"))
   storeId           String

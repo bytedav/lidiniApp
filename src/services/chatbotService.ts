@@ -6,22 +6,9 @@ export type ChatbotMessageSender = 'client' | 'bot' | 'store';
 export type ChatbotDeliveryStatus = 'sent' | 'delivered' | 'read' | 'failed';
 export type ChatbotMediaType = 'image' | 'audio' | 'video' | 'document' | 'sticker';
 
-export type ChatbotChannelType =
-  | 'whatsapp'
-  | 'instagram'
-  | 'messenger'
-  | 'tiktok'
-  | 'telegram'
-  | 'webchat';
+export type ChatbotChannelType = 'whatsapp';
 export type ChatbotLeadTemperatureType = 'frio' | 'tibio' | 'caliente';
 export type ChatbotPauseReasonType = 'manual' | 'handoff' | 'sale' | 'cell_reply' | 'history';
-
-export interface ChatbotTemplateDTO {
-  id: string;
-  name: string;
-  content: string;
-  createdAt: string;
-}
 
 export interface ChatbotAnalysisResult {
   summary: string;
@@ -33,9 +20,6 @@ export interface ChatbotAnalysisResult {
 
 export interface SellerChannelsDTO {
   whatsapp: boolean;
-  instagram: boolean;
-  messenger: boolean;
-  tiktok: boolean;
 }
 
 export interface SellerPauseRulesDTO {
@@ -517,54 +501,6 @@ export async function markConversationUnread(
   const res = await fetchWithAuthRetry(
     `/api/chatbot/conversations/${encodeURIComponent(conversationId)}/unread${storeParam(storeSlug, storeId)}`,
     { method: 'POST' }
-  );
-  return res.json();
-}
-
-export async function fetchChatbotTemplates(
-  storeSlug?: string,
-  storeId?: string
-): Promise<{ success: boolean; templates?: ChatbotTemplateDTO[]; error?: string }> {
-  try {
-    const res = await fetchWithAuthRetry(`/api/chatbot/templates${storeParam(storeSlug, storeId)}`);
-    return await res.json();
-  } catch {
-    return { success: false, templates: [] };
-  }
-}
-
-export async function createChatbotTemplateApi(
-  name: string,
-  content: string,
-  storeSlug?: string,
-  storeId?: string
-): Promise<{
-  success: boolean;
-  template?: ChatbotTemplateDTO;
-  templates?: ChatbotTemplateDTO[];
-  error?: string;
-}> {
-  const res = await fetchWithAuthRetry('/api/chatbot/templates', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, content, storeSlug, storeId }),
-  });
-  return res.json();
-}
-
-export async function deleteChatbotTemplateApi(
-  templateId: string,
-  storeSlug?: string,
-  storeId?: string
-): Promise<{
-  success: boolean;
-  deleted?: boolean;
-  templates?: ChatbotTemplateDTO[];
-  error?: string;
-}> {
-  const res = await fetchWithAuthRetry(
-    `/api/chatbot/templates/${encodeURIComponent(templateId)}${storeParam(storeSlug, storeId)}`,
-    { method: 'DELETE' }
   );
   return res.json();
 }

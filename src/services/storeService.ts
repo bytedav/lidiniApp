@@ -989,7 +989,6 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
               : [],
           }))
         : createDefaultShippingZones(),
-    shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
     webBuilderDraft: storeRow.webBuilderDraft || null,
     webBuilderPublished: storeRow.webBuilderPublished || null,
     categoriesFull: Array.isArray(storeRow.categories)
@@ -1015,20 +1014,6 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       qrImages: Array.isArray(rawPc.qrImages) ? rawPc.qrImages : defaults.qrImages,
       manualMethods: Array.isArray(rawPc.manualMethods) ? rawPc.manualMethods : defaults.manualMethods,
     };
-  }
-
-  if (Array.isArray(storeRow.shippingIntegrations)) {
-    for (const ssi of storeRow.shippingIntegrations) {
-      if (!ssi || !ssi.provider) continue;
-      if (ssi.provider === 'shalom') {
-        baseSettings.shalomIntegration = {
-          isConnected: Boolean(ssi.isConnected),
-          accountUser: ssi.accountUser || '',
-          originAgency: ssi.originAgency || '',
-          connectedAt: ssi.connectedAt ? String(ssi.connectedAt) : null,
-        };
-      }
-    }
   }
 
   baseSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(storeRow.schedules);
@@ -1333,7 +1318,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
     websiteUrl: storeRow.websiteUrl ?? '',
     lastPublishedAt: storeRow.lastPublishedAt ?? '',
     shippingZones: createDefaultShippingZones(),
-    shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
     transactions: [],
     links: [],
   };
@@ -1551,15 +1535,10 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
 
       try {
         const [
-          { data: ssiData },
           { data: szData },
           { data: spcData },
           { data: smData },
         ] = await Promise.all([
-          supabase
-            .from('store_shipping_integrations')
-            .select('provider, isConnected, accountUser, originAgency, connectedAt')
-            .eq('storeId', storeId),
           supabase
             .from('shipping_zones')
             .select(`
@@ -1591,19 +1570,6 @@ async function internalLoadStoreData(cleanSlug: string): Promise<{
             .eq('storeId', storeId)
             .order('sortOrder', { ascending: true }),
         ]);
-
-        if (Array.isArray(ssiData)) {
-          for (const ssi of ssiData) {
-            if (ssi.provider === 'shalom') {
-              resolvedSettings.shalomIntegration = {
-                isConnected: Boolean(ssi.isConnected),
-                accountUser: ssi.accountUser || '',
-                originAgency: ssi.originAgency || '',
-                connectedAt: ssi.connectedAt ? String(ssi.connectedAt) : null,
-              };
-            }
-          }
-        }
 
         if (Array.isArray(szData) && szData.length > 0) {
           resolvedSettings.shippingZones = szData.map((z: any) => ({
@@ -1944,7 +1910,7 @@ export async function syncStoreSettingsToSupabase(
       if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones)) {
         fallbackTasks.push(
           (async () => {
-            const validTemplates = new Set(['motorizado', 'shalom', 'olva', 'recojo_tienda', 'personalizado']);
+            const validTemplates = new Set(['motorizado', 'olva', 'recojo_tienda', 'personalizado']);
             const validCostModes = new Set(['gratis', 'fijo', 'rango', 'transportista']);
             const rawZones = updatedSettings.shippingZones as any[];
 
@@ -2154,48 +2120,6 @@ export async function syncStoreSettingsToSupabase(
     }
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al guardar configuración.' };
-  }
-}
-
-export async function connectShalomIntegrationApi(
-  storeSlug: string,
-  payload: { action?: 'connect' | 'disconnect'; accountUser?: string; password?: string; originAgency?: string }
-): Promise<{ success: boolean; error?: string; integration?: StoreSettings['shalomIntegration'] }> {
-  try {
-    const cleanSlug = sanitizeSlug(storeSlug);
-    if (!cleanSlug) return { success: false, error: 'Tienda no identificada' };
-    let authHeader = await getClientAuthHeader();
-    let res = await fetch('/api/store/integrations/shalom', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(authHeader ? { Authorization: authHeader } : {}),
-      },
-      body: JSON.stringify({ storeSlug: cleanSlug, ...payload }),
-    });
-    if (res.status === 401) {
-      const refreshed = await refreshClientSessionToken();
-      if (refreshed && refreshed !== authHeader) {
-        authHeader = refreshed;
-        res = await fetch('/api/store/integrations/shalom', {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: refreshed,
-          },
-          body: JSON.stringify({ storeSlug: cleanSlug, ...payload }),
-        });
-      }
-    }
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data?.success) {
-      return { success: false, error: data?.error || 'No se pudo actualizar la integración con Shalom Pro.' };
-    }
-    return { success: true, integration: data.integration };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error de conexión con Shalom Pro' };
   }
 }
 

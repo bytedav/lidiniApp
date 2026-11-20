@@ -461,26 +461,6 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateSubTab('vendedor-plantillas')}
-            className="w-full px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/75 transition-colors cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                <IoGridOutline className="w-4.5 h-4.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[14px] font-bold text-slate-900">Plantillas</div>
-                <div className="text-[12.5px] text-slate-500 truncate">
-                  {bundle.templates.length}{' '}
-                  {bundle.templates.length === 1 ? 'plantilla rápida' : 'plantillas rápidas'}
-                </div>
-              </div>
-            </div>
-            <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-          </button>
         </div>
       </div>
     </div>

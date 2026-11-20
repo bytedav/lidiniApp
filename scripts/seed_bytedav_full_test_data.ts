@@ -577,7 +577,7 @@ async function main() {
     });
   }
 
-  // 6. Pagos normalizados + ShippingZones + Shalom
+  // 6. Pagos normalizados + ShippingZones
   const payCfg = await prisma.storePaymentConfig.upsert({
     where: { storeId: STORE_ID },
     update: {
@@ -692,20 +692,6 @@ async function main() {
   await prisma.shippingDeliveryType.createMany({
     data: [
       {
-        id: 'seed_dt_prov_shalom',
-        zoneId: zProv.id,
-        template: ShippingDeliveryTemplate.shalom,
-        customName: 'Shalom Agencia',
-        isReady: true,
-        costMode: ShippingCostMode.transportista,
-        carrierReference: 'Pago en destino o envío prepagado',
-        deliveryDaysMode: 'Lunes a Sábado',
-        paymentAhead: true,
-        paymentOnDelivery: false,
-        requiredFields: ['dni', 'agencia'],
-        sortOrder: 0,
-      },
-      {
         id: 'seed_dt_prov_olva',
         zoneId: zProv.id,
         template: ShippingDeliveryTemplate.olva,
@@ -717,7 +703,7 @@ async function main() {
         deliveryDaysMode: '24 a 72 horas hábiles',
         paymentAhead: true,
         paymentOnDelivery: false,
-        sortOrder: 1,
+        sortOrder: 0,
       },
     ],
   });
@@ -743,28 +729,6 @@ async function main() {
       minCost: '15',
       maxCost: '25',
       sortOrder: 0,
-    },
-  });
-
-  await prisma.storeShippingIntegration.upsert({
-    where: { storeId_provider: { storeId: STORE_ID, provider: 'shalom' } },
-    update: {
-      isConnected: true,
-      accountUser: 'lidini.despachos@gmail.com',
-      accountCode: 'SHL-LIDINI-01',
-      documentNumber: '20601234567',
-      originAgency: 'LIMA - LA VICTORIA (AV. MÉXICO)',
-      connectedAt: daysAgo(12),
-    },
-    create: {
-      storeId: STORE_ID,
-      provider: 'shalom',
-      isConnected: true,
-      accountUser: 'lidini.despachos@gmail.com',
-      accountCode: 'SHL-LIDINI-01',
-      documentNumber: '20601234567',
-      originAgency: 'LIMA - LA VICTORIA (AV. MÉXICO)',
-      connectedAt: daysAgo(12),
     },
   });
 
@@ -844,11 +808,11 @@ async function main() {
       email: 'camila.torres@example.com',
       docType: 'DNI',
       docNumber: '74123698',
-      channel: ChatbotChannel.instagram,
+      channel: ChatbotChannel.whatsapp,
       country: 'Perú',
       language: 'es',
       optInStatus: ContactOptInStatus.sin_confirmar,
-      optInSource: 'instagram_dm',
+      optInSource: 'whatsapp',
       lastActivityAt: daysAgo(0, 5),
       repurchaseCycleDays: null,
       nextRepurchaseAt: null,
@@ -863,7 +827,7 @@ async function main() {
       email: 'diego.paredes@example.com',
       docType: 'DNI',
       docNumber: '45891234',
-      channel: ChatbotChannel.webchat,
+      channel: ChatbotChannel.whatsapp,
       country: 'Perú',
       language: 'es',
       optInStatus: ContactOptInStatus.confirmado,
@@ -883,7 +847,7 @@ async function main() {
       email: 'valeria.mendoza@example.com',
       docType: 'DNI',
       docNumber: '70998811',
-      channel: ChatbotChannel.messenger,
+      channel: ChatbotChannel.whatsapp,
       country: 'Perú',
       language: 'es',
       optInStatus: ContactOptInStatus.de_baja,
@@ -1044,7 +1008,7 @@ async function main() {
     },
   });
 
-  for (const ch of [ChatbotChannel.whatsapp, ChatbotChannel.instagram, ChatbotChannel.messenger, ChatbotChannel.tiktok]) {
+  for (const ch of [ChatbotChannel.whatsapp]) {
     await prisma.chatbotChannelConfig.upsert({
       where: { storeId_channel: { storeId: STORE_ID, channel: ch } },
       update: { isEnabled: true },
@@ -1063,18 +1027,6 @@ async function main() {
       where: { storeId_ruleKey: { storeId: STORE_ID, ruleKey: rl.ruleKey } },
       update: rl,
       create: { storeId: STORE_ID, ...rl },
-    });
-  }
-
-  for (const tpl of [
-    { id: 'seed_cbtpl_1', name: 'Saludo y catálogo', content: '¡Hola! Soy el asistente de LIDINI. Mira nuestro catálogo con promos vigentes aquí: https://lidini.pe' },
-    { id: 'seed_cbtpl_2', name: 'Datos Yape / BCP', content: 'Puedes yapear al 963 793 190 (Lidini Tech SAC) y enviarnos la captura por aquí.' },
-    { id: 'seed_cbtpl_3', name: 'Confirmación Shalom', content: 'Tu encomienda ya fue dejada en agencia Shalom. Envíanos un mensaje si necesitas tu guía.' },
-  ]) {
-    await prisma.chatbotTemplate.upsert({
-      where: { id: tpl.id },
-      update: { name: tpl.name, content: tpl.content },
-      create: { ...tpl, storeId: STORE_ID },
     });
   }
 
@@ -1131,15 +1083,15 @@ async function main() {
       lastMessagePreview: 'Adjunto el Yape del adelanto por los 2 Smartwatch para Arequipa.',
       tagIds: [tagIdByName.get('Mayorista')!, tagIdByName.get('Pago pendiente')!],
       msgs: [
-        { id: 'seed_msg_m1', sender: ChatbotMessageSender.client, text: 'Necesito cotización mayorista de Smartwatch Fit Pulse para Arequipa por Shalom', createdAt: daysAgo(0, 1.5) },
+        { id: 'seed_msg_m1', sender: ChatbotMessageSender.client, text: 'Necesito cotización mayorista de Smartwatch Fit Pulse para Arequipa por Olva Courier', createdAt: daysAgo(0, 1.5) },
         { id: 'seed_msg_m2', sender: ChatbotMessageSender.store, text: 'Hola Mateo, te atiende David directamente. Te dejé precio especial por 2 unidades.', createdAt: daysAgo(0, 1.2) },
         { id: 'seed_msg_m3', sender: ChatbotMessageSender.client, text: 'Adjunto el Yape del adelanto por los 2 Smartwatch para Arequipa.', createdAt: daysAgo(0, 1), deliveryStatus: ChatbotDeliveryStatus.delivered },
       ],
     },
     {
       id: 'seed_conv_camila',
-      channel: ChatbotChannel.instagram,
-      customerPhone: 'ig_camila_torres',
+      channel: ChatbotChannel.whatsapp,
+      customerPhone: '51977333444@s.whatsapp.net',
       realPhone: '51977333444',
       customerName: 'Camila Torres',
       mode: ChatbotConversationMode.IA,
@@ -1270,8 +1222,8 @@ async function main() {
       customerDocType: 'RUC',
       customerDocNumber: '10445566778',
       paymentMethod: 'Yape',
-      deliveryMethod: 'Shalom Agencia',
-      shippingCarrier: 'Shalom',
+      deliveryMethod: 'Olva Courier Domicilio',
+      shippingCarrier: 'Olva Courier',
       shippingCost: 0,
       shippingCity: 'Arequipa',
       shippingRegion: 'Arequipa',
@@ -1304,7 +1256,7 @@ async function main() {
       createdAt: daysAgo(1, 5),
     },
     {
-      id: 'seed_ord_enviado_shalom',
+      id: 'seed_ord_enviado_olva',
       orderNumber: '880104',
       amount: 211.0,
       status: OrderStatus.Enviado,
@@ -1319,12 +1271,12 @@ async function main() {
       customerName: 'Lucía Fernández',
       customerPhone: '51987111222',
       paymentMethod: 'Transferencia BCP',
-      deliveryMethod: 'Shalom Agencia',
-      shippingCarrier: 'Shalom',
+      deliveryMethod: 'Olva Courier Domicilio',
+      shippingCarrier: 'Olva Courier',
       shippingCost: 0,
-      trackingCode: 'SHL-99881122',
-      trackingStatus: 'En tránsito hacia agencia destino',
-      trackingUrl: 'https://rastreo.shalom.pe/SHL-99881122',
+      trackingCode: 'OLV-99881122',
+      trackingStatus: 'En tránsito hacia ciudad destino',
+      trackingUrl: 'https://www.olvacourier.com/',
       shippingCity: 'Cusco',
       items: [{ name: 'Smartwatch Fit Pulse AMOLED (Plata Glaciar + Mica)', price: 211.0, quantity: 1, productId: 'seed_prod_smartwatch', variantOptionIds: ['seed_opt_sw_plata', 'seed_opt_sw_mica'] }],
       createdAt: daysAgo(2),
@@ -1509,11 +1461,6 @@ async function main() {
       category: CampaignTemplateCategory.marketing,
       bodyText: 'Muy pronto llegan nuevos gadgets a LIDINI.',
     },
-  });
-
-  await prisma.campaign.updateMany({
-    where: { storeId: STORE_ID, triggerKey: 'shalom_tracking' },
-    data: { status: CampaignStatus.activo },
   });
 
   const campEnviada = await prisma.campaign.upsert({

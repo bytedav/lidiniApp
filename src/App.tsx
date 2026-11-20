@@ -112,11 +112,7 @@ import { ChatbotView } from './views/ChatbotView';
 import { CampaignsView } from './views/CampaignsView';
 import { MiWebView } from './views/MiWebView';
 import { IntegrationsView } from './views/IntegrationsView';
-import {
-  CatalogoVisualView,
-  ExtraChannelKey,
-  ExtraChannelView,
-} from './views/ExtraChannelsAndCatalogView';
+import { CatalogoVisualView } from './views/ExtraChannelsAndCatalogView';
 import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
@@ -125,12 +121,9 @@ import { OrderTrackingView } from './views/OrderTrackingView';
 import { fetchSaasConfig } from './services/saasPublicService';
 import { fetchTeamModulesApi, updateTeamModulesApi } from './services/campaignService';
 import { fetchAgentConfigApi } from './services/chatbotService';
-import { ComentariosView } from './views/ComentariosView';
 import { TestSellerMayaWidget } from './components/TestSellerMayaWidget';
 import {
   hydrateWorkspaceConfigFromServer,
-  loadWorkspaceConfig,
-  saveWorkspaceConfigSection,
 } from './services/workspaceConfigService';
 import { syncExistingPushSubscription } from './services/pushNotificationService';
 
@@ -189,7 +182,7 @@ export default function App() {
   const [businessConfigTab, setBusinessConfigTab] = useState<BusinessConfigTabId>('cuenta');
   const [productsSubTab, setProductsSubTab] = useState<'mis-productos' | 'catalogo-visual'>('mis-productos');
   const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>('compartir');
-  const [chatbotSubTab, setChatbotSubTab] = useState<'inbox' | 'canal-whatsapp' | ExtraChannelKey>('inbox');
+  const [chatbotSubTab, setChatbotSubTab] = useState<'inbox' | 'canal-whatsapp'>('inbox');
   const [chatbotFilter, setChatbotFilter] = useState<ChatbotInboxFilter>('all');
   const [ordersView, setOrdersView] = useState<'table' | 'board'>('table');
   const [ordersBoardTab, setOrdersBoardTab] = useState<OrderBoardTab>('por-confirmar');
@@ -210,7 +203,6 @@ export default function App() {
   const [hideMobileBottomNav, setHideMobileBottomNav] = useState<boolean>(false);
   const [teamModules, setTeamModules] = useState<TeamModulesConfig>({
     sellerActive: true,
-    showCommentsModule: true,
     showCampaignsModule: true,
     showMiWebModule: true,
   });
@@ -284,8 +276,8 @@ export default function App() {
     }
     if (safeTab === 'chatbot') {
       const nextSub =
-        nextState.subtab && nextState.subtab !== 'inbox'
-          ? (nextState.subtab as 'canal-whatsapp' | ExtraChannelKey)
+        nextState.subtab === 'canal-whatsapp'
+          ? 'canal-whatsapp'
           : 'inbox';
       const nextFilter = nextState.chatbotFilter || 'all';
       setChatbotSubTab(nextSub);
@@ -444,7 +436,6 @@ export default function App() {
     setSettings({ ...initialSettings });
     setTeamModules({
       sellerActive: true,
-      showCommentsModule: true,
       showCampaignsModule: true,
       showMiWebModule: true,
     });
@@ -468,17 +459,9 @@ export default function App() {
     setCustomers(data.customers || []);
     setVisits(data.visits || []);
     setSubscription(data.subscription || null);
-    const wsComments = loadWorkspaceConfig(targetSlug).comments;
-    setTeamModules((prev) => ({
-      ...prev,
-      showCommentsModule: wsComments.showCommentsModule ?? true,
-    }));
     void fetchTeamModulesApi(targetSlug).then((tmRes) => {
       if (tmRes.success && tmRes.teamModules) {
-        setTeamModules({
-          ...tmRes.teamModules,
-          showCommentsModule: wsComments.showCommentsModule ?? true,
-        });
+        setTeamModules(tmRes.teamModules);
       }
     }).catch(() => {});
     void fetchAgentConfigApi(targetSlug, data.settings.id).then((agentRes) => {
@@ -494,13 +477,6 @@ export default function App() {
     const prevModules = teamModules;
     const nextModules = { ...teamModules, ...patch };
     setTeamModules(nextModules);
-    if (patch.showCommentsModule !== undefined && targetSlug) {
-      const currentComments = loadWorkspaceConfig(targetSlug).comments;
-      saveWorkspaceConfigSection(targetSlug, 'comments', {
-        ...currentComments,
-        showCommentsModule: patch.showCommentsModule,
-      });
-    }
     const updatedModules: TeamModulesConfig = {
       ...teamModulesRef.current,
       ...patch,
@@ -524,10 +500,7 @@ export default function App() {
       return;
     }
     if (res.teamModules) {
-      setTeamModules({
-        ...res.teamModules,
-        showCommentsModule: nextModules.showCommentsModule ?? true,
-      });
+      setTeamModules(res.teamModules);
     }
   };
 
@@ -1432,16 +1405,7 @@ export default function App() {
       };
     }
     if (tab === 'chatbot') {
-      const validChannels = new Set([
-        'canal-whatsapp',
-        'canal-instagram',
-        'canal-messenger',
-        'canal-tiktok',
-        'canal-telegram',
-        'canal-chatweb',
-        'canal-metaads',
-      ]);
-      if (subtab && validChannels.has(subtab)) {
+      if (subtab === 'canal-whatsapp') {
         return { tab: 'chatbot', subtab };
       }
       return {
@@ -2199,9 +2163,6 @@ export default function App() {
                 onOpenWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
               />
             )}
-            {activeTab === 'comentarios' && (
-              <ComentariosView settings={settings} />
-            )}
             {activeTab === 'promocionar' && (
               <PromoteView
                 settings={settings}
@@ -2311,8 +2272,7 @@ export default function App() {
                 }}
               />
             )}
-            {activeTab === 'chatbot' &&
-              (chatbotSubTab === 'inbox' || chatbotSubTab === 'canal-whatsapp') && (
+            {activeTab === 'chatbot' && (
               <ChatbotView
                 settings={settings}
                 products={products}
@@ -2335,16 +2295,6 @@ export default function App() {
                 onNavigateToAgentSection={(subTab) => handleNavigateToTab('configuracion', subTab)}
                 initialConversationPhone={targetChatPhone}
                 onConsumeInitialConversationPhone={() => setTargetChatPhone(null)}
-              />
-            )}
-            {activeTab === 'chatbot' &&
-              chatbotSubTab !== 'inbox' &&
-              chatbotSubTab !== 'canal-whatsapp' && (
-              <ExtraChannelView
-                channelKey={chatbotSubTab}
-                settings={settings}
-                onOpenInbox={() => handleNavigateToTab('chatbot', 'inbox')}
-                onOpenSellerFlow={() => handleNavigateToTab('configuracion', 'agente-flujos')}
               />
             )}
             {activeTab === 'integraciones' && (
@@ -2405,7 +2355,6 @@ export default function App() {
                 }
                 externalAction={campaignQuickAction}
                 onNavigateToWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
-                onNavigateToShippingSettings={() => handleNavigateToTab('configuracion', 'envios-plazos')}
                 onTeamModulesSync={(tm) => setTeamModules(tm)}
               />
             )}

@@ -6,7 +6,6 @@ import type {
   PromocionarSubTab,
   TeamModulesConfig,
 } from '../types';
-import type { ExtraChannelKey } from '../views/ExtraChannelsAndCatalogView';
 import type { OrderBoardTab, OrderTableTab } from '../views/orders/orderHelpers';
 import type { BusinessConfigTabId } from '../views/settings/BusinessConfigView';
 
@@ -14,7 +13,7 @@ export const DASHBOARD_BASE = '/dashboard';
 export const ADMIN_BASE = '/admin';
 
 export type ProductsSubTab = 'mis-productos' | 'catalogo-visual';
-export type ChatbotSubTab = 'inbox' | 'canal-whatsapp' | ExtraChannelKey;
+export type ChatbotSubTab = 'inbox' | 'canal-whatsapp';
 export type ChatbotInboxFilter = 'all' | 'unattended' | 'sales';
 export type ReportsSection = 'principales' | 'meta_ads';
 export type CampaignsSubTab = 'campanas' | 'plantillas';
@@ -24,7 +23,6 @@ export type IntegrationsCategorySlug =
   | 'ecommerce'
   | 'erp'
   | 'pagos'
-  | 'envios'
   | 'marketing'
   | 'canal';
 export type MiWebRail = 'diseno' | 'portada' | 'secciones' | 'ajustes';
@@ -84,7 +82,6 @@ const VALID_MAIN_TABS = new Set<MainTab>([
   'productos',
   'promociones',
   'contactos',
-  'comentarios',
   'campanas',
   'mi-web',
   'planes',
@@ -130,27 +127,14 @@ const VALID_CONFIGURACION_SUBTABS = new Set<ConfiguracionSubTab>([
   'agente-flujos',
   'vendedor-recordatorios',
   'vendedor-faq',
-  'vendedor-plantillas',
 ]);
 
 const CHANNEL_SLUG_TO_SUBTAB: Record<string, ChatbotSubTab> = {
   whatsapp: 'canal-whatsapp',
-  instagram: 'canal-instagram',
-  messenger: 'canal-messenger',
-  tiktok: 'canal-tiktok',
-  telegram: 'canal-telegram',
-  'chat-web': 'canal-chatweb',
-  'meta-ads': 'canal-metaads',
 };
 
 const CHANNEL_SUBTAB_TO_SLUG: Record<string, string> = {
   'canal-whatsapp': 'whatsapp',
-  'canal-instagram': 'instagram',
-  'canal-messenger': 'messenger',
-  'canal-tiktok': 'tiktok',
-  'canal-telegram': 'telegram',
-  'canal-chatweb': 'chat-web',
-  'canal-metaads': 'meta-ads',
 };
 
 const SELLER_SLUG_TO_SUBTAB: Record<string, ConfiguracionSubTab> = {
@@ -159,7 +143,6 @@ const SELLER_SLUG_TO_SUBTAB: Record<string, ConfiguracionSubTab> = {
   'metodos-pago': 'metodos-pago',
   recordatorios: 'vendedor-recordatorios',
   'preguntas-frecuentes': 'vendedor-faq',
-  plantillas: 'vendedor-plantillas',
 };
 
 const SELLER_SUBTAB_TO_SLUG: Record<string, string> = {
@@ -169,7 +152,6 @@ const SELLER_SUBTAB_TO_SLUG: Record<string, string> = {
   'metodos-pago': 'metodos-pago',
   'vendedor-recordatorios': 'recordatorios',
   'vendedor-faq': 'preguntas-frecuentes',
-  'vendedor-plantillas': 'plantillas',
 };
 
 const AGENT_SLUG_TO_SUBTAB: Record<string, ConfiguracionSubTab> = {
@@ -246,20 +228,18 @@ export const INTEGRATIONS_CAT_LABEL_TO_SLUG: Record<string, IntegrationsCategory
   'E-commerce': 'ecommerce',
   ERP: 'erp',
   Pagos: 'pagos',
-  Envíos: 'envios',
   Marketing: 'marketing',
   Canal: 'canal',
 };
 
 export const INTEGRATIONS_SLUG_TO_CAT_LABEL: Record<
   IntegrationsCategorySlug,
-  'Todas' | 'E-commerce' | 'ERP' | 'Pagos' | 'Envíos' | 'Marketing' | 'Canal'
+  'Todas' | 'E-commerce' | 'ERP' | 'Pagos' | 'Marketing' | 'Canal'
 > = {
   todas: 'Todas',
   ecommerce: 'E-commerce',
   erp: 'ERP',
   pagos: 'Pagos',
-  envios: 'Envíos',
   marketing: 'Marketing',
   canal: 'Canal',
 };
@@ -269,7 +249,6 @@ const VALID_INTEGRATIONS_SLUGS = new Set<IntegrationsCategorySlug>([
   'ecommerce',
   'erp',
   'pagos',
-  'envios',
   'marketing',
   'canal',
 ]);
@@ -334,9 +313,6 @@ export const DASHBOARD_ROUTE_TABLE: Record<MainTab, TabRouteMeta> = {
   contactos: {
     title: 'Contactos',
   },
-  comentarios: {
-    title: 'Comentarios',
-  },
   campanas: {
     title: 'Campañas',
   },
@@ -363,7 +339,6 @@ export const DASHBOARD_ROUTE_TABLE: Record<MainTab, TabRouteMeta> = {
       'agente-flujos': 'Flujos y Reglas · Agente AI',
       'vendedor-recordatorios': 'Recordatorios · Vendedor',
       'vendedor-faq': 'Preguntas frecuentes · Vendedor',
-      'vendedor-plantillas': 'Plantillas · Vendedor',
     },
   },
   promocionar: {
@@ -378,12 +353,6 @@ export const DASHBOARD_ROUTE_TABLE: Record<MainTab, TabRouteMeta> = {
     subtabTitles: {
       inbox: 'Conversaciones',
       'canal-whatsapp': 'WhatsApp · Canales',
-      'canal-instagram': 'Instagram · Canales',
-      'canal-messenger': 'Messenger · Canales',
-      'canal-tiktok': 'TikTok · Canales',
-      'canal-telegram': 'Telegram · Canales',
-      'canal-chatweb': 'Chat web · Canales',
-      'canal-metaads': 'Meta Ads · Canales',
     },
   },
   integraciones: {
@@ -483,9 +452,6 @@ export function pathFromState(state: DashboardRouteState): string {
       }
       return `${DASHBOARD_BASE}/vendedor/tu-negocio`;
     }
-
-    case 'comentarios':
-      return `${DASHBOARD_BASE}/comentarios`;
 
     case 'campanas': {
       if (state.campaignsTab === 'plantillas') {
@@ -755,11 +721,6 @@ export function stateFromPath(pathname: string): DashboardRouteState | null {
       return null;
     }
 
-    case 'comentarios': {
-      if (seg1 || seg2) return null;
-      return { tab: 'comentarios' };
-    }
-
     case 'campanas': {
       if (!seg1) {
         return { tab: 'campanas', campaignsTab: 'campanas', campaignsAction: null };
@@ -934,9 +895,6 @@ export function isTabAllowedByTeamModules(
   tab: MainTab,
   teamModules: TeamModulesConfig
 ): boolean {
-  if (tab === 'comentarios' && teamModules.showCommentsModule === false) {
-    return false;
-  }
   if (tab === 'campanas' && teamModules.showCampaignsModule === false) {
     return false;
   }

@@ -5,7 +5,6 @@ import {
   StoreSettings, 
   DaySchedule,
   ShippingZone,
-  ShalomIntegrationConfig,
   PaymentPageConfig,
   Product
 } from '../types';
@@ -20,7 +19,7 @@ import {
   AgenteFlujosView,
 } from './settings/SellerAgentSubViews';
 import { SellerRecordatoriosView } from './settings/SellerRecordatoriosView';
-import { SellerFaqView, SellerPlantillasView } from './settings/SellerFaqTemplatesView';
+import { SellerFaqView } from './settings/SellerFaqTemplatesView';
 import { SellerOverviewView } from './settings/SellerOverviewView';
 import { BusinessConfigTabId, BusinessConfigView } from './settings/BusinessConfigView';
 import { SaveSyncStatus, formatPublishedTimestamp } from './settings/SellerPageHeader';
@@ -65,7 +64,6 @@ const normalizeSettingsSubTab = (raw?: string): ConfiguracionSubTab => {
   if (raw === 'vendedor-resumen') return 'vendedor-resumen';
   if (raw === 'vendedor-recordatorios') return 'vendedor-recordatorios';
   if (raw === 'vendedor-faq') return 'vendedor-faq';
-  if (raw === 'vendedor-plantillas') return 'vendedor-plantillas';
   return 'informacion-general';
 };
 
@@ -142,9 +140,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     settings.shippingZones && settings.shippingZones.length > 0
       ? JSON.parse(JSON.stringify(settings.shippingZones))
       : createDefaultShippingZones()
-  );
-  const [shalomIntegration, setShalomIntegration] = useState<ShalomIntegrationConfig>(
-    () => settings.shalomIntegration || { isConnected: false }
   );
   const [paymentConfig, setPaymentConfig] = useState<PaymentPageConfig>(() =>
     settings.paymentConfig
@@ -229,7 +224,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         ? JSON.parse(JSON.stringify(settings.shippingZones))
         : createDefaultShippingZones();
     setShippingZones(nextZones);
-    setShalomIntegration(settings.shalomIntegration || { isConnected: false });
     const nextPaymentConfig: PaymentPageConfig = settings.paymentConfig
       ? JSON.parse(JSON.stringify(settings.paymentConfig))
       : createDefaultPaymentPageConfig();
@@ -531,7 +525,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     activeSubTab === 'agente-flujos' ||
     activeSubTab === 'vendedor-recordatorios' ||
     activeSubTab === 'vendedor-faq' ||
-    activeSubTab === 'vendedor-plantillas' ||
     activeSubTab === 'cuenta' ||
     activeSubTab === 'cuenta-api-keys';
 
@@ -610,11 +603,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         <EnviosYPlazosView
           zones={shippingZones}
           setZones={setShippingZones}
-          shalomIntegration={shalomIntegration}
-          setShalomIntegration={(next) => {
-            setShalomIntegration(next);
-            void onUpdateSettings({ shalomIntegration: next });
-          }}
           lastPublishedAt={lastPublishedAt}
           saveStatus={saveSyncStatus}
           hasPendingChanges={hasUnsavedFieldChanges}
@@ -695,7 +683,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       )}
 
       {/* ========================================================
-          SUBTAB 4: VENDEDOR -> RECORDATORIOS, FAQ, PLANTILLAS
+          SUBTAB 4: VENDEDOR -> RECORDATORIOS, FAQ
           ======================================================== */}
       {activeSubTab === 'vendedor-recordatorios' && (
         <SellerRecordatoriosView
@@ -710,10 +698,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           settings={settings}
           onNavigateSubTab={handleSubTabChange}
         />
-      )}
-
-      {activeSubTab === 'vendedor-plantillas' && (
-        <SellerPlantillasView settings={settings} />
       )}
 
           {/* Modal Cambiar E-mail */}

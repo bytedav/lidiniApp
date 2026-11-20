@@ -58,7 +58,7 @@ const DB_ORPHAN_COUNT_LABELS: Array<{
   { key: 'orphanShippingZones', label: 'Zonas de envío sin empresa' },
   { key: 'orphanStorePaymentConfigs', label: 'Configs y métodos de pago manuales huérfanos' },
   { key: 'orphanPromotions', label: 'Promociones e historial sin empresa' },
-  { key: 'orphanChatbotTemplates', label: 'Plantillas, etiquetas y reglas chatbot huérfanas' },
+  { key: 'orphanChatbotExtras', label: 'Etiquetas y reglas chatbot huérfanas' },
   { key: 'orphanStoreCustomers', label: 'Clientes CRM sin empresa' },
   { key: 'orphanStoreNews', label: 'Novedades de tienda huérfanas' },
   { key: 'orphanFeedbacks', label: 'Feedbacks huérfanos' },

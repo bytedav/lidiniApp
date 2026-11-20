@@ -662,7 +662,6 @@ export function buildStoreContextFromFullStore(
   const rawZones: any[] = Array.isArray(fullStore?.shippingZones) ? fullStore.shippingZones : [];
   const templateLabelMap: Record<string, string> = {
     motorizado: 'Motorizado',
-    shalom: 'Shalom',
     olva: 'Olva Courier',
     recojo_tienda: 'Recojo en tienda',
     personalizado: 'Envío personalizado',

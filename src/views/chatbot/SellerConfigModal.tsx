@@ -20,9 +20,6 @@ export interface SellerPauseRulesState {
 
 export interface SellerChannelsEnabledState {
   whatsapp: boolean;
-  instagram: boolean;
-  messenger: boolean;
-  tiktok: boolean;
 }
 
 export interface SellerConfigState {
@@ -35,9 +32,6 @@ export const DEFAULT_SELLER_CONFIG: SellerConfigState = {
   sellerActive: true,
   channels: {
     whatsapp: true,
-    instagram: true,
-    messenger: true,
-    tiktok: true,
   },
   rules: {
     manualResumeMode: 'Cuando quites la pausa manualmente',
@@ -121,24 +115,6 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
       name: 'WhatsApp',
       activeDesc: 'Tu vendedor responde aquí.',
       pausedDesc: 'Pausado en WhatsApp.',
-    },
-    {
-      key: 'instagram',
-      name: 'Instagram',
-      activeDesc: 'Tu vendedor responde aquí.',
-      pausedDesc: 'Pausado en Instagram.',
-    },
-    {
-      key: 'messenger',
-      name: 'Messenger',
-      activeDesc: 'Tu vendedor responde aquí.',
-      pausedDesc: 'Pausado en Messenger.',
-    },
-    {
-      key: 'tiktok',
-      name: 'TikTok',
-      activeDesc: 'Tu vendedor responde aquí.',
-      pausedDesc: 'Pausado en TikTok.',
     },
   ];
 
@@ -537,7 +513,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Cuando respondes desde tu celular
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Tu vendedor deja que tu equipo responda desde WhatsApp Business, Instagram o TikTok.
+                      Tu vendedor deja que tu equipo responda desde WhatsApp Business.
                     </p>
                   </div>
                   <button

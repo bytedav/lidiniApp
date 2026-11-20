@@ -13,7 +13,6 @@ import { createPromotionsRouter } from './server/modules/promotions';
 import { createOrdersRouter } from './server/modules/orders';
 import { createCajaRouter } from './server/modules/caja';
 import { createMiWebRouter } from './server/modules/mi_web';
-import { createShippingPaymentsRouter } from './server/modules/shipping_payments';
 import { createReportsRouter } from './server/modules/reports';
 import { createPlansBillingRouter } from './server/modules/plans_billing';
 import { createAdminSaasRouter } from './server/modules/admin_saas';
@@ -305,16 +304,6 @@ app.use(
     isStoreAdminSuspended,
     selfPauseReason: SELF_PAUSE_REASON,
     deleteUnreferencedMediaUrls: (urls) => deleteUnreferencedMediaUrls(prisma, urls),
-  })
-);
-
-// Módulo Envíos, Horarios y Métodos de Pago (/api/store/integrations/shalom)
-app.use(
-  createShippingPaymentsRouter({
-    prisma,
-    getVerifiedAuth,
-    getCachedStoreSummary,
-    isStoreOwnerOrAdmin,
   })
 );
 

@@ -15,7 +15,7 @@ export type ChatbotRealtimeEvent =
         createdAt: string;
       };
       conversationPatch?: {
-        channel?: 'whatsapp' | 'instagram' | 'messenger' | 'tiktok' | 'telegram' | 'webchat';
+        channel?: 'whatsapp';
         customerPhone?: string;
         realPhone?: string | null;
         customerName?: string | null;
@@ -51,7 +51,7 @@ export type ChatbotRealtimeEvent =
       storeId: string;
       conversationId: string;
       patch: {
-        channel?: 'whatsapp' | 'instagram' | 'messenger' | 'tiktok' | 'telegram' | 'webchat';
+        channel?: 'whatsapp';
         customerPhone?: string;
         realPhone?: string | null;
         mode?: 'IA' | 'PERSONAL';

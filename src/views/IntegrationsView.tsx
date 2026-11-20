@@ -4,7 +4,6 @@ import {
   IoCheckmarkCircleOutline,
   IoCloseOutline,
   IoCopyOutline,
-  IoCubeOutline,
   IoFlashOutline,
   IoGlobeOutline,
   IoLinkOutline,
@@ -34,7 +33,6 @@ type IntegrationCategory =
   | 'E-commerce'
   | 'ERP'
   | 'Pagos'
-  | 'Envíos'
   | 'Marketing'
   | 'Canal';
 
@@ -46,6 +44,7 @@ interface IntegrationCatalogItem {
   actionLabel: string;
   details: string[];
   routeTarget?: { tab: string; subTab?: string };
+  comingSoon?: boolean;
   isMcp?: boolean;
   iconBg: string;
   icon: React.ReactNode;
@@ -72,12 +71,12 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     name: 'Instagram',
     category: 'Canal',
     description: 'Tu vendedor IA responde todos tus mensajes de Instagram automáticamente.',
-    actionLabel: 'Conectar',
+    actionLabel: 'Pronto',
+    comingSoon: true,
     details: [
       'Responde mensajes directos y menciones en historias automáticamente.',
       'Cierra pedidos enviando variantes y métodos de pago desde tu catálogo.',
     ],
-    routeTarget: { tab: 'chatbot', subTab: 'canal-instagram' },
     iconBg: 'bg-rose-50 text-rose-600',
     icon: <IoLogoInstagram className="w-6 h-6" />,
   },
@@ -114,12 +113,12 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     name: 'Messenger',
     category: 'Canal',
     description: 'Atiende a tus clientes desde tu página de Facebook sin salir de LIDINI.',
-    actionLabel: 'Conectar',
+    actionLabel: 'Pronto',
+    comingSoon: true,
     details: [
       'Centraliza las consultas de Messenger en la misma bandeja de conversaciones.',
       'Mantén respuestas coherentes con la personalidad de tu vendedor IA.',
     ],
-    routeTarget: { tab: 'chatbot', subTab: 'canal-messenger' },
     iconBg: 'bg-sky-50 text-sky-600',
     icon: <MenuMessengerIcon className="w-6 h-6" />,
   },
@@ -127,13 +126,13 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     id: 'tiktok',
     name: 'TikTok',
     category: 'Canal',
-    description: 'Convierte comentarios y mensajes de tus videos en pedidos listos.',
-    actionLabel: 'Conectar',
+    description: 'Convierte mensajes de tus videos en pedidos listos.',
+    actionLabel: 'Pronto',
+    comingSoon: true,
     details: [
       'Responde preguntas frecuentes de precios y envíos al instante.',
       'Envía el link directo de checkout web o WhatsApp.',
     ],
-    routeTarget: { tab: 'chatbot', subTab: 'canal-tiktok' },
     iconBg: 'bg-slate-100 text-slate-900',
     icon: <IoLogoTiktok className="w-6 h-6" />,
   },
@@ -178,20 +177,6 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     icon: <IoLinkOutline className="w-6 h-6" />,
   },
   {
-    id: 'shalom',
-    name: 'Shalom',
-    category: 'Envíos',
-    description: 'Genera guías y cotiza envíos nacionales con Shalom desde tus pedidos.',
-    actionLabel: 'Configurar',
-    details: [
-      'Calcula tarifas de envío según agencia de origen y destino.',
-      'Sincroniza códigos de seguimiento en la ficha de cada pedido.',
-    ],
-    routeTarget: { tab: 'configuracion', subTab: 'envios-plazos' },
-    iconBg: 'bg-amber-50 text-amber-700',
-    icon: <IoCubeOutline className="w-6 h-6" />,
-  },
-  {
     id: 'meta_pixel',
     name: 'Meta Pixel & Ads',
     category: 'Marketing',
@@ -213,8 +198,8 @@ const HERO_SLIDES = [
     subtitle: 'Conecta tus herramientas favoritas para aumentar la funcionalidad y la eficiencia',
   },
   {
-    title: 'Automatiza cada canal',
-    subtitle: 'Centraliza WhatsApp, Instagram, Messenger y tu catálogo web en una sola bandeja.',
+    title: 'Automatiza tu canal principal',
+    subtitle: 'Centraliza WhatsApp y tu catálogo web en una sola bandeja.',
   },
   {
     title: 'Sincroniza tu inventario',
@@ -278,18 +263,13 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     'E-commerce',
     'ERP',
     'Pagos',
-    'Envíos',
     'Marketing',
     'Canal',
   ];
 
   const isConnected = (id: string) => {
-    if (id === 'shalom' && settings.shalomIntegration?.isConnected) return true;
     if (id === 'mercadopago' && settings.paymentConfig?.mercadoPagoConnected) return true;
     if (id === 'meta_pixel' && wsBundle.integrations.metaAds.connected) return true;
-    if (id === 'instagram' && wsBundle.integrations.extraChannels.instagram.connected) return true;
-    if (id === 'messenger' && wsBundle.integrations.extraChannels.messenger.connected) return true;
-    if (id === 'tiktok' && wsBundle.integrations.extraChannels.tiktok.connected) return true;
     return wsBundle.integrations.connectedIds.includes(id);
   };
 
@@ -316,6 +296,10 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   }, [searchQuery, activeCat]);
 
   const handleActionClick = (item: IntegrationCatalogItem) => {
+    if (item.comingSoon) {
+      notifyAction(`"${item.name}" estará disponible pronto`, 'pronto');
+      return;
+    }
     if (item.routeTarget) {
       onNavigateToTab(item.routeTarget.tab, item.routeTarget.subTab);
       return;
@@ -456,7 +440,11 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-[15px] font-bold text-slate-900">{item.name}</h2>
 
-                    {isWhatsappAttention ? (
+                    {item.comingSoon ? (
+                      <span className="px-2.5 py-0.5 rounded-full bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 text-[11px] font-semibold">
+                        Pronto
+                      </span>
+                    ) : isWhatsappAttention ? (
                       <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">
                         Requiere atención
                       </span>
@@ -490,7 +478,11 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleActionClick(item)}
-                  className="px-5 py-2 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-[13px] font-semibold transition-colors cursor-pointer min-w-[118px] text-center"
+                  className={
+                    item.comingSoon
+                      ? 'px-5 py-2 rounded-full border border-dashed border-slate-200 bg-slate-50 text-slate-500 text-[13px] font-semibold transition-colors cursor-pointer min-w-[118px] text-center'
+                      : 'px-5 py-2 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-[13px] font-semibold transition-colors cursor-pointer min-w-[118px] text-center'
+                  }
                 >
                   {connected && item.actionLabel === 'Conectar' ? 'Administrar' : item.actionLabel}
                 </button>

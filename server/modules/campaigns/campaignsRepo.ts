@@ -24,33 +24,6 @@ export interface CampaignTemplateVariableInput {
   sortOrder: number;
 }
 
-export async function findShalomCampaign(prisma: PrismaClient, storeId: string) {
-  return prisma.campaign.findFirst({
-    where: { storeId, triggerKey: 'shalom_tracking' },
-  });
-}
-
-export async function createDefaultShalomCampaign(prisma: PrismaClient, storeId: string) {
-  return prisma.campaign.create({
-    data: {
-      storeId,
-      name: 'Seguimiento de envíos Shalom',
-      type: 'automatizacion',
-      triggerKey: 'shalom_tracking',
-      status: 'apagado',
-      whenLabel: 'Al entregar el paquete a Shalom y al llegar a la agencia',
-      configJson: {
-        notifyOnDispatch: true,
-        notifyOnArrival: true,
-        dispatchMessage:
-          'Hola {{name}}, tu pedido #{{order_number}} ya fue entregado a Shalom. Código de seguimiento: {{tracking_code}}.',
-        arrivalMessage:
-          'Hola {{name}}, tu pedido #{{order_number}} ya llegó a la agencia Shalom de destino. Recuerda llevar tu DNI para recogerlo.',
-      },
-    },
-  });
-}
-
 export async function countCampaignTemplates(prisma: PrismaClient, storeId: string) {
   return prisma.campaignTemplate.count({ where: { storeId } });
 }
@@ -141,10 +114,6 @@ export async function fetchCampaignsDashboardRecords(prisma: PrismaClient, store
       where: { storeId },
       select: { id: true, name: true },
       orderBy: { createdAt: 'desc' },
-    }),
-    prisma.storeShippingIntegration.findUnique({
-      where: { storeId_provider: { storeId, provider: 'shalom' } },
-      select: { isConnected: true, accountUser: true, originAgency: true },
     }),
     prisma.storeCustomer.count({
       where: { storeId, optInStatus: { not: 'de_baja' } },

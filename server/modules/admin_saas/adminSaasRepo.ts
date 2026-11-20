@@ -494,7 +494,6 @@ export async function hardDeleteStoreGraphInTransaction(
       await tx.promotionHistory.deleteMany({ where: { storeId: params.storeId } });
       await tx.promotion.deleteMany({ where: { storeId: params.storeId } });
       await tx.shippingZone.deleteMany({ where: { storeId: params.storeId } });
-      await tx.storeShippingIntegration.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeManualPaymentMethod.deleteMany({ where: { storeId: params.storeId } });
       await tx.storePaymentConfig.deleteMany({ where: { storeId: params.storeId } });
 

@@ -21,9 +21,7 @@ import {
   autoResumeExpiredConversations,
   computeAutoResumeAt,
   createStoreTag,
-  createStoreTemplate,
   deleteStoreTag,
-  deleteStoreTemplate,
   formatChatbotMessagePreview,
   getConversationById,
   getConversationMetaById,
@@ -31,7 +29,6 @@ import {
   isPhoneExcludedFromBot,
   listConversationsForStore,
   listTagsForStore,
-  listTemplatesForStore,
   removeMatchingExcludedPhones,
   setConversationTags,
   syncConversationMetadataToCustomerInRepo,
@@ -44,7 +41,6 @@ import {
 } from './chatbotRepo';
 import {
   createTagRequestSchema,
-  createTemplateRequestSchema,
   replyTextRequestSchema,
   updateConversationModeRequestSchema,
   updateConversationTagsRequestSchema,
@@ -450,48 +446,6 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
       return res.json({ success: true, conversationPatch: { id: conv.id, unreadCount: nextUnread } });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error marcando como no atendido' });
-    }
-  });
-
-  router.get('/templates', async (req, res) => {
-    try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
-      if (!authCtx) return;
-      const templates = await listTemplatesForStore(prisma, authCtx.store.id);
-      return res.json({ success: true, templates });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message || 'Error cargando plantillas' });
-    }
-  });
-
-  router.post('/templates', async (req, res) => {
-    try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
-      if (!authCtx) return;
-      const parsed = createTemplateRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: 'Nombre y contenido son requeridos' });
-      }
-      const result = await createStoreTemplate(
-        prisma,
-        authCtx.store.id,
-        parsed.data.name,
-        parsed.data.content
-      );
-      return res.json({ success: true, template: result.template, templates: result.templates });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message || 'Error creando plantilla' });
-    }
-  });
-
-  router.delete('/templates/:templateId', async (req, res) => {
-    try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
-      if (!authCtx) return;
-      const result = await deleteStoreTemplate(prisma, authCtx.store.id, req.params.templateId);
-      return res.json({ success: true, deleted: result.deleted, templates: result.templates });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message || 'Error eliminando plantilla' });
     }
   });
 

@@ -9,28 +9,20 @@ import {
 import { AnchoredPopover } from '../../components/AnchoredPopover';
 import {
   IoAddOutline,
-  IoBookOutline,
-  IoCheckmarkCircleOutline,
   IoCheckmarkOutline,
   IoChevronDownOutline,
   IoChevronUpOutline,
   IoCloseOutline,
   IoCopyOutline,
-  IoCubeOutline,
   IoHelpCircleOutline,
-  IoLinkOutline,
-  IoLocationOutline,
-  IoOpenOutline,
   IoPencilOutline,
   IoSearchOutline,
   IoTrashOutline,
 } from '../../components/Icons';
 import { createDefaultDeliveryType, createDefaultShippingZones, DEFAULT_PICKUP_HOURS } from '../../mockData';
-import { connectShalomIntegrationApi } from '../../services/storeService';
 import {
   ConfiguracionSubTab,
   PickupDaySchedule,
-  ShalomIntegrationConfig,
   ShippingCostMode,
   ShippingDeliveryDaysMode,
   ShippingDeliveryTemplate,
@@ -45,8 +37,6 @@ import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
 interface EnviosYPlazosViewProps {
   zones: ShippingZone[];
   setZones: React.Dispatch<React.SetStateAction<ShippingZone[]>>;
-  shalomIntegration: ShalomIntegrationConfig;
-  setShalomIntegration: (next: ShalomIntegrationConfig) => void;
   lastPublishedAt?: string;
   saveStatus: SaveSyncStatus;
   hasPendingChanges: boolean;
@@ -59,7 +49,6 @@ interface EnviosYPlazosViewProps {
 
 const DELIVERY_TEMPLATE_LABELS: Record<ShippingDeliveryTemplate, string> = {
   motorizado: 'Motorizado',
-  shalom: 'Shalom',
   olva: 'Olva',
   recojo_tienda: 'Recojo en tienda',
   personalizado: 'Personalizado / Otro',
@@ -320,7 +309,6 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 className="w-full appearance-none rounded-xl border border-[#164e43]/40 bg-white px-3.5 py-2.5 pr-9 text-[14px] font-medium text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 cursor-pointer"
               >
                 <option value="motorizado">Motorizado</option>
-                <option value="shalom">Shalom</option>
                 <option value="olva">Olva</option>
                 <option value="recojo_tienda">Recojo en tienda</option>
                 <option value="personalizado">Personalizado / Otro</option>
@@ -336,13 +324,6 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 placeholder="Ej: Courier local, Envío express, Flores Lima..."
                 className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"
               />
-            )}
-
-            {item.template === 'shalom' && (
-              <div className="flex items-center gap-1.5 text-[12.5px] text-slate-500 pt-0.5">
-                <IoLocationOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>El vendedor busca la agencia del cliente.</span>
-              </div>
             )}
           </div>
 
@@ -870,7 +851,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           type="text"
                           value={item.carrierReference || ''}
                           onChange={(e) => updateField('carrierReference', e.target.value)}
-                          placeholder="Ej: tarifa Shalom según destino"
+                          placeholder="Ej: tarifa de courier según destino"
                           className="w-full sm:w-80 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43]"
                         />
                         <p className="text-[12px] text-slate-500">
@@ -1598,7 +1579,6 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
               {(
                 [
                   ['motorizado', 'Motorizado'],
-                  ['shalom', 'Shalom'],
                   ['olva', 'Olva'],
                   ['recojo_tienda', 'Recojo en tienda'],
                 ] as Array<[ShippingDeliveryTemplate, string]>
@@ -1699,8 +1679,6 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
 export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
   zones,
   setZones,
-  shalomIntegration,
-  setShalomIntegration,
   lastPublishedAt,
   saveStatus,
   hasPendingChanges,
@@ -1712,13 +1690,6 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
 }) => {
   const [expandedZoneId, setExpandedZoneId] = useState<string | null>(null);
   const [mobileModalZoneId, setMobileModalZoneId] = useState<string | null>(null);
-  const [shalomModalOpen, setShalomModalOpen] = useState(false);
-  const [shalomUserInput, setShalomUserInput] = useState(shalomIntegration.accountUser || '');
-  const [shalomPassInput, setShalomPassInput] = useState('');
-  const [shalomLoading, setShalomLoading] = useState(false);
-  const [shalomError, setShalomError] = useState<string | null>(null);
-  const [shalomVideoOpen, setShalomVideoOpen] = useState(false);
-  const [shalomGuideOpen, setShalomGuideOpen] = useState(false);
 
   const isMobileViewport = () =>
     typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
@@ -1768,47 +1739,6 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
     if (expandedZoneId === zoneId) setExpandedZoneId(null);
     if (mobileModalZoneId === zoneId) setMobileModalZoneId(null);
     markDirty();
-  };
-
-  const handleConnectShalom = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setShalomError(null);
-    if (!shalomUserInput.trim()) {
-      setShalomError('Ingresa tu correo o usuario de Shalom Pro.');
-      return;
-    }
-    if (shalomPassInput.trim().length < 4) {
-      setShalomError('Ingresa tu contraseña de Shalom Pro.');
-      return;
-    }
-    setShalomLoading(true);
-    try {
-      const slug = settings.username || settings.id || '';
-      const res = await connectShalomIntegrationApi(slug, {
-        action: 'connect',
-        accountUser: shalomUserInput.trim(),
-        password: shalomPassInput,
-      });
-      if (!res.success || !res.integration) {
-        setShalomError(res.error || 'No se pudo conectar tu cuenta de Shalom Pro.');
-        return;
-      }
-      setShalomIntegration(res.integration);
-      setShalomPassInput('');
-      setShalomModalOpen(false);
-      notifyAction('Cuenta de Shalom Pro conectada', 'success');
-    } finally {
-      setShalomLoading(false);
-    }
-  };
-
-  const handleDisconnectShalom = async () => {
-    const slug = settings.username || settings.id || '';
-    const res = await connectShalomIntegrationApi(slug, { action: 'disconnect' });
-    if (res.success && res.integration) {
-      setShalomIntegration(res.integration);
-      notifyAction('Cuenta de Shalom Pro desconectada', 'success');
-    }
   };
 
   const mobileEditingZone = mobileModalZoneId
@@ -1931,112 +1861,6 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         </div>
       </section>
 
-      {/* Integraciones: Shalom (Beta) */}
-      <section className="space-y-3 pt-2">
-        <h2 className="text-[13.5px] font-bold text-slate-900">Integraciones</h2>
-
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div>
-            <div className="flex items-center gap-2">
-              <IoCubeOutline className="w-5 h-5 text-slate-700 shrink-0" />
-              <span className="text-[16px] font-bold text-slate-900">Shalom</span>
-              <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0] text-[11px] font-semibold">
-                Beta
-              </span>
-            </div>
-            <p className="mt-1.5 text-[13px] text-slate-500">
-              Conecta tu cuenta de Shalom Pro para registrar envíos automáticamente.
-            </p>
-          </div>
-
-          {shalomIntegration.isConnected ? (
-            <div className="rounded-xl border border-[#bbf7d0] bg-[#ecfdf5] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div className="flex items-center gap-2.5 text-[13px] text-[#164e43]">
-                <IoCheckmarkCircleOutline className="w-5 h-5 shrink-0" />
-                <div>
-                  <span className="font-semibold">Conectado como {shalomIntegration.accountUser}</span>
-                  <span className="block text-[11.5px] opacity-80">
-                    Envíos Shalom listos para sincronizar con Maya.
-                  </span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShalomUserInput(shalomIntegration.accountUser || '');
-                    setShalomError(null);
-                    setShalomModalOpen(true);
-                  }}
-                  className="px-3 py-1.5 rounded-lg border border-[#bbf7d0] bg-white text-[12.5px] font-semibold text-[#164e43] hover:bg-slate-50 cursor-pointer"
-                >
-                  Actualizar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDisconnectShalom()}
-                  className="px-3 py-1.5 rounded-lg border border-rose-200 bg-white text-[12.5px] font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
-                >
-                  Desconectar
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3.5 flex items-center gap-2.5 text-[13px] text-slate-500">
-                <IoLinkOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Aún no has conectado tu cuenta de Shalom Pro</span>
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShalomError(null);
-                    setShalomModalOpen(true);
-                  }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold transition-colors cursor-pointer"
-                >
-                  <IoLinkOutline className="w-4 h-4" />
-                  <span>Conectar con Shalom</span>
-                </button>
-              </div>
-            </>
-          )}
-
-          {/* Aprende cómo card */}
-          <button
-            type="button"
-            onClick={() => setShalomVideoOpen(true)}
-            className="w-full rounded-xl border border-slate-200/80 bg-white hover:bg-slate-50 px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-3.5">
-              <span className="w-10 h-10 rounded-full bg-[#164e43] text-white flex items-center justify-center shrink-0">
-                <svg className="w-4 h-4 ml-0.5" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-              </span>
-              <div>
-                <div className="text-[13.5px] font-bold text-slate-900">Aprende cómo</div>
-                <div className="text-[12px] text-slate-500">Video paso a paso</div>
-              </div>
-            </div>
-            <IoOpenOutline className="w-4 h-4 text-slate-400 shrink-0" />
-          </button>
-
-          <div>
-            <button
-              type="button"
-              onClick={() => setShalomGuideOpen(true)}
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#164e43] hover:text-[#123e35] hover:underline cursor-pointer"
-            >
-              <IoBookOutline className="w-4 h-4" />
-              <span>Cómo usar Shalom con capturas</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
       {/* Mobile Full-Height Zone Edit Modal (matching mobile screenshots) */}
       {mobileEditingZone && (
         <div className="md:hidden fixed inset-0 z-[170] bg-white flex flex-col">
@@ -2062,177 +1886,6 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         </div>
       )}
 
-      {/* Modal Conecta tu cuenta de Shalom Pro */}
-      {shalomModalOpen && (
-        <div
-          className="fixed inset-0 z-[180] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setShalomModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-[19px] font-bold text-slate-900">
-                  Conecta tu cuenta de Shalom Pro
-                </h3>
-                <p className="mt-1 text-[13.5px] text-slate-500 leading-snug">
-                  Usa el mismo correo y contraseña con los que entras a pro.shalom.pe
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShalomModalOpen(false)}
-                aria-label="Cerrar"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleConnectShalom} className="space-y-4">
-              <div>
-                <label className="block text-[13px] font-semibold text-slate-900 mb-1.5">
-                  Usuario de Shalom Pro
-                </label>
-                <input
-                  type="text"
-                  value={shalomUserInput}
-                  onChange={(e) => setShalomUserInput(e.target.value)}
-                  placeholder="tu@email.com"
-                  autoFocus
-                  className="w-full rounded-xl border-2 border-[#164e43]/60 bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-semibold text-slate-900 mb-1.5">
-                  Contraseña
-                </label>
-                <input
-                  type="password"
-                  value={shalomPassInput}
-                  onChange={(e) => setShalomPassInput(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"
-                />
-              </div>
-
-              {shalomError && (
-                <p className="text-[12.5px] font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-                  {shalomError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={shalomLoading}
-                className={`w-full py-3 rounded-xl text-white text-[14px] font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
-                  shalomUserInput.trim() && shalomPassInput.trim()
-                    ? 'bg-[#164e43] hover:bg-[#123e35]'
-                    : 'bg-[#164e43]/40 hover:bg-[#164e43]/60'
-                }`}
-              >
-                {shalomLoading ? 'Conectando...' : 'Conectar con Shalom'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Video paso a paso Shalom */}
-      {shalomVideoOpen && (
-        <div
-          className="fixed inset-0 z-[180] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setShalomVideoOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11px] font-semibold">
-                  Tutorial Shalom Pro
-                </span>
-                <h3 className="mt-2 text-lg font-bold text-slate-900">
-                  Cómo conectar Shalom Pro en 3 pasos
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShalomVideoOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <ol className="space-y-2.5 text-[13.5px] text-slate-700">
-              <li className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-                <strong className="text-slate-900">1.</strong> Ingresa con el mismo correo y contraseña que utilizas en <strong>pro.shalom.pe</strong>.
-              </li>
-              <li className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-                <strong className="text-slate-900">2.</strong> En tu zona de <strong>Provincias</strong>, activa el tipo de entrega <strong>Shalom</strong> y solicita <em>DNI</em> y <em>Agencia de recojo</em>.
-              </li>
-              <li className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
-                <strong className="text-slate-900">3.</strong> Maya detectará la agencia de destino del cliente y dejará listo el registro de envío.
-              </li>
-            </ol>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Cómo usar Shalom con capturas */}
-      {shalomGuideOpen && (
-        <div
-          className="fixed inset-0 z-[180] bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setShalomGuideOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">Cómo usar Shalom Pro con Maya</h3>
-                <p className="mt-0.5 text-[13px] text-slate-500">
-                  Flujo recomendado para ventas a provincias sin errores de agencia.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShalomGuideOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-[13px] text-slate-700">
-              <div className="rounded-xl bg-[#ecfdf5]/70 border border-[#bbf7d0] p-3.5">
-                <div className="font-bold text-[#164e43]">Paso A · Cobertura en Provincias</div>
-                <p className="mt-1">
-                  Usa el botón rápido <strong>+ Provincias (23)</strong> o <strong>+ Otros</strong> para seleccionar los departamentos a los que envías.
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-                <div className="font-bold text-slate-900">Paso B · Tarifa del transportista</div>
-                <p className="mt-1">
-                  Si el cliente paga el flete al recoger en agencia Shalom, marca <strong>Lo cobra el transportista</strong> para que Maya lo aclare antes de cerrar el pedido.
-                </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5">
-                <div className="font-bold text-slate-900">Paso C · Datos obligatorios</div>
-                <p className="mt-1">
-                  Mantén activos <strong>Nombre</strong>, <strong>Teléfono</strong>, <strong>DNI</strong> y <strong>Agencia de recojo</strong> para emitir el comprobante Shalom sin retrasos.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

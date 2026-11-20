@@ -255,21 +255,6 @@ export const FULL_STORE_SUBQUERIES_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
-        'provider', ssi.provider,
-        'isConnected', ssi."isConnected",
-        'accountUser', ssi."accountUser",
-        'originAgency', ssi."originAgency",
-        'connectedAt', CASE WHEN ssi."connectedAt" IS NOT NULL THEN to_char(ssi."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
-        'config', CASE WHEN ssi.provider = 'shalom' THEN '{}'::jsonb ELSE ssi.config END
-      )
-    )
-    FROM store_shipping_integrations ssi
-    WHERE ssi."storeId" = s.id
-      AND ssi.provider NOT IN ('tu_negocio_profile', 'envios_plazos', 'metodos_pago')
-  ), '[]'::json) AS "shippingIntegrations",
-  COALESCE((
-    SELECT json_agg(
-      json_build_object(
         'id', sz.id,
         'name', sz.name,
         'isActive', sz."isActive",
@@ -455,9 +440,6 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
       },
       visits: { orderBy: { visitedAt: 'desc' }, take: 10000, select: { id: true, visitedAt: true } },
       customers: { orderBy: [{ ordersCount: 'desc' }, { updatedAt: 'desc' }], take: 500 },
-      shippingIntegrations: {
-        where: { provider: { notIn: ['tu_negocio_profile', 'envios_plazos', 'metodos_pago'] } },
-      },
       shippingZones: {
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         include: {

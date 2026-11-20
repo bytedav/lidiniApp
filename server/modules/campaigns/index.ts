@@ -86,7 +86,7 @@ export const campaignsModule: PlatformModule = {
   key: 'campaigns',
   name: 'Campañas y Plantillas',
   description:
-    'Gestiona campañas de difusión por WhatsApp, automatizaciones (como seguimiento de envíos Shalom), plantillas aprobadas ante Meta Cloud API, columnas personalizadas y visibilidad de módulos en "Tu equipo".',
+    'Gestiona campañas de difusión por WhatsApp, automatizaciones, plantillas aprobadas ante Meta Cloud API, columnas personalizadas y visibilidad de módulos en "Tu equipo".',
   version: '1.0.0',
   requiresPlan: null,
   featureFlagKey: 'showCampaignsModule',
@@ -113,7 +113,7 @@ export const campaignsModule: PlatformModule = {
     {
       name: 'campaigns_list',
       description:
-        'Lista las campañas, automatizaciones (incluido seguimiento Shalom), plantillas de WhatsApp/Meta y contactos alcanzables de la tienda.',
+        'Lista las campañas, automatizaciones, plantillas de WhatsApp/Meta y contactos alcanzables de la tienda.',
       parameters: {
         type: 'object',
         properties: {},
@@ -183,7 +183,7 @@ export const campaignsModule: PlatformModule = {
     {
       name: 'campaigns_toggle_status',
       description:
-        'Activa, apaga o pasa a borrador una campaña o automatización existente (ej. seguimiento Shalom).',
+        'Activa, apaga o pasa a borrador una campaña o automatización existente.',
       parameters: {
         type: 'object',
         properties: {

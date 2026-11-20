@@ -469,12 +469,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
       icons: 'meta',
       pronto: true,
     },
-    {
-      label: 'Operadores logísticos (Shalom)',
-      info: 'Cálculo y despacho automático con operadores logísticos integrados.',
-      isStar: true,
-      pronto: true,
-    },
   ];
 
   const comercialFeatures: PlanFeatureItem[] = [

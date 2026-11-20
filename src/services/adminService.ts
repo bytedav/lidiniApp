@@ -1665,7 +1665,7 @@ export interface DbOrphansAuditReport {
     orphanShippingZones: number;
     orphanStorePaymentConfigs: number;
     orphanPromotions: number;
-    orphanChatbotTemplates: number;
+    orphanChatbotExtras: number;
     orphanStoreCustomers: number;
     orphanStoreNews: number;
     orphanFeedbacks: number;

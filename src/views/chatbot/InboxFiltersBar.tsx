@@ -23,15 +23,9 @@ import {
   MenuMessengerIcon,
 } from '../../components/Icons';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
+import { notifyAction } from '../../components/ActionToast';
 
-export type InboxChannelId =
-  | 'all'
-  | 'whatsapp'
-  | 'instagram'
-  | 'messenger'
-  | 'tiktok'
-  | 'telegram'
-  | 'webchat';
+export type InboxChannelId = 'all' | 'whatsapp';
 
 export type PriorityFilterOption =
   | 'todos'
@@ -497,9 +491,10 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   };
 
   const channelButtons: Array<{
-    id: InboxChannelId;
+    id: string;
     label: string;
     icon?: React.ReactNode;
+    comingSoon?: boolean;
   }> = [
     { id: 'all', label: 'Todos' },
     {
@@ -510,27 +505,32 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
     {
       id: 'instagram',
       label: 'Instagram',
-      icon: <IoLogoInstagram className="w-[17px] h-[17px] text-[#e1306c]" />,
+      icon: <IoLogoInstagram className="w-[15px] h-[15px] text-[#e1306c]/75" />,
+      comingSoon: true,
     },
     {
       id: 'messenger',
       label: 'Messenger',
-      icon: <MenuMessengerIcon className="w-[17px] h-[17px] text-[#0084ff]" />,
+      icon: <MenuMessengerIcon className="w-[15px] h-[15px] text-[#0084ff]/75" />,
+      comingSoon: true,
     },
     {
       id: 'tiktok',
       label: 'TikTok',
-      icon: <IoLogoTiktok className="w-[16px] h-[16px] text-slate-900" />,
+      icon: <IoLogoTiktok className="w-[14px] h-[14px] text-slate-700/75" />,
+      comingSoon: true,
     },
     {
       id: 'telegram',
       label: 'Telegram',
-      icon: <IoPaperPlaneOutline className="w-[16px] h-[16px] text-[#0ea5e9]" />,
+      icon: <IoPaperPlaneOutline className="w-[14px] h-[14px] text-[#0ea5e9]/75" />,
+      comingSoon: true,
     },
     {
       id: 'webchat',
       label: 'Chat web',
-      icon: <IoChatbubbleEllipsesOutline className="w-[17px] h-[17px] text-[#10b981]" />,
+      icon: <IoChatbubbleEllipsesOutline className="w-[15px] h-[15px] text-[#10b981]/75" />,
+      comingSoon: true,
     },
   ];
 
@@ -896,24 +896,37 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           className="p-1 rounded-2xl bg-slate-100/90 flex items-center justify-between gap-0.5"
         >
           {channelButtons.map((ch) => {
-            const isActive = selectedChannel === ch.id;
+            const isActive = !ch.comingSoon && selectedChannel === ch.id;
             return (
               <button
                 key={ch.id}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                title={ch.label}
-                onClick={() => onSelectChannel(ch.id)}
-                className={`h-9 flex items-center justify-center rounded-xl transition-all cursor-pointer ${
-                  ch.id === 'all' ? 'px-3 text-xs font-semibold' : 'flex-1 min-w-0 px-1'
+                title={ch.comingSoon ? `${ch.label} · Pronto` : ch.label}
+                onClick={() => {
+                  if (ch.comingSoon) {
+                    notifyAction(`"${ch.label}" estará disponible pronto`, 'pronto');
+                    return;
+                  }
+                  onSelectChannel(ch.id as InboxChannelId);
+                }}
+                className={`h-10 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
+                  ch.id === 'all' ? 'px-3 text-xs font-semibold' : 'flex-1 min-w-0 px-0.5'
                 } ${
                   isActive
                     ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/70'
-                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                    : ch.comingSoon
+                      ? 'text-slate-400 hover:bg-white/50'
+                      : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
                 }`}
               >
                 {ch.icon ? ch.icon : <span>{ch.label}</span>}
+                {ch.comingSoon && (
+                  <span className="text-[8px] font-semibold leading-none text-slate-400 mt-0.5">
+                    Pronto
+                  </span>
+                )}
               </button>
             );
           })}
@@ -967,24 +980,37 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           className="p-1 rounded-xl bg-slate-100/90 flex items-center justify-between gap-0.5 mb-2.5"
         >
           {channelButtons.map((ch) => {
-            const isActive = selectedChannel === ch.id;
+            const isActive = !ch.comingSoon && selectedChannel === ch.id;
             return (
               <button
                 key={ch.id}
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                title={ch.label}
-                onClick={() => onSelectChannel(ch.id)}
-                className={`h-7 flex items-center justify-center rounded-lg transition-all cursor-pointer ${
-                  ch.id === 'all' ? 'px-2.5 text-[11.5px] font-semibold' : 'flex-1 min-w-0 px-1'
+                title={ch.comingSoon ? `${ch.label} · Pronto` : ch.label}
+                onClick={() => {
+                  if (ch.comingSoon) {
+                    notifyAction(`"${ch.label}" estará disponible pronto`, 'pronto');
+                    return;
+                  }
+                  onSelectChannel(ch.id as InboxChannelId);
+                }}
+                className={`h-8 flex flex-col items-center justify-center rounded-lg transition-all cursor-pointer ${
+                  ch.id === 'all' ? 'px-2.5 text-[11.5px] font-semibold' : 'flex-1 min-w-0 px-0.5'
                 } ${
                   isActive
                     ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/70'
-                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                    : ch.comingSoon
+                      ? 'text-slate-400 hover:bg-white/50'
+                      : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
                 }`}
               >
                 {ch.icon ? ch.icon : <span>{ch.label}</span>}
+                {ch.comingSoon && (
+                  <span className="text-[7.5px] font-semibold leading-none text-slate-400 mt-0.5">
+                    Pronto
+                  </span>
+                )}
               </button>
             );
           })}

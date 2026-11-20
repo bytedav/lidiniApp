@@ -224,21 +224,7 @@ export function generateAgentResponse(params: {
     };
   }
 
-  // 2. Check Quick Templates shortcuts (e.g. /pago, /envio)
-  const matchedTemplate = (bundle.templates || []).find(
-    (tpl) => tpl.isActive && qRaw.startsWith('/') && normalize(tpl.shortcut) === normalize(qRaw)
-  );
-  if (matchedTemplate) {
-    const resolved = matchedTemplate.content.replace(/\{tienda\}/gi, storeDisplay);
-    return {
-      text: applyPersonalityStyle(resolved, personality, false),
-      activeNodeId: state.currentNodeId,
-      activeNodeTitle: activeNodes.find((n) => n.id === state.currentNodeId)?.title || 'Plantilla',
-      nextState: { ...state, turnCount: state.turnCount + 1 },
-    };
-  }
-
-  // 3. Check Active FAQs
+  // 2. Check Active FAQs
   const matchedFaq = (bundle.faqs || []).find(
     (f) =>
       f.isActive &&

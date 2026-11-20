@@ -298,56 +298,6 @@ export async function upsertStorePaymentConfigInTx(
   });
 }
 
-export async function disconnectShalomIntegrationRecord(prisma: PrismaClient, storeId: string) {
-  return prisma.storeShippingIntegration.upsert({
-    where: { storeId_provider: { storeId, provider: 'shalom' } },
-    update: {
-      isConnected: false,
-      accountUser: null,
-      originAgency: null,
-      connectedAt: null,
-      config: {},
-    },
-    create: {
-      storeId,
-      provider: 'shalom',
-      isConnected: false,
-      config: {},
-    },
-  });
-}
-
-export async function connectShalomIntegrationRecord(
-  prisma: PrismaClient,
-  params: {
-    storeId: string;
-    accountUser: string;
-    originAgency: string | null;
-    connectedAt: Date;
-    passwordHash: string;
-  }
-) {
-  return prisma.storeShippingIntegration.upsert({
-    where: { storeId_provider: { storeId: params.storeId, provider: 'shalom' } },
-    update: {
-      isConnected: true,
-      accountUser: params.accountUser,
-      originAgency: params.originAgency,
-      connectedAt: params.connectedAt,
-      config: { passwordHash: params.passwordHash },
-    },
-    create: {
-      storeId: params.storeId,
-      provider: 'shalom',
-      isConnected: true,
-      accountUser: params.accountUser,
-      originAgency: params.originAgency,
-      connectedAt: params.connectedAt,
-      config: { passwordHash: params.passwordHash },
-    },
-  });
-}
-
 export async function fetchShippingAndPaymentsSummaryRecords(
   prisma: PrismaClient,
   storeId: string
@@ -386,10 +336,6 @@ export async function fetchShippingAndPaymentsSummaryRecords(
           orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         },
       },
-    }),
-    prisma.storeShippingIntegration.findUnique({
-      where: { storeId_provider: { storeId, provider: 'shalom' } },
-      select: { isConnected: true, accountUser: true, originAgency: true },
     }),
   ]);
 }

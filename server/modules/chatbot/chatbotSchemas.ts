@@ -6,9 +6,6 @@ export const chatbotToggleSellerOrBotToolArgsSchema = z.object({
   isEnabled: z.boolean().optional(),
   sellerActive: z.boolean().optional(),
   whatsapp: z.boolean().optional(),
-  instagram: z.boolean().optional(),
-  messenger: z.boolean().optional(),
-  tiktok: z.boolean().optional(),
 });
 
 export const chatbotSetConversationModeToolArgsSchema = z.object({
@@ -16,7 +13,7 @@ export const chatbotSetConversationModeToolArgsSchema = z.object({
   mode: z.enum(['IA', 'PERSONAL']),
 });
 
-export const chatbotListTagsAndTemplatesToolArgsSchema = z.object({});
+export const chatbotListTagsToolArgsSchema = z.object({});
 
 export const updateExcludedPhonesRequestSchema = z.object({
   excludedPhones: z.array(z.string()),
@@ -50,11 +47,6 @@ export const updateConversationModeRequestSchema = z.object({
 
 export const replyTextRequestSchema = z.object({
   text: z.string().trim().min(1, 'El mensaje no puede estar vacío'),
-});
-
-export const createTemplateRequestSchema = z.object({
-  name: z.string().trim().min(1, 'Nombre y contenido son requeridos'),
-  content: z.string().trim().min(1, 'Nombre y contenido son requeridos'),
 });
 
 export const simulateTurnRequestSchema = z.object({

@@ -6,7 +6,6 @@ import {
   IoArrowBackOutline,
   IoBookOutline,
   IoCallOutline,
-  IoCheckmarkCircle,
   IoCheckmarkCircleOutline,
   IoCheckmarkOutline,
   IoChevronBackOutline,
@@ -85,7 +84,6 @@ export interface CampaignsViewProps {
   onRouteActionChange?: (action: 'new-campaign' | 'new-template' | null) => void;
   externalAction?: { kind: 'new_campaign' | 'new_automation' | 'sync_meta' | null; tick: number };
   onNavigateToWhatsAppChannel?: () => void;
-  onNavigateToShippingSettings?: () => void;
   onTeamModulesSync?: (tm: TeamModulesConfig) => void;
 }
 
@@ -246,7 +244,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
   onRouteActionChange,
   externalAction,
   onNavigateToWhatsAppChannel,
-  onNavigateToShippingSettings,
   onTeamModulesSync,
 }) => {
   const storeSlug = settings.username || '';
@@ -256,8 +253,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
   const [templates, setTemplates] = useState<CampaignTemplateDTO[]>([]);
   const [customColumns, setCustomColumns] = useState<CampaignCustomColumnDTO[]>([]);
   const [segments, setSegments] = useState<Array<{ id: string; name: string }>>([]);
-  const [shalomConnected, setShalomConnected] = useState(false);
-  const [shalomAccountUser, setShalomAccountUser] = useState<string | null>(null);
   const [hasMetaCredentials, setHasMetaCredentials] = useState(false);
   const [reachableContactsCount, setReachableContactsCount] = useState(0);
   const [whatsappStatus, setWhatsappStatus] = useState<ContactsWhatsappStatusDTO>({
@@ -318,15 +313,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
   const [savingCampaign, setSavingCampaign] = useState(false);
   const [sendingCampaignId, setSendingCampaignId] = useState<string | null>(null);
 
-  // Shalom drawer
-  const [shalomDrawerCampaign, setShalomDrawerCampaign] = useState<CampaignDTO | null>(null);
-  const [shalomActive, setShalomActive] = useState(false);
-  const [shalomNotifyDispatch, setShalomNotifyDispatch] = useState(true);
-  const [shalomNotifyArrival, setShalomNotifyArrival] = useState(true);
-  const [shalomDispatchMsg, setShalomDispatchMsg] = useState('');
-  const [shalomArrivalMsg, setShalomArrivalMsg] = useState('');
-  const [savingShalom, setSavingShalom] = useState(false);
-
   // 3-Step Template Wizard
   const [wizardTemplate, setWizardTemplate] = useState<CampaignTemplateDTO | null>(null);
   const [wizardStep, setWizardStep] = useState<WizardStep>(1);
@@ -359,8 +345,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
       setTemplates(res.data.templates || []);
       setCustomColumns(res.data.customColumns || []);
       setSegments(res.data.segments || []);
-      setShalomConnected(Boolean(res.data.shalomConnected));
-      setShalomAccountUser(res.data.shalomAccountUser || null);
       setHasMetaCredentials(Boolean(res.data.hasMetaCredentials));
       setReachableContactsCount(Number(res.data.reachableContactsCount || 0));
       setWhatsappStatus(res.data.whatsappStatus);
@@ -775,49 +759,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
         bodyTextareaRef.current.setSelectionRange(nextCaret, nextCaret);
       }
     });
-  };
-
-  // Shalom drawer open
-  const openShalomDrawer = (c: CampaignDTO) => {
-    const cfg = (c.configJson || {}) as Record<string, any>;
-    setShalomDrawerCampaign(c);
-    setShalomActive(c.status === 'activo');
-    setShalomNotifyDispatch(cfg.notifyOnDispatch !== false);
-    setShalomNotifyArrival(cfg.notifyOnArrival !== false);
-    setShalomDispatchMsg(
-      String(
-        cfg.dispatchMessage ||
-          'Hola {{name}}, tu pedido #{{order_number}} ya fue entregado a Shalom. Código de seguimiento: {{tracking_code}}.'
-      )
-    );
-    setShalomArrivalMsg(
-      String(
-        cfg.arrivalMessage ||
-          'Hola {{name}}, tu pedido #{{order_number}} ya llegó a la agencia Shalom de destino. Recuerda llevar tu DNI para recogerlo.'
-      )
-    );
-  };
-
-  const handleSaveShalomDrawer = async () => {
-    if (!shalomDrawerCampaign || !storeSlug) return;
-    setSavingShalom(true);
-    const res = await updateCampaignApi(storeSlug, shalomDrawerCampaign.id, {
-      status: shalomActive ? 'activo' : 'apagado',
-      configJson: {
-        notifyOnDispatch: shalomNotifyDispatch,
-        notifyOnArrival: shalomNotifyArrival,
-        dispatchMessage: shalomDispatchMsg,
-        arrivalMessage: shalomArrivalMsg,
-      },
-    });
-    setSavingShalom(false);
-    if (!res.success || !res.campaign) {
-      notifyAction(res.error || 'No se pudo guardar la automatización.', 'error');
-      return;
-    }
-    setCampaigns((prev) => prev.map((c) => (c.id === res.campaign!.id ? res.campaign! : c)));
-    setShalomDrawerCampaign(null);
-    notifyAction('Automatización Shalom guardada', 'success');
   };
 
   // Campaign create / update / send
@@ -2396,7 +2337,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                     </tr>
                   ) : (
                     filteredCampaigns.map((c) => {
-                      const isShalom = c.triggerKey === 'shalom_tracking';
                       const statusBadge = getCampaignStatusBadge(c.status);
                       return (
                         <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
@@ -2441,7 +2381,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                             {c.whenLabel || '—'}
                           </td>
                           <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap text-[13px]">
-                            {isShalom ? '—' : formatShortDate(c.createdAt)}
+                            {formatShortDate(c.createdAt)}
                           </td>
                           {campaignCustomCols.map((col) => (
                             <td key={col.id} className="py-3.5 px-4 text-slate-500 text-[13px]">
@@ -2449,56 +2389,46 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                             </td>
                           ))}
                           <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                            {isShalom ? (
+                            <div className="inline-flex items-center gap-1.5">
+                              {c.type === 'automatizacion' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleToggleAutomationStatus(c)}
+                                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-semibold text-slate-700 cursor-pointer"
+                                >
+                                  {c.status === 'activo' ? 'Apagar' : 'Activar'}
+                                </button>
+                              )}
+                              {c.type === 'envio' && c.status !== 'enviado' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleQuickSendCampaign(c)}
+                                  disabled={sendingCampaignId === c.id}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
+                                >
+                                  <IoSendOutline className="w-3.5 h-3.5" />
+                                  <span>{sendingCampaignId === c.id ? 'Enviando...' : 'Enviar'}</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                onClick={() => openShalomDrawer(c)}
-                                className="px-4 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold transition-colors cursor-pointer"
+                                onClick={() => openNewCampaignModal(c.type, c)}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                                title="Editar"
                               >
-                                Abrir
+                                <IoPencilOutline className="w-4 h-4" />
                               </button>
-                            ) : (
-                              <div className="inline-flex items-center gap-1.5">
-                                {c.type === 'automatizacion' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleToggleAutomationStatus(c)}
-                                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-semibold text-slate-700 cursor-pointer"
-                                  >
-                                    {c.status === 'activo' ? 'Apagar' : 'Activar'}
-                                  </button>
-                                )}
-                                {c.type === 'envio' && c.status !== 'enviado' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleQuickSendCampaign(c)}
-                                    disabled={sendingCampaignId === c.id}
-                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold cursor-pointer disabled:opacity-50"
-                                  >
-                                    <IoSendOutline className="w-3.5 h-3.5" />
-                                    <span>{sendingCampaignId === c.id ? 'Enviando...' : 'Enviar'}</span>
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => openNewCampaignModal(c.type, c)}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-                                  title="Editar"
-                                >
-                                  <IoPencilOutline className="w-4 h-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setConfirmDeleteTarget({ kind: 'campaign', id: c.id, label: c.name })
-                                  }
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-                                  title="Eliminar"
-                                >
-                                  <IoTrashOutline className="w-4 h-4" />
-                                </button>
-                              </div>
-                            )}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmDeleteTarget({ kind: 'campaign', id: c.id, label: c.name })
+                                }
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                                title="Eliminar"
+                              >
+                                <IoTrashOutline className="w-4 h-4" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -2516,7 +2446,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                 </div>
               ) : (
                 filteredCampaigns.map((c) => {
-                  const isShalom = c.triggerKey === 'shalom_tracking';
                   const statusBadge = getCampaignStatusBadge(c.status);
                   return (
                     <div key={c.id} className="p-4 space-y-2.5">
@@ -2535,16 +2464,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                         <span className="text-[12px] font-medium text-[#164e43]">
                           {c.type === 'automatizacion' ? 'Automatización' : 'Envío'}
                         </span>
-                        {isShalom ? (
-                          <button
-                            type="button"
-                            onClick={() => openShalomDrawer(c)}
-                            className="px-4 py-1.5 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
-                          >
-                            Abrir
-                          </button>
-                        ) : (
-                          <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5">
                             {c.type === 'envio' && c.status !== 'enviado' && (
                               <button
                                 type="button"
@@ -2571,8 +2491,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                             >
                               <IoTrashOutline className="w-4 h-4" />
                             </button>
-                          </div>
-                        )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -3140,165 +3059,6 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
           document.body
         )}
 
-      {/* Shalom Automation Drawer */}
-      {shalomDrawerCampaign &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[120] bg-slate-950/40 backdrop-blur-[1px] flex justify-end animate-fade-in"
-            onClick={() => setShalomDrawerCampaign(null)}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[460px] h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
-            >
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <h2 className="text-[17px] font-bold text-slate-900">
-                    {shalomDrawerCampaign.name}
-                  </h2>
-                  <p className="text-[12px] text-slate-500 mt-0.5">
-                    Notificaciones automáticas por WhatsApp para envíos Shalom
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShalomDrawerCampaign(null)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-100 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-5 space-y-5">
-                {!shalomConnected && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3.5 space-y-2">
-                    <div className="flex items-start gap-2 text-[12.5px] text-amber-900">
-                      <IoWarningOutline className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                      <span>
-                        Aún no conectas tu cuenta Shalom en Configuración. Conéctala para que los estados se sincronicen automáticamente.
-                      </span>
-                    </div>
-                    {onNavigateToShippingSettings && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShalomDrawerCampaign(null);
-                          onNavigateToShippingSettings();
-                        }}
-                        className="text-[12px] font-bold text-[#164e43] hover:underline cursor-pointer"
-                      >
-                        Ir a Configurar Shalom →
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {shalomConnected && shalomAccountUser && (
-                  <div className="rounded-xl border border-emerald-200 bg-[#f0fdf4] px-3.5 py-2.5 flex items-center gap-2 text-[12.5px] text-[#164e43]">
-                    <IoCheckmarkCircle className="w-4 h-4 shrink-0" />
-                    <span>Conectado con Shalom ({shalomAccountUser})</span>
-                  </div>
-                )}
-
-                {/* Master Toggle */}
-                <div className="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-slate-50/50">
-                  <div>
-                    <div className="text-[14px] font-bold text-slate-900">Estado de automatización</div>
-                    <div className="text-[12px] text-slate-500">
-                      {shalomActive ? 'Activa: enviando avisos de envío' : 'Apagada'}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={shalomActive}
-                    onClick={() => setShalomActive((v) => !v)}
-                    className={`w-11 h-6 rounded-full transition-colors p-0.5 cursor-pointer ${
-                      shalomActive ? 'bg-[#164e43]' : 'bg-slate-300'
-                    }`}
-                  >
-                    <span
-                      className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                        shalomActive ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {/* Dispatch Notification */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[13px] font-semibold text-slate-800">
-                      1. Al entregar el paquete a Shalom
-                    </label>
-                    <input
-                      type="checkbox"
-                      checked={shalomNotifyDispatch}
-                      onChange={(e) => setShalomNotifyDispatch(e.target.checked)}
-                      className="w-4 h-4 accent-[#164e43] cursor-pointer"
-                    />
-                  </div>
-                  <textarea
-                    value={shalomDispatchMsg}
-                    onChange={(e) => setShalomDispatchMsg(e.target.value)}
-                    disabled={!shalomNotifyDispatch}
-                    rows={3}
-                    className="w-full p-3 rounded-xl border border-slate-200 bg-white disabled:bg-slate-50 disabled:text-slate-400 text-[13px] outline-none focus:border-[#164e43]"
-                  />
-                </div>
-
-                {/* Arrival Notification */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[13px] font-semibold text-slate-800">
-                      2. Al llegar a la agencia Shalom de destino
-                    </label>
-                    <input
-                      type="checkbox"
-                      checked={shalomNotifyArrival}
-                      onChange={(e) => setShalomNotifyArrival(e.target.checked)}
-                      className="w-4 h-4 accent-[#164e43] cursor-pointer"
-                    />
-                  </div>
-                  <textarea
-                    value={shalomArrivalMsg}
-                    onChange={(e) => setShalomArrivalMsg(e.target.value)}
-                    disabled={!shalomNotifyArrival}
-                    rows={3}
-                    className="w-full p-3 rounded-xl border border-slate-200 bg-white disabled:bg-slate-50 disabled:text-slate-400 text-[13px] outline-none focus:border-[#164e43]"
-                  />
-                </div>
-
-                <p className="text-[11.5px] text-slate-500">
-                  Variables disponibles: <code className="bg-slate-100 px-1 rounded">{'{{name}}'}</code>,{' '}
-                  <code className="bg-slate-100 px-1 rounded">{'{{order_number}}'}</code>,{' '}
-                  <code className="bg-slate-100 px-1 rounded">{'{{tracking_code}}'}</code>.
-                </p>
-              </div>
-
-              <div className="px-5 py-4 border-t border-slate-100 flex items-center justify-end gap-2.5 bg-slate-50/50">
-                <button
-                  type="button"
-                  onClick={() => setShalomDrawerCampaign(null)}
-                  className="px-4 py-2 rounded-xl text-[13px] font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={savingShalom}
-                  onClick={() => void handleSaveShalomDrawer()}
-                  className="px-5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  {savingShalom ? 'Guardando...' : 'Guardar cambios'}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
       {/* Ver Guía Modal */}
       {isGuideOpen &&
         typeof document !== 'undefined' &&
@@ -3331,7 +3091,7 @@ export const CampaignsView: React.FC<CampaignsViewProps> = ({
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
                   <div className="font-bold text-slate-900">2. Conecta tu WhatsApp</div>
                   <p className="mt-0.5">
-                    Para enviar campañas masivas o automatizaciones (como el seguimiento Shalom), tu canal de WhatsApp debe estar conectado.
+                    Para enviar campañas masivas o automatizaciones, tu canal de WhatsApp debe estar conectado.
                   </p>
                 </div>
                 <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">

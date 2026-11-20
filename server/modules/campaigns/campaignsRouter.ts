@@ -153,12 +153,6 @@ export function createCampaignsRouter(deps: CampaignsRouterDeps) {
       if (result === 'not_found') {
         return res.status(404).json({ success: false, error: 'Campaña no encontrada' });
       }
-      if (result === 'shalom_protected') {
-        return res.status(400).json({
-          success: false,
-          error: 'Esta automatización es parte de la integración Shalom; puedes apagarla desde Abrir.',
-        });
-      }
       return res.json({ success: true });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error al eliminar campaña' });

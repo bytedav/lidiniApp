@@ -138,16 +138,6 @@ export interface CustomFaqItem {
   updatedAt: string;
 }
 
-export interface QuickTemplateItem {
-  id: string;
-  shortcut: string;
-  title: string;
-  category: 'Ventas' | 'Pagos' | 'Envíos' | 'Seguimiento';
-  content: string;
-  isActive: boolean;
-  updatedAt: string;
-}
-
 export interface BusinessMemberItem {
   id: string;
   name: string;
@@ -213,19 +203,6 @@ export interface BusinessWorkspaceConfig {
   apiKeys: BusinessApiKeyItem[];
 }
 
-export interface ExtraChannelState {
-  connected: boolean;
-  handle: string;
-  autoReply: boolean;
-  welcomeText: string;
-  widgetColor?: string;
-  domains?: string[];
-  suggestedQuestions?: string[];
-  buttonPosition?: 'left' | 'right';
-  language?: 'es' | 'en' | 'pt';
-  widgetKey?: string;
-}
-
 export interface IntegrationsWorkspaceConfig {
   connectedIds: string[];
   metaAds: {
@@ -234,14 +211,6 @@ export interface IntegrationsWorkspaceConfig {
     pixelId: string;
     capiEnabled: boolean;
     attributionWindow: '7d_click' | '1d_view';
-  };
-  extraChannels: {
-    instagram: ExtraChannelState;
-    messenger: ExtraChannelState;
-    tiktok: ExtraChannelState;
-    telegram: ExtraChannelState;
-    chatweb: ExtraChannelState;
-    metaads: ExtraChannelState;
   };
 }
 
@@ -277,27 +246,6 @@ export interface VisualCatalogConfig {
   draftItems: VisualCatalogItem[];
   publishedItems: VisualCatalogItem[];
   lastPublishedAt?: string;
-}
-
-export interface CommentReplyRule {
-  id: string;
-  keyword: string;
-  publicReply: string;
-  dmMessage: string;
-  active: boolean;
-}
-
-export interface CommentsModuleConfig {
-  showCommentsModule: boolean;
-  instagramConnected: boolean;
-  instagramHandle: string;
-  tiktokConnected: boolean;
-  tiktokHandle: string;
-  autoReplyEnabled: boolean;
-  replyDelaySeconds: number;
-  sendDmOnComment: boolean;
-  defaultPublicReply: string;
-  rules: CommentReplyRule[];
 }
 
 export interface SellerChecklistSteps {
@@ -365,12 +313,10 @@ export interface WorkspaceConfigBundle {
   flows: SellerFlowsConfig;
   reminders: SellerRemindersConfig;
   faqs: CustomFaqItem[];
-  templates: QuickTemplateItem[];
   business: BusinessWorkspaceConfig;
   integrations: IntegrationsWorkspaceConfig;
   metrics: MetricsWorkspaceConfig;
   visualCatalog: VisualCatalogConfig;
-  comments: CommentsModuleConfig;
   sellerOverview: SellerOverviewConfig;
   simulator: SimulatorWorkspaceConfig;
   publishedAgent?: PublishedAgentSnapshot;
@@ -745,37 +691,6 @@ export function buildDefaultWorkspaceConfig(
         updatedAt: 'Hoy',
       },
     ],
-    templates: [
-      {
-        id: 'tpl-bienvenida',
-        shortcut: '/hola',
-        title: 'Bienvenida rápida',
-        category: 'Ventas',
-        content: '¡Hola! Gracias por escribir a {tienda}. ¿Qué producto estabas buscando hoy?',
-        isActive: true,
-        updatedAt: 'Hoy',
-      },
-      {
-        id: 'tpl-yape',
-        shortcut: '/pago',
-        title: 'Datos de pago Yape / Plin',
-        category: 'Pagos',
-        content:
-          'Puedes completar tu pedido por Yape o transferencia. Apenas realices el abono, envíame la captura para confirmar tu despacho.',
-        isActive: true,
-        updatedAt: 'Hoy',
-      },
-      {
-        id: 'tpl-envio',
-        shortcut: '/envio',
-        title: 'Información de despacho',
-        category: 'Envíos',
-        content:
-          'Realizamos envíos a todo Lima y provincias. Indícanos tu distrito o ciudad para cotizar el costo exacto.',
-        isActive: true,
-        updatedAt: 'Hoy',
-      },
-    ],
     business: {
       country: country || 'Perú',
       currency: 'PEN - Sol Peruano',
@@ -824,45 +739,6 @@ export function buildDefaultWorkspaceConfig(
         capiEnabled: false,
         attributionWindow: '7d_click',
       },
-      extraChannels: {
-        instagram: {
-          connected: false,
-          handle: '',
-          autoReply: true,
-          welcomeText: '¡Hola! Gracias por escribirnos por Instagram. ¿En qué producto estás interesado?',
-        },
-        messenger: {
-          connected: false,
-          handle: '',
-          autoReply: true,
-          welcomeText: '¡Hola! Bienvenido a nuestra página. Cuéntanos qué buscas hoy.',
-        },
-        tiktok: {
-          connected: false,
-          handle: '',
-          autoReply: true,
-          welcomeText: '¡Hola! Vimos que llegaste desde TikTok. ¿Te envío los precios y stock disponible?',
-        },
-        telegram: {
-          connected: false,
-          handle: '',
-          autoReply: true,
-          welcomeText: '¡Hola! Soy el asistente de la tienda en Telegram. ¿Qué producto deseas cotizar?',
-        },
-        chatweb: {
-          connected: true,
-          handle: 'Widget integrado en Mi web',
-          autoReply: true,
-          welcomeText: '¡Hola! ¿Necesitas ayuda para armar tu pedido?',
-          widgetColor: '#164e43',
-        },
-        metaads: {
-          connected: false,
-          handle: '',
-          autoReply: true,
-          welcomeText: '¡Hola! Vimos que vienes de nuestro anuncio. Aquí tienes la info completa.',
-        },
-      },
     },
     metrics: {
       activePanelId: 'principal',
@@ -884,33 +760,6 @@ export function buildDefaultWorkspaceConfig(
       draftItems: [],
       publishedItems: [],
       lastPublishedAt: undefined,
-    },
-    comments: {
-      showCommentsModule: true,
-      instagramConnected: false,
-      instagramHandle: '',
-      tiktokConnected: false,
-      tiktokHandle: '',
-      autoReplyEnabled: true,
-      replyDelaySeconds: 10,
-      sendDmOnComment: true,
-      defaultPublicReply: '¡Te enviamos toda la info por mensaje directo!',
-      rules: [
-        {
-          id: 'rule-precio',
-          keyword: 'precio, info, cuanto, quiero',
-          publicReply: '¡Hola! Te acabo de escribir al DM con precios y disponibilidad 🙌',
-          dmMessage: '¡Hola! Gracias por comentar en nuestro post. Cuéntame qué modelo o talla te interesa y te paso el precio exacto.',
-          active: true,
-        },
-        {
-          id: 'rule-envio',
-          keyword: 'envio, delivery, provincia',
-          publicReply: '¡Sí hacemos envíos! Revisa tu bandeja de mensajes 📦',
-          dmMessage: 'Realizamos envíos a todo el país. Indícanos tu distrito o ciudad para confirmar tarifa y tiempo de entrega.',
-          active: true,
-        },
-      ],
     },
     sellerOverview: {
       checklist: {
@@ -1024,7 +873,6 @@ export function loadWorkspaceConfig(
         },
       },
       faqs: Array.isArray(parsed.faqs) ? parsed.faqs : defaults.faqs,
-      templates: Array.isArray(parsed.templates) ? parsed.templates : defaults.templates,
       business: {
         ...defaults.business,
         ...(parsed.business || {}),
@@ -1044,10 +892,6 @@ export function loadWorkspaceConfig(
           ...defaults.integrations.metaAds,
           ...(parsed.integrations?.metaAds || {}),
         },
-        extraChannels: {
-          ...defaults.integrations.extraChannels,
-          ...(parsed.integrations?.extraChannels || {}),
-        },
       },
       metrics: {
         ...defaults.metrics,
@@ -1063,13 +907,6 @@ export function loadWorkspaceConfig(
         publishedItems: Array.isArray(parsed.visualCatalog?.publishedItems)
           ? parsed.visualCatalog!.publishedItems
           : defaults.visualCatalog.publishedItems,
-      },
-      comments: {
-        ...defaults.comments,
-        ...(parsed.comments || {}),
-        rules: Array.isArray(parsed.comments?.rules)
-          ? parsed.comments!.rules
-          : defaults.comments.rules,
       },
       sellerOverview: {
         ...defaults.sellerOverview,

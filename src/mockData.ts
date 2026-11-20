@@ -208,31 +208,6 @@ export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = '
     };
   }
 
-  if (template === 'shalom') {
-    return {
-      id,
-      template: 'shalom',
-      isReady: false,
-      costMode: 'transportista',
-      fixedCost: '',
-      minCost: '',
-      maxCost: '',
-      freeShippingFrom: '',
-      carrierReference: '',
-      deliveryDaysMode: 'Todos los días',
-      deliverySchedules: defaultSchedules,
-      otherSchedulesNote: '',
-      paymentAhead: true,
-      paymentOnDelivery: false,
-      allowPartialPayments: false,
-      partialPaymentUnit: '%',
-      partialPaymentMin: '',
-      requiredFields: ['nombre', 'telefono', 'dni', 'ciudad_departamento', 'agencia_recojo'],
-      customGuideField: '',
-      additionalRules: '',
-    };
-  }
-
   if (template === 'olva') {
     return {
       id,
@@ -304,8 +279,8 @@ export const createDefaultShippingZones = (): ShippingZone[] => [
     regions: [...LIMA_PROVINCIAS, ...PROVINCIAS_DEPARTAMENTOS],
     deliveryTypes: [
       {
-        ...createDefaultDeliveryType('shalom'),
-        id: 'dt-prov-shalom',
+        ...createDefaultDeliveryType('olva'),
+        id: 'dt-prov-olva',
         isReady: true,
       },
     ],
@@ -362,7 +337,6 @@ export const initialSettings: StoreSettings = {
   websiteUrl: '',
   lastPublishedAt: '',
   shippingZones: createDefaultShippingZones(),
-  shalomIntegration: { isConnected: false, accountUser: '', originAgency: '', connectedAt: null },
   paymentConfig: createDefaultPaymentPageConfig(),
   primaryColor: '#1e5144',
   isDarkMode: false,

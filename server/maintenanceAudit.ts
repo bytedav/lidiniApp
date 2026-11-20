@@ -1031,7 +1031,7 @@ export interface DbOrphansAuditReport {
     orphanShippingZones: number;
     orphanStorePaymentConfigs: number;
     orphanPromotions: number;
-    orphanChatbotTemplates: number;
+    orphanChatbotExtras: number;
     orphanStoreCustomers: number;
     orphanStoreNews: number;
     orphanFeedbacks: number;
@@ -1131,7 +1131,7 @@ export async function runDatabaseOrphansAudit(
       orphanShippingZones: 0,
       orphanStorePaymentConfigs: 0,
       orphanPromotions: 0,
-      orphanChatbotTemplates: 0,
+      orphanChatbotExtras: 0,
       orphanStoreCustomers: 0,
       orphanStoreNews: 0,
       orphanFeedbacks: 0,
@@ -1225,7 +1225,7 @@ export async function runDatabaseOrphansAudit(
     cShipZones,
     cPayConfigs,
     cPromotions,
-    cChatTemplates,
+    cChatExtras,
     cCustomers,
     cStoreNews,
     cFeedbacks,
@@ -1349,7 +1349,6 @@ export async function runDatabaseOrphansAudit(
     countSql(
       deps.prisma,
       `SELECT (
-         (SELECT COUNT(*) FROM public.chatbot_templates ct WHERE ${remainingStoreCheck('ct')}) +
          (SELECT COUNT(*) FROM public.chatbot_tags tg WHERE ${remainingStoreCheck('tg')}) +
          (SELECT COUNT(*) FROM public.chatbot_channel_configs ccc WHERE ${remainingStoreCheck('ccc')}) +
          (SELECT COUNT(*) FROM public.chatbot_pause_rules cpr WHERE ${remainingStoreCheck('cpr')})
@@ -1479,7 +1478,7 @@ export async function runDatabaseOrphansAudit(
   report.counts.orphanShippingZones = cShipZones;
   report.counts.orphanStorePaymentConfigs = cPayConfigs;
   report.counts.orphanPromotions = cPromotions;
-  report.counts.orphanChatbotTemplates = cChatTemplates;
+  report.counts.orphanChatbotExtras = cChatExtras;
   report.counts.orphanStoreCustomers = cCustomers;
   report.counts.orphanStoreNews = cStoreNews;
   report.counts.orphanFeedbacks = cFeedbacks;
@@ -1573,7 +1572,7 @@ export async function runDatabaseOrphansAudit(
     report.counts.orphanShippingZones +
     report.counts.orphanStorePaymentConfigs +
     report.counts.orphanPromotions +
-    report.counts.orphanChatbotTemplates +
+    report.counts.orphanChatbotExtras +
     report.counts.orphanStoreCustomers +
     report.counts.orphanStoreNews +
     report.counts.orphanFeedbacks +
@@ -1897,10 +1896,6 @@ export async function runDatabaseOrphansAudit(
         ...paramArr
       );
       rowsDeleted += await tx.$executeRawUnsafe(
-        `DELETE FROM public.chatbot_templates ct WHERE ${remainingStoreCheck('ct')}`,
-        ...paramArr
-      );
-      rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.chatbot_channel_configs ccc WHERE ${remainingStoreCheck('ccc')}`,
         ...paramArr
       );
@@ -1956,10 +1951,6 @@ export async function runDatabaseOrphansAudit(
       );
       rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.store_customers sc WHERE ${remainingStoreCheck('sc')}`,
-        ...paramArr
-      );
-      rowsDeleted += await tx.$executeRawUnsafe(
-        `DELETE FROM public.store_shipping_integrations ssi WHERE ${remainingStoreCheck('ssi')}`,
         ...paramArr
       );
 

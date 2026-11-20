@@ -527,10 +527,8 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
       }
       if (body.channels && typeof body.channels === 'object') {
         const cleanChannels: Record<string, boolean> = {};
-        for (const key of ['whatsapp', 'instagram', 'messenger', 'tiktok']) {
-          if (typeof body.channels[key] === 'boolean') {
-            cleanChannels[key] = body.channels[key];
-          }
+        if (typeof body.channels.whatsapp === 'boolean') {
+          cleanChannels.whatsapp = body.channels.whatsapp;
         }
         patchInput.channels = cleanChannels;
       }

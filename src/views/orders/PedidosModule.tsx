@@ -918,21 +918,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
 
           {/* Right Toolbar Actions */}
           <div className="flex items-center gap-2 flex-wrap shrink-0">
-            <button
-              type="button"
-              aria-disabled="true"
-              onClick={() =>
-                notifyAction('"Conectar Shalom" estará disponible pronto', 'pronto')
-              }
-              className="inline-flex items-center gap-2 h-10 px-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 text-slate-500 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <IoCubeOutline className="w-4 h-4 text-[#164e43]/70 shrink-0" />
-              <span>Conectar Shalom</span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none shrink-0">
-                Pronto
-              </span>
-            </button>
-
             <div className="inline-flex items-center p-1 rounded-xl border border-slate-200 bg-white gap-1 shrink-0">
               <a
                 href={pathFromState({
@@ -2781,23 +2766,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             >
               <IoCheckboxOutline className="w-4 h-4 text-[#164e43]" />
               <span>Seleccionar pedidos</span>
-            </button>
-            <button
-              type="button"
-              aria-disabled="true"
-              onClick={() => {
-                setMobileMoreSheetOpen(false);
-                notifyAction('"Conectar Shalom" estará disponible pronto', 'pronto');
-              }}
-              className="w-full p-3 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 flex items-center justify-between text-sm font-semibold text-slate-500 cursor-pointer"
-            >
-              <span className="flex items-center gap-3">
-                <IoCubeOutline className="w-4 h-4 text-[#164e43]/70" />
-                <span>Conectar Shalom</span>
-              </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none shrink-0">
-                Pronto
-              </span>
             </button>
             <button
               type="button"

@@ -209,7 +209,6 @@ export const ORDER_ORIGINS = [
 
 const DELIVERY_TEMPLATE_LABELS: Record<ShippingDeliveryTemplate, string> = {
   motorizado: 'Motorizado',
-  shalom: 'Shalom',
   olva: 'Olva Courier',
   recojo_tienda: 'Retiro en tienda',
   personalizado: 'Personalizado',

@@ -5,14 +5,13 @@ import {
   getOrCreateChatbotConfig,
   listConversationsForStore,
   listTagsForStore,
-  listTemplatesForStore,
   updateChatbotConfig,
   updateConversationFields,
   updateSellerConfig,
 } from './chatbotRepo';
 import {
   chatbotGetStatusToolArgsSchema,
-  chatbotListTagsAndTemplatesToolArgsSchema,
+  chatbotListTagsToolArgsSchema,
   chatbotSetConversationModeToolArgsSchema,
   chatbotToggleSellerOrBotToolArgsSchema,
 } from './chatbotSchemas';
@@ -20,7 +19,7 @@ import { invalidateAllChatbotRuntimeCaches } from './chatbotRuntime';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import {
   getChatbotModuleSummaryForAgent,
-  listChatbotTagsAndTemplatesForAgent,
+  listChatbotTagsForAgent,
   setConversationModeForAgent,
   toggleChatbotSellerOrModeForAgent,
 } from './chatbotService';
@@ -30,10 +29,9 @@ export {
   getAgentConfigForStore,
   getChatbotModuleSummaryForAgent,
   getOrCreateChatbotConfig,
-  listChatbotTagsAndTemplatesForAgent,
+  listChatbotTagsForAgent,
   listConversationsForStore,
   listTagsForStore,
-  listTemplatesForStore,
   setConversationModeForAgent,
   toggleChatbotSellerOrModeForAgent,
   updateChatbotConfig,
@@ -46,7 +44,7 @@ export const chatbotModule: PlatformModule = {
   key: 'chatbot',
   name: 'Chatbot, Inbox y Vendedor IA',
   description:
-    'Gestiona la conexión WhatsApp (Evolution Go), inbox multicanal en tiempo real (SSE), vendedor IA entrenable (flujos, FAQs, recordatorios, catálogos visuales), reglas de pausa automática, etiquetas y plantillas de respuesta rápida.',
+    'Gestiona la conexión WhatsApp (Evolution Go), inbox en tiempo real (SSE), vendedor IA entrenable (flujos, FAQs, recordatorios, catálogos visuales), reglas de pausa automática y etiquetas.',
   version: '1.0.0',
   requiresPlan: null,
   featureFlagKey: 'sellerActive',
@@ -58,13 +56,12 @@ export const chatbotModule: PlatformModule = {
     updateSellerConfig,
     listConversationsForStore,
     listTagsForStore,
-    listTemplatesForStore,
     getAgentConfigForStore,
     updateConversationFields,
     getChatbotModuleSummaryForAgent,
     toggleChatbotSellerOrModeForAgent,
     setConversationModeForAgent,
-    listChatbotTagsAndTemplatesForAgent,
+    listChatbotTagsForAgent,
   },
   tools: [
     {
@@ -90,7 +87,7 @@ export const chatbotModule: PlatformModule = {
     {
       name: 'chatbot_toggle_seller_or_bot',
       description:
-        'Activa o desactiva el bot global, el Vendedor IA o canales específicos (WhatsApp, Instagram, Messenger, TikTok) de la tienda.',
+        'Activa o desactiva el bot global, el Vendedor IA o el canal WhatsApp de la tienda.',
       inputSchema: chatbotToggleSellerOrBotToolArgsSchema,
       parameters: {
         type: 'object',
@@ -107,18 +104,6 @@ export const chatbotModule: PlatformModule = {
             type: 'boolean',
             description: 'Activa o desactiva respuestas automáticas en el canal WhatsApp.',
           },
-          instagram: {
-            type: 'boolean',
-            description: 'Activa o desactiva respuestas automáticas en Instagram.',
-          },
-          messenger: {
-            type: 'boolean',
-            description: 'Activa o desactiva respuestas automáticas en Messenger.',
-          },
-          tiktok: {
-            type: 'boolean',
-            description: 'Activa o desactiva respuestas automáticas en TikTok.',
-          },
         },
       },
       requiredPermissions: ['chatbot:write'],
@@ -127,9 +112,6 @@ export const chatbotModule: PlatformModule = {
       execute: async (ctx, args) => {
         const channels: Record<string, boolean> = {};
         if (typeof args.whatsapp === 'boolean') channels.whatsapp = args.whatsapp;
-        if (typeof args.instagram === 'boolean') channels.instagram = args.instagram;
-        if (typeof args.messenger === 'boolean') channels.messenger = args.messenger;
-        if (typeof args.tiktok === 'boolean') channels.tiktok = args.tiktok;
 
         if (
           typeof args.isEnabled !== 'boolean' &&
@@ -204,10 +186,9 @@ export const chatbotModule: PlatformModule = {
       },
     },
     {
-      name: 'chatbot_list_tags_and_templates',
-      description:
-        'Lista las etiquetas del Inbox y las plantillas de respuesta rápida configuradas para la tienda.',
-      inputSchema: chatbotListTagsAndTemplatesToolArgsSchema,
+      name: 'chatbot_list_tags',
+      description: 'Lista las etiquetas del Inbox configuradas para la tienda.',
+      inputSchema: chatbotListTagsToolArgsSchema,
       parameters: {
         type: 'object',
         properties: {},
@@ -215,11 +196,11 @@ export const chatbotModule: PlatformModule = {
       requiredPermissions: ['chatbot:read'],
       isMutating: false,
       execute: async (ctx) => {
-        const result = await listChatbotTagsAndTemplatesForAgent(ctx.prisma, ctx.storeId);
+        const result = await listChatbotTagsForAgent(ctx.prisma, ctx.storeId);
         return {
           success: true,
           data: result,
-          summary: `${result.tags.length} etiqueta(s) y ${result.templates.length} plantilla(s) rápida(s).`,
+          summary: `${result.tags.length} etiqueta(s) configurada(s).`,
         };
       },
     },

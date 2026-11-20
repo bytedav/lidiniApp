@@ -304,7 +304,6 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
 
   const deliveryTemplateLabels: Record<ShippingDeliveryTemplate, string> = {
     motorizado: 'Motorizado',
-    shalom: 'Shalom',
     olva: 'Olva Courier',
     recojo_tienda: 'Retiro en tienda',
     personalizado: 'Personalizado',
