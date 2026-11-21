@@ -726,7 +726,7 @@ export interface AgentConversationState {
 }
 
 export interface OutboundMediaAttachmentDTO {
-  type: 'pdf' | 'image' | 'link';
+  type: 'pdf' | 'image' | 'audio' | 'video' | 'link';
   url: string;
   title: string;
   description?: string;
@@ -822,7 +822,28 @@ export interface FlowCopilotResponse {
   code?: string;
   replyText?: string;
   operations?: FlowCopilotOperation[];
+  sessionId?: string;
+  userMessageId?: string;
+  mayaMessageId?: string;
   error?: string;
+}
+
+export interface PersistedCopilotMessageDTO {
+  id: string;
+  role: 'user' | 'maya';
+  text: string;
+  time: string;
+  isError?: boolean;
+  appliedSummary?: string;
+  pendingOperations?: FlowCopilotOperation[];
+  suggestedProductIds?: string[];
+}
+
+export interface PersistedCopilotSessionDTO {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: PersistedCopilotMessageDTO[];
 }
 
 export async function flowsCopilotApi(
@@ -831,6 +852,10 @@ export async function flowsCopilotApi(
     flows?: Record<string, any>;
     personality?: Record<string, any>;
     recentHistory?: Array<{ role: string; text: string }>;
+    sessionId?: string;
+    timeLabel?: string;
+    autoApplied?: boolean;
+    suggestedProductIds?: string[];
   },
   storeSlug?: string,
   storeId?: string
@@ -847,6 +872,87 @@ export async function flowsCopilotApi(
     return await res.json();
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error consultando el Copiloto IA' };
+  }
+}
+
+export async function fetchCopilotSessionsApi(
+  storeSlug?: string,
+  storeId?: string
+): Promise<{ success: boolean; sessions?: PersistedCopilotSessionDTO[]; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/chatbot/flows/copilot/sessions${storeParam(storeSlug, storeId)}`
+    );
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error cargando conversaciones de Copiloto' };
+  }
+}
+
+export async function createCopilotSessionApi(
+  title: string,
+  storeSlug?: string,
+  storeId?: string
+): Promise<{ success: boolean; session?: PersistedCopilotSessionDTO; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/chatbot/flows/copilot/sessions${storeParam(storeSlug, storeId)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, storeSlug, storeId }),
+      }
+    );
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error creando conversación de Copiloto' };
+  }
+}
+
+export async function markCopilotMessageAppliedApi(
+  sessionId: string,
+  messageId: string,
+  appliedSummary: string,
+  storeSlug?: string,
+  storeId?: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/chatbot/flows/copilot/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/applied${storeParam(storeSlug, storeId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ appliedSummary, storeSlug, storeId }),
+      }
+    );
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error guardando aplicación' };
+  }
+}
+
+export async function updateCopilotAuthApi(
+  enabled: boolean,
+  storeSlug?: string,
+  storeId?: string
+): Promise<{
+  success: boolean;
+  copilotAutoApply?: boolean;
+  copilotAutoApplyExpiresAt?: string | null;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/chatbot/flows/copilot/auth${storeParam(storeSlug, storeId)}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled, storeSlug, storeId }),
+      }
+    );
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error actualizando autorización' };
   }
 }
 

@@ -41,6 +41,7 @@ interface TestSellerMayaWidgetProps {
   products: Product[];
   onPublishSettings?: () => Promise<void> | void;
   onNavigate?: (tab: MainTab, subTab?: string) => void;
+  hideMobileLauncher?: boolean;
 }
 
 const MayaAvatarBadge: React.FC<{ size?: 'sm' | 'md' }> = ({ size = 'md' }) => (
@@ -69,6 +70,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
   products,
   onPublishSettings,
   onNavigate,
+  hideMobileLauncher = false,
 }) => {
   const slug = settings.username;
   const [isOpen, setIsOpen] = useState(false);
@@ -449,7 +451,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               ? { left: `${launcherPos.x}px`, top: `${launcherPos.y}px` }
               : undefined
           }
-          className={`flex fixed z-[85] items-center justify-center md:justify-start md:gap-2.5 w-12 h-12 md:w-auto md:h-auto p-1.5 md:pl-2 md:pr-1.5 md:py-1.5 rounded-full bg-slate-800/85 hover:bg-slate-900/95 backdrop-blur-md text-white shadow-xl border border-white/15 cursor-pointer select-none touch-none transition-colors ${
+          className={`${hideMobileLauncher ? 'hidden md:flex' : 'flex'} fixed z-[85] items-center justify-center md:justify-start md:gap-2.5 w-12 h-12 md:w-auto md:h-auto p-1.5 md:pl-2 md:pr-1.5 md:py-1.5 rounded-full bg-slate-800/85 hover:bg-slate-900/95 backdrop-blur-md text-white shadow-xl border border-white/15 cursor-pointer select-none touch-none transition-colors ${
             launcherPos ? '' : 'right-4 bottom-[86px] md:right-5 md:bottom-5'
           }`}
         >
@@ -804,6 +806,36 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                                         {media.title}
                                       </div>
                                     </a>
+                                  );
+                                }
+                                if (media.type === 'audio') {
+                                  return (
+                                    <div
+                                      key={`${media.url}-${mIdx}`}
+                                      className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2 space-y-1.5"
+                                    >
+                                      <div className="text-[11px] font-semibold text-[#164e43] truncate">
+                                        {media.title || 'Audio'}
+                                      </div>
+                                      <audio controls src={media.url} className="w-full h-8" />
+                                    </div>
+                                  );
+                                }
+                                if (media.type === 'video') {
+                                  return (
+                                    <div
+                                      key={`${media.url}-${mIdx}`}
+                                      className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50"
+                                    >
+                                      <video
+                                        controls
+                                        src={media.url}
+                                        className="w-full max-h-44 bg-black"
+                                      />
+                                      <div className="px-2.5 py-1 text-[11px] font-medium text-slate-700 truncate">
+                                        {media.title || 'Video'}
+                                      </div>
+                                    </div>
                                   );
                                 }
                                 return (

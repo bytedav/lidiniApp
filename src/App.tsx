@@ -2567,6 +2567,7 @@ export default function App() {
         <TestSellerMayaWidget
           settings={settings}
           products={products}
+          hideMobileLauncher={activeTab === 'configuracion' && settingsSubTab === 'agente-flujos'}
           onPublishSettings={async () => {
             await handleUpdateSettings({ lastPublishedAt: new Date().toISOString() });
           }}

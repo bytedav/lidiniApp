@@ -59,8 +59,10 @@ export interface FlowDataSlot {
 export interface FlowMediaAttachment {
   id: string;
   name: string;
-  type: 'image' | 'pdf' | 'video';
+  type: 'image' | 'pdf' | 'video' | 'audio';
   url?: string;
+  mimeType?: string;
+  durationSec?: number;
 }
 
 export type FlowConditionType =
@@ -111,7 +113,7 @@ export interface FlowNodeItem {
   messages?: string[];
   greetingSendMode?: 'exact_no_reply' | 'exact_and_reply' | 'adapted';
   greetingFallbackMessage?: string;
-  greetingItems?: Array<{ id: string; kind: string; text?: string; url?: string; name?: string; dataUrl?: string; durationSec?: number }>;
+  greetingItems?: Array<{ id: string; kind: string; text?: string; url?: string; name?: string; mimeType?: string; dataUrl?: string; durationSec?: number }>;
   productPresentation?: {
     presentationMode?: string;
     photoCaptionMode?: string;
@@ -157,6 +159,7 @@ export interface FlowEdgeItem {
   conditionType: FlowConditionType;
   uiConditionType?: string;
   description?: string;
+  isActive?: boolean;
   style?: 'dashed' | 'solid';
   structuredRules?: FlowStructuredRule[];
   autoSkipMatch?: 'all' | 'any';
@@ -168,7 +171,11 @@ export interface FlowEdgeItem {
 }
 
 export interface SellerFlowsConfig {
-  canvasMode: 'canvas' | 'chat';
+  canvasMode: 'canvas' | 'chat' | 'flujo' | 'copiloto';
+  mode?: 'copiloto' | 'chat' | 'flujo';
+  copilotAutoApply?: boolean;
+  copilotAutoApplyExpiresAt?: string | null;
+  textRulesOverride?: string | null;
   nodes: FlowNodeItem[];
   edges: FlowEdgeItem[];
   lastPublishedAt?: string;
@@ -314,19 +321,24 @@ export const DEFAULT_FLOW_NODES: FlowNodeItem[] = [
   {
     id: 'saludo',
     kind: 'saludo',
+    uiKind: 'greeting',
     title: 'Saludo',
-    subtitle: 'Mensaje inicial de bienvenida y opciones rápidas.',
+    subtitle: 'Entrada · siempre primero',
+    categoryBadge: 'Entrada',
+    iconKind: 'flag',
     isActive: true,
+    active: true,
     accessibleFromAnywhere: false,
     prompt: 'Saluda con amabilidad usando el nombre de la tienda y ofrece ayuda inmediata.',
     stepsInstructions: '1. Da la bienvenida.\n2. Resume brevemente cómo puedes ayudar.',
     additionalInstructions: '',
+    greetingSendMode: 'adapted',
     dataSlots: [],
     mediaItems: [],
     messages: [
       '¡Hola! Soy el asistente de tu tienda en línea. ¿En qué producto te puedo ayudar hoy?',
     ],
-    position: { x: 40, y: 185 },
+    position: { x: 250, y: 112 },
     targetNodeId: 'asesoria',
     conditionLabel: 'Cuando corresponda',
     edgeStyle: 'dashed',
@@ -334,9 +346,13 @@ export const DEFAULT_FLOW_NODES: FlowNodeItem[] = [
   {
     id: 'asesoria',
     kind: 'asesoria',
+    uiKind: 'flow',
     title: 'Asesoría',
-    subtitle: 'Responde dudas de catálogo, precios, stock y envíos.',
+    subtitle: 'Flujo',
+    categoryBadge: 'Flujo',
+    iconKind: 'sparkle',
     isActive: true,
+    active: true,
     accessibleFromAnywhere: true,
     prompt:
       'Responde con claridad usando únicamente precios, zonas de envío y medios de pago reales configurados.',
@@ -345,8 +361,18 @@ export const DEFAULT_FLOW_NODES: FlowNodeItem[] = [
     dataSlots: [
       { id: 'slot-necesidad', name: 'Necesidad', type: 'text', required: false },
     ],
+    structuredSlots: [
+      {
+        id: 'slot-necesidad',
+        name: 'Necesidad',
+        type: 'Texto',
+        required: false,
+        description: 'Qué producto o solución busca el cliente.',
+      },
+    ],
+    askSlotsMode: 'uno_por_uno',
     mediaItems: [],
-    position: { x: 350, y: 185 },
+    position: { x: 250, y: 375 },
     targetNodeId: 'recomendacion',
     conditionLabel: 'Cuando corresponda',
     edgeStyle: 'dashed',
@@ -354,19 +380,40 @@ export const DEFAULT_FLOW_NODES: FlowNodeItem[] = [
   {
     id: 'recomendacion',
     kind: 'recomendacion',
-    title: 'Recomendación de productos',
-    subtitle: 'Sugiere los productos más relevantes del catálogo.',
+    uiKind: 'flow',
+    presetKey: 'catalogo',
+    title: 'Catálogo',
+    subtitle: 'Catálogo',
+    categoryBadge: 'Catálogo',
+    iconKind: 'bag',
     isActive: true,
+    active: true,
     accessibleFromAnywhere: true,
     prompt:
       'Muestra hasta 3 opciones relevantes con precio real, stock y link directo para cerrar pedido.',
     stepsInstructions: '1. Lista opciones disponibles.\n2. Invita a elegir variantes o cantidad.',
     additionalInstructions: '',
+    productPresentation: {
+      presentationMode: 'detalle',
+      photoCaptionMode: 'nombre_precio',
+      minPhotos: 1,
+      maxPhotos: 5,
+    },
     dataSlots: [
       { id: 'slot-producto', name: 'Producto', type: 'text', required: false },
     ],
+    structuredSlots: [
+      {
+        id: 'slot-producto',
+        name: 'Producto',
+        type: 'Producto',
+        required: false,
+        description: 'Producto elegido del catálogo.',
+      },
+    ],
+    askSlotsMode: 'uno_por_uno',
     mediaItems: [],
-    position: { x: 660, y: 185 },
+    position: { x: 250, y: 660 },
     targetNodeId: 'derivacion',
     conditionLabel: 'Cuando corresponda',
     edgeStyle: 'dashed',
@@ -374,9 +421,13 @@ export const DEFAULT_FLOW_NODES: FlowNodeItem[] = [
   {
     id: 'derivacion',
     kind: 'derivacion',
+    uiKind: 'handoff',
     title: 'Derivación humana',
-    subtitle: 'Pasa la conversación a un asesor humano cuando sea necesario.',
+    subtitle: 'Atención humana',
+    categoryBadge: 'Cierre',
+    iconKind: 'check',
     isActive: true,
+    active: true,
     accessibleFromAnywhere: true,
     prompt: 'Informa al cliente que un asesor humano continuará atendiendo su caso.',
     stepsInstructions:
@@ -384,7 +435,7 @@ export const DEFAULT_FLOW_NODES: FlowNodeItem[] = [
     additionalInstructions: '',
     dataSlots: [],
     mediaItems: [],
-    position: { x: 970, y: 185 },
+    position: { x: 250, y: 940 },
   },
 ];
 
@@ -393,25 +444,40 @@ export const DEFAULT_FLOW_EDGES: FlowEdgeItem[] = [
     id: 'edge-saludo-asesoria',
     source: 'saludo',
     target: 'asesoria',
+    from: 'saludo',
+    to: 'asesoria',
     label: 'Cuando corresponda',
-    conditionType: 'cuando_corresponda',
+    condition: 'Cuando corresponda',
+    conditionType: 'ai_conversation',
+    uiConditionType: 'ai_conversation',
     style: 'dashed',
+    isActive: true,
   },
   {
     id: 'edge-asesoria-recomendacion',
     source: 'asesoria',
     target: 'recomendacion',
+    from: 'asesoria',
+    to: 'recomendacion',
     label: 'Cuando corresponda',
-    conditionType: 'cuando_corresponda',
+    condition: 'Cuando corresponda',
+    conditionType: 'ai_conversation',
+    uiConditionType: 'ai_conversation',
     style: 'dashed',
+    isActive: true,
   },
   {
     id: 'edge-recomendacion-derivacion',
     source: 'recomendacion',
     target: 'derivacion',
+    from: 'recomendacion',
+    to: 'derivacion',
     label: 'Cuando corresponda',
-    conditionType: 'cuando_corresponda',
+    condition: 'Cuando corresponda',
+    conditionType: 'ai_conversation',
+    uiConditionType: 'ai_conversation',
     style: 'dashed',
+    isActive: true,
   },
 ];
 
@@ -445,7 +511,10 @@ export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentCo
   };
 
   const flows: SellerFlowsConfig = {
-    canvasMode: 'canvas',
+    canvasMode: 'flujo',
+    mode: 'flujo',
+    copilotAutoApply: false,
+    copilotAutoApplyExpiresAt: null,
     nodes: JSON.parse(JSON.stringify(DEFAULT_FLOW_NODES)).map((n: FlowNodeItem) =>
       n.id === 'saludo'
         ? {
@@ -545,8 +614,41 @@ export function sanitizeAgentConfigBundle(
         : def.messages.maxMessagesBeforeGrouping,
   };
 
+  const rawMode =
+    obj.flows?.mode === 'copiloto' || obj.flows?.mode === 'chat' || obj.flows?.mode === 'flujo'
+      ? obj.flows.mode
+      : obj.flows?.canvasMode === 'chat'
+        ? 'chat'
+        : obj.flows?.canvasMode === 'copiloto'
+          ? 'copiloto'
+          : 'flujo';
+  const rawExpiresAt =
+    typeof obj.flows?.copilotAutoApplyExpiresAt === 'string' &&
+    !Number.isNaN(Date.parse(obj.flows.copilotAutoApplyExpiresAt))
+      ? obj.flows.copilotAutoApplyExpiresAt
+      : null;
+  const isAutoApplyExpired =
+    rawExpiresAt !== null && Date.parse(rawExpiresAt) <= Date.now();
+  const effectiveCopilotAutoApply = isAutoApplyExpired
+    ? false
+    : Boolean(obj.flows?.copilotAutoApply);
+
   const flows: SellerFlowsConfig = {
-    canvasMode: obj.flows?.canvasMode === 'chat' ? 'chat' : 'canvas',
+    canvasMode:
+      obj.flows?.canvasMode === 'chat' ||
+      obj.flows?.canvasMode === 'flujo' ||
+      obj.flows?.canvasMode === 'copiloto' ||
+      obj.flows?.canvasMode === 'canvas'
+        ? obj.flows.canvasMode
+        : rawMode,
+    mode: rawMode,
+    copilotAutoApply: effectiveCopilotAutoApply,
+    copilotAutoApplyExpiresAt: effectiveCopilotAutoApply ? rawExpiresAt : null,
+    ...(typeof obj.flows?.textRulesOverride === 'string'
+      ? { textRulesOverride: obj.flows.textRulesOverride }
+      : obj.flows?.textRulesOverride === null
+        ? { textRulesOverride: null }
+        : {}),
     nodes:
       Array.isArray(obj.flows?.nodes) && obj.flows.nodes.length > 0
         ? obj.flows.nodes
@@ -727,7 +829,14 @@ export function sanitizeAgentConfigBundle(
             : messages.offlineSchedule,
       },
       flows: {
-        canvasMode: ps.flows?.canvasMode === 'chat' ? 'chat' : 'canvas',
+        canvasMode: ps.flows?.canvasMode === 'chat' ? 'chat' : 'flujo',
+        mode:
+          ps.flows?.mode === 'copiloto' || ps.flows?.mode === 'chat' || ps.flows?.mode === 'flujo'
+            ? ps.flows.mode
+            : 'flujo',
+        ...(typeof ps.flows?.textRulesOverride === 'string'
+          ? { textRulesOverride: ps.flows.textRulesOverride }
+          : {}),
         nodes:
           Array.isArray(ps.flows?.nodes) && ps.flows.nodes.length > 0
             ? ps.flows.nodes

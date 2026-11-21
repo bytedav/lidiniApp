@@ -266,6 +266,14 @@ export function extractStoreDeliveries(settings: StoreSettings): ZoneDeliveryDes
   return out;
 }
 
+export function isDeliveryAssignedToVariation(
+  assignedIds: string[] | undefined,
+  delivery: ZoneDeliveryDescriptor
+): boolean {
+  if (!Array.isArray(assignedIds) || assignedIds.length === 0) return false;
+  return assignedIds.includes(delivery.id) || assignedIds.includes(delivery.deliveryTypeId);
+}
+
 export function getNormalizedCheckoutVariations(
   node: FlowNodeItem,
   settings: StoreSettings
@@ -573,7 +581,11 @@ export function generatePlainTextRules(params: {
           oe.to === '__end__'
             ? 'Terminar conversación'
             : nodes.find((x) => x.id === oe.to)?.title || oe.to;
-        lines.push(`  → Ruta hacia "${targetTitle}": ${oe.condition || oe.conditionType || 'Sin condición'}`);
+        lines.push(
+          `  → Ruta hacia "${targetTitle}": ${oe.condition || oe.conditionType || 'Sin condición'}${
+            oe.description?.trim() ? ` (${oe.description.trim()})` : ''
+          }`
+        );
       });
     }
   }

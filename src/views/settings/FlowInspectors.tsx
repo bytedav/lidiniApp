@@ -29,6 +29,7 @@ import {
   getNormalizedStructuredSlots,
   isCatalogNode,
   isCheckoutNode,
+  isDeliveryAssignedToVariation,
   isEdgeMissingCondition,
   isGreetingNode,
   normalizeProductPresentation,
@@ -72,12 +73,20 @@ export const OrderCreationReadOnlyDrawer: React.FC<OrderCreationDrawerProps> = (
   const requirements = extractOrderCreationRequirements(settings);
 
   return (
-    <div className="fixed md:absolute top-0 right-0 bottom-0 z-40 w-full max-w-[400px] bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
-      <div className="px-5 py-4 border-b border-slate-100 shrink-0">
+    <div className="fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full md:max-w-[400px] bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
+      <div className="px-5 py-4 border-b border-slate-100 shrink-0 flex items-center justify-between gap-2">
         <h3 className="text-[16px] font-bold text-slate-900 truncate">Creación del pedido</h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar"
+          className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+        >
+          <IoCloseOutline className="w-4 h-4" />
+        </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+      <div className="flex-1 overflow-y-auto px-5 py-4 pb-8 md:pb-4 space-y-5">
         <p className="text-[12.5px] text-slate-500 pb-3 border-b border-slate-100">
           Etapa automática · solo lectura
         </p>
@@ -224,7 +233,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
     edge.to === '__end__' ? 'Terminar conversación' : targetNode?.title || 'Destino';
 
   return (
-    <div className="fixed md:absolute top-0 right-0 bottom-0 z-40 w-full max-w-[400px] bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
+    <div className="fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full md:max-w-[400px] bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
       <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <h3 className="text-[15.5px] font-bold text-slate-900 truncate">
@@ -280,7 +289,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto p-4 pb-8 md:pb-4 space-y-4">
         {isEdgeMissingCondition(edge) && (
           <div className="rounded-xl bg-[#fde68a]/70 border border-amber-300/80 px-3.5 py-3 flex items-start gap-2.5 text-[12.5px] text-[#78350f]">
             <IoWarningOutline className="w-4 h-4 shrink-0 mt-0.5 text-[#92400e]" />
@@ -543,6 +552,21 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
           </div>
         )}
 
+        <div>
+          <label className="block text-[12px] font-semibold text-slate-700 mb-1">
+            Nota interna de ruta <span className="font-normal text-slate-400">(opcional)</span>
+          </label>
+          <input
+            type="text"
+            value={edge.description || ''}
+            onChange={(e) =>
+              onUpdateEdge(edge.id, (ed) => ({ ...ed, description: e.target.value }))
+            }
+            placeholder="Ej: Priorizar si el cliente ya indicó su distrito o talla"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 placeholder:text-slate-400 outline-none focus:border-[#164e43]"
+          />
+        </div>
+
         {/* Además, saltar automáticamente en... */}
         <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -733,6 +757,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
   const [expandedDeliveryIds, setExpandedDeliveryIds] = useState<Record<string, boolean>>({});
   const [summaryModalOpen, setSummaryModalOpen] = useState(false);
   const [exampleEditing, setExampleEditing] = useState(false);
+  const [slotOptionDrafts, setSlotOptionDrafts] = useState<Record<string, string>>({});
 
   const greetingMode = isGreetingNode(node);
   const catalogMode = isCatalogNode(node);
@@ -951,6 +976,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
   };
 
   const moveDeliveryToVariation = (deliveryId: string, targetVarId: string) => {
+    const bareId = deliveryId.includes('::') ? deliveryId.split('::')[1] : deliveryId;
+    const matchesDelivery = (id: string) => id === deliveryId || id === bareId;
+
     if (targetVarId === '__new__') {
       const customIdx = checkoutVariations.filter((v) => !v.isSystem).length + 1;
       const newVarId = `var-custom-${Date.now()}`;
@@ -968,7 +996,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
       onUpdateNode(node.id, (n) => {
         const list = getNormalizedCheckoutVariations(n, settings).map((v) => ({
           ...v,
-          assignedDeliveryIds: v.assignedDeliveryIds.filter((id) => id !== deliveryId),
+          assignedDeliveryIds: v.assignedDeliveryIds.filter((id) => !matchesDelivery(id)),
         }));
         return {
           ...n,
@@ -982,8 +1010,10 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
 
     onUpdateNode(node.id, (n) => {
       const list = getNormalizedCheckoutVariations(n, settings).map((v) => {
-        const without = v.assignedDeliveryIds.filter((id) => id !== deliveryId);
-        return v.id === targetVarId ? { ...v, assignedDeliveryIds: [...without, deliveryId] } : { ...v, assignedDeliveryIds: without };
+        const without = v.assignedDeliveryIds.filter((id) => !matchesDelivery(id));
+        return v.id === targetVarId
+          ? { ...v, assignedDeliveryIds: [...without, deliveryId] }
+          : { ...v, assignedDeliveryIds: without };
       });
       return {
         ...n,
@@ -1008,9 +1038,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
 
   return (
     <div
-      className={`fixed md:absolute top-0 right-0 bottom-0 z-40 w-full ${
-        isWide ? 'max-w-[520px]' : 'max-w-[410px]'
-      } bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in transition-all`}
+      className={`fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full ${
+        isWide ? 'md:max-w-[520px]' : 'md:max-w-[410px]'
+      } bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in transition-all`}
     >
       {/* Header */}
       <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
@@ -1035,7 +1065,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             type="button"
             onClick={onToggleWide}
             title={isWide ? 'Vista compacta' : 'Ampliar panel'}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+            className="hidden md:inline-flex p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
           >
             <svg
               className="w-4 h-4"
@@ -1114,7 +1144,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
           <div className="flex items-center gap-1.5 overflow-x-auto">
             {checkoutVariations.map((v) => {
               const isActiveTab = v.id === activeVariation.id;
-              const count = v.assignedDeliveryIds.length;
+              const count =
+                storeDeliveries.length > 0
+                  ? storeDeliveries.filter((d) =>
+                      isDeliveryAssignedToVariation(v.assignedDeliveryIds, d)
+                    ).length
+                  : v.assignedDeliveryIds.length;
               return (
                 <button
                   key={v.id}
@@ -1180,7 +1215,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
       )}
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto p-4 pb-8 md:pb-4 space-y-4">
         {/* ================================================================
             VARIANT A: SALUDO INSPECTOR
            ================================================================ */}
@@ -1651,8 +1686,23 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               <div>
                 <div className="flex items-center gap-1.5 mb-1.5">
                   <label className="text-[12.5px] font-semibold text-slate-700">Objetivo</label>
-                  <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenHelpTooltip((v) =>
+                        v === 'checkout_objetivo' ? null : 'checkout_objetivo'
+                      )
+                    }
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
                 </div>
+                {openHelpTooltip === 'checkout_objetivo' && (
+                  <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                    Define qué debe confirmar Maya antes de crear el pedido (carrito, envío, cobro y resumen).
+                  </div>
+                )}
                 <textarea
                   rows={3}
                   value={node.prompt}
@@ -1668,7 +1718,17 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   <span className="text-[12.5px] font-semibold text-slate-700">
                     Accesible desde cualquier punto
                   </span>
-                  <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenHelpTooltip((v) =>
+                        v === 'checkout_accesible' ? null : 'checkout_accesible'
+                      )
+                    }
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
                 </div>
                 <button
                   type="button"
@@ -1689,6 +1749,11 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   />
                 </button>
               </div>
+              {openHelpTooltip === 'checkout_accesible' && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                  Permite que el cliente pase directo al checkout apenas diga que quiere comprar o pagar, desde cualquier paso.
+                </div>
+              )}
               {node.accessibleFromAnywhere && (
                 <div>
                   <label className="block text-[12px] font-medium text-slate-600 mb-1">
@@ -1715,7 +1780,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               <h4 className="text-[13px] font-bold text-slate-900">Cómo cobras</h4>
               {(() => {
                 const assigned = storeDeliveries.filter((d) =>
-                  activeVariation.assignedDeliveryIds.includes(d.id)
+                  isDeliveryAssignedToVariation(activeVariation.assignedDeliveryIds, d)
                 );
                 if (assigned.length === 0) {
                   return (
@@ -1842,8 +1907,23 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 <span className="text-[13px] font-bold text-slate-900">
                   Pagos en línea en este flujo
                 </span>
-                <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenHelpTooltip((v) =>
+                      v === 'checkout_online_pay' ? null : 'checkout_online_pay'
+                    )
+                  }
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <IoHelpCircleOutline className="w-4 h-4" />
+                </button>
               </div>
+              {openHelpTooltip === 'checkout_online_pay' && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                  Si está activo y tienes Mercado Pago conectado, Maya generará y enviará automáticamente el enlace de cobro para esta variación.
+                </div>
+              )}
               <label className="py-1 flex items-start gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
@@ -1925,7 +2005,17 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[13px] font-bold text-slate-900">Resumen del pedido</span>
-                  <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenHelpTooltip((v) =>
+                        v === 'checkout_summary' ? null : 'checkout_summary'
+                      )
+                    }
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
                 </div>
                 <button
                   type="button"
@@ -1935,6 +2025,11 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   Editar
                 </button>
               </div>
+              {openHelpTooltip === 'checkout_summary' && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                  Es el mensaje exacto que Maya enviará al cliente al crear su pedido. Haz clic en Editar para personalizar textos y variables dinámicas.
+                </div>
+              )}
 
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1973,12 +2068,51 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   const p1Price = p1?.price ?? 18;
                   const p2Price = p2?.price ?? 4;
                   const shipCost = storeDeliveries[0]?.price ?? 5;
-                  const total = p1Price * 2 + p2Price + shipCost;
+                  const subtotal = p1Price * 2 + p2Price;
+                  const total = subtotal + shipCost;
                   const advPct =
                     storeDeliveries.find((d) => d.paymentCollectionMode === 'partial_advance')
                       ?.advancePercentage || 50;
                   const advAmt = Math.round((total * advPct) / 100);
                   const balance = total - advAmt;
+                  const validityLabel = `${activeVariation.paymentTimeoutValue} ${activeVariation.paymentTimeoutUnit.toLowerCase()}`;
+                  const payMethodPreview =
+                    previewTab === 'contra_entrega'
+                      ? 'Contra entrega (Efectivo / Yape)'
+                      : previewTab === 'con_adelantado'
+                        ? `Adelanto (${advPct}%: ${sym}${advAmt.toFixed(2)}, saldo: ${sym}${balance.toFixed(2)})`
+                        : 'Pago completo anticipado';
+
+                  const rawTpl = activeVariation.orderSummaryTemplate?.trim();
+                  const isCustomTpl = Boolean(rawTpl && rawTpl !== DEFAULT_ORDER_SUMMARY_TEMPLATE.trim());
+
+                  if (isCustomTpl && rawTpl) {
+                    const renderedPreview = rawTpl
+                      .replace(/\{\{\s*productos\s*\}\}/gi, `• 2 × ${p1?.name || 'Polo de algodón'} — ${sym}${p1Price.toFixed(2)} c/u\n• 1 × ${p2?.name || 'Gorra bordada'} — ${sym}${p2Price.toFixed(2)}`)
+                      .replace(/\{\{\s*modalidad\s*\}\}/gi, storeDeliveries[0]?.deliveryName || 'Recíbelo Mañana')
+                      .replace(/\{\{\s*envio\s*\}\}/gi, `${sym}${shipCost.toFixed(2)}`)
+                      .replace(/\{\{\s*subtotal\s*\}\}/gi, `${sym}${subtotal.toFixed(2)}`)
+                      .replace(/\{\{\s*descuento\s*\}\}/gi, `${sym}0.00`)
+                      .replace(/\{\{\s*total\s*\}\}/gi, `${sym}${total.toFixed(2)}`)
+                      .replace(/\{\{\s*contacto\s*\}\}/gi, 'Ana Torres · 987654321')
+                      .replace(/\{\{\s*direccion\s*\}\}/gi, 'Av. Larco 345, Miraflores')
+                      .replace(/\{\{\s*metodo_pago\s*\}\}/gi, payMethodPreview)
+                      .replace(/\{\{\s*validez\s*\}\}/gi, validityLabel);
+                    return (
+                      <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2 text-[12.5px] text-slate-700">
+                        <p className="text-[12.5px] font-bold text-slate-900">Así quedaría tu orden</p>
+                        <pre className="whitespace-pre-wrap font-sans leading-relaxed text-[12.5px] text-slate-700">
+                          {renderedPreview}
+                        </pre>
+                        {!/\{\{\s*validez\s*\}\}/i.test(rawTpl) && (
+                          <p className="text-slate-400 text-[11.5px]">
+                            Válida por {validityLabel}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  }
+
                   return (
                     <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5 text-[12.5px] text-slate-700">
                       <p className="text-[12.5px] font-bold text-slate-900">Así quedaría tu orden</p>
@@ -1992,7 +2126,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       </div>
                       <div className="space-y-0.5">
                         <p>
-                          Envío: {storeDeliveries[0]?.deliveryName || 'Recíbelo Mañana'} — {sym}{shipCost.toFixed(2)}
+                          Envío ({storeDeliveries[0]?.deliveryName || 'Recíbelo Mañana'}): {sym}{shipCost.toFixed(2)}
                         </p>
                         <p className="font-bold text-slate-900">
                           Total: {sym}{total.toFixed(2)}
@@ -2015,15 +2149,8 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       </div>
                       <div className="space-y-0.5 pt-0.5 text-[12px] text-slate-600">
                         <p className="font-bold text-slate-900">Pago</p>
-                        <p>
-                          •{' '}
-                          {previewTab === 'contra_entrega'
-                            ? 'Contra entrega (Efectivo / Yape)'
-                            : previewTab === 'con_adelantado'
-                              ? 'Adelanto por Yape / Transferencia'
-                              : 'Pago completo anticipado'}
-                        </p>
-                        <p className="text-slate-400 text-[11.5px]">Válida hasta las 07:05</p>
+                        <p>• {payMethodPreview}</p>
+                        <p className="text-slate-400 text-[11.5px]">Válida por {validityLabel}</p>
                       </div>
                     </div>
                   );
@@ -2036,7 +2163,17 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-1.5">
                   <label className="text-[12.5px] font-semibold text-slate-700">Pasos</label>
-                  <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenHelpTooltip((v) =>
+                        v === 'checkout_pasos' ? null : 'checkout_pasos'
+                      )
+                    }
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
                 </div>
                 {stepsModifiedFromPreset && presetOriginal && (
                   <button
@@ -2055,6 +2192,11 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   </button>
                 )}
               </div>
+              {openHelpTooltip === 'checkout_pasos' && (
+                <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                  Secuencia ordenada que sigue Maya al armar el pedido y validar datos de entrega.
+                </div>
+              )}
               <textarea
                 rows={4}
                 value={node.stepsInstructions || ''}
@@ -2071,8 +2213,23 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 <label className="text-[12.5px] font-semibold text-slate-700">
                   Instrucciones adicionales
                 </label>
-                <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenHelpTooltip((v) =>
+                      v === 'checkout_adicionales' ? null : 'checkout_adicionales'
+                    )
+                  }
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <IoHelpCircleOutline className="w-4 h-4" />
+                </button>
               </div>
+              {openHelpTooltip === 'checkout_adicionales' && (
+                <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                  Reglas puntuales o excepciones de cierre (por ejemplo, recargos, promociones o aclaraciones de envío).
+                </div>
+              )}
               <textarea
                 rows={2}
                 value={node.additionalInstructions || ''}
@@ -2092,7 +2249,17 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <label className="text-[13px] font-bold text-slate-900">Ejemplo de respuesta</label>
-                  <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenHelpTooltip((v) =>
+                        v === 'checkout_ejemplo' ? null : 'checkout_ejemplo'
+                      )
+                    }
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
                 </div>
                 {(exampleEditing || Boolean(activeVariation.responseExample)) && (
                   <span className="text-[11px] text-slate-400 tabular-nums">
@@ -2100,6 +2267,11 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   </span>
                 )}
               </div>
+              {openHelpTooltip === 'checkout_ejemplo' && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                  Ejemplo real de cómo responde tu marca en esta variación de checkout para que Maya imite tu estilo y estructura.
+                </div>
+              )}
 
               {exampleEditing || Boolean(activeVariation.responseExample) ? (
                 <textarea
@@ -2245,7 +2417,15 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-1.5">
                   <label className="text-[12.5px] font-semibold text-slate-700">Pasos</label>
-                  <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenHelpTooltip((v) => (v === 'pasos' ? null : 'pasos'))
+                    }
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
                 </div>
                 {stepsModifiedFromPreset && presetOriginal && (
                   <button
@@ -2264,6 +2444,11 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   </button>
                 )}
               </div>
+              {openHelpTooltip === 'pasos' && (
+                <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                  Lista numerada o guiada con el procedimiento exacto que Maya ejecuta en esta etapa.
+                </div>
+              )}
               <textarea
                 rows={5}
                 value={node.stepsInstructions || ''}
@@ -2281,8 +2466,21 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 <label className="text-[12.5px] font-semibold text-slate-700">
                   Instrucciones adicionales
                 </label>
-                <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenHelpTooltip((v) => (v === 'adicionales' ? null : 'adicionales'))
+                  }
+                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <IoHelpCircleOutline className="w-4 h-4" />
+                </button>
               </div>
+              {openHelpTooltip === 'adicionales' && (
+                <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                  Aclaraciones, límites o excepciones que Maya debe respetar en todo momento dentro de este flujo.
+                </div>
+              )}
               <textarea
                 rows={2}
                 value={node.additionalInstructions || ''}
@@ -2307,8 +2505,23 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                     <label className="block text-[12px] font-semibold text-slate-700">
                       Cómo se presentan los productos
                     </label>
-                    <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenHelpTooltip((v) =>
+                          v === 'cat_presentacion' ? null : 'cat_presentacion'
+                        )
+                      }
+                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    >
+                      <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                    </button>
                   </div>
+                  {openHelpTooltip === 'cat_presentacion' && (
+                    <div className="mb-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                      Define si Maya describe cada producto con detalle, envía un cierre breve o solo muestra fotos.
+                    </div>
+                  )}
                   <select
                     value={productPres.presentationMode}
                     onChange={(e) =>
@@ -2334,8 +2547,23 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       <label className="block text-[12px] font-semibold text-slate-700">
                         Texto de cada foto
                       </label>
-                      <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setOpenHelpTooltip((v) =>
+                            v === 'cat_texto_foto' ? null : 'cat_texto_foto'
+                          )
+                        }
+                        className="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
+                      >
+                        <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                      </button>
                     </div>
+                    {openHelpTooltip === 'cat_texto_foto' && (
+                      <div className="mb-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600">
+                        Etiqueta debajo de cada imagen enviada al cliente.
+                      </div>
+                    )}
                     <select
                       value={productPres.photoCaptionMode}
                       onChange={(e) =>
@@ -2359,12 +2587,27 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                     <div className="flex items-start justify-between gap-1 text-[11.5px] leading-tight">
                       <span className="font-semibold text-slate-700 flex items-center gap-1">
                         <span>Fotos al mostrar productos</span>
-                        <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenHelpTooltip((v) =>
+                              v === 'cat_fotos' ? null : 'cat_fotos'
+                            )
+                          }
+                          className="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
+                        >
+                          <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                        </button>
                       </span>
-                      <span className="font-semibold text-slate-700 whitespace-nowrap">
+                      <span className="font-semibold text-slate-700 whitespace-nowrap tabular-nums">
                         hasta {productPres.maxPhotos} fotos
                       </span>
                     </div>
+                    {openHelpTooltip === 'cat_fotos' && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-600">
+                        Rango mínimo y máximo de imágenes que Maya enviará al recomendar productos ({productPres.minPhotos} a {productPres.maxPhotos}).
+                      </div>
+                    )}
 
                     {/* Dual-handle range slider (1 to 6) */}
                     <div className="relative h-6 flex items-center select-none">
@@ -2588,6 +2831,101 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             placeholder="Dato que tu vendedor IA debe recoger del cliente."
                             className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[12px] text-slate-700 outline-none focus:border-[#164e43] resize-y"
                           />
+
+                          {slot.type === 'Lista de opciones' && (
+                            <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5 space-y-2">
+                              <p className="text-[11px] font-semibold text-slate-600">
+                                Opciones permitidas
+                              </p>
+                              {(slot.options || []).length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(slot.options || []).map((opt, oIdx) => (
+                                    <span
+                                      key={`${slot.id}-opt-${oIdx}`}
+                                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] text-[11.5px] font-medium"
+                                    >
+                                      <span>{opt}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          syncStructuredSlots(
+                                            structuredSlots.map((s) =>
+                                              s.id === slot.id
+                                                ? {
+                                                    ...s,
+                                                    options: (s.options || []).filter(
+                                                      (_, i) => i !== oIdx
+                                                    ),
+                                                  }
+                                                : s
+                                            )
+                                          )
+                                        }
+                                        className="text-[#164e43]/70 hover:text-rose-600 cursor-pointer"
+                                      >
+                                        <IoCloseOutline className="w-3 h-3" />
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="text"
+                                  value={slotOptionDrafts[slot.id] || ''}
+                                  onChange={(e) =>
+                                    setSlotOptionDrafts((prev) => ({
+                                      ...prev,
+                                      [slot.id]: e.target.value,
+                                    }))
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ',') {
+                                      e.preventDefault();
+                                      const val = (slotOptionDrafts[slot.id] || '')
+                                        .replace(/,$/, '')
+                                        .trim();
+                                      if (!val) return;
+                                      const existing = slot.options || [];
+                                      if (!existing.includes(val)) {
+                                        syncStructuredSlots(
+                                          structuredSlots.map((s) =>
+                                            s.id === slot.id
+                                              ? { ...s, options: [...existing, val] }
+                                              : s
+                                          )
+                                        );
+                                      }
+                                      setSlotOptionDrafts((prev) => ({ ...prev, [slot.id]: '' }));
+                                    }
+                                  }}
+                                  placeholder="Escribe una opción y presiona Enter"
+                                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] text-slate-800 outline-none focus:border-[#164e43]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const val = (slotOptionDrafts[slot.id] || '').trim();
+                                    if (!val) return;
+                                    const existing = slot.options || [];
+                                    if (!existing.includes(val)) {
+                                      syncStructuredSlots(
+                                        structuredSlots.map((s) =>
+                                          s.id === slot.id
+                                            ? { ...s, options: [...existing, val] }
+                                            : s
+                                        )
+                                      );
+                                    }
+                                    setSlotOptionDrafts((prev) => ({ ...prev, [slot.id]: '' }));
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold cursor-pointer shrink-0"
+                                >
+                                  Añadir
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

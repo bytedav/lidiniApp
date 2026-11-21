@@ -180,6 +180,8 @@ export interface FlowEdgeItem {
   from: string;
   to: string;
   condition: string;
+  description?: string;
+  isActive?: boolean;
   conditionType?: FlowConditionType;
   structuredRules?: FlowStructuredRule[];
   autoSkipMatch?: 'all' | 'any';
@@ -190,7 +192,9 @@ export interface SellerFlowsConfig {
   mode: FlowCanvasMode;
   nodes: FlowNodeItem[];
   edges: FlowEdgeItem[];
+  textRulesOverride?: string | null;
   copilotAutoApply?: boolean;
+  copilotAutoApplyExpiresAt?: string | null;
   lastPublishedAt?: string;
 }
 
@@ -404,7 +408,7 @@ export interface SimulatorChatMessage {
   attachmentLabel?: string;
   locationLabel?: string;
   mediaAttachments?: Array<{
-    type: 'pdf' | 'image' | 'link';
+    type: 'pdf' | 'image' | 'link' | 'audio' | 'video';
     url: string;
     title: string;
     description?: string;
@@ -1203,9 +1207,11 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
       lastPublishedAt: ws.messages.lastPublishedAt,
     },
     flows: {
-      canvasMode: ws.flows.mode === 'chat' ? 'chat' : 'canvas',
+      canvasMode: ws.flows.mode || 'flujo',
       mode: ws.flows.mode,
+      textRulesOverride: ws.flows.textRulesOverride ?? null,
       copilotAutoApply: Boolean(ws.flows.copilotAutoApply),
+      copilotAutoApplyExpiresAt: ws.flows.copilotAutoApplyExpiresAt || null,
       nodes: (ws.flows.nodes || []).map((n) => {
         const structuredSlots = Array.isArray(n.structuredSlots) ? n.structuredSlots : undefined;
         const slotNames = structuredSlots
@@ -1265,8 +1271,17 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
             ? mediaAttach.map((m) => ({
                 id: m.id,
                 name: m.name,
-                type: m.kind === 'pdf' ? 'pdf' : m.kind === 'video' ? 'video' : 'image',
+                type:
+                  m.kind === 'pdf'
+                    ? 'pdf'
+                    : m.kind === 'video'
+                      ? 'video'
+                      : m.kind === 'audio'
+                        ? 'audio'
+                        : 'image',
                 url: m.url || m.dataUrl,
+                ...(m.mimeType ? { mimeType: m.mimeType } : {}),
+                ...(typeof m.durationSec === 'number' ? { durationSec: m.durationSec } : {}),
               }))
             : (n.mediaItems || []).map((m, idx) => ({
                 id: `media-${n.id}-${idx}`,
@@ -1281,6 +1296,8 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
         source: e.from,
         target: e.to,
         label: e.condition || 'Cuando corresponda',
+        description: e.description || '',
+        isActive: e.isActive !== false,
         uiConditionType: e.conditionType || 'ai_conversation',
         conditionType:
           e.conditionType === 'all_instructions'
@@ -1460,6 +1477,8 @@ export function hydrateWorkspaceConfigFromServer(
         from: String(e.from || e.source || ''),
         to: String(e.to || e.target || ''),
         condition: String(e.condition ?? e.label ?? ''),
+        ...(e.description !== undefined ? { description: String(e.description) } : {}),
+        ...(e.isActive !== undefined ? { isActive: Boolean(e.isActive) } : {}),
         conditionType: e.uiConditionType || 'ai_conversation',
         structuredRules: Array.isArray(e.structuredRules) ? e.structuredRules : undefined,
         ...(e.autoSkipMatch ? { autoSkipMatch: e.autoSkipMatch } : {}),
@@ -1586,11 +1605,24 @@ export function hydrateWorkspaceConfigFromServer(
         ? bFlows.mode
         : bFlows.canvasMode === 'chat'
           ? 'chat'
-          : current.flows.mode,
+          : bFlows.canvasMode === 'copiloto'
+            ? 'copiloto'
+            : current.flows.mode,
     nodes: mappedNodes,
     edges: mappedEdges,
+    ...(bFlows.textRulesOverride !== undefined
+      ? { textRulesOverride: bFlows.textRulesOverride ? String(bFlows.textRulesOverride) : null }
+      : current.flows.textRulesOverride !== undefined
+        ? { textRulesOverride: current.flows.textRulesOverride }
+        : {}),
     copilotAutoApply:
       typeof bFlows.copilotAutoApply === 'boolean' ? bFlows.copilotAutoApply : current.flows.copilotAutoApply,
+    copilotAutoApplyExpiresAt:
+      typeof bFlows.copilotAutoApplyExpiresAt === 'string'
+        ? bFlows.copilotAutoApplyExpiresAt
+        : bFlows.copilotAutoApplyExpiresAt === null
+          ? null
+          : current.flows.copilotAutoApplyExpiresAt,
     lastPublishedAt: bFlows.lastPublishedAt || current.flows.lastPublishedAt,
   };
 

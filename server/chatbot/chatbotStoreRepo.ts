@@ -2316,6 +2316,461 @@ export async function purgeExpiredChatbotData(
   return { deletedMessages, deletedMediaFiles, sanitizedConversations, promotedReceipts };
 }
 
+async function syncNormalizedAgentFlowsToDb(
+  prisma: PrismaClient,
+  storeId: string,
+  flows: AgentConfigBundle['flows'],
+  isPublished: boolean
+): Promise<void> {
+  if (!useDb() || typeof (prisma as any)?.agentFlowNode?.findMany !== 'function') return;
+  try {
+    const rawNodes = Array.isArray(flows?.nodes) ? flows.nodes : [];
+    const rawEdges = Array.isArray(flows?.edges) ? flows.edges : [];
+
+    await (prisma as any).$transaction(async (tx: any) => {
+      const [storeProducts, storeCategories, storeDeliveryTypes] = await Promise.all([
+        tx.product.findMany({ where: { storeId }, select: { id: true } }).catch(() => []),
+        tx.category.findMany({ where: { storeId }, select: { id: true, name: true } }).catch(() => []),
+        tx.shippingDeliveryType
+          .findMany({ where: { zone: { storeId } }, select: { id: true } })
+          .catch(() => []),
+      ]);
+
+      const validProductIds = new Set<string>((storeProducts || []).map((p: any) => String(p.id)));
+      const categoryByName = new Map<string, string>(
+        (storeCategories || []).map((c: any) => [String(c.name || '').trim().toLowerCase(), String(c.id)])
+      );
+      const validDeliveryIds = new Set<string>(
+        (storeDeliveryTypes || []).map((d: any) => String(d.id))
+      );
+
+      await tx.agentFlowEdge.deleteMany({ where: { storeId, isPublished } });
+      await tx.agentFlowNode.deleteMany({ where: { storeId, isPublished } });
+
+      const nodeKeyToDbId = new Map<string, string>();
+
+      for (let idx = 0; idx < rawNodes.length; idx++) {
+        const n: any = rawNodes[idx];
+        if (!n || !n.id) continue;
+        const nodeKey = String(n.id);
+        const posX = Math.round(Number(n.x ?? n.position?.x ?? 250) || 0);
+        const posY = Math.round(Number(n.y ?? n.position?.y ?? 112) || 0);
+        const orderPosX =
+          n.orderCreationPosition && typeof n.orderCreationPosition.x === 'number'
+            ? Math.round(n.orderCreationPosition.x)
+            : null;
+        const orderPosY =
+          n.orderCreationPosition && typeof n.orderCreationPosition.y === 'number'
+            ? Math.round(n.orderCreationPosition.y)
+            : null;
+
+        const createdNode = await tx.agentFlowNode.create({
+          data: {
+            storeId,
+            isPublished,
+            nodeKey,
+            kind: String(n.uiKind || n.kind || 'flow'),
+            presetKey: n.presetKey ? String(n.presetKey) : null,
+            title: String(n.title || 'Paso'),
+            subtitle: String(n.subtitle || ''),
+            categoryBadge: String(n.categoryBadge || 'Flujo'),
+            iconKind: String(n.iconKind || 'sparkle'),
+            isActive: n.active !== undefined ? Boolean(n.active) : n.isActive !== undefined ? Boolean(n.isActive) : true,
+            accessibleFromAnywhere: Boolean(n.accessibleFromAnywhere),
+            accessibleCondition: n.accessibleCondition ? String(n.accessibleCondition) : null,
+            prompt: String(n.prompt || ''),
+            stepsInstructions: String(n.stepsInstructions || ''),
+            additionalInstructions: String(n.additionalInstructions || ''),
+            sendMode: String(n.sendMode || 'texto'),
+            greetingSendMode: String(n.greetingSendMode || 'adapted'),
+            greetingFallbackMessage:
+              n.greetingFallbackMessage !== undefined && n.greetingFallbackMessage !== null
+                ? String(n.greetingFallbackMessage)
+                : null,
+            askSlotsMode: String(n.askSlotsMode || 'uno_por_uno'),
+            presentationMode: String(n.productPresentation?.presentationMode || 'detalle'),
+            photoCaptionMode: String(n.productPresentation?.photoCaptionMode || 'nombre_precio'),
+            minPhotos: Math.max(1, Math.min(6, Number(n.productPresentation?.minPhotos ?? 1) || 1)),
+            maxPhotos: Math.max(1, Math.min(6, Number(n.productPresentation?.maxPhotos ?? 5) || 5)),
+            activeCheckoutVariationId: n.activeCheckoutVariationId
+              ? String(n.activeCheckoutVariationId)
+              : null,
+            posX,
+            posY,
+            orderCreationPosX: orderPosX,
+            orderCreationPosY: orderPosY,
+            messages: Array.isArray(n.messages) ? n.messages.map(String) : [],
+            sortOrder: idx,
+          },
+          select: { id: true },
+        });
+
+        nodeKeyToDbId.set(nodeKey, createdNode.id);
+
+        const rawSlots = Array.isArray(n.structuredSlots) && n.structuredSlots.length > 0
+          ? n.structuredSlots
+          : Array.isArray(n.dataSlots)
+            ? n.dataSlots
+            : [];
+        if (rawSlots.length > 0) {
+          const seenSlotKeys = new Set<string>();
+          const slotsData = rawSlots
+            .map((s: any, sIdx: number) => {
+              const sName = typeof s === 'string' ? s : String(s?.name || '').trim();
+              if (!sName) return null;
+              let slotKey = String(typeof s === 'object' && s?.id ? s.id : `slot-${sIdx}`);
+              if (seenSlotKeys.has(slotKey)) slotKey = `${slotKey}-${sIdx}`;
+              seenSlotKeys.add(slotKey);
+              return {
+                nodeId: createdNode.id,
+                slotKey,
+                name: sName,
+                slotType: typeof s === 'object' && s?.type ? String(s.type) : 'Texto',
+                required: typeof s === 'object' ? Boolean(s?.required) : false,
+                description: typeof s === 'object' && s?.description ? String(s.description) : '',
+                options: typeof s === 'object' && Array.isArray(s?.options) ? s.options.map(String) : [],
+                sortOrder: sIdx,
+              };
+            })
+            .filter(Boolean);
+          if (slotsData.length > 0) {
+            await tx.agentFlowDataSlot.createMany({ data: slotsData });
+          }
+        }
+
+        const rawRules = Array.isArray(n.autoRules) ? n.autoRules : [];
+        if (rawRules.length > 0) {
+          const seenRuleKeys = new Set<string>();
+          const rulesData = rawRules
+            .map((r: any, rIdx: number) => {
+              let ruleKey = String(r?.id || `rule-${rIdx}`);
+              if (seenRuleKeys.has(ruleKey)) ruleKey = `${ruleKey}-${rIdx}`;
+              seenRuleKeys.add(ruleKey);
+              const pid = r?.productId && validProductIds.has(String(r.productId)) ? String(r.productId) : null;
+              const catName = r?.categoryName ? String(r.categoryName).trim() : null;
+              const cid = catName ? categoryByName.get(catName.toLowerCase()) || null : null;
+              return {
+                nodeId: createdNode.id,
+                ruleKey,
+                whenCondition: String(r?.when || ''),
+                actionType: String(r?.action || 'send_product'),
+                productId: pid,
+                categoryId: cid,
+                categoryName: catName,
+                customInstruction: r?.customInstruction ? String(r.customInstruction) : null,
+                sortOrder: rIdx,
+              };
+            });
+          if (rulesData.length > 0) {
+            await tx.agentFlowAutoRule.createMany({ data: rulesData });
+          }
+        }
+
+        const mediaRows: any[] = [];
+        const seenMediaKeys = new Set<string>();
+        const pushMediaRow = (role: string, m: any, mIdx: number) => {
+          const baseKey = String(m?.id || `${role}-${mIdx}`);
+          const itemKey = seenMediaKeys.has(baseKey) ? `${baseKey}-${mIdx}` : baseKey;
+          seenMediaKeys.add(itemKey);
+          const rawUrl = m?.url || m?.dataUrl || null;
+          const cleanUrl = typeof rawUrl === 'string' && rawUrl.trim() ? rawUrl.trim() : null;
+          mediaRows.push({
+            nodeId: createdNode.id,
+            role,
+            itemKey,
+            kind: String(m?.kind || m?.type || 'text'),
+            text: m?.text ? String(m.text) : null,
+            url: cleanUrl,
+            name: m?.name ? String(m.name) : null,
+            mimeType: m?.mimeType ? String(m.mimeType) : null,
+            sizeLabel: m?.sizeLabel ? String(m.sizeLabel) : null,
+            durationSec: typeof m?.durationSec === 'number' ? Math.round(m.durationSec) : null,
+            sortOrder: mIdx,
+          });
+        };
+        if (Array.isArray(n.greetingItems)) {
+          n.greetingItems.forEach((gi: any, gIdx: number) => {
+            if (gi) pushMediaRow('greeting', gi, gIdx);
+          });
+        }
+        const attachList = Array.isArray(n.mediaAttachments) && n.mediaAttachments.length > 0
+          ? n.mediaAttachments
+          : Array.isArray(n.mediaItems)
+            ? n.mediaItems
+            : [];
+        attachList.forEach((mi: any, mIdx: number) => {
+          if (mi && typeof mi === 'object') {
+            pushMediaRow('attachment', mi, mIdx);
+          } else if (typeof mi === 'string' && mi.trim()) {
+            pushMediaRow('attachment', { name: mi.trim(), kind: 'image' }, mIdx);
+          }
+        });
+        if (mediaRows.length > 0) {
+          await tx.agentFlowMediaItem.createMany({ data: mediaRows });
+        }
+
+        const rawVariations = Array.isArray(n.checkoutVariations) ? n.checkoutVariations : [];
+        for (let vIdx = 0; vIdx < rawVariations.length; vIdx++) {
+          const v: any = rawVariations[vIdx];
+          if (!v) continue;
+          const createdVar = await tx.agentCheckoutVariation.create({
+            data: {
+              nodeId: createdNode.id,
+              variationKey: String(v.id || `var-${vIdx}`),
+              name: String(v.name || 'Principal'),
+              isSystem: Boolean(v.isSystem),
+              onlinePaymentEnabled: Boolean(v.onlinePaymentEnabled),
+              paymentTimeoutValue: Math.max(1, Number(v.paymentTimeoutValue ?? 1) || 1),
+              paymentTimeoutUnit: String(v.paymentTimeoutUnit || 'Días'),
+              orderSummaryTemplate: v.orderSummaryTemplate ? String(v.orderSummaryTemplate) : null,
+              responseExample: v.responseExample ? String(v.responseExample) : null,
+              sortOrder: vIdx,
+            },
+            select: { id: true },
+          });
+          const deliveryIds = Array.isArray(v.assignedDeliveryIds)
+            ? v.assignedDeliveryIds
+                .map(String)
+                .map((rawId: string) => (rawId.includes('::') ? rawId.split('::').pop()! : rawId))
+                .filter((id: string) => validDeliveryIds.has(id))
+            : [];
+          if (deliveryIds.length > 0) {
+            await tx.agentCheckoutVariationDelivery.createMany({
+              data: deliveryIds.map((deliveryTypeId: string) => ({
+                variationId: createdVar.id,
+                deliveryTypeId,
+              })),
+              skipDuplicates: true,
+            });
+          }
+        }
+      }
+
+      if (rawEdges.length > 0) {
+        const seenEdgeKeys = new Set<string>();
+        const edgesData = rawEdges
+          .map((e: any, idx: number) => {
+            if (!e) return null;
+            let edgeKey = String(e.id || `edge-${idx}`);
+            if (seenEdgeKeys.has(edgeKey)) edgeKey = `${edgeKey}-${idx}`;
+            seenEdgeKeys.add(edgeKey);
+            const fromNodeKey = String(e.from || e.source || '');
+            const toNodeKey = String(e.to || e.target || '');
+            return {
+              storeId,
+              isPublished,
+              edgeKey,
+              fromNodeKey,
+              toNodeKey,
+              fromNodeId: nodeKeyToDbId.get(fromNodeKey) || null,
+              toNodeId: nodeKeyToDbId.get(toNodeKey) || null,
+              condition: String(e.condition ?? e.label ?? ''),
+              description: String(e.description ?? ''),
+              conditionType: String(e.uiConditionType || e.conditionType || 'ai_conversation'),
+              autoSkipMatch: String(e.autoSkipMatch || 'all'),
+              isActive: e.isActive !== false,
+              structuredRulesJson: Array.isArray(e.structuredRules) ? e.structuredRules : null,
+              autoSkipRulesJson: Array.isArray(e.autoSkipRules) ? e.autoSkipRules : null,
+              sortOrder: idx,
+            };
+          })
+          .filter(Boolean);
+        if (edgesData.length > 0) {
+          await tx.agentFlowEdge.createMany({ data: edgesData });
+        }
+      }
+    });
+  } catch (err: any) {
+    console.warn('[Chatbot Repo] Error sincronizando tablas normalizadas de flujos:', err?.message || err);
+  }
+}
+
+async function hydrateFlowsFromNormalizedTables(
+  prisma: PrismaClient,
+  storeId: string,
+  isPublished: boolean
+): Promise<{ nodes: any[]; edges: any[] } | null> {
+  if (!useDb() || typeof (prisma as any)?.agentFlowNode?.findMany !== 'function') return null;
+  try {
+    const [dbNodes, dbEdges] = await Promise.all([
+      (prisma as any).agentFlowNode.findMany({
+        where: { storeId, isPublished },
+        orderBy: { sortOrder: 'asc' },
+        include: {
+          dataSlots: { orderBy: { sortOrder: 'asc' } },
+          autoRules: { orderBy: { sortOrder: 'asc' } },
+          mediaItems: { orderBy: { sortOrder: 'asc' } },
+          checkoutVariations: {
+            orderBy: { sortOrder: 'asc' },
+            include: {
+              deliveries: {
+                include: {
+                  deliveryType: { select: { id: true, zoneId: true } },
+                },
+              },
+            },
+          },
+        },
+      }),
+      (prisma as any).agentFlowEdge.findMany({
+        where: { storeId, isPublished },
+        orderBy: { sortOrder: 'asc' },
+      }),
+    ]);
+
+    if (!Array.isArray(dbNodes) || dbNodes.length === 0) return null;
+
+    const nodes = dbNodes.map((n: any) => {
+      const greetingItems = (n.mediaItems || [])
+        .filter((m: any) => m.role === 'greeting')
+        .map((m: any) => ({
+          id: m.itemKey,
+          kind: m.kind,
+          ...(m.text !== null ? { text: m.text } : {}),
+          ...(m.url !== null ? { url: m.url, ...(String(m.url).startsWith('data:') ? { dataUrl: m.url } : {}) } : {}),
+          ...(m.name !== null ? { name: m.name } : {}),
+          ...(m.mimeType !== null ? { mimeType: m.mimeType } : {}),
+          ...(m.durationSec !== null ? { durationSec: m.durationSec } : {}),
+        }));
+      const mediaAttachments = (n.mediaItems || [])
+        .filter((m: any) => m.role !== 'greeting')
+        .map((m: any) => ({
+          id: m.itemKey,
+          kind: m.kind,
+          name: m.name || 'Archivo',
+          ...(m.url !== null ? { url: m.url, ...(String(m.url).startsWith('data:') ? { dataUrl: m.url } : {}) } : {}),
+          ...(m.mimeType !== null ? { mimeType: m.mimeType } : {}),
+          ...(m.sizeLabel !== null ? { sizeLabel: m.sizeLabel } : {}),
+          ...(m.durationSec !== null ? { durationSec: m.durationSec } : {}),
+        }));
+      return {
+        id: n.nodeKey,
+        kind: n.kind === 'saludo' ? 'greeting' : n.kind === 'derivacion' ? 'handoff' : n.kind,
+        uiKind: n.kind,
+        ...(n.presetKey ? { presetKey: n.presetKey } : {}),
+        title: n.title,
+        subtitle: n.subtitle,
+        categoryBadge: n.categoryBadge,
+        iconKind: n.iconKind,
+        isActive: n.isActive,
+        active: n.isActive,
+        accessibleFromAnywhere: n.accessibleFromAnywhere,
+        ...(n.accessibleCondition ? { accessibleCondition: n.accessibleCondition } : {}),
+        prompt: n.prompt,
+        stepsInstructions: n.stepsInstructions,
+        additionalInstructions: n.additionalInstructions,
+        sendMode: n.sendMode,
+        greetingSendMode: n.greetingSendMode,
+        ...(n.greetingFallbackMessage !== null ? { greetingFallbackMessage: n.greetingFallbackMessage } : {}),
+        ...(greetingItems.length > 0 ? { greetingItems } : {}),
+        askSlotsMode: n.askSlotsMode,
+        productPresentation: {
+          presentationMode: n.presentationMode,
+          photoCaptionMode: n.photoCaptionMode,
+          minPhotos: n.minPhotos,
+          maxPhotos: n.maxPhotos,
+        },
+        ...(n.activeCheckoutVariationId ? { activeCheckoutVariationId: n.activeCheckoutVariationId } : {}),
+        x: n.posX,
+        y: n.posY,
+        position: { x: n.posX, y: n.posY },
+        ...(n.orderCreationPosX !== null && n.orderCreationPosY !== null
+          ? { orderCreationPosition: { x: n.orderCreationPosX, y: n.orderCreationPosY } }
+          : {}),
+        messages: Array.isArray(n.messages) ? n.messages : [],
+        dataSlots: (n.dataSlots || []).map((s: any) => ({
+          id: s.slotKey,
+          name: s.name,
+          type:
+            s.slotType === 'Número'
+              ? 'number'
+              : s.slotType === 'Lista de opciones'
+                ? 'select'
+                : s.slotType === 'Email' || s.slotType === 'Correo'
+                  ? 'email'
+                  : s.slotType === 'Teléfono'
+                    ? 'phone'
+                    : s.slotType === 'Dirección'
+                      ? 'address'
+                      : s.slotType === 'Producto'
+                        ? 'product'
+                        : s.slotType === 'Fecha'
+                          ? 'date'
+                          : s.slotType === 'Pago'
+                            ? 'payment'
+                            : 'text',
+          required: s.required,
+          description: s.description,
+          ...(Array.isArray(s.options) && s.options.length > 0 ? { options: s.options } : {}),
+        })),
+        structuredSlots: (n.dataSlots || []).map((s: any) => ({
+          id: s.slotKey,
+          name: s.name,
+          type: s.slotType,
+          required: s.required,
+          description: s.description,
+          ...(Array.isArray(s.options) && s.options.length > 0 ? { options: s.options } : {}),
+        })),
+        uiDataSlots: (n.dataSlots || []).map((s: any) => s.name),
+        autoRules: (n.autoRules || []).map((r: any) => ({
+          id: r.ruleKey,
+          when: r.whenCondition,
+          action: r.actionType,
+          ...(r.productId ? { productId: r.productId } : {}),
+          ...(r.categoryName ? { categoryName: r.categoryName } : {}),
+          ...(r.customInstruction ? { customInstruction: r.customInstruction } : {}),
+        })),
+        ...(mediaAttachments.length > 0
+          ? {
+              mediaAttachments,
+              uiMediaItems: mediaAttachments.map((m: any) => m.name),
+            }
+          : {}),
+        ...(Array.isArray(n.checkoutVariations) && n.checkoutVariations.length > 0
+          ? {
+              checkoutVariations: n.checkoutVariations.map((v: any) => ({
+                id: v.variationKey,
+                name: v.name,
+                isSystem: v.isSystem,
+                assignedDeliveryIds: (v.deliveries || []).map((d: any) =>
+                  d.deliveryType?.zoneId
+                    ? `${d.deliveryType.zoneId}::${d.deliveryTypeId}`
+                    : d.deliveryTypeId
+                ),
+                onlinePaymentEnabled: v.onlinePaymentEnabled,
+                paymentTimeoutValue: v.paymentTimeoutValue,
+                paymentTimeoutUnit: v.paymentTimeoutUnit,
+                ...(v.orderSummaryTemplate ? { orderSummaryTemplate: v.orderSummaryTemplate } : {}),
+                ...(v.responseExample ? { responseExample: v.responseExample } : {}),
+              })),
+            }
+          : {}),
+      };
+    });
+
+    const edges = (dbEdges || []).map((e: any) => ({
+      id: e.edgeKey,
+      from: e.fromNodeKey,
+      to: e.toNodeKey,
+      source: e.fromNodeKey,
+      target: e.toNodeKey,
+      condition: e.condition,
+      label: e.condition || 'Cuando corresponda',
+      ...(e.description ? { description: e.description } : {}),
+      uiConditionType: e.conditionType,
+      conditionType: e.conditionType,
+      autoSkipMatch: e.autoSkipMatch,
+      isActive: e.isActive !== false,
+      ...(e.structuredRulesJson ? { structuredRules: e.structuredRulesJson } : {}),
+      ...(e.autoSkipRulesJson ? { autoSkipRules: e.autoSkipRulesJson } : {}),
+    }));
+
+    return { nodes, edges };
+  } catch {
+    return null;
+  }
+}
+
 export function getCachedAgentConfigFast(storeId: string): AgentConfigBundle | null {
   return memAgentConfigByStore.get(storeId) || null;
 }
@@ -2352,11 +2807,49 @@ export async function getAgentConfigForStore(
     try {
       const row = await (prisma as any).chatbotAgentConfig.findUnique({
         where: { storeId },
-        select: { draftJson: true, publishedJson: true, publishedAt: true },
+        select: {
+          draftJson: true,
+          publishedJson: true,
+          publishedAt: true,
+          canvasMode: true,
+          copilotAutoApply: true,
+          copilotAutoApplyExpiresAt: true,
+          textRulesOverride: true,
+        },
       });
       if (row) {
+        const draftObj: Record<string, any> =
+          row.draftJson && typeof row.draftJson === 'object' ? { ...row.draftJson } : {};
+        const expiresIso =
+          row.copilotAutoApplyExpiresAt instanceof Date
+            ? row.copilotAutoApplyExpiresAt.toISOString()
+            : typeof row.copilotAutoApplyExpiresAt === 'string'
+              ? row.copilotAutoApplyExpiresAt
+              : null;
+        const isNotExpired = !expiresIso || Date.parse(expiresIso) > Date.now();
+        const effectiveAutoApply = Boolean(row.copilotAutoApply) && isNotExpired;
+
+        let flowData =
+          draftObj.flows && typeof draftObj.flows === 'object' ? { ...draftObj.flows } : {};
+        if (!Array.isArray(flowData.nodes) || flowData.nodes.length === 0) {
+          const relationalDraft = await hydrateFlowsFromNormalizedTables(prisma, storeId, false);
+          if (relationalDraft) {
+            flowData = { ...flowData, ...relationalDraft };
+          }
+        }
+        flowData = {
+          ...flowData,
+          ...(row.canvasMode ? { canvasMode: row.canvasMode, mode: row.canvasMode } : {}),
+          ...(typeof row.textRulesOverride === 'string'
+            ? { textRulesOverride: row.textRulesOverride }
+            : {}),
+          copilotAutoApply: effectiveAutoApply,
+          copilotAutoApplyExpiresAt: effectiveAutoApply ? expiresIso : null,
+        };
+
         const combined = {
-          ...(row.draftJson && typeof row.draftJson === 'object' ? row.draftJson : {}),
+          ...draftObj,
+          flows: flowData,
           ...(row.publishedJson ? { publishedSnapshot: row.publishedJson } : {}),
         };
         const normalized = sanitizeAgentConfigBundle(combined, storeName);
@@ -2423,10 +2916,32 @@ export async function saveAgentConfigForStore(
   const cur = await getAgentConfigForStore(prisma, storeId, storeName);
   const patch = params.patch || {};
 
+  // Compute 24h auto-apply expiration when toggled from patch.flows
+  let nextFlowsPatch = patch.flows ? { ...cur.flows, ...patch.flows } : cur.flows;
+  if (patch.flows && typeof patch.flows.copilotAutoApply === 'boolean') {
+    if (patch.flows.copilotAutoApply) {
+      const existingExp = patch.flows.copilotAutoApplyExpiresAt || cur.flows.copilotAutoApplyExpiresAt;
+      const validExisting = existingExp && Date.parse(existingExp) > Date.now();
+      nextFlowsPatch = {
+        ...nextFlowsPatch,
+        copilotAutoApply: true,
+        copilotAutoApplyExpiresAt: validExisting
+          ? existingExp
+          : new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      };
+    } else {
+      nextFlowsPatch = {
+        ...nextFlowsPatch,
+        copilotAutoApply: false,
+        copilotAutoApplyExpiresAt: null,
+      };
+    }
+  }
+
   const mergedRaw: Record<string, any> = {
     personality: patch.personality ? { ...cur.personality, ...patch.personality } : cur.personality,
     messages: patch.messages ? { ...cur.messages, ...patch.messages } : cur.messages,
-    flows: patch.flows ? { ...cur.flows, ...patch.flows } : cur.flows,
+    flows: nextFlowsPatch,
     reminders: patch.reminders ? { ...cur.reminders, ...patch.reminders } : cur.reminders,
     faqs: Array.isArray(patch.faqs) ? patch.faqs : cur.faqs,
     visualCatalog: patch.visualCatalog
@@ -2502,6 +3017,17 @@ export async function saveAgentConfigForStore(
         : params.publish
           ? new Date()
           : null;
+    const persistedCanvasMode = String(bundle.flows.mode || bundle.flows.canvasMode || 'flujo');
+    const persistedAutoApply = Boolean(bundle.flows.copilotAutoApply);
+    const persistedAutoApplyExpiresAt =
+      persistedAutoApply && bundle.flows.copilotAutoApplyExpiresAt
+        ? new Date(bundle.flows.copilotAutoApplyExpiresAt)
+        : null;
+
+    const persistedTextRulesOverride =
+      typeof bundle.flows.textRulesOverride === 'string'
+        ? bundle.flows.textRulesOverride
+        : null;
 
     if (typeof (prisma as any)?.chatbotAgentConfig?.upsert === 'function') {
       try {
@@ -2510,17 +3036,32 @@ export async function saveAgentConfigForStore(
           create: {
             storeId,
             draftJson: draftOnly as any,
+            canvasMode: persistedCanvasMode,
+            copilotAutoApply: persistedAutoApply,
+            copilotAutoApplyExpiresAt: persistedAutoApplyExpiresAt,
+            textRulesOverride: persistedTextRulesOverride,
             ...(pubJsonObj ? { publishedJson: pubJsonObj as any } : {}),
             ...(pubAtDate ? { publishedAt: pubAtDate } : {}),
           },
           update: {
             draftJson: draftOnly as any,
+            canvasMode: persistedCanvasMode,
+            copilotAutoApply: persistedAutoApply,
+            copilotAutoApplyExpiresAt: persistedAutoApplyExpiresAt,
+            textRulesOverride: persistedTextRulesOverride,
             ...(pubJsonObj ? { publishedJson: pubJsonObj as any } : {}),
             ...(pubAtDate ? { publishedAt: pubAtDate } : {}),
           },
         });
       } catch (err: any) {
         console.warn('[Chatbot Repo] Error persistiendo chatbot_agent_configs:', err?.message || err);
+      }
+    }
+
+    if (patch.flows || params.publish) {
+      await syncNormalizedAgentFlowsToDb(prisma, storeId, bundle.flows, false);
+      if (params.publish && pubJsonObj) {
+        await syncNormalizedAgentFlowsToDb(prisma, storeId, pubJsonObj.flows, true);
       }
     }
 
@@ -2553,6 +3094,183 @@ export async function saveAgentConfigForStore(
   }
 
   return bundle;
+}
+
+export async function listCopilotSessionsForStore(
+  prisma: PrismaClient,
+  storeId: string
+) {
+  if (!useDb() || typeof (prisma as any)?.agentCopilotSession?.findMany !== 'function') {
+    return [];
+  }
+  const rows = await (prisma as any).agentCopilotSession.findMany({
+    where: { storeId },
+    orderBy: { updatedAt: 'desc' },
+    take: 25,
+    include: {
+      messages: {
+        orderBy: { createdAt: 'asc' },
+      },
+    },
+  });
+  return (rows || []).map((s: any) => ({
+    id: String(s.id),
+    title: String(s.title || 'Conversación actual'),
+    updatedAt: s.updatedAt instanceof Date ? s.updatedAt.toISOString() : String(s.updatedAt),
+    messages: (s.messages || []).map((m: any) => ({
+      id: String(m.id),
+      role: m.role === 'maya' ? 'maya' : 'user',
+      text: String(m.text || ''),
+      time: String(m.timeLabel || ''),
+      ...(m.isError ? { isError: true } : {}),
+      ...(m.appliedSummary ? { appliedSummary: String(m.appliedSummary) } : {}),
+      ...(Array.isArray(m.pendingOperationsJson) ? { pendingOperations: m.pendingOperationsJson } : {}),
+      ...(Array.isArray(m.suggestedProductIds) && m.suggestedProductIds.length > 0
+        ? { suggestedProductIds: m.suggestedProductIds.map(String) }
+        : {}),
+    })),
+  }));
+}
+
+export async function createCopilotSessionForStore(
+  prisma: PrismaClient,
+  storeId: string,
+  title = 'Nueva conversación'
+) {
+  if (!useDb() || typeof (prisma as any)?.agentCopilotSession?.create !== 'function') {
+    return {
+      id: `session-${Date.now()}`,
+      title,
+      updatedAt: new Date().toISOString(),
+      messages: [],
+    };
+  }
+  const created = await (prisma as any).agentCopilotSession.create({
+    data: {
+      storeId,
+      title: String(title || 'Nueva conversación').slice(0, 80),
+    },
+  });
+  return {
+    id: String(created.id),
+    title: String(created.title),
+    updatedAt: created.updatedAt instanceof Date ? created.updatedAt.toISOString() : String(created.updatedAt),
+    messages: [],
+  };
+}
+
+export async function appendCopilotMessageForStore(
+  prisma: PrismaClient,
+  storeId: string,
+  sessionId: string,
+  msg: {
+    role: 'user' | 'maya';
+    text: string;
+    timeLabel?: string;
+    isError?: boolean;
+    appliedSummary?: string | null;
+    pendingOperations?: any[] | null;
+    suggestedProductIds?: string[];
+  }
+) {
+  if (!useDb() || typeof (prisma as any)?.agentCopilotSession?.findFirst !== 'function') {
+    return null;
+  }
+  let session = await (prisma as any).agentCopilotSession.findFirst({
+    where: { id: sessionId, storeId },
+    select: { id: true, title: true },
+  });
+  if (!session) {
+    session = await (prisma as any).agentCopilotSession.create({
+      data: {
+        storeId,
+        title: msg.role === 'user' ? msg.text.slice(0, 48) : 'Conversación actual',
+      },
+      select: { id: true, title: true },
+    });
+  }
+  const createdMsg = await (prisma as any).agentCopilotMessage.create({
+    data: {
+      sessionId: session.id,
+      role: msg.role,
+      text: msg.text,
+      timeLabel: msg.timeLabel || '',
+      isError: Boolean(msg.isError),
+      appliedSummary: msg.appliedSummary || null,
+      pendingOperationsJson: Array.isArray(msg.pendingOperations) ? msg.pendingOperations : null,
+      suggestedProductIds: Array.isArray(msg.suggestedProductIds) ? msg.suggestedProductIds.map(String) : [],
+    },
+  });
+  const shouldUpdateTitle =
+    msg.role === 'user' &&
+    (session.title === 'Conversación actual' || session.title === 'Nueva conversación');
+  await (prisma as any).agentCopilotSession.update({
+    where: { id: session.id },
+    data: {
+      updatedAt: new Date(),
+      ...(shouldUpdateTitle ? { title: msg.text.trim().slice(0, 48) || session.title } : {}),
+    },
+  });
+  return {
+    sessionId: session.id,
+    messageId: String(createdMsg.id),
+  };
+}
+
+export async function markCopilotMessageAppliedForStore(
+  prisma: PrismaClient,
+  storeId: string,
+  sessionId: string,
+  messageId: string,
+  appliedSummary: string
+): Promise<boolean> {
+  if (!useDb() || typeof (prisma as any)?.agentCopilotMessage?.findFirst !== 'function') {
+    return false;
+  }
+  const found = await (prisma as any).agentCopilotMessage.findFirst({
+    where: {
+      id: messageId,
+      sessionId,
+      session: { storeId },
+    },
+    select: { id: true },
+  });
+  if (!found) return false;
+  await (prisma as any).agentCopilotMessage.update({
+    where: { id: found.id },
+    data: {
+      appliedSummary: String(appliedSummary || 'Aplicado al flujo'),
+      pendingOperationsJson: null,
+    },
+  });
+  return true;
+}
+
+export async function updateCopilotAuthorizationForStore(
+  prisma: PrismaClient,
+  storeId: string,
+  enabled: boolean,
+  storeName = 'Tu Tienda'
+): Promise<{ copilotAutoApply: boolean; copilotAutoApplyExpiresAt: string | null }> {
+  const expiresAt = enabled
+    ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+    : null;
+  const cur = await getAgentConfigForStore(prisma, storeId, storeName);
+  await saveAgentConfigForStore(prisma, storeId, {
+    storeName,
+    patch: {
+      flows: {
+        ...cur.flows,
+        copilotAutoApply: Boolean(enabled),
+        copilotAutoApplyExpiresAt: expiresAt,
+      },
+    },
+    publish: false,
+  });
+  return {
+    copilotAutoApply: Boolean(enabled),
+    copilotAutoApplyExpiresAt: expiresAt,
+  };
 }
 
 export async function listAgentConfigVersionsForStore(

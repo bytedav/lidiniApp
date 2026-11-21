@@ -48,6 +48,7 @@ export interface ConversationCartState {
   activeNodeId?: string;
   visitedNodeIds?: string[];
   collectedData?: Record<string, string>;
+  usedTools?: string[];
   checkout: {
     customerName?: string;
     paymentMethod?: string;
@@ -130,6 +131,7 @@ export function createEmptyCartState(): ConversationCartState {
     activeNodeId: 'saludo',
     visitedNodeIds: [],
     collectedData: {},
+    usedTools: [],
     checkout: {
       additionalFields: {},
       skippedFieldIds: [],
@@ -152,6 +154,9 @@ export function normalizeCartState(raw: any): ConversationCartState {
       : [],
     collectedData:
       raw.collectedData && typeof raw.collectedData === 'object' ? { ...raw.collectedData } : {},
+    usedTools: Array.isArray(raw.usedTools)
+      ? raw.usedTools.filter((x: unknown): x is string => typeof x === 'string')
+      : [],
     checkout: {
       customerName: raw.checkout?.customerName || undefined,
       paymentMethod: raw.checkout?.paymentMethod || undefined,
@@ -346,11 +351,18 @@ interface ChatbotCheckoutField {
   clientNote?: string;
 }
 
-function getCanonicalPaymentLabels(ctx: ChatbotStoreContext): string[] {
+function getCanonicalPaymentLabels(
+  ctx: ChatbotStoreContext,
+  allowOnlineOverride?: boolean
+): string[] {
   const manual = (ctx.paymentConfig?.manualMethods || [])
     .map((m) => m.name.trim())
     .filter(Boolean);
-  if (ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) {
+  const onlineAllowed =
+    allowOnlineOverride !== undefined
+      ? allowOnlineOverride && Boolean(ctx.paymentConfig?.mercadoPagoConnected)
+      : Boolean(ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected);
+  if (onlineAllowed) {
     if (!manual.some((n) => n.toLowerCase().includes('mercado pago'))) {
       manual.push('Mercado Pago');
     }
@@ -361,12 +373,13 @@ function getCanonicalPaymentLabels(ctx: ChatbotStoreContext): string[] {
 function getCanonicalDeliveryOptions(ctx: ChatbotStoreContext) {
   const flat: Array<{
     optionLabel: string;
+    zoneId: string;
     zoneName: string;
     dt: ChatbotStoreContext['shippingZones'][number]['deliveryTypes'][number];
   }> = [];
   for (const z of ctx.shippingZones || []) {
     for (const dt of z.deliveryTypes || []) {
-      flat.push({ optionLabel: dt.label, zoneName: z.name, dt });
+      flat.push({ optionLabel: dt.label, zoneId: z.id, zoneName: z.name, dt });
     }
   }
   const counts = new Map<string, number>();
@@ -714,6 +727,42 @@ const EXTRA_REQUIRED_FIELD_MAP: Record<string, { id: string; label: string }> = 
   agencia_recojo: { id: 'cf_extra_agencia', label: 'Agencia / Sede de recojo' },
 };
 
+function resolveActiveCheckoutVariation(
+  state: ConversationCartState,
+  ctx: ChatbotStoreContext
+) {
+  const nodes = (ctx.agentConfig?.flows?.nodes || []).filter(isFlowNodeActive);
+  const checkoutNode = nodes.find((n) => {
+    const t = String(n.title || '').toLowerCase();
+    return (
+      n.presetKey === 'carrito' ||
+      n.id.startsWith('carrito-') ||
+      n.id === 'carrito_checkout' ||
+      t.includes('carrito') ||
+      t.includes('checkout')
+    );
+  });
+  const vars = checkoutNode?.checkoutVariations || [];
+  if (vars.length === 0) return null;
+
+  const matchedDeliv = findMatchedDeliveryOption(state.checkout.deliveryMethod, ctx);
+  if (matchedDeliv) {
+    const compId = `${matchedDeliv.zoneId}::${matchedDeliv.dt.id}`;
+    const byAssigned = vars.find((v) =>
+      (v.assignedDeliveryIds || []).some(
+        (id) => id === compId || id === matchedDeliv.dt.id || id.endsWith(`::${matchedDeliv.dt.id}`)
+      )
+    );
+    if (byAssigned) return byAssigned;
+  }
+
+  return (
+    vars.find((v) => v.id === checkoutNode?.activeCheckoutVariationId) ||
+    vars[0] ||
+    null
+  );
+}
+
 function getOrderedCheckoutFields(
   state: ConversationCartState,
   ctx: ChatbotStoreContext
@@ -728,8 +777,12 @@ function getOrderedCheckoutFields(
     deliveryNorm.includes('local') ||
     deliveryNorm.includes('tienda');
 
+  const activeVar = resolveActiveCheckoutVariation(state, ctx);
   const deliveryOptions = getCanonicalDeliveryOptions(ctx);
-  const paymentOptions = getCanonicalPaymentLabels(ctx);
+  const paymentOptions = getCanonicalPaymentLabels(
+    ctx,
+    activeVar ? Boolean(activeVar.onlinePaymentEnabled) : undefined
+  );
 
   const fields: ChatbotCheckoutField[] = [
     {
@@ -905,7 +958,60 @@ function formatCheckoutFieldQuestion(field: ChatbotCheckoutField, ctx: ChatbotSt
 
 function buildOrderSummaryMessage(state: ConversationCartState, ctx: ChatbotStoreContext): string {
   const totals = computeCartTotals(state, ctx);
-  const lines: string[] = ['📋 *Resumen de tu pedido:*', formatCartItemsSummary(state, ctx)];
+  const activeVar = resolveActiveCheckoutVariation(state, ctx);
+  const validityLabel =
+    activeVar?.paymentTimeoutValue && activeVar.paymentTimeoutValue > 0
+      ? `Válida por ${activeVar.paymentTimeoutValue} ${String(activeVar.paymentTimeoutUnit || 'Horas').toLowerCase()}`
+      : '';
+  const itemsText = formatCartItemsSummary(state, ctx);
+  const totalFormatted = formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals);
+  const contactText = state.checkout.customerName || 'Cliente';
+  const addressText = totals.isPickup
+    ? 'Recojo en tienda'
+    : state.checkout.shippingAddress || 'Por confirmar';
+  const shippingText = totals.shippingLabel || (totals.isPickup ? 'Gratis' : 'Por confirmar');
+  const modalityText = state.checkout.deliveryMethod || 'Por confirmar';
+  const paymentText = state.checkout.paymentMethod || 'Por confirmar';
+
+  if (activeVar?.orderSummaryTemplate && activeVar.orderSummaryTemplate.trim()) {
+    let rendered = activeVar.orderSummaryTemplate
+      .replace(/\{\{productos\}\}/gi, itemsText)
+      .replace(/\{\{modalidad\}\}/gi, modalityText)
+      .replace(/\{\{envio\}\}/gi, shippingText)
+      .replace(/\{\{subtotal\}\}/gi, formatMoney(totals.subtotal, ctx.currencySymbol, ctx.hideDecimals))
+      .replace(/\{\{descuento\}\}/gi, formatMoney(totals.discount || 0, ctx.currencySymbol, ctx.hideDecimals))
+      .replace(/\{\{total\}\}/gi, totalFormatted)
+      .replace(/\{\{contacto\}\}/gi, contactText)
+      .replace(/\{\{direccion\}\}/gi, addressText)
+      .replace(/\{\{metodo_pago\}\}/gi, paymentText)
+      .replace(/\{\{validez\}\}/gi, validityLabel);
+
+    const extraNotes: string[] = [];
+    if (totals.appliedPromotion && !activeVar.orderSummaryTemplate.includes('{{descuento}}')) {
+      if (totals.discount > 0) {
+        extraNotes.push(
+          `🎟️ ${totals.appliedPromotion.name}: -${formatMoney(totals.discount, ctx.currencySymbol, ctx.hideDecimals)}`
+        );
+      } else if (totals.appliedPromotion.giftDescription) {
+        extraNotes.push(`🎁 Regalo incluido (${totals.appliedPromotion.name}): ${totals.appliedPromotion.giftDescription}`);
+      } else if (totals.appliedPromotion.freeShipping) {
+        extraNotes.push(`🚚 Promoción aplicada (${totals.appliedPromotion.name}): Envío gratis`);
+      }
+    }
+    if (state.checkout.notes) extraNotes.push(`Aclaraciones: ${state.checkout.notes}`);
+    if (state.checkout.additionalFields) {
+      for (const [k, v] of Object.entries(state.checkout.additionalFields)) {
+        if (v) extraNotes.push(`${k}: ${v}`);
+      }
+    }
+    if (validityLabel && !activeVar.orderSummaryTemplate.includes('{{validez}}')) {
+      extraNotes.push(`⏳ ${validityLabel}`);
+    }
+    const suffix = extraNotes.length > 0 ? `\n${extraNotes.join('\n')}` : '';
+    return `${rendered.trim()}${suffix}\n\n¿Confirmas el pedido? Responde *sí* para confirmarlo, o dime qué quieres cambiar.`;
+  }
+
+  const lines: string[] = ['📋 *Resumen de tu pedido:*', itemsText];
 
   if (totals.appliedPromotion) {
     if (totals.discount > 0) {
@@ -945,7 +1051,10 @@ function buildOrderSummaryMessage(state: ConversationCartState, ctx: ChatbotStor
     }
   }
 
-  lines.push(`💰 *Total: ${formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals)}*`);
+  lines.push(`💰 *Total: ${totalFormatted}*`);
+  if (validityLabel) {
+    lines.push(`⏳ ${validityLabel}`);
+  }
   lines.push('');
   lines.push('¿Confirmas el pedido? Responde *sí* para confirmarlo, o dime qué quieres cambiar.');
   return lines.join('\n');
@@ -1414,12 +1523,21 @@ function evaluateEdgeRules(
     }
   }
 
+  let hasEvalBool = false;
   if (autoRules.length > 0) {
     const sourceNode = (ctx.agentConfig?.flows?.nodes || []).find(
       (n) => n.id === (edge.source || edge.from)
     );
-    const requiredSlots = (sourceNode?.dataSlots || []).filter((s: any) => s?.required);
+    const allNodeSlots =
+      Array.isArray((sourceNode as any)?.structuredSlots) && (sourceNode as any).structuredSlots.length > 0
+        ? (sourceNode as any).structuredSlots
+        : sourceNode?.dataSlots || [];
+    const requiredSlots = allNodeSlots.filter((s: any) => s?.required);
     const collected = state.collectedData || {};
+    const usedToolsSet = new Set((state.usedTools || []).map((t) => (
+      t === 'search_products' ? 'search_product' : t === 'send_media' ? 'send_multimedia_links' : t
+    )));
+
     const autoResults = autoRules.map((ar) => {
       if (ar.kind === 'required_fields_filled') {
         const filled =
@@ -1439,13 +1557,18 @@ function evaluateEdgeRules(
           t === 'search_products' ? 'search_product' : t === 'send_media' ? 'send_multimedia_links' : t
         );
         const toolLabel = normalizedTools.join(', ');
-        formatted.push(`Herramientas (${toolLabel}) [EVALUAR]`);
-        return null;
+        const matched =
+          edge.autoSkipMatch === 'any'
+            ? normalizedTools.some((t) => usedToolsSet.has(t))
+            : normalizedTools.every((t) => usedToolsSet.has(t));
+        formatted.push(`Herramientas (${toolLabel}) [${matched ? 'CUMPLIDA' : 'PENDIENTE'}]`);
+        return matched;
       }
       return null;
     });
     const evalBools = autoResults.filter((v): v is boolean => typeof v === 'boolean');
     if (evalBools.length > 0) {
+      hasEvalBool = true;
       const autoPass =
         edge.autoSkipMatch === 'any' ? evalBools.some(Boolean) : evalBools.every(Boolean);
       if (!autoPass) allPassed = false;
@@ -1454,7 +1577,7 @@ function evaluateEdgeRules(
 
   return {
     summary: formatted.join('; '),
-    satisfied: sRules.length > 0 ? allPassed : null,
+    satisfied: sRules.length > 0 || hasEvalBool ? allPassed : null,
   };
 }
 
@@ -1658,10 +1781,11 @@ async function classifyWithAi(
     }
     if (Array.isArray(node.checkoutVariations) && node.checkoutVariations.length > 0) {
       const activeVar =
+        resolveActiveCheckoutVariation(state, ctx) ||
         node.checkoutVariations.find((v) => v.id === node.activeCheckoutVariationId) ||
         node.checkoutVariations[0];
       if (activeVar?.responseExample?.trim()) {
-        parts.push(`Ejemplo de respuesta checkout: "${activeVar.responseExample.trim()}"`);
+        parts.push(`Ejemplo de respuesta checkout (${activeVar.name}): "${activeVar.responseExample.trim()}"`);
       }
     }
     if (Array.isArray(node.messages) && node.messages.length > 0) {
@@ -1673,11 +1797,13 @@ async function classifyWithAi(
       }
     }
     const rawSlots =
-      Array.isArray(node.dataSlots) && node.dataSlots.length > 0
-        ? node.dataSlots
-        : Array.isArray(node.uiDataSlots)
-          ? node.uiDataSlots
-          : [];
+      Array.isArray((node as any).structuredSlots) && (node as any).structuredSlots.length > 0
+        ? (node as any).structuredSlots
+        : Array.isArray(node.dataSlots) && node.dataSlots.length > 0
+          ? node.dataSlots
+          : Array.isArray(node.uiDataSlots)
+            ? node.uiDataSlots
+            : [];
     if (rawSlots.length > 0) {
       const missingSlots: string[] = [];
       const filledSlots: string[] = [];
@@ -1688,7 +1814,11 @@ async function classifyWithAi(
         if (matchedKey && collectedEntries[matchedKey]) {
           filledSlots.push(`${sName}="${collectedEntries[matchedKey]}"`);
         } else {
-          missingSlots.push(`${sName}${typeof s === 'object' && s?.required ? '*' : ''}`);
+          const optsHint =
+            typeof s === 'object' && Array.isArray(s?.options) && s.options.length > 0
+              ? ` [opciones: ${s.options.join(', ')}]`
+              : '';
+          missingSlots.push(`${sName}${typeof s === 'object' && s?.required ? '*' : ''}${optsHint}`);
         }
       }
       if (filledSlots.length > 0) {
@@ -2493,7 +2623,7 @@ function buildOrderStatusLookupReply(
   return { text: '', escalate: true };
 }
 
-export async function runChatbotAiTurn(params: {
+async function runChatbotAiTurnCore(params: {
   message: string;
   customerPhone: string;
   customerName?: string | null;
@@ -2601,6 +2731,9 @@ export async function runChatbotAiTurn(params: {
   const candidateFlowEdges = (ctx.agentConfig?.flows?.edges || []).filter((e) => {
     const from = e.source || e.from || '';
     const to = e.target || e.to || '';
+    if (to === '__end__') {
+      return from === currentFlowId;
+    }
     const targetNode = activeFlowNodes.find((n) => n.id === to);
     if (!targetNode) return false;
     return (
@@ -2611,16 +2744,19 @@ export async function runChatbotAiTurn(params: {
   });
   for (const edge of candidateFlowEdges) {
     const sRules = Array.isArray(edge.structuredRules) ? edge.structuredRules : [];
-    if (sRules.length > 0 && evaluateEdgeRules(edge, state, ctx, text).satisfied === true) {
+    const aRules = Array.isArray(edge.autoSkipRules) ? edge.autoSkipRules : [];
+    if ((sRules.length > 0 || aRules.length > 0) && evaluateEdgeRules(edge, state, ctx, text).satisfied === true) {
       matchedStructuredTargetId = edge.target || edge.to || undefined;
       break;
     }
   }
   const effectiveParsedActiveNodeId =
     matchedStructuredTargetId ||
-    (parsed.activeNodeId && activeFlowNodes.some((n) => n.id === parsed.activeNodeId)
-      ? parsed.activeNodeId
-      : undefined);
+    (parsed.activeNodeId === '__end__'
+      ? '__end__'
+      : parsed.activeNodeId && activeFlowNodes.some((n) => n.id === parsed.activeNodeId)
+        ? parsed.activeNodeId
+        : undefined);
   if (effectiveParsedActiveNodeId) {
     state.activeNodeId = effectiveParsedActiveNodeId;
     const prevVisited = state.visitedNodeIds || [];
@@ -2721,19 +2857,42 @@ export async function runChatbotAiTurn(params: {
 
     if (opts.activeNodeId) {
       const node = activeFlowNodes.find((n) => n.id === opts.activeNodeId);
-      if (
-        node &&
-        node.sendMode !== 'texto' &&
-        (node.sendMode === 'texto_y_multimedia' || (node.mediaItems && node.mediaItems.length > 0))
-      ) {
-        for (const m of node.mediaItems || []) {
-          if (m.url) {
-            pushItem({
-              type: m.type === 'pdf' ? 'pdf' : m.type === 'video' ? 'link' : 'image',
-              url: m.url,
-              title: m.name || node.title,
-              source: 'flow_node',
-            });
+      if (node) {
+        if (
+          node.sendMode !== 'texto' &&
+          (node.sendMode === 'texto_y_multimedia' || (node.mediaItems && node.mediaItems.length > 0))
+        ) {
+          for (const m of node.mediaItems || []) {
+            if (m.url) {
+              pushItem({
+                type:
+                  m.type === 'pdf'
+                    ? 'pdf'
+                    : m.type === 'audio'
+                      ? 'audio'
+                      : m.type === 'video'
+                        ? 'video'
+                        : 'image',
+                url: m.url,
+                title: m.name || node.title,
+                source: 'flow_node',
+              });
+            }
+          }
+        }
+        if (Array.isArray(node.greetingItems)) {
+          for (const gi of node.greetingItems) {
+            const mediaUrl = gi?.dataUrl || gi?.url;
+            if (!mediaUrl) continue;
+            if (gi.kind === 'audio' || gi.kind === 'media') {
+              const inferred = gi.kind === 'audio' ? 'audio' : inferMediaTypeFromUrl(mediaUrl);
+              pushItem({
+                type: inferred,
+                url: mediaUrl,
+                title: gi.name || node.title,
+                source: 'flow_node',
+              });
+            }
           }
         }
       }
@@ -2753,12 +2912,21 @@ export async function runChatbotAiTurn(params: {
       ? getOrderedCheckoutFields(state, ctx).find((f) => f.id === state.checkout.currentFieldId) || null
       : null;
 
+  const entryGreetingNode = activeFlowNodes.find(
+    (nd) => nd.id === 'saludo' || nd.kind === 'saludo' || nd.uiKind === 'greeting'
+  );
+  const shouldTriggerExactFirstGreeting =
+    isFirstMessageEver &&
+    entryGreetingNode &&
+    (entryGreetingNode.greetingSendMode === 'exact_no_reply' ||
+      entryGreetingNode.greetingSendMode === 'exact_and_reply');
+
   // 1. Greeting (uses Personalidad + nodo Saludo or transitioned edge node)
-  if (parsed.intent === 'greeting') {
+  if (parsed.intent === 'greeting' || shouldTriggerExactFirstGreeting) {
     state.step = state.items.length > 0 ? 'browsing' : 'menu';
     const nodeMeta = resolveFlowNodeMeta(ctx, [effectiveParsedActiveNodeId || 'saludo', 'saludo'], 'Saludo');
     state.activeNodeId = nodeMeta.activeNodeId;
-    const greetingNode = activeFlowNodes.find((nd) => nd.id === nodeMeta.activeNodeId);
+    const greetingNode = activeFlowNodes.find((nd) => nd.id === nodeMeta.activeNodeId) || entryGreetingNode;
     let finalGreetingText = aiReply;
     const greetingBlocks =
       Array.isArray(greetingNode?.greetingItems) && greetingNode.greetingItems.length > 0
@@ -2776,9 +2944,10 @@ export async function runChatbotAiTurn(params: {
     if (greetingNode?.greetingSendMode === 'exact_no_reply' && exactConfiguredText) {
       finalGreetingText = exactConfiguredText;
     } else if (greetingNode?.greetingSendMode === 'exact_and_reply' && exactConfiguredText) {
-      finalGreetingText = aiReply.trim() && !aiReply.includes(exactConfiguredText.slice(0, 20))
-        ? `${exactConfiguredText}\n\n${aiReply}`
-        : aiReply || exactConfiguredText;
+      finalGreetingText =
+        aiReply.trim() && !aiReply.includes(exactConfiguredText.slice(0, 20))
+          ? `${exactConfiguredText}\n\n${aiReply}`
+          : aiReply || exactConfiguredText;
     } else if (!finalGreetingText.trim() && greetingNode?.greetingFallbackMessage?.trim()) {
       finalGreetingText = greetingNode.greetingFallbackMessage.trim();
     }
@@ -3613,6 +3782,76 @@ export async function runChatbotAiTurn(params: {
     replyText: '',
     nextState: state,
   };
+}
+
+export async function runChatbotAiTurn(params: {
+  message: string;
+  customerPhone: string;
+  customerName?: string | null;
+  rawState: any;
+  ctx: ChatbotStoreContext;
+  recentHistory: Array<{ sender: string; text: string }>;
+  isFirstMessageEver?: boolean;
+  existingOnlineOrderStatus?: string | null;
+  lookupOrderStatus?: (orderCode?: string | null) => Promise<OrderLookupResult>;
+}): Promise<AiTurnResult> {
+  const result = await runChatbotAiTurnCore(params);
+  if (result.aiError) return result;
+
+  const toolSet = new Set<string>(
+    Array.isArray(result.nextState?.usedTools) ? result.nextState.usedTools : []
+  );
+  if (result.outboundMedia && result.outboundMedia.length > 0) {
+    toolSet.add('send_multimedia_links');
+    if (result.outboundMedia.some((m) => m.source === 'product' || m.source === 'visual_catalog')) {
+      toolSet.add('search_product');
+    }
+  }
+  if ((result.matchedSources || []).some((s) => s.includes('Productos BD') || s.includes('Catálogo'))) {
+    toolSet.add('search_product');
+  }
+  if (
+    result.nextState?.checkout?.deliveryMethod ||
+    (result.matchedSources || []).some((s) => s.includes('Envíos'))
+  ) {
+    toolSet.add('calculate_shipping');
+  }
+  if (result.createOrderPayload) {
+    toolSet.add('create_order');
+  }
+  if (result.escalateToPersonal) {
+    toolSet.add('transfer_human');
+  }
+  if (result.nextState?.checkout?.paymentMethod && /mercado\s*pago/i.test(result.nextState.checkout.paymentMethod)) {
+    toolSet.add('send_payment_link');
+  }
+  result.nextState.usedTools = Array.from(toolSet);
+
+  // Re-evaluate post-turn autoSkip / tools_used transitions when not already confirmed/escalated
+  if (!result.createOrderPayload && !result.escalateToPersonal && result.activeNodeId) {
+    const edges = params.ctx.agentConfig?.flows?.edges || [];
+    const activeNodes = (params.ctx.agentConfig?.flows?.nodes || []).filter(isFlowNodeActive);
+    for (const edge of edges) {
+      const from = edge.source || edge.from || '';
+      const to = edge.target || edge.to || '';
+      if (from !== result.activeNodeId || !to) continue;
+      const hasAutoTools = (edge.autoSkipRules || []).some((r) => r.kind === 'tools_used');
+      if (!hasAutoTools) continue;
+      if (evaluateEdgeRules(edge, result.nextState, params.ctx, params.message).satisfied === true) {
+        result.nextState.activeNodeId = to;
+        result.activeNodeId = to;
+        if (to === '__end__') {
+          result.activeNodeTitle = 'Terminar conversación';
+        } else {
+          const targetNode = activeNodes.find((n) => n.id === to);
+          if (targetNode) result.activeNodeTitle = targetNode.title;
+        }
+        break;
+      }
+    }
+  }
+
+  return result;
 }
 
 export interface GenerateAiReminderParams {

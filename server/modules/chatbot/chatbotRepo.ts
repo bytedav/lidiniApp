@@ -3,8 +3,10 @@ import type { ChatbotCustomerContext } from '../../chatbot/storeContext';
 
 export {
   appendChatMessage,
+  appendCopilotMessageForStore,
   autoResumeExpiredConversations,
   computeAutoResumeAt,
+  createCopilotSessionForStore,
   createStoreTag,
   deleteStoreTag,
   findMessageByExternalId,
@@ -18,7 +20,9 @@ export {
   getOrCreateConversation,
   isPhoneExcludedFromBot,
   listConversationsForStore,
+  listCopilotSessionsForStore,
   listTagsForStore,
+  markCopilotMessageAppliedForStore,
   normalizeExcludedPhonesList,
   preserveCartCrmMeta,
   purgeExpiredChatbotData,
@@ -30,6 +34,7 @@ export {
   syncExcludedConversationsToPersonal,
   updateChatbotConfig,
   updateConversationFields,
+  updateCopilotAuthorizationForStore,
   updateMessageById,
   updateMessageDeliveryStatusByExternalId,
   updateSellerConfig,

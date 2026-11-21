@@ -124,6 +124,9 @@ model Store {
   billingCards               StoreBillingCard[]
   apiKeys                    StoreApiKey[]
   integrations               StoreIntegration[]
+  agentFlowNodes             AgentFlowNode[]
+  agentFlowEdges             AgentFlowEdge[]
+  agentCopilotSessions       AgentCopilotSession[]
 
   @@index([userId])
   @@index([deletedAt])
@@ -184,6 +187,7 @@ model Category {
   store               Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
   products            Product[]
   promotionCategories PromotionCategory[]
+  agentFlowAutoRules  AgentFlowAutoRule[]
 
   @@unique([storeId, name])
   @@map("categories")
@@ -223,6 +227,7 @@ model Product {
   stockMovements    StockMovement[]
   category          Category?             @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   store             Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  agentFlowAutoRules AgentFlowAutoRule[]
 
   @@index([storeId, name])
   @@index([storeId, categoryId])
@@ -1200,9 +1205,10 @@ model ShippingDeliveryType {
   sortOrder            Int                         @default(0)
   createdAt            DateTime                    @default(now())
   updatedAt            DateTime                    @default(now()) @updatedAt
-  zone                 ShippingZone                @relation(fields: [zoneId], references: [id], onDelete: Cascade)
-  deliverySchedules    ShippingSchedulePromise[]
-  pickupHours          ShippingPickupDaySchedule[]
+  zone                       ShippingZone                     @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  deliverySchedules          ShippingSchedulePromise[]
+  pickupHours                ShippingPickupDaySchedule[]
+  agentCheckoutVarDeliveries AgentCheckoutVariationDelivery[]
 
   @@index([zoneId, sortOrder])
   @@map("shipping_delivery_types")
@@ -1290,14 +1296,18 @@ model StoreManualPaymentMethod {
   @@map("store_manual_payment_methods")
 }
 
-/// TENANT: Configuración del Agente IA del Chatbot (borrador y snapshot publicado).
+/// TENANT: Configuración del Agente IA del Chatbot (borrador, snapshot publicado y preferencias de Flujos/Copiloto).
 model ChatbotAgentConfig {
-  storeId       String   @id
-  draftJson     Json     @default("{}")
-  publishedJson Json?
-  publishedAt   DateTime? @db.Timestamptz(6)
-  updatedAt     DateTime @default(now()) @updatedAt @db.Timestamptz(6)
-  store         Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId                     String    @id
+  draftJson                   Json      @default("{}")
+  publishedJson               Json?
+  canvasMode                  String    @default("flujo")
+  copilotAutoApply            Boolean   @default(false)
+  copilotAutoApplyExpiresAt   DateTime? @db.Timestamptz(6)
+  textRulesOverride           String?
+  publishedAt                 DateTime? @db.Timestamptz(6)
+  updatedAt                   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  store                       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@map("chatbot_agent_configs")
 }
@@ -1512,5 +1522,213 @@ model StoreIntegration {
   @@index([storeId])
   @@map("store_integrations")
 }
+
+/// TENANT: Nodos normalizados de Flujos y Reglas del Agente IA (borrador y publicado).
+model AgentFlowNode {
+  id                        String                   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId                   String
+  isPublished               Boolean                  @default(false)
+  nodeKey                   String
+  kind                      String                   @default("flow")
+  presetKey                 String?
+  title                     String
+  subtitle                  String                   @default("")
+  categoryBadge             String                   @default("Flujo")
+  iconKind                  String                   @default("sparkle")
+  isActive                  Boolean                  @default(true)
+  accessibleFromAnywhere    Boolean                  @default(false)
+  accessibleCondition       String?
+  prompt                    String                   @default("")
+  stepsInstructions         String                   @default("")
+  additionalInstructions    String                   @default("")
+  sendMode                  String                   @default("texto")
+  greetingSendMode          String                   @default("adapted")
+  greetingFallbackMessage   String?
+  askSlotsMode              String                   @default("uno_por_uno")
+  presentationMode          String                   @default("detalle")
+  photoCaptionMode          String                   @default("nombre_precio")
+  minPhotos                 Int                      @default(1)
+  maxPhotos                 Int                      @default(5)
+  activeCheckoutVariationId String?
+  posX                      Int                      @default(250)
+  posY                      Int                      @default(112)
+  orderCreationPosX         Int?
+  orderCreationPosY         Int?
+  messages                  String[]                 @default([])
+  sortOrder                 Int                      @default(0)
+  createdAt                 DateTime                 @default(now()) @db.Timestamptz(6)
+  updatedAt                 DateTime                 @default(now()) @updatedAt @db.Timestamptz(6)
+  store                     Store                    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  dataSlots                 AgentFlowDataSlot[]
+  autoRules                 AgentFlowAutoRule[]
+  mediaItems                AgentFlowMediaItem[]
+  checkoutVariations        AgentCheckoutVariation[]
+  outgoingEdges             AgentFlowEdge[]          @relation("FlowEdgeFromNode")
+  incomingEdges             AgentFlowEdge[]          @relation("FlowEdgeToNode")
+
+  @@unique([storeId, isPublished, nodeKey])
+  @@index([storeId, isPublished, sortOrder])
+  @@map("agent_flow_nodes")
+}
+
+/// TENANT: Rutas y condiciones de transición entre nodos de Flujos y Reglas.
+model AgentFlowEdge {
+  id                  String         @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId             String
+  isPublished         Boolean        @default(false)
+  edgeKey             String
+  fromNodeKey         String
+  toNodeKey           String
+  fromNodeId          String?
+  toNodeId            String?
+  condition           String         @default("")
+  description         String         @default("")
+  conditionType       String         @default("ai_conversation")
+  autoSkipMatch       String         @default("all")
+  isActive            Boolean        @default(true)
+  structuredRulesJson Json?
+  autoSkipRulesJson   Json?
+  sortOrder           Int            @default(0)
+  createdAt           DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt           DateTime       @default(now()) @updatedAt @db.Timestamptz(6)
+  store               Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  fromNode            AgentFlowNode? @relation("FlowEdgeFromNode", fields: [fromNodeId], references: [id], onDelete: SetNull)
+  toNode              AgentFlowNode? @relation("FlowEdgeToNode", fields: [toNodeId], references: [id], onDelete: SetNull)
+
+  @@unique([storeId, isPublished, edgeKey])
+  @@index([storeId, isPublished, sortOrder])
+  @@index([fromNodeId])
+  @@index([toNodeId])
+  @@map("agent_flow_edges")
+}
+
+/// TENANT (vía AgentFlowNode): Campos/datos estructurados que recopila cada paso del flujo.
+model AgentFlowDataSlot {
+  id          String        @id @default(dbgenerated("(gen_random_uuid())::text"))
+  nodeId      String
+  slotKey     String
+  name        String
+  slotType    String        @default("Texto")
+  required    Boolean       @default(false)
+  description String        @default("")
+  options     String[]      @default([])
+  sortOrder   Int           @default(0)
+  node        AgentFlowNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@unique([nodeId, slotKey])
+  @@index([nodeId, sortOrder])
+  @@map("agent_flow_data_slots")
+}
+
+/// TENANT (vía AgentFlowNode): Reglas automáticas del flujo ligadas opcionalmente a Producto o Categoría real.
+model AgentFlowAutoRule {
+  id                String        @id @default(dbgenerated("(gen_random_uuid())::text"))
+  nodeId            String
+  ruleKey           String
+  whenCondition     String        @default("")
+  actionType        String        @default("send_product")
+  productId         String?
+  categoryId        String?
+  categoryName      String?
+  customInstruction String?
+  sortOrder         Int           @default(0)
+  node              AgentFlowNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  product           Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  category          Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@unique([nodeId, ruleKey])
+  @@index([nodeId, sortOrder])
+  @@index([productId])
+  @@index([categoryId])
+  @@map("agent_flow_auto_rules")
+}
+
+/// TENANT (vía AgentFlowNode): Mensajes del saludo y adjuntos multimedia por nodo.
+model AgentFlowMediaItem {
+  id          String        @id @default(dbgenerated("(gen_random_uuid())::text"))
+  nodeId      String
+  role        String        @default("attachment")
+  itemKey     String
+  kind        String        @default("text")
+  text        String?
+  url         String?
+  name        String?
+  mimeType    String?
+  sizeLabel   String?
+  durationSec Int?
+  sortOrder   Int           @default(0)
+  node        AgentFlowNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+
+  @@unique([nodeId, itemKey])
+  @@index([nodeId, role, sortOrder])
+  @@map("agent_flow_media_items")
+}
+
+/// TENANT (vía AgentFlowNode): Variaciones de cobro y checkout dentro del nodo Carrito y Checkout.
+model AgentCheckoutVariation {
+  id                   String                           @id @default(dbgenerated("(gen_random_uuid())::text"))
+  nodeId               String
+  variationKey         String
+  name                 String
+  isSystem             Boolean                          @default(false)
+  onlinePaymentEnabled Boolean                          @default(false)
+  paymentTimeoutValue  Int                              @default(1)
+  paymentTimeoutUnit   String                           @default("Días")
+  orderSummaryTemplate String?
+  responseExample      String?
+  sortOrder            Int                              @default(0)
+  node                 AgentFlowNode                    @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  deliveries           AgentCheckoutVariationDelivery[]
+
+  @@unique([nodeId, variationKey])
+  @@index([nodeId, sortOrder])
+  @@map("agent_checkout_variations")
+}
+
+/// TENANT (vía AgentCheckoutVariation): Vínculo real con las modalidades de envío configuradas en Envíos y plazos.
+model AgentCheckoutVariationDelivery {
+  id             String                 @id @default(dbgenerated("(gen_random_uuid())::text"))
+  variationId    String
+  deliveryTypeId String
+  variation      AgentCheckoutVariation @relation(fields: [variationId], references: [id], onDelete: Cascade)
+  deliveryType   ShippingDeliveryType   @relation(fields: [deliveryTypeId], references: [id], onDelete: Cascade)
+
+  @@unique([variationId, deliveryTypeId])
+  @@index([deliveryTypeId])
+  @@map("agent_checkout_variation_deliveries")
+}
+
+/// TENANT: Sesiones persistentes del Copiloto Maya en Flujos y Reglas.
+model AgentCopilotSession {
+  id        String                @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId   String
+  title     String                @default("Conversación actual")
+  createdAt DateTime              @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime              @default(now()) @updatedAt @db.Timestamptz(6)
+  store     Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  messages  AgentCopilotMessage[]
+
+  @@index([storeId, updatedAt(sort: Desc)])
+  @@map("agent_copilot_sessions")
+}
+
+/// TENANT (vía AgentCopilotSession): Mensajes y operaciones generadas por Maya en Flujos y Reglas.
+model AgentCopilotMessage {
+  id                    String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  sessionId             String
+  role                  String              @default("user")
+  text                  String
+  timeLabel             String              @default("")
+  isError               Boolean             @default(false)
+  appliedSummary        String?
+  pendingOperationsJson Json?
+  suggestedProductIds   String[]            @default([])
+  createdAt             DateTime            @default(now()) @db.Timestamptz(6)
+  session               AgentCopilotSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt])
+  @@map("agent_copilot_messages")
+}
+
 
 

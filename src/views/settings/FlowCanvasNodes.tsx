@@ -42,6 +42,7 @@ export interface FlowStepNodeData extends Record<string, unknown> {
   isHighlighted: boolean;
   isAddMenuOpen: boolean;
   hasMissingEdgeFromHere: boolean;
+  isReadOnly?: boolean;
   onSelect: (id: string) => void;
   onToggleAddMenu: (id: string) => void;
   onCloseAddMenu: () => void;
@@ -59,6 +60,7 @@ export interface OrderCreationNodeData extends Record<string, unknown> {
 export interface ConditionEdgeData extends Record<string, unknown> {
   edge: FlowEdgeItem;
   isSelected: boolean;
+  isReadOnly?: boolean;
   onEdit: (edgeId: string) => void;
   onInsertMiddle: (edgeId: string) => void;
   onDelete: (edgeId: string) => void;
@@ -178,6 +180,7 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
     isSelected,
     isHighlighted,
     isAddMenuOpen,
+    isReadOnly = false,
     onSelect,
     onToggleAddMenu,
     onCloseAddMenu,
@@ -231,7 +234,11 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
       <Handle
         type="target"
         position={Position.Top}
-        className="!w-2.5 !h-2.5 !bg-white !border-2 !border-slate-300 hover:!border-[#164e43]"
+        className={
+          isReadOnly
+            ? '!w-2 !h-2 !opacity-0 !pointer-events-none'
+            : '!w-2.5 !h-2.5 !bg-white !border-2 !border-slate-300 hover:!border-[#164e43]'
+        }
       />
 
       {isCheckoutNode(flowNode) && (
@@ -239,7 +246,11 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
           type="source"
           position={Position.Right}
           id="order-link-out"
-          className="!w-2 !h-2 !bg-slate-300 !border !border-white"
+          className={
+            isReadOnly
+              ? '!w-2 !h-2 !opacity-0 !pointer-events-none'
+              : '!w-2 !h-2 !bg-slate-300 !border !border-white'
+          }
         />
       )}
 
@@ -281,40 +292,54 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
         position={Position.Bottom}
         id="src-main"
         style={{ left: '50%' }}
-        className="!w-2.5 !h-2.5 !bg-white !border-2 !border-slate-300 hover:!border-[#164e43] !-bottom-1"
+        className={
+          isReadOnly
+            ? '!w-2 !h-2 !bg-slate-200 !border !border-white !-bottom-1 !pointer-events-none'
+            : '!w-2.5 !h-2.5 !bg-white !border-2 !border-slate-300 hover:!border-[#164e43] !-bottom-1'
+        }
       />
       <Handle
         type="source"
         position={Position.Bottom}
         id="src-left"
         style={{ left: '28%' }}
-        className="!w-2 !h-2 !bg-slate-200 !border !border-white hover:!bg-[#164e43] !-bottom-1"
+        className={
+          isReadOnly
+            ? '!w-2 !h-2 !opacity-0 !pointer-events-none !-bottom-1'
+            : '!w-2 !h-2 !bg-slate-200 !border !border-white hover:!bg-[#164e43] !-bottom-1'
+        }
       />
       <Handle
         type="source"
         position={Position.Bottom}
         id="src-right"
         style={{ left: '72%' }}
-        className="!w-2 !h-2 !bg-slate-200 !border !border-white hover:!bg-[#164e43] !-bottom-1"
+        className={
+          isReadOnly
+            ? '!w-2 !h-2 !opacity-0 !pointer-events-none !-bottom-1'
+            : '!w-2 !h-2 !bg-slate-200 !border !border-white hover:!bg-[#164e43] !-bottom-1'
+        }
       />
 
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleAddMenu(flowNode.id);
-        }}
-        title="Agregar siguiente paso"
-        className={`nodrag nopan absolute left-1/2 -bottom-3 -translate-x-1/2 z-20 w-6 h-6 rounded-lg border shadow-xs flex items-center justify-center transition-colors cursor-pointer ${
-          isAddMenuOpen
-            ? 'bg-[#164e43] border-[#164e43] text-white'
-            : 'bg-slate-100 hover:bg-[#ecfdf5] border-slate-200 text-slate-500 hover:text-[#164e43] hover:border-[#164e43]'
-        }`}
-      >
-        <IoAddOutline className="w-3.5 h-3.5" />
-      </button>
+      {!isReadOnly && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleAddMenu(flowNode.id);
+          }}
+          title="Agregar siguiente paso"
+          className={`nodrag nopan absolute left-1/2 -bottom-3 -translate-x-1/2 z-20 w-6 h-6 rounded-lg border shadow-xs flex items-center justify-center transition-colors cursor-pointer ${
+            isAddMenuOpen
+              ? 'bg-[#164e43] border-[#164e43] text-white'
+              : 'bg-slate-100 hover:bg-[#ecfdf5] border-slate-200 text-slate-500 hover:text-[#164e43] hover:border-[#164e43]'
+          }`}
+        >
+          <IoAddOutline className="w-3.5 h-3.5" />
+        </button>
+      )}
 
-      {isAddMenuOpen && (
+      {!isReadOnly && isAddMenuOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
           className="nodrag nopan nowheel absolute left-1/2 top-full mt-4 -translate-x-1/2 z-50 w-[244px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden text-left animate-scale-in"
@@ -589,7 +614,7 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
           }${edge.structuredRules.length > 1 ? ` (+${edge.structuredRules.length - 1})` : ''}`
         : cleanLabel || rawCond;
 
-  const showToolbar = !isStartEdge && (hovered || Boolean(data?.isSelected));
+  const showToolbar = !isStartEdge && !data?.isReadOnly && (hovered || Boolean(data?.isSelected));
 
   return (
     <>

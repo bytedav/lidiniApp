@@ -15,12 +15,17 @@ import { getAiProvider, getAiRequestOptions } from '../../chatbot/aiProvider';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import { domainEventBus } from '../../core';
 import {
+  appendCopilotMessageForStore,
+  createCopilotSessionForStore,
   getAgentConfigForStore,
   getConversationById,
   getEffectivePublishedAgentSnapshot,
   getOrCreateChatbotConfig,
   listConversationsForStore,
+  listCopilotSessionsForStore,
+  markCopilotMessageAppliedForStore,
   saveAgentConfigForStore,
+  updateCopilotAuthorizationForStore,
 } from './chatbotRepo';
 import { generateReminderRequestSchema, simulateTurnRequestSchema } from './chatbotSchemas';
 import { getPublicBaseUrl, type ChatbotRuntime } from './chatbotRuntime';
@@ -438,16 +443,124 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
         });
       }
 
+      const ops = Array.isArray(parsed.operations) ? parsed.operations : [];
+      const suggestedProductIds = Array.isArray(body.suggestedProductIds)
+        ? body.suggestedProductIds.map(String)
+        : [];
+      let persistedSessionId: string | null = typeof body.sessionId === 'string' && body.sessionId.trim()
+        ? body.sessionId.trim()
+        : null;
+      let userMessageId: string | null = null;
+      let mayaMessageId: string | null = null;
+
+      if (persistedSessionId) {
+        const uRes = await appendCopilotMessageForStore(prisma, store.id, persistedSessionId, {
+          role: 'user',
+          text: prompt,
+          timeLabel: typeof body.timeLabel === 'string' ? body.timeLabel : '',
+        }).catch(() => null);
+        if (uRes) {
+          const activeSid: string = uRes.sessionId;
+          persistedSessionId = activeSid;
+          userMessageId = uRes.messageId;
+          const mRes = await appendCopilotMessageForStore(prisma, store.id, activeSid, {
+            role: 'maya',
+            text: parsed.replyText,
+            timeLabel: typeof body.timeLabel === 'string' ? body.timeLabel : '',
+            appliedSummary: body.autoApplied && ops.length > 0 ? 'Cambios aplicados automáticamente' : null,
+            pendingOperations: body.autoApplied ? null : ops.length > 0 ? ops : null,
+            suggestedProductIds,
+          }).catch(() => null);
+          if (mRes) mayaMessageId = mRes.messageId;
+        }
+      }
+
       return res.json({
         success: true,
         replyText: parsed.replyText,
-        operations: Array.isArray(parsed.operations) ? parsed.operations : [],
+        operations: ops,
+        ...(persistedSessionId ? { sessionId: persistedSessionId, userMessageId, mayaMessageId } : {}),
       });
     } catch (err: any) {
       return res.status(500).json({
         success: false,
         code: 'AI_PROVIDER_ERROR',
         error: err?.message || 'Error ejecutando Copiloto de Flujos',
+      });
+    }
+  });
+
+  router.get('/flows/copilot/sessions', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const sessions = await listCopilotSessionsForStore(prisma, authCtx.store.id);
+      return res.json({ success: true, sessions });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error cargando historial de Copiloto',
+      });
+    }
+  });
+
+  router.post('/flows/copilot/sessions', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const title = typeof req.body?.title === 'string' && req.body.title.trim()
+        ? req.body.title.trim().slice(0, 80)
+        : 'Nueva conversación';
+      const session = await createCopilotSessionForStore(prisma, authCtx.store.id, title);
+      return res.json({ success: true, session });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error creando conversación de Copiloto',
+      });
+    }
+  });
+
+  router.patch('/flows/copilot/sessions/:sessionId/messages/:messageId/applied', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const appliedSummary = String(req.body?.appliedSummary || 'Aplicado al flujo').slice(0, 200);
+      const updated = await markCopilotMessageAppliedForStore(
+        prisma,
+        authCtx.store.id,
+        req.params.sessionId,
+        req.params.messageId,
+        appliedSummary
+      );
+      if (!updated) {
+        return res.status(404).json({ success: false, error: 'Mensaje de Copiloto no encontrado' });
+      }
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error actualizando mensaje de Copiloto',
+      });
+    }
+  });
+
+  router.patch('/flows/copilot/auth', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const enabled = Boolean(req.body?.enabled);
+      const result = await updateCopilotAuthorizationForStore(
+        prisma,
+        authCtx.store.id,
+        enabled,
+        authCtx.store.businessName
+      );
+      return res.json({ success: true, ...result });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error actualizando autorización de Maya',
       });
     }
   });

@@ -740,6 +740,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     isDefaultStoreNav &&
     activeTab === 'configuracion' &&
     (isSellerConfigSubTab || isAccountConfigSubTab);
+  const isAgentFlowsSubTab =
+    isDefaultStoreNav &&
+    activeTab === 'configuracion' &&
+    activeSubTab === 'agente-flujos';
 
   const sellerMobileLabel =
     activeSubTab === 'vendedor-resumen'
@@ -3281,10 +3285,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             : ''
         }`}
       >
-        {/* Unified Top Header across store dashboard routes (removed completely on Conversaciones, Pedidos, Productos, Contactos, and Mi web) */}
+        {/* Unified Top Header across store dashboard routes (removed completely on Conversaciones, Pedidos, Productos, Contactos, and Mi web; hidden on < md for Flujos y Reglas which uses its own compact mobile header) */}
         {isDefaultStoreNav && activeTab !== 'mi-web' && !hideUnifiedHeader && (
           <header
-            className="sticky top-0 z-30 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 sm:px-5 flex items-center justify-end md:justify-between gap-2 shrink-0"
+            className={`${
+              isAgentFlowsSubTab ? 'hidden md:flex' : 'flex'
+            } sticky top-0 z-30 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 sm:px-5 items-center justify-end md:justify-between gap-2 shrink-0`}
           >
             {/* Left: Sidebar Toggle + Page Title or Breadcrumb */}
             <div className="hidden md:flex items-center gap-2 min-w-0 flex-1">
@@ -3477,7 +3483,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       </div>
 
       {/* Fixed Floating Mobile Bottom Navigation Capsule (< md) */}
-      {isDefaultStoreNav && activeTab !== 'mi-web' && !hideMobileBottomNav && !isWhiteSellerCanvas && (
+      {isDefaultStoreNav && activeTab !== 'mi-web' && !hideMobileBottomNav && (!isWhiteSellerCanvas || isAgentFlowsSubTab) && (
         <nav
           aria-label="Navegación móvil"
           className="md:hidden fixed bottom-3 inset-x-3 z-40 bg-white/95 backdrop-blur-md border border-slate-200/85 rounded-full shadow-[0_8px_30px_rgba(15,23,42,0.13)] px-2 py-1.5 grid grid-cols-5 items-center gap-1"

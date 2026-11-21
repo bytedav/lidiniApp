@@ -41,7 +41,7 @@ export const FlowAnalysisDrawer: React.FC<FlowAnalysisDrawerProps> = ({
   };
 
   return (
-    <div className="fixed md:absolute top-0 right-0 bottom-0 z-40 w-full max-w-[400px] bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
+    <div className="fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full md:max-w-[400px] bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
       <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
         <h3 className="text-[15.5px] font-bold text-slate-900">Análisis del asistente</h3>
         <button
@@ -54,7 +54,7 @@ export const FlowAnalysisDrawer: React.FC<FlowAnalysisDrawerProps> = ({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="flex-1 overflow-y-auto p-4 pb-8 md:pb-4 space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold tracking-wider uppercase text-slate-500">
             Avisos ({diagnostics.length})
@@ -145,10 +145,30 @@ export const FlowAnalysisDrawer: React.FC<FlowAnalysisDrawerProps> = ({
 interface TextRulesModalProps {
   open: boolean;
   rulesText: string;
+  customRulesOverride?: string | null;
+  onSaveOverride?: (nextText: string) => void;
+  onResetOverride?: () => void;
   onClose: () => void;
 }
 
-export const TextRulesModal: React.FC<TextRulesModalProps> = ({ open, rulesText, onClose }) => {
+export const TextRulesModal: React.FC<TextRulesModalProps> = ({
+  open,
+  rulesText,
+  customRulesOverride,
+  onSaveOverride,
+  onResetOverride,
+  onClose,
+}) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState(rulesText);
+
+  useEffect(() => {
+    if (open) {
+      setDraft(rulesText);
+      setIsEditing(false);
+    }
+  }, [open, rulesText]);
+
   if (!open) return null;
 
   return createPortal(
@@ -160,16 +180,45 @@ export const TextRulesModal: React.FC<TextRulesModalProps> = ({ open, rulesText,
         className="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[84dvh] animate-scale-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <IoDocumentTextOutline className="w-5 h-5 text-[#164e43]" />
-            <h3 className="text-[16px] font-bold text-slate-900">Tus reglas en texto</h3>
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <IoDocumentTextOutline className="w-5 h-5 text-[#164e43] shrink-0" />
+            <h3 className="text-[16px] font-bold text-slate-900 truncate">Tus reglas en texto</h3>
+            {Boolean(customRulesOverride?.trim()) && (
+              <span className="text-[11px] font-semibold text-[#164e43] whitespace-nowrap">
+                · Editado manualmente
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {Boolean(customRulesOverride?.trim()) && onResetOverride && !isEditing && (
+              <button
+                type="button"
+                onClick={() => {
+                  onResetOverride();
+                  notifyAction('Reglas restauradas desde el flujo visual', 'info');
+                }}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-600 hover:text-[#164e43] cursor-pointer"
+              >
+                Restaurar automático
+              </button>
+            )}
+            {onSaveOverride && !isEditing && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(rulesText);
+                  setIsEditing(true);
+                }}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+              >
+                Editar
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
-                navigator.clipboard?.writeText(rulesText).catch(() => {});
+                navigator.clipboard?.writeText(isEditing ? draft : rulesText).catch(() => {});
                 notifyAction('Reglas copiadas al portapapeles', 'success');
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
@@ -187,10 +236,44 @@ export const TextRulesModal: React.FC<TextRulesModalProps> = ({ open, rulesText,
           </div>
         </div>
         <div className="flex-1 overflow-y-auto p-5 bg-slate-50/70">
-          <pre className="whitespace-pre-wrap font-sans text-[13px] text-slate-800 leading-relaxed">
-            {rulesText}
-          </pre>
+          {isEditing ? (
+            <textarea
+              rows={18}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              className="w-full h-full min-h-[340px] px-3.5 py-3 rounded-xl border border-slate-200 bg-white font-sans text-[13px] text-slate-800 leading-relaxed outline-none focus:border-[#164e43] resize-y"
+            />
+          ) : (
+            <pre className="whitespace-pre-wrap font-sans text-[13px] text-slate-800 leading-relaxed">
+              {rulesText}
+            </pre>
+          )}
         </div>
+        {isEditing && onSaveOverride && (
+          <div className="px-5 py-3 border-t border-slate-100 bg-white flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(rulesText);
+                setIsEditing(false);
+              }}
+              className="px-4 py-1.5 rounded-xl border border-slate-200 text-[12.5px] font-semibold text-slate-700 cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onSaveOverride(draft);
+                setIsEditing(false);
+                notifyAction('Reglas en texto guardadas en borrador', 'success');
+              }}
+              className="px-4 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold cursor-pointer"
+            >
+              Guardar
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body
@@ -224,10 +307,13 @@ export const OrderSummaryEditModal: React.FC<OrderSummaryEditModalProps> = ({
     '{{productos}}',
     '{{modalidad}}',
     '{{envio}}',
+    '{{subtotal}}',
+    '{{descuento}}',
     '{{total}}',
     '{{contacto}}',
     '{{direccion}}',
     '{{metodo_pago}}',
+    '{{validez}}',
   ];
 
   return createPortal(

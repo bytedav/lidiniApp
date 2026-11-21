@@ -39,8 +39,12 @@ import {
 import {
   AgentConversationState,
   FlowCopilotOperation,
+  createCopilotSessionApi,
+  fetchCopilotSessionsApi,
   flowsCopilotApi,
+  markCopilotMessageAppliedApi,
   simulateChatbotApi,
+  updateCopilotAuthApi,
 } from '../../services/chatbotService';
 import { SellerPageHeader, SaveSyncStatus } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
@@ -67,6 +71,7 @@ import {
 } from './flowHelpers';
 import {
   IoAddOutline,
+  IoArrowBackOutline,
   IoBusinessOutline,
   IoChatbubbleEllipsesOutline,
   IoCheckmarkCircleOutline,
@@ -77,9 +82,11 @@ import {
   IoCloseOutline,
   IoCloudUploadOutline,
   IoCopyOutline,
+  IoCreateOutline,
   IoDocumentTextOutline,
   IoEllipsisHorizontal,
   IoEllipsisVerticalOutline,
+  IoEyeOutline,
   IoFlashOutline,
   IoHappyOutline,
   IoHelpCircleOutline,
@@ -972,6 +979,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
 interface FlowCanvasInnerProps {
   config: SellerFlowsConfig;
   settings: StoreSettings;
+  isMobile?: boolean;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
   selectedOrderCreationParentId: string | null;
@@ -1009,6 +1017,7 @@ const FLOW_FIT_PADDING = {
 const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   config,
   settings,
+  isMobile = false,
   selectedNodeId,
   selectedEdgeId,
   selectedOrderCreationParentId,
@@ -1091,14 +1100,14 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
 
   useEffect(() => {
     const baseRfNodes: Node[] = config.nodes.map((node) => {
-      const isAddOpen = addMenuNodeId === node.id;
+      const isAddOpen = !isMobile && addMenuNodeId === node.id;
       return node.kind === 'start'
         ? {
             id: node.id,
             type: 'startNode',
             position: { x: node.x, y: node.y },
             data: { label: node.title },
-            draggable: true,
+            draggable: !isMobile,
           }
         : {
             id: node.id,
@@ -1111,6 +1120,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
               isSelected: selectedNodeId === node.id,
               isHighlighted: highlightedNodeId === node.id,
               isAddMenuOpen: isAddOpen,
+              isReadOnly: isMobile,
               hasMissingEdgeFromHere: config.edges.some(
                 (ed) => ed.from === node.id && isEdgeMissingCondition(ed)
               ),
@@ -1120,7 +1130,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
               onCreatePrearmadoChild,
               onCreateCustomChild,
             },
-            draggable: true,
+            draggable: !isMobile,
           };
     });
 
@@ -1138,7 +1148,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
         isSelected: selectedOrderCreationParentId === cn.id,
         onSelectOrderCreation,
       },
-      draggable: true,
+      draggable: !isMobile,
     }));
 
     const hasEndTarget = config.edges.some((e) => e.to === '__end__');
@@ -1172,6 +1182,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
     config.nodes,
     config.edges,
     settings,
+    isMobile,
     selectedNodeId,
     selectedOrderCreationParentId,
     highlightedNodeId,
@@ -1194,6 +1205,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
       data: {
         edge,
         isSelected: selectedEdgeId === edge.id,
+        isReadOnly: isMobile,
         onEdit: onEditEdge,
         onInsertMiddle: onInsertMiddleNode,
         onDelete: onDeleteEdge,
@@ -1216,6 +1228,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   }, [
     config.edges,
     config.nodes,
+    isMobile,
     selectedEdgeId,
     onEditEdge,
     onInsertMiddleNode,
@@ -1267,6 +1280,8 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
         nodeTypes={FLOW_NODE_TYPES}
         edgeTypes={FLOW_EDGE_TYPES}
         connectionLineComponent={CustomDashedConnectionLine}
+        nodesDraggable={!isMobile}
+        nodesConnectable={!isMobile}
         onNodesChange={onNodesChange}
         onNodeDragStop={onNodeDragStop}
         onEdgesChange={onEdgesChange}
@@ -1285,56 +1300,64 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
 
         <Panel position="top-left" className="!m-3 flex flex-col gap-2">
           <div className="inline-flex items-center gap-0.5 rounded-2xl bg-white border border-slate-200/90 shadow-md px-2 py-1.5 text-[12.5px]">
-            <button
-              type="button"
-              onClick={onUndo}
-              disabled={!canUndo}
-              title="Deshacer"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 14L4 9l5-5" />
-                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={onRedo}
-              disabled={!canRedo}
-              title="Rehacer"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M15 14l5-5-5-5" />
-                <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
-              </svg>
-            </button>
+            {!isMobile && (
+              <>
+                <button
+                  type="button"
+                  onClick={onUndo}
+                  disabled={!canUndo}
+                  title="Deshacer"
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9 14L4 9l5-5" />
+                    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={onRedo}
+                  disabled={!canRedo}
+                  title="Rehacer"
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M15 14l5-5-5-5" />
+                    <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+                  </svg>
+                </button>
 
-            <div className="w-px h-4 bg-slate-200 mx-1" />
+                <div className="w-px h-4 bg-slate-200 mx-1" />
 
-            <button
-              type="button"
-              onClick={() => {
-                zoomOut();
-                setZoomPct((z) => Math.max(45, z - 10));
-              }}
-              className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
-            >
-              −
-            </button>
-            <span className="px-1.5 text-[12.5px] font-semibold text-slate-800 tabular-nums min-w-[42px] text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    zoomOut();
+                    setZoomPct((z) => Math.max(45, z - 10));
+                  }}
+                  className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+                >
+                  −
+                </button>
+              </>
+            )}
+
+            <span className="px-2 text-[12.5px] font-semibold text-slate-800 tabular-nums min-w-[42px] text-center">
               {zoomPct}%
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                zoomIn();
-                setZoomPct((z) => Math.min(150, z + 10));
-              }}
-              className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
-            >
-              +
-            </button>
+
+            {!isMobile && (
+              <button
+                type="button"
+                onClick={() => {
+                  zoomIn();
+                  setZoomPct((z) => Math.min(150, z + 10));
+                }}
+                className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+              >
+                +
+              </button>
+            )}
 
             <div className="w-px h-4 bg-slate-200 mx-1" />
 
@@ -1370,47 +1393,51 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
               </svg>
             </button>
 
-            <div className="w-px h-4 bg-slate-200 mx-1" />
+            {!isMobile && (
+              <>
+                <div className="w-px h-4 bg-slate-200 mx-1" />
 
-            {clearConfirmInline ? (
-              <div className="inline-flex items-center gap-1.5 pl-1 pr-0.5 animate-fade-in">
-                <span className="text-[12px] font-semibold text-slate-700 whitespace-nowrap">
-                  ¿Borrar todo?
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setClearConfirmInline(false)}
-                  aria-label="Cancelar borrado"
-                  className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setClearConfirmInline(false);
-                    onConfirmClearCanvas();
-                  }}
-                  aria-label="Confirmar borrar todo"
-                  className="p-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
-                >
-                  <IoCheckmarkOutline className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  const deletedSelected = onDeleteSelectedItem();
-                  if (!deletedSelected) {
-                    setClearConfirmInline(true);
-                  }
-                }}
-                title={selectedNodeId || selectedEdgeId ? 'Eliminar elemento seleccionado' : 'Borrar todo'}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-              >
-                <IoTrashOutline className="w-4 h-4" />
-              </button>
+                {clearConfirmInline ? (
+                  <div className="inline-flex items-center gap-1.5 pl-1 pr-0.5 animate-fade-in">
+                    <span className="text-[12px] font-semibold text-slate-700 whitespace-nowrap">
+                      ¿Borrar todo?
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setClearConfirmInline(false)}
+                      aria-label="Cancelar borrado"
+                      className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <IoCloseOutline className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setClearConfirmInline(false);
+                        onConfirmClearCanvas();
+                      }}
+                      aria-label="Confirmar borrar todo"
+                      className="p-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                    >
+                      <IoCheckmarkOutline className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const deletedSelected = onDeleteSelectedItem();
+                      if (!deletedSelected) {
+                        setClearConfirmInline(true);
+                      }
+                    }}
+                    title={selectedNodeId || selectedEdgeId ? 'Eliminar elemento seleccionado' : 'Borrar todo'}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <IoTrashOutline className="w-4 h-4" />
+                  </button>
+                )}
+              </>
             )}
           </div>
 
@@ -1479,6 +1506,9 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   const [textRulesOpen, setTextRulesOpen] = useState(false);
   const [isNodeDrawerWide, setIsNodeDrawerWide] = useState(false);
   const [topMenuOpen, setTopMenuOpen] = useState(false);
+  const [isMobileView, setIsMobileView] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
 
   // Copiloto UI state
   const [copilotInput, setCopilotInput] = useState('');
@@ -1493,6 +1523,65 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     { id: 'session-1', title: 'Conversación actual', messages: [] },
   ]);
   const [activeCopilotSessionId, setActiveCopilotSessionId] = useState('session-1');
+  const productsRef = useRef<Product[]>(products);
+  productsRef.current = products;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const syncViewport = () => setIsMobileView(mq.matches);
+    syncViewport();
+    mq.addEventListener('change', syncViewport);
+    return () => mq.removeEventListener('change', syncViewport);
+  }, []);
+
+  useEffect(() => {
+    if (config.copilotAutoApply && config.copilotAutoApplyExpiresAt) {
+      const expMs = new Date(config.copilotAutoApplyExpiresAt).getTime();
+      if (Number.isFinite(expMs) && expMs <= Date.now()) {
+        setConfig((prev) => {
+          const next = {
+            ...prev,
+            copilotAutoApply: false,
+            copilotAutoApplyExpiresAt: null,
+          };
+          saveWorkspaceConfigSection(settings.username, 'flows', next);
+          return next;
+        });
+      }
+    }
+    let cancelled = false;
+    fetchCopilotSessionsApi(settings.username, settings.id).then((res) => {
+      if (cancelled || !res.success || !Array.isArray(res.sessions) || res.sessions.length === 0) {
+        return;
+      }
+      const catalogProds = productsRef.current;
+      const mapped: CopilotSessionRecord[] = res.sessions.map((s) => ({
+        id: s.id,
+        title: s.title,
+        messages: s.messages.map((m) => ({
+          id: m.id,
+          role: m.role,
+          text: m.text,
+          time: m.time,
+          isError: m.isError,
+          appliedSummary: m.appliedSummary,
+          pendingOperations: m.pendingOperations,
+          suggestedProducts:
+            m.suggestedProductIds && m.suggestedProductIds.length > 0
+              ? catalogProds.filter((p) => m.suggestedProductIds!.includes(p.id))
+              : undefined,
+        })),
+      }));
+      setCopilotSessions(mapped);
+      setActiveCopilotSessionId((prevId) =>
+        mapped.some((s) => s.id === prevId) ? prevId : mapped[0].id
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.username, settings.id]);
 
   const copilotHistory = useMemo(
     () => copilotSessions.find((s) => s.id === activeCopilotSessionId)?.messages || [],
@@ -1500,10 +1589,11 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   );
 
   const setCopilotHistory = useCallback(
-    (updater: (prev: CopilotMessage[]) => CopilotMessage[]) => {
+    (updater: (prev: CopilotMessage[]) => CopilotMessage[], targetSessionId?: string) => {
+      const targetId = targetSessionId || activeCopilotSessionId;
       setCopilotSessions((prevSessions) =>
         prevSessions.map((sess) => {
-          if (sess.id !== activeCopilotSessionId) return sess;
+          if (sess.id !== targetId) return sess;
           const nextMsgs = updater(sess.messages);
           const firstUser = nextMsgs.find((m) => m.role === 'user')?.text;
           return {
@@ -1662,6 +1752,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       messages: bundle.messages,
     });
   }, [config.nodes, config.edges, settings]);
+
+  const effectivePlainTextRules = config.textRulesOverride?.trim()
+    ? config.textRulesOverride
+    : plainTextRules;
 
   const handlePublish = async () => {
     const stamp = new Date().toISOString();
@@ -2337,14 +2431,32 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     }
   };
 
-  const handleSendCopilot = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const prompt = copilotInput.trim();
-    if (!prompt) {
-      handleToggleSpeechInput();
-      return;
+  const handleNewCopilotConversation = async () => {
+    const tempId = `local-${Date.now()}`;
+    setCopilotSessions((prev) => [
+      { id: tempId, title: 'Nueva conversación', messages: [] },
+      ...prev,
+    ]);
+    setActiveCopilotSessionId(tempId);
+    setCopilotHistoryOpen(false);
+    const created = await createCopilotSessionApi(
+      'Nueva conversación',
+      settings.username,
+      settings.id
+    );
+    if (created.success && created.session?.id) {
+      const realId = created.session.id;
+      setCopilotSessions((prev) =>
+        prev.map((s) => (s.id === tempId ? { ...s, id: realId } : s))
+      );
+      setActiveCopilotSessionId((cur) => (cur === tempId ? realId : cur));
     }
-    if (isCopilotTyping) return;
+  };
+
+  const sendCopilotPrompt = async (rawPrompt: string) => {
+    const prompt = rawPrompt.trim();
+    if (!prompt || isCopilotTyping) return;
+
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const autoApplied = Boolean(config.copilotAutoApply);
@@ -2358,10 +2470,28 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       text: h.text,
     }));
 
-    setCopilotHistory((prev) => [
-      ...prev,
-      { id: `cu-${Date.now()}`, role: 'user', text: prompt, time: timeStr },
-    ]);
+    let targetSessionId = activeCopilotSessionId;
+    const tempUserMsgId = `cu-${Date.now()}`;
+    setCopilotHistory(
+      (prev) => [...prev, { id: tempUserMsgId, role: 'user', text: prompt, time: timeStr }],
+      targetSessionId
+    );
+
+    if (targetSessionId === 'session-1' || targetSessionId.startsWith('local-')) {
+      const created = await createCopilotSessionApi(
+        prompt.slice(0, 40),
+        settings.username,
+        settings.id
+      );
+      if (created.success && created.session?.id) {
+        const prevSessionId = targetSessionId;
+        targetSessionId = created.session.id;
+        setCopilotSessions((prev) =>
+          prev.map((s) => (s.id === prevSessionId ? { ...s, id: targetSessionId } : s))
+        );
+        setActiveCopilotSessionId(targetSessionId);
+      }
+    }
 
     const bundle = loadWorkspaceConfig(settings.username, {
       storeName: settings.businessName,
@@ -2376,6 +2506,9 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         flows: config,
         personality: bundle.personality,
         recentHistory: recentForApi,
+        sessionId: targetSessionId.startsWith('local-') || targetSessionId === 'session-1' ? undefined : targetSessionId,
+        timeLabel: timeStr,
+        autoApplied,
       },
       settings.username,
       settings.id
@@ -2384,22 +2517,26 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     setIsCopilotTyping(false);
 
     if (!apiRes.success) {
-      setCopilotHistory((prev) => [
-        ...prev,
-        {
-          id: `cm-${Date.now() + 1}`,
-          role: 'maya',
-          text: apiRes.error || 'La IA no pudo procesar tu instrucción en este momento.',
-          time: timeStr,
-          isError: true,
-        },
-      ]);
+      setCopilotHistory(
+        (prev) => [
+          ...prev,
+          {
+            id: apiRes.mayaMessageId || `cm-${Date.now() + 1}`,
+            role: 'maya',
+            text: apiRes.error || 'La IA no pudo procesar tu instrucción en este momento.',
+            time: timeStr,
+            isError: true,
+          },
+        ],
+        targetSessionId
+      );
       return;
     }
 
     const ops = Array.isArray(apiRes.operations) ? apiRes.operations : [];
     const replyText = apiRes.replyText || 'Propuesta generada.';
     const matchedProds = findMatchedProductsInText(`${prompt} ${replyText}`);
+    const mayaMsgId = apiRes.mayaMessageId || `cm-${Date.now() + 1}`;
 
     if (ops.length > 0 && autoApplied) {
       let computedSummary = 'Cambios aplicados al borrador';
@@ -2411,37 +2548,191 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         return res.nextFlows;
       });
       if (computedHighlight) setHighlightedNodeId(computedHighlight);
-      setCopilotHistory((prev) => [
-        ...prev,
-        {
-          id: `cm-${Date.now() + 1}`,
-          role: 'maya',
-          text: replyText,
-          time: timeStr,
-          appliedSummary: computedSummary,
-          suggestedProducts: matchedProds,
-        },
-      ]);
+      setCopilotHistory(
+        (prev) => [
+          ...prev,
+          {
+            id: mayaMsgId,
+            role: 'maya',
+            text: replyText,
+            time: timeStr,
+            appliedSummary: computedSummary,
+            suggestedProducts: matchedProds,
+          },
+        ],
+        targetSessionId
+      );
+      if (apiRes.mayaMessageId && targetSessionId && !targetSessionId.startsWith('local-')) {
+        void markCopilotMessageAppliedApi(
+          targetSessionId,
+          apiRes.mayaMessageId,
+          computedSummary,
+          settings.username,
+          settings.id
+        );
+      }
       return;
     }
 
-    setCopilotHistory((prev) => [
-      ...prev,
-      {
-        id: `cm-${Date.now() + 1}`,
-        role: 'maya',
-        text: replyText,
-        time: timeStr,
-        pendingOperations: ops.length > 0 ? ops : undefined,
-        suggestedProducts: matchedProds,
-      },
-    ]);
+    setCopilotHistory(
+      (prev) => [
+        ...prev,
+        {
+          id: mayaMsgId,
+          role: 'maya',
+          text: replyText,
+          time: timeStr,
+          pendingOperations: ops.length > 0 ? ops : undefined,
+          suggestedProducts: matchedProds,
+        },
+      ],
+      targetSessionId
+    );
+  };
+
+  const handleSendCopilot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const prompt = copilotInput.trim();
+    if (!prompt) {
+      handleToggleSpeechInput();
+      return;
+    }
+    await sendCopilotPrompt(prompt);
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
-      {/* Top Bar */}
-      <div className="px-3 sm:px-4 py-2 border-b border-slate-200/80 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div className="flex-1 min-h-0 flex flex-col rounded-none md:rounded-2xl border-0 md:border md:border-slate-200/90 bg-white overflow-hidden pb-[76px] md:pb-0">
+      {/* Mobile Top Bar (< lg) matching 163618 / 163628 (Emerald theme, zero purple) */}
+      <div className="flex lg:hidden px-3 py-2 border-b border-slate-200/80 bg-white items-center justify-between gap-2 shrink-0 relative">
+        <button
+          type="button"
+          onClick={() => setTutorialsOpen(true)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-semibold text-slate-800 cursor-pointer shrink-0"
+        >
+          <span className="w-5 h-5 rounded-full border border-[#bbf7d0] bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+            <svg className="w-2.5 h-2.5 translate-x-[0.5px]" viewBox="0 0 16 16" fill="currentColor">
+              <path d="M4.5 2.8a.6.6 0 0 1 .9-.52l8 4.9a.6.6 0 0 1 0 1.04l-8 4.9a.6.6 0 0 1-.9-.52V2.8Z" />
+            </svg>
+          </span>
+          <span className="tabular-nums">1</span>
+        </button>
+
+        <div className="inline-flex items-center p-1 rounded-full bg-slate-100 border border-slate-200/70">
+          <button
+            type="button"
+            onClick={() => updateFlows((p) => ({ ...p, mode: 'copiloto' }), false)}
+            aria-label="Modo Copiloto y Chat"
+            className={`w-9 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              config.mode === 'copiloto' || config.mode === 'chat'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <IoChatbubbleEllipsesOutline className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => updateFlows((p) => ({ ...p, mode: 'flujo' }), false)}
+            aria-label="Modo Flujo"
+            className={`w-9 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              config.mode === 'flujo'
+                ? 'bg-white text-[#164e43] shadow-xs'
+                : 'text-slate-500 hover:text-slate-900'
+            }`}
+          >
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="9" y="3" width="6" height="4" rx="1" />
+              <rect x="3" y="17" width="6" height="4" rx="1" />
+              <rect x="15" y="17" width="6" height="4" rx="1" />
+              <path d="M12 7v5M6 17v-3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5 relative shrink-0">
+          <button
+            type="button"
+            onClick={handlePublish}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-2xs cursor-pointer"
+          >
+            <IoCloudUploadOutline className="w-3.5 h-3.5" />
+            <span>Publicar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTopMenuOpen((v) => !v)}
+            aria-label="Más opciones"
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer"
+          >
+            <IoEllipsisVerticalOutline className="w-4 h-4" />
+          </button>
+
+          {topMenuOpen && (
+            <div className="absolute right-0 top-10 z-50 w-60 rounded-2xl border border-slate-200 bg-white shadow-2xl p-1.5 space-y-0.5">
+              <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between text-[11.5px]">
+                <span className="font-medium text-slate-600">{relativeSaveLabel}</span>
+                <span className="inline-flex items-center gap-1 text-slate-500">
+                  <span className={`w-2 h-2 rounded-full ${hasUnsaved ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                  {hasUnsaved ? 'Sin publicar' : 'Publicado'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setTopMenuOpen(false);
+                  clearOtherDrawers();
+                  setAnalysisOpen(true);
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 flex items-center justify-between cursor-pointer"
+              >
+                <span>Analizar flujo</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-bold">
+                  {diagnostics.length}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTopMenuOpen(false);
+                  updateFlows((p) => ({ ...p, mode: 'chat' }), false);
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer"
+              >
+                Chat de prueba en vivo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTopMenuOpen(false);
+                  setTextRulesOpen(true);
+                }}
+                className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer"
+              >
+                Tus reglas en texto
+              </button>
+              <button
+                type="button"
+                onClick={handleDiscardToLastPublished}
+                className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer"
+              >
+                <p className="text-[12.5px] font-semibold text-rose-700">Descartar cambios</p>
+                <p className="text-[11px] text-slate-400">Vuelve a la última publicación</p>
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile Read-Only Flujo Notice Banner */}
+      {config.mode === 'flujo' && (
+        <div className="lg:hidden px-3 py-1.5 bg-slate-100/95 border-b border-slate-200/70 text-center text-[11.5px] font-medium text-slate-600 shrink-0">
+          El flujo se lee acá; para armarlo, ábrelo desde la computadora.
+        </div>
+      )}
+
+      {/* Desktop Top Bar (lg+) */}
+      <div className="hidden lg:flex px-4 py-2 border-b border-slate-200/80 bg-white flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="text-[12.5px] font-medium text-slate-500">Modo</span>
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/60">
@@ -2534,7 +2825,18 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               <IoEllipsisVerticalOutline className="w-4 h-4" />
             </button>
             {topMenuOpen && (
-              <div className="absolute right-0 top-10 z-30 w-56 rounded-2xl border border-slate-200 bg-white shadow-xl p-1.5">
+              <div className="hidden lg:block absolute right-0 top-10 z-30 w-56 rounded-2xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTopMenuOpen(false);
+                    setTextRulesOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                >
+                  <p className="text-[12.5px] font-semibold text-slate-900">Tus reglas en texto</p>
+                  <p className="text-[11px] text-slate-400">Ver, copiar o editar en texto</p>
+                </button>
                 <button
                   type="button"
                   onClick={handleDiscardToLastPublished}
@@ -2553,38 +2855,20 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
         {/* Left Split Pane for Copiloto (Maya BETA) */}
         {config.mode === 'copiloto' && (
-          <div className="w-full lg:w-[40%] xl:w-[38%] h-[46%] lg:h-full border-b lg:border-b-0 lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
-            <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12px] relative shrink-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[13.5px] font-bold text-slate-900">Maya</span>
+          <div className="w-full lg:w-[40%] xl:w-[38%] flex-1 lg:flex-none lg:h-full lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
+            <div className="px-3 sm:px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 text-[12px] relative shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="hidden sm:inline text-[13.5px] font-bold text-slate-900">Maya</span>
                 <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold tracking-wide">
                   BETA
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5 text-slate-700 font-medium">
+              <div className="flex items-center gap-2.5 sm:gap-3 text-slate-700 font-medium min-w-0 overflow-x-auto no-scrollbar">
                 <button
                   type="button"
-                  onClick={() => {
-                    const newId = `session-${Date.now()}`;
-                    setCopilotSessions((prev) => [
-                      {
-                        id: newId,
-                        title: 'Nueva conversación',
-                        messages: [
-                          {
-                            id: `reset-${Date.now()}`,
-                            role: 'maya',
-                            text: 'Nueva sesión iniciada. Dime qué ajuste o producto quieres revisar en tu flujo.',
-                            time: 'Ahora',
-                          },
-                        ],
-                      },
-                      ...prev,
-                    ]);
-                    setActiveCopilotSessionId(newId);
-                  }}
-                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer"
+                  onClick={() => void handleNewCopilotConversation()}
+                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <IoAddOutline className="w-3.5 h-3.5" />
                   <span>Nueva conversación</span>
@@ -2593,7 +2877,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setCopilotHistoryOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer"
+                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <IoTimeOutline className="w-3.5 h-3.5" />
                   <span>Historial</span>
@@ -2602,19 +2886,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openGlobalFeedbackModal()}
-                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer"
+                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer whitespace-nowrap shrink-0"
                 >
                   <IoStarOutline className="w-3.5 h-3.5" />
                   <span>Dar mi opinión</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTextRulesOpen(true)}
-                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer"
-                >
-                  <IoDocumentTextOutline className="w-3.5 h-3.5" />
-                  <span>Tus reglas en texto</span>
                 </button>
               </div>
 
@@ -2643,15 +2918,71 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               )}
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-3 bg-white">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-3 bg-white flex flex-col">
               {copilotHistory.length === 0 && (
-                <div className="py-10 text-center space-y-2 px-4">
-                  <p className="text-[13px] font-semibold text-slate-800">
-                    Copiloto IA para Flujos y Reglas
+                <div className="flex-1 flex flex-col items-center justify-center py-4 px-2 sm:px-4 text-center">
+                  <div className="w-14 h-14 rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] flex items-center justify-center shadow-xs mb-3">
+                    <IoSparklesOutline className="w-7 h-7" />
+                  </div>
+                  <h3 className="text-[26px] sm:text-[28px] font-extrabold tracking-tight text-slate-900 leading-none">
+                    Maya
+                  </h3>
+                  <p className="mt-2 text-[15px] sm:text-[15.5px] font-semibold text-slate-700">
+                    ¿Qué cambiamos hoy, {settings.businessName || 'tu tienda'}?
                   </p>
-                  <p className="text-[12px] text-slate-500">
-                    Pídele a Maya agregar pasos, actualizar mensajes, consultar productos o conectar reglas comerciales en tu flujo.
-                  </p>
+
+                  <div className="mt-5 w-full max-w-[390px] rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-200/80 overflow-hidden shadow-2xs text-left">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void sendCopilotPrompt('Ayúdame a mejorar y configurar mi vendedor')
+                      }
+                      className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left"
+                    >
+                      <IoSparklesOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                      <span className="text-[13px] font-medium text-slate-800 leading-snug">
+                        Ayúdame a mejorar y configurar mi vendedor
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void sendCopilotPrompt('Cambia cómo saluda mi vendedor a un cliente nuevo')
+                      }
+                      className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left"
+                    >
+                      <IoCreateOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                      <span className="text-[13px] font-medium text-slate-800 leading-snug">
+                        Cambia cómo saluda mi vendedor a un cliente nuevo
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void sendCopilotPrompt(
+                          'Revisa el chat con un cliente y dime por qué no cerró la venta'
+                        )
+                      }
+                      className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left"
+                    >
+                      <IoEyeOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                      <span className="text-[13px] font-medium text-slate-800 leading-snug">
+                        Revisa el chat con un cliente y dime por qué no cerró la venta
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void sendCopilotPrompt('Agrega una pregunta frecuente a mi vendedor')
+                      }
+                      className="w-full px-4 py-3.5 flex items-center gap-3 hover:bg-[#ecfdf5]/50 transition-colors cursor-pointer text-left"
+                    >
+                      <IoChatbubbleEllipsesOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                      <span className="text-[13px] font-medium text-slate-800 leading-snug">
+                        Agrega una pregunta frecuente a mi vendedor
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
               {copilotHistory.map((item) => (
@@ -2723,6 +3054,19 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                                 : m
                             )
                           );
+                          if (
+                            activeCopilotSessionId &&
+                            !activeCopilotSessionId.startsWith('local-') &&
+                            activeCopilotSessionId !== 'session-1'
+                          ) {
+                            void markCopilotMessageAppliedApi(
+                              activeCopilotSessionId,
+                              item.id,
+                              computedSummary,
+                              settings.username,
+                              settings.id
+                            );
+                          }
                           notifyAction('Cambio aplicado al borrador del flujo', 'success');
                         }}
                         className="mt-2 px-3 py-1 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold cursor-pointer"
@@ -2791,12 +3135,21 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     <input
                       type="checkbox"
                       checked={Boolean(config.copilotAutoApply)}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        const nextExpiry = checked
+                          ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+                          : null;
                         updateFlows(
-                          (prev) => ({ ...prev, copilotAutoApply: e.target.checked }),
+                          (prev) => ({
+                            ...prev,
+                            copilotAutoApply: checked,
+                            copilotAutoApplyExpiresAt: nextExpiry,
+                          }),
                           false
-                        )
-                      }
+                        );
+                        void updateCopilotAuthApi(checked, settings.username, settings.id);
+                      }}
                       className="mt-0.5 w-4 h-4 rounded accent-[#164e43] cursor-pointer"
                     />
                     <div>
@@ -2902,9 +3255,17 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
         {/* Left Split Pane for Live Chat Mode */}
         {config.mode === 'chat' && (
-          <div className="w-full lg:w-[40%] xl:w-[38%] h-[46%] lg:h-full border-b lg:border-b-0 lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
+          <div className="w-full lg:w-[40%] xl:w-[38%] flex-1 lg:flex-none lg:h-full lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
             <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12px] shrink-0">
               <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => updateFlows((p) => ({ ...p, mode: 'copiloto' }), false)}
+                  className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
+                >
+                  <IoArrowBackOutline className="w-3.5 h-3.5" />
+                  <span>Maya</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -3069,12 +3430,17 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           </div>
         )}
 
-        {/* Right Interactive React Flow Canvas */}
-        <div className="flex-1 min-h-0 min-w-0 relative overflow-hidden">
+        {/* Right Interactive React Flow Canvas (Always shown on lg+, on mobile only in flujo mode) */}
+        <div
+          className={`${
+            config.mode === 'flujo' ? 'block' : 'hidden lg:block'
+          } flex-1 min-h-0 min-w-0 relative overflow-hidden`}
+        >
           <ReactFlowProvider>
             <FlowCanvasInner
               config={config}
               settings={settings}
+              isMobile={isMobileView}
               selectedNodeId={selectedNodeId}
               selectedEdgeId={selectedEdgeId}
               selectedOrderCreationParentId={selectedOrderCreationParentId}
@@ -3133,8 +3499,9 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               onOpenGuide={() => setGuideOpen(true)}
             />
           </ReactFlowProvider>
+        </div>
 
-          {/* RIGHT DRAWERS */}
+        {/* RIGHT DRAWERS (accessible across all modes on mobile & desktop) */}
           {selectedOrderCreationParentId && (
             <OrderCreationReadOnlyDrawer
               settings={settings}
@@ -3235,12 +3602,18 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             onSelectEdge={handleEditEdge}
             onNavigateSubTab={onNavigateSubTab}
           />
-        </div>
       </div>
 
       <TextRulesModal
         open={textRulesOpen}
-        rulesText={plainTextRules}
+        rulesText={effectivePlainTextRules}
+        customRulesOverride={config.textRulesOverride}
+        onSaveOverride={(nextText) =>
+          updateFlows((prev) => ({ ...prev, textRulesOverride: nextText }))
+        }
+        onResetOverride={() =>
+          updateFlows((prev) => ({ ...prev, textRulesOverride: null }))
+        }
         onClose={() => setTextRulesOpen(false)}
       />
 
