@@ -1496,6 +1496,7 @@ export default function App() {
           if (refreshed?.orders) setOrders(refreshed.orders);
           if (refreshed?.products) setProducts(refreshed.products);
           if (refreshed?.customers) setCustomers(refreshed.customers);
+          setContactsSyncTick((t) => t + 1);
         })
         .catch(() => {});
     }
@@ -1747,6 +1748,18 @@ export default function App() {
               if (idx >= 0) return prev.map((c, i) => (i === idx ? savedCust : c));
               return [savedCust, ...prev];
             });
+            setContactsSyncTick((t) => t + 1);
+          }}
+          onContactsSynced={(syncedContacts) => {
+            setCustomers((prev) =>
+              sameJson(prev, syncedContacts) ? prev : syncedContacts
+            );
+          }}
+          onOpenInContacts={(cid) => {
+            navigateDashboardRoute(
+              { tab: 'contactos', contactId: cid || null },
+              'push'
+            );
           }}
           onSaveFieldsConfig={async (nextFields: CajaOrderFieldsConfig) => {
             const targetSlug = settings.username || getActiveSession()?.slug || '';
@@ -2171,6 +2184,11 @@ export default function App() {
                 settings={settings}
                 balance={balance}
                 externalSyncTick={contactsSyncTick}
+                onContactsSynced={(syncedContacts) => {
+                  setCustomers((prev) =>
+                    sameJson(prev, syncedContacts) ? prev : syncedContacts
+                  );
+                }}
                 selectedContactId={contactId}
                 onSelectedContactChange={(cid) =>
                   navigateDashboardRoute({ tab: 'contactos', contactId: cid })

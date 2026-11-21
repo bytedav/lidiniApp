@@ -229,9 +229,17 @@ export async function findStoreCustomerByPhoneOrNameInRepo(
 ) {
   if (typeof (prisma as any)?.storeCustomer?.findFirst !== 'function') return null;
   if (phone) {
-    return prisma.storeCustomer.findFirst({
+    const exact = await prisma.storeCustomer.findFirst({
       where: { storeId, phone },
     });
+    if (exact) return exact;
+    if (phone.length >= 8) {
+      const tail = phone.slice(-9);
+      return prisma.storeCustomer.findFirst({
+        where: { storeId, phone: { endsWith: tail } },
+      });
+    }
+    return null;
   }
   return prisma.storeCustomer.findFirst({
     where: {

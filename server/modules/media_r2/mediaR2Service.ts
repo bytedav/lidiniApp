@@ -36,11 +36,13 @@ export const privateUploadsDir = path.resolve('private_uploads');
 export const localPublicProductsDir = path.join(localUploadsDir, 'products');
 export const localPublicDesignDir = path.join(localUploadsDir, 'design');
 export const localPublicCatalogDir = path.join(localUploadsDir, 'catalog');
+export const localPublicFaqMediaDir = path.join(localUploadsDir, 'faq-media');
 
 export function ensureMediaDirectories() {
   fs.mkdirSync(localPublicProductsDir, { recursive: true });
   fs.mkdirSync(localPublicDesignDir, { recursive: true });
   fs.mkdirSync(localPublicCatalogDir, { recursive: true });
+  fs.mkdirSync(localPublicFaqMediaDir, { recursive: true });
   fs.mkdirSync(privateUploadsDir, { recursive: true });
 }
 
@@ -122,7 +124,12 @@ export function normalizeStorageKey(rawKey: string | null | undefined): string |
 
 export function isPrivateStorageKey(key: string): boolean {
   const clean = key.replace(/^\/+/, '');
-  return !clean.startsWith('products/') && !clean.startsWith('design/') && !clean.startsWith('catalog/');
+  return (
+    !clean.startsWith('products/') &&
+    !clean.startsWith('design/') &&
+    !clean.startsWith('catalog/') &&
+    !clean.startsWith('faq-media/')
+  );
 }
 
 export function buildPrivateMediaUrl(key: string): string {

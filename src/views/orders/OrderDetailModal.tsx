@@ -20,6 +20,7 @@ import {
   computeItemsSubtotal,
   computePromotionDiscount,
   formatMoney,
+  getCurrencySymbol,
   getEffectiveCarrier,
   getEffectiveChannel,
   getEffectiveOrigin,
@@ -103,7 +104,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   const [paymentDraftPendingStr, setPaymentDraftPendingStr] = useState('');
   const [paymentDraftMethod, setPaymentDraftMethod] = useState('');
   const [savingPayment, setSavingPayment] = useState(false);
-  const [partialModalOpen, setPartialModalOpen] = useState(false);
 
   // Shipping editing
   const [carrierDraft, setCarrierDraft] = useState('');
@@ -148,7 +148,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     setStatusMenuOpen(false);
     setPrintMenuOpen(false);
     setProductsExpanded(true);
-    setPartialModalOpen(false);
     setEditMode(false);
     setReviewChangesStep(false);
     setEditPromoOpen(false);
@@ -1210,9 +1209,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                         onChange={() => {
                           if (isReadOnly) return;
                           setPaymentDraftCond(opt.key);
-                          if (opt.key === 'parcial') {
-                            setPartialModalOpen(true);
-                          }
                         }}
                         className="sr-only"
                       />
@@ -1233,7 +1229,9 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               {paymentDraftCond === 'parcial' && (
                 <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-800">Pago pendiente (S/)</span>
+                    <span className="font-semibold text-slate-800">
+                      Pago pendiente ({getCurrencySymbol(order.currency)})
+                    </span>
                     <span className="text-slate-600 tabular-nums">
                       Pagado: {formatMoney(Math.max(0, Number(order.amount || 0) - (Number(paymentDraftPendingStr) || 0)), order.currency)}
                     </span>
@@ -1241,12 +1239,13 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   <input
                     type="number"
                     min="0"
+                    max={Number(order.amount || 0)}
                     step="0.01"
                     disabled={isReadOnly}
                     value={paymentDraftPendingStr}
                     onChange={(e) => setPaymentDraftPendingStr(e.target.value)}
                     placeholder="0.00"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 tabular-nums disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 tabular-nums outline-none focus:border-[#164e43] disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
                   />
                 </div>
               )}
@@ -1661,61 +1660,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   </div>
                 );
               })}
-            </div>
-          </div>
-        </div>
-      )}
-      {/* Modal Pago pendiente al elegir Pago parcial */}
-      {partialModalOpen && !isReadOnly && (
-        <div
-          className="fixed inset-0 z-[125] bg-black/35 flex items-center justify-center p-4"
-          onClick={() => setPartialModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-[290px] bg-white rounded-2xl border border-slate-200 shadow-2xl p-4 space-y-3"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="text-[15px] font-bold text-slate-900">Pago pendiente</div>
-            <input
-              type="number"
-              min="0"
-              max={Number(order.amount || 0)}
-              step="0.01"
-              autoFocus
-              value={paymentDraftPendingStr}
-              onChange={(e) => setPaymentDraftPendingStr(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  setPartialModalOpen(false);
-                  void handleSavePaymentCondition('parcial');
-                } else if (e.key === 'Escape') {
-                  setPartialModalOpen(false);
-                }
-              }}
-              placeholder="0.00"
-              className="w-full h-11 px-3.5 rounded-xl border border-[#164e43]/75 focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/20 text-sm text-slate-900 placeholder:text-slate-400 tabular-nums outline-none"
-            />
-            <div className="flex items-center justify-end gap-2 pt-0.5">
-              <button
-                type="button"
-                onClick={() => setPartialModalOpen(false)}
-                disabled={savingPayment}
-                className="px-4 py-2 rounded-xl bg-[#f4f4f5] hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  await handleSavePaymentCondition('parcial');
-                  setPartialModalOpen(false);
-                }}
-                disabled={savingPayment}
-                className="px-4 py-2 rounded-xl bg-[#18181b] hover:bg-zinc-800 disabled:opacity-60 text-white text-xs font-bold cursor-pointer transition-colors"
-              >
-                {savingPayment ? 'Guardando...' : 'Guardar'}
-              </button>
             </div>
           </div>
         </div>

@@ -31,6 +31,7 @@ const KNOWN_STORAGE_PREFIXES = [
   'products/',
   'design/',
   'catalog/',
+  'faq-media/',
   'private/',
   'receipts/',
   'chatbot-media/',

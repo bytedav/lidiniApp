@@ -2,16 +2,13 @@ import type { PlatformModule } from '../../core';
 import {
   getCajaSalesSummaryForAgent,
   getCajaSettings,
-  listCajaCustomers,
   updateCajaSettings,
-  upsertCajaCustomer,
 } from './cajaService';
 import {
   cajaGetSettingsToolArgsSchema,
   cajaSalesSummaryToolArgsSchema,
   cajaUpdateSettingsToolArgsSchema,
   updateCajaSettingsRequestSchema,
-  upsertCajaCustomerRequestSchema,
 } from './cajaSchemas';
 import { createCajaRouter, type CajaRouterDeps } from './cajaRouter';
 
@@ -22,11 +19,8 @@ export {
   createCajaRouter,
   getCajaSalesSummaryForAgent,
   getCajaSettings,
-  listCajaCustomers,
   updateCajaSettings,
   updateCajaSettingsRequestSchema,
-  upsertCajaCustomer,
-  upsertCajaCustomerRequestSchema,
   type CajaRouterDeps,
 };
 
@@ -42,8 +36,6 @@ export const cajaModule: PlatformModule = {
   services: {
     getCajaSettings,
     updateCajaSettings,
-    listCajaCustomers,
-    upsertCajaCustomer,
     getCajaSalesSummaryForAgent,
   },
   tools: [
@@ -125,6 +117,6 @@ export const cajaModule: PlatformModule = {
       },
     },
   ],
-  emits: ['contact.updated'],
+  emits: [],
   subscribesTo: {},
 };

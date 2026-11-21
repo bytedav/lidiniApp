@@ -56,19 +56,26 @@ export async function findReferencedMediaUrls(
   }
   const uniqueUrlSet = new Set(uniqueUrls);
   for (const ac of refAgentConfigs) {
-    const collectCatalogUrls = (node: any) => {
+    const collectConfigUrls = (node: any) => {
       const vc = node?.visualCatalog;
-      if (!vc || typeof vc !== 'object') return;
-      for (const list of [vc.draftItems, vc.publishedItems]) {
-        if (!Array.isArray(list)) continue;
-        for (const item of list) {
-          const u = typeof item?.url === 'string' ? item.url.trim() : '';
+      if (vc && typeof vc === 'object') {
+        for (const list of [vc.draftItems, vc.publishedItems]) {
+          if (!Array.isArray(list)) continue;
+          for (const item of list) {
+            const u = typeof item?.url === 'string' ? item.url.trim() : '';
+            if (u && uniqueUrlSet.has(u)) stillReferenced.add(u);
+          }
+        }
+      }
+      if (Array.isArray(node?.faqs)) {
+        for (const faq of node.faqs) {
+          const u = typeof faq?.mediaUrl === 'string' ? faq.mediaUrl.trim() : '';
           if (u && uniqueUrlSet.has(u)) stillReferenced.add(u);
         }
       }
     };
-    collectCatalogUrls(ac.draftJson);
-    collectCatalogUrls(ac.publishedJson);
+    collectConfigUrls(ac.draftJson);
+    collectConfigUrls(ac.publishedJson);
   }
 
   return stillReferenced;

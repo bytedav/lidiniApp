@@ -43,18 +43,21 @@ export const PRIVATE_ENVELOPE_MAGIC_V2 = Buffer.from('LDNP2'); // 5 bytes
 const HKDF_SALT = Buffer.from('lidini:private-media:hkdf-salt:v2', 'utf8');
 const DEV_ONLY_FALLBACK_SECRET = 'lidini-dev-only-private-media-secret-do-not-use-in-prod-32chars';
 
-export const PUBLIC_STORAGE_FOLDERS = new Set(['products', 'design', 'catalog']);
+export const PUBLIC_STORAGE_FOLDERS = new Set(['products', 'design', 'catalog', 'faq-media']);
 export const PRIVATE_STORAGE_FOLDERS = new Set(['receipts', 'chatbot-media']);
 export const ALLOWED_STORAGE_FOLDERS = new Set([
   'products',
   'design',
   'catalog',
+  'faq-media',
   'receipts',
   'chatbot-media',
 ]);
 
 export const MAX_IMAGE_OR_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_FAQ_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_AV_MEDIA_BYTES = 16 * 1024 * 1024; // 16 MB
+export const MAX_FAQ_PDF_BYTES = 100 * 1024 * 1024; // 100 MB
 export const MAX_PRIVATE_OBJECT_READ_BYTES = 20 * 1024 * 1024; // defensive read cap incl. envelope overhead
 
 export type MediaCategory = 'image' | 'pdf' | 'audio' | 'video';
@@ -368,7 +371,7 @@ export function normalizeAllowedUploadFolder(rawFolder: unknown): string {
   if (!clean || !ALLOWED_STORAGE_FOLDERS.has(clean)) {
     throw new StorageValidationError(
       400,
-      'Carpeta de almacenamiento no permitida. Usa products, design, catalog, receipts o chatbot-media.'
+      'Carpeta de almacenamiento no permitida. Usa products, design, catalog, faq-media, receipts o chatbot-media.'
     );
   }
   return clean;
@@ -683,6 +686,10 @@ export function validateUploadAsset(
         'La carpeta receipts solo acepta imágenes (JPG, PNG, WebP, GIF) o PDF.'
       );
     }
+  } else if (folder === 'faq-media') {
+    if (!['image', 'pdf', 'audio', 'video'].includes(detected.category)) {
+      throw new StorageValidationError(400, 'Tipo de archivo no permitido en faq-media.');
+    }
   } else if (folder === 'chatbot-media') {
     if (!['image', 'pdf', 'audio', 'video'].includes(detected.category)) {
       throw new StorageValidationError(400, 'Tipo de archivo no permitido en chatbot-media.');
@@ -691,9 +698,15 @@ export function validateUploadAsset(
 
   // Enforce per-folder / per-category byte limits
   const maxBytes =
-    detected.category === 'audio' || detected.category === 'video'
-      ? MAX_AV_MEDIA_BYTES
-      : MAX_IMAGE_OR_PDF_BYTES;
+    folder === 'faq-media'
+      ? detected.category === 'image'
+        ? MAX_FAQ_IMAGE_BYTES
+        : detected.category === 'pdf'
+          ? MAX_FAQ_PDF_BYTES
+          : MAX_AV_MEDIA_BYTES
+      : detected.category === 'audio' || detected.category === 'video'
+        ? MAX_AV_MEDIA_BYTES
+        : MAX_IMAGE_OR_PDF_BYTES;
   if (buffer.length > maxBytes) {
     const maxMb = Math.round(maxBytes / (1024 * 1024));
     throw new StorageValidationError(

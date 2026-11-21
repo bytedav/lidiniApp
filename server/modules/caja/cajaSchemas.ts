@@ -12,19 +12,6 @@ export const updateCajaSettingsRequestSchema = z
   })
   .passthrough();
 
-export const upsertCajaCustomerRequestSchema = z
-  .object({
-    storeSlug: z.any().optional(),
-    name: z.any().optional(),
-    phone: z.any().optional(),
-    countryCode: z.any().optional(),
-    email: z.any().optional(),
-    docType: z.any().optional(),
-    docNumber: z.any().optional(),
-    notes: z.any().optional(),
-  })
-  .passthrough();
-
 // Tool schemas (ModuleTools)
 
 export const cajaGetSettingsToolArgsSchema = z.object({});

@@ -63,7 +63,12 @@ export function createCrmContactsRoutes(shared: CrmRouteSharedContext) {
       if (!result.ok) {
         return res.status(result.httpStatus).json({ success: false, error: result.error });
       }
-      return res.status(201).json({ success: true, customerId: result.customerId });
+      return res.status(result.isUpdate ? 200 : 201).json({
+        success: true,
+        customerId: result.customerId,
+        contact: result.contact,
+        isUpdate: result.isUpdate,
+      });
     } catch (err: any) {
       console.error('Error in POST /api/contacts:', err);
       return res

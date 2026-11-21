@@ -37,7 +37,7 @@ function fileToBase64(file: File): Promise<string> {
  */
 export async function uploadImageToR2(
   file: File | string,
-  folder: 'products' | 'design' | 'catalog' | 'receipts' = 'products',
+  folder: 'products' | 'design' | 'catalog' | 'faq-media' | 'receipts' = 'products',
   oldUrl?: string
 ): Promise<R2UploadResult> {
   // Obtener token Bearer al instante desde cache/cookies/storage si existe sesión

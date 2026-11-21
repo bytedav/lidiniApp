@@ -1318,7 +1318,11 @@ export async function createFullOrder(
 
   let resolvedCustomerId: string | null = null;
   const cleanCustName = customerName ? String(customerName).trim() : '';
-  const cleanCustPhone = customerPhone ? String(customerPhone).replace(/\D/g, '') : '';
+  const rawCustDigits = customerPhone ? String(customerPhone).replace(/\D/g, '') : '';
+  const cleanCustPhone =
+    rawCustDigits.length === 9 && rawCustDigits.startsWith('9')
+      ? `51${rawCustDigits}`
+      : rawCustDigits;
   const cleanCustEmail = customerEmail ? String(customerEmail).trim() : '';
   const isGenericCounterName = cleanCustName.toLowerCase() === 'cliente mostrador';
 

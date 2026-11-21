@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CajaOrderFieldsConfig,
+  ContactTagDTO,
   Order,
   OrderItem,
   Product,
@@ -8,7 +9,7 @@ import {
   StoreCustomer,
   StoreSettings,
 } from '../types';
-import { saveCajaCustomerToDB } from '../services/storeService';
+import { createContactApi, fetchContactsData } from '../services/contactService';
 import { printOrderPdf } from '../utils/orderPdfGenerator';
 import { getMergedPaymentOptions, getOrderDisplayNumber } from './orders/orderHelpers';
 import { notifyAction } from '../components/ActionToast';
@@ -36,7 +37,7 @@ import {
   IoWalletOutline,
 } from '../components/Icons';
 
-export type CajaCustomer = StoreCustomer;
+export type CajaCustomer = StoreCustomer & { tags?: ContactTagDTO[] };
 
 interface CajaCartItem {
   key: string;
@@ -53,7 +54,7 @@ interface CajaCartItem {
 interface CajaViewProps {
   settings: StoreSettings;
   products: Product[];
-  orders: Order[];
+  orders?: Order[];
   customers?: StoreCustomer[];
   pendingOrdersCount?: number;
   onClose: () => void;
@@ -68,6 +69,8 @@ interface CajaViewProps {
   onOpenOrderInTerminados?: (order: Order) => void;
   onLocalStockDeduct?: (items: Array<{ productId?: string | null; quantity: number; variantOptionIds?: string[] }>) => void;
   onCustomerSaved?: (customer: StoreCustomer) => void;
+  onContactsSynced?: (contacts: StoreCustomer[]) => void;
+  onOpenInContacts?: (customerId?: string) => void;
   onSaveFieldsConfig?: (fields: CajaOrderFieldsConfig) => Promise<{ success: boolean; error?: string }> | void;
 }
 
@@ -133,6 +136,9 @@ function formatCajaMoney(amount: number): string {
 function formatPhoneDisplay(raw: string): string {
   const clean = String(raw || '').trim();
   const digits = clean.replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('51')) {
+    return `+51 ${digits.slice(2, 5)} ${digits.slice(5, 8)} ${digits.slice(8)}`;
+  }
   if (digits.length === 9) {
     return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
   }
@@ -244,7 +250,7 @@ function getProductTotalAvailableStock(product: Product, cartItems: CajaCartItem
 export const CajaView: React.FC<CajaViewProps> = ({
   settings,
   products,
-  orders,
+  orders: _orders,
   customers: dbCustomers = [],
   pendingOrdersCount = 0,
   onClose,
@@ -257,6 +263,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
   onOpenOrderInTerminados,
   onLocalStockDeduct,
   onCustomerSaved,
+  onContactsSynced,
+  onOpenInContacts,
   onSaveFieldsConfig,
 }) => {
   const storeKey = settings.username || settings.id || 'default';
@@ -275,6 +283,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
   } | null>(null);
   const [showMobileManualScanInput, setShowMobileManualScanInput] = useState(false);
   const [isSavingCustomer, setIsSavingCustomer] = useState(false);
+  const [contactsSource, setContactsSource] = useState<CajaCustomer[]>([]);
+  const [contactsLoaded, setContactsLoaded] = useState(false);
   const [extraCustomers, setExtraCustomers] = useState<CajaCustomer[]>([]);
 
   // Order fields config backed by PostgreSQL (`stores.cajaAskName`, `cajaAskEmail`, `cajaAskNote`)
@@ -420,18 +430,42 @@ export const CajaView: React.FC<CajaViewProps> = ({
     setShowMobileManualScanInput(false);
   }, [showScanModal]);
 
-  // Aggregate customers from PostgreSQL store_customers + fallback legacy orders not yet in store_customers
+  const onContactsSyncedRef = useRef(onContactsSynced);
+  onContactsSyncedRef.current = onContactsSynced;
+
+  const syncContactsFromCrm = useCallback(async () => {
+    if (!storeKey || storeKey === 'default') return;
+    const res = await fetchContactsData(storeKey);
+    if (res.success && res.data) {
+      setContactsSource(res.data.contacts);
+      setContactsLoaded(true);
+      onContactsSyncedRef.current?.(res.data.contacts);
+    }
+  }, [storeKey]);
+
+  useEffect(() => {
+    void syncContactsFromCrm();
+  }, [syncContactsFromCrm]);
+
+  useEffect(() => {
+    if (activePopover === 'customer') {
+      void syncContactsFromCrm();
+    }
+  }, [activePopover, syncContactsFromCrm]);
+
+  // Fuente única de verdad: Contactos (store_customers / CRM)
   const allCustomers = useMemo<CajaCustomer[]>(() => {
     const map = new Map<string, CajaCustomer>();
-    const dbIds = new Set<string>();
 
     const upsertEntry = (c: CajaCustomer) => {
       const phoneKey = normalizePhoneDigits(c.phone);
-      const nameKey = c.name.trim().toLowerCase();
-      const key = phoneKey || (nameKey ? `name:${nameKey}` : `id:${c.id}`);
-      if (c.id && !c.id.startsWith('legacy_')) {
-        dbIds.add(c.id);
-      }
+      const tailKey = phoneKey.length >= 8 ? phoneKey.slice(-9) : phoneKey;
+      const nameKey = (c.name || '').trim().toLowerCase();
+      const key = c.id
+        ? `id:${c.id}`
+        : tailKey
+          ? `phone:${tailKey}`
+          : `name:${nameKey}`;
       const existing = map.get(key);
       if (existing) {
         map.set(key, {
@@ -440,6 +474,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
           name: c.name || existing.name,
           phone: c.phone || existing.phone,
           email: c.email || existing.email,
+          tags: c.tags && c.tags.length > 0 ? c.tags : existing.tags,
           ordersCount: Math.max(Number(existing.ordersCount || 0), Number(c.ordersCount || 0)),
         });
       } else {
@@ -447,42 +482,41 @@ export const CajaView: React.FC<CajaViewProps> = ({
       }
     };
 
-    for (const c of dbCustomers) {
+    const baseCustomers = contactsLoaded ? contactsSource : dbCustomers;
+    for (const c of baseCustomers) {
       upsertEntry(c);
+    }
+    if (contactsLoaded) {
+      for (const c of dbCustomers) {
+        if (map.has(`id:${c.id}`)) {
+          upsertEntry(c);
+        }
+      }
     }
     for (const c of extraCustomers) {
       upsertEntry(c);
     }
 
-    for (const ord of orders) {
-      if (ord.status === 'Cancelado' || ord.status === 'Rechazado') continue;
-      if (ord.customerId && dbIds.has(ord.customerId)) continue;
-      const phone = String(ord.customerPhone || '').trim();
-      const name = String(ord.customerName || '').trim();
-      if (!phone && (!name || name === 'Cliente mostrador')) continue;
-      const phoneKey = normalizePhoneDigits(phone);
-      const key = phoneKey || `name:${name.toLowerCase()}`;
-      const existing = map.get(key);
-      if (existing) {
-        if (!existing.name && name) existing.name = name;
-        if (!existing.email && ord.customerEmail) existing.email = ord.customerEmail;
-        if (existing.id.startsWith('legacy_')) {
-          existing.ordersCount += 1;
-        }
-      } else {
-        map.set(key, {
-          id: `legacy_${key}`,
-          name: name || '',
-          phone,
-          countryCode: '+51',
-          email: ord.customerEmail || undefined,
-          ordersCount: 1,
-        });
-      }
-    }
+    return Array.from(map.values()).sort((a, b) => {
+      const diff = Number(b.ordersCount || 0) - Number(a.ordersCount || 0);
+      if (diff !== 0) return diff;
+      return (a.name || a.phone || '').localeCompare(b.name || b.phone || '');
+    });
+  }, [contactsLoaded, contactsSource, dbCustomers, extraCustomers]);
 
-    return Array.from(map.values()).sort((a, b) => b.ordersCount - a.ordersCount);
-  }, [dbCustomers, extraCustomers, orders]);
+  useEffect(() => {
+    if (!selectedCustomer) return;
+    const fresh = allCustomers.find((c) => c.id === selectedCustomer.id);
+    if (
+      fresh &&
+      (fresh.name !== selectedCustomer.name ||
+        fresh.phone !== selectedCustomer.phone ||
+        fresh.ordersCount !== selectedCustomer.ordersCount ||
+        fresh.email !== selectedCustomer.email)
+    ) {
+      setSelectedCustomer(fresh);
+    }
+  }, [allCustomers, selectedCustomer]);
 
   const filteredCustomers = useMemo(() => {
     const q = customerSearch.trim().toLowerCase();
@@ -883,20 +917,36 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
     setIsSavingCustomer(true);
     try {
-      const res = await saveCajaCustomerToDB(storeKey, {
-        name: cleanName,
-        phone: cleanPhone,
+      const res = await createContactApi(storeKey, {
+        name: cleanName || undefined,
+        phone: cleanPhone || undefined,
         countryCode: newCustomerDial,
         email: checkoutEmail.trim() || undefined,
         notes: checkoutNotes.trim() || undefined,
+        upsertIfExists: true,
+        allowWithoutPhone: true,
+        source: 'caja',
       });
 
-      if (!res.success || !res.customer) {
-        notifyAction(res.error || 'No se pudo guardar la clienta en la base de datos', 'error');
+      if (!res.success || !res.customerId) {
+        notifyAction(res.error || 'No se pudo guardar el contacto', 'error');
         return;
       }
 
-      const saved = res.customer;
+      const saved: CajaCustomer = res.contact || {
+        id: res.customerId,
+        name: cleanName,
+        phone: cleanPhone ? `${newCustomerDial.replace(/\D/g, '')}${cleanPhone.replace(/\D/g, '')}` : '',
+        countryCode: newCustomerDial,
+        email: checkoutEmail.trim() || undefined,
+        notes: checkoutNotes.trim() || undefined,
+        ordersCount: 0,
+      };
+      setContactsSource((prev) => {
+        const idx = prev.findIndex((c) => c.id === saved.id);
+        if (idx >= 0) return prev.map((c, i) => (i === idx ? saved : c));
+        return [saved, ...prev];
+      });
       setExtraCustomers((prev) => {
         const idx = prev.findIndex((c) => c.id === saved.id);
         if (idx >= 0) return prev.map((c, i) => (i === idx ? saved : c));
@@ -911,7 +961,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
       setNewCustomerPhone('');
       setCustomerPopoverMode('search');
       setActivePopover(null);
-      notifyAction('Clienta guardada');
+      notifyAction(res.isUpdate ? 'Contacto actualizado' : 'Guardado en Contactos');
+      void syncContactsFromCrm();
     } finally {
       setIsSavingCustomer(false);
     }
@@ -947,10 +998,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
       variantOptionIds: it.variantOptionIds,
     }));
 
-    const resolvedCustomerId =
-      selectedCustomer?.id && !selectedCustomer.id.startsWith('legacy_')
-        ? selectedCustomer.id
-        : undefined;
+    const resolvedCustomerId = selectedCustomer?.id || undefined;
 
     const newOrder: Order = {
       id: `caja_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -998,12 +1046,19 @@ export const CajaView: React.FC<CajaViewProps> = ({
           id: savedOrder.customerId || selectedCustomer.id,
           ordersCount: Number(selectedCustomer.ordersCount || 0) + 1,
         };
+        setContactsSource((prev) =>
+          prev.some((c) => c.id === incremented.id)
+            ? prev.map((c) => (c.id === incremented.id ? incremented : c))
+            : prev
+        );
         setExtraCustomers((prev) =>
           prev.some((c) => c.id === incremented.id)
             ? prev.map((c) => (c.id === incremented.id ? incremented : c))
             : prev
         );
         onCustomerSaved?.(incremented);
+      } else if (savedOrder.customerId) {
+        void syncContactsFromCrm();
       }
 
       const displayCustomer =
@@ -1795,18 +1850,21 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     />
                   </div>
 
-                  <div className="max-h-44 overflow-y-auto divide-y divide-slate-100 -mx-1 px-1">
+                  <div className="max-h-48 overflow-y-auto divide-y divide-slate-100 -mx-1 px-1">
                     {filteredCustomers.length === 0 ? (
                       <div className="py-3 text-xs text-slate-400 text-center">
-                        No se encontraron clientas
+                        No se encontraron contactos
                       </div>
                     ) : (
                       filteredCustomers.map((cust) => {
-                        const label = cust.name
-                          ? cust.phone
-                            ? `${cust.name} · ${formatPhoneDisplay(cust.phone)}`
-                            : cust.name
-                          : formatPhoneDisplay(cust.phone);
+                        const displayTitle =
+                          cust.name && cust.name !== cust.phone
+                            ? cust.name
+                            : formatPhoneDisplay(cust.phone);
+                        const displaySub =
+                          cust.phone && cust.name && cust.name !== cust.phone
+                            ? formatPhoneDisplay(cust.phone)
+                            : '';
                         return (
                           <button
                             key={cust.id}
@@ -1818,13 +1876,30 @@ export const CajaView: React.FC<CajaViewProps> = ({
                               }
                               setActivePopover(null);
                             }}
-                            className="w-full py-2.5 px-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-3 text-left cursor-pointer transition-colors"
+                            className="w-full py-2.5 px-2 rounded-xl hover:bg-slate-50 flex items-center justify-between gap-2.5 text-left cursor-pointer transition-colors"
                           >
-                            <span className="text-[13.5px] font-bold text-slate-900 truncate">
-                              {cust.phone && (!cust.name || cust.name === cust.phone)
-                                ? formatPhoneDisplay(cust.phone)
-                                : label}
-                            </span>
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[13.5px] font-bold text-slate-900 truncate">
+                                {displayTitle}
+                              </div>
+                              {(displaySub || (cust.tags && cust.tags.length > 0)) && (
+                                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  {displaySub && (
+                                    <span className="text-[11.5px] text-slate-500 tabular-nums">
+                                      {displaySub}
+                                    </span>
+                                  )}
+                                  {cust.tags?.slice(0, 2).map((tag) => (
+                                    <span
+                                      key={tag.id}
+                                      className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[10.5px] font-medium text-slate-600 leading-none"
+                                    >
+                                      {tag.name}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                             <span className="text-xs text-slate-500 shrink-0 tabular-nums">
                               {cust.ordersCount}{' '}
                               {cust.ordersCount === 1 ? 'compra' : 'compras'}
@@ -1850,14 +1925,31 @@ export const CajaView: React.FC<CajaViewProps> = ({
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => setCustomerPopoverMode('create')}
-                      className="inline-flex items-center gap-2.5 py-1.5 px-1 text-[13.5px] font-semibold text-[#164e43] hover:text-[#123e35] cursor-pointer"
-                    >
-                      <IoPersonAddOutline className="w-4 h-4" />
-                      <span>Nueva clienta</span>
-                    </button>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setCustomerPopoverMode('create')}
+                        className="inline-flex items-center gap-2 py-1.5 px-1 text-[13.5px] font-semibold text-[#164e43] hover:text-[#123e35] cursor-pointer"
+                      >
+                        <IoPersonAddOutline className="w-4 h-4" />
+                        <span>Nueva clienta</span>
+                      </button>
+
+                      {onOpenInContacts && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const cid = selectedCustomer?.id;
+                            setActivePopover(null);
+                            onOpenInContacts(cid);
+                          }}
+                          className="inline-flex items-center gap-1 py-1.5 px-1 text-[12.5px] font-medium text-slate-600 hover:text-[#164e43] cursor-pointer"
+                        >
+                          <span>{selectedCustomer ? 'Ver en Contactos' : 'Ir a Contactos'}</span>
+                          <IoOpenOutline className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="pt-2.5 border-t border-slate-100">

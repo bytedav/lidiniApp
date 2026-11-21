@@ -61,7 +61,7 @@ export interface ConversationCartState {
 }
 
 export interface OutboundMediaItem {
-  type: 'pdf' | 'image' | 'link';
+  type: 'pdf' | 'image' | 'audio' | 'video' | 'link';
   url: string;
   title: string;
   description?: string;
@@ -1828,6 +1828,7 @@ async function classifyWithAi(
             question: f.question,
             answer: f.answer,
             category: f.category,
+            ...(Array.isArray(f.tags) && f.tags.length > 0 ? { tags: f.tags } : {}),
             ...(f.mediaLabel ? { mediaLabel: f.mediaLabel } : {}),
             ...(f.mediaUrl ? { mediaUrl: f.mediaUrl } : {}),
           })),
@@ -2531,10 +2532,12 @@ export async function runChatbotAiTurn(params: {
     }
   }
 
-  const inferMediaTypeFromUrl = (rawUrl: string): 'pdf' | 'image' | 'link' => {
+  const inferMediaTypeFromUrl = (rawUrl: string): 'pdf' | 'image' | 'audio' | 'video' | 'link' => {
     const clean = rawUrl.split('?')[0].toLowerCase();
     if (clean.endsWith('.pdf')) return 'pdf';
     if (/\.(png|jpe?g|webp|gif)$/i.test(clean) || rawUrl.startsWith('data:image/')) return 'image';
+    if (/\.(mp3|m4a|ogg|aac|wav|amr)$/i.test(clean) || rawUrl.startsWith('data:audio/')) return 'audio';
+    if (/\.(mp4|mov|3gp|webm)$/i.test(clean) || rawUrl.startsWith('data:video/')) return 'video';
     return 'link';
   };
 
@@ -2570,7 +2573,7 @@ export async function runChatbotAiTurn(params: {
       for (const faq of ctx.agentConfig?.faqs || []) {
         if (faq.isActive && faq.mediaUrl && opts.faqIds.includes(faq.id)) {
           pushItem({
-            type: inferMediaTypeFromUrl(faq.mediaUrl),
+            type: faq.mediaType || inferMediaTypeFromUrl(faq.mediaUrl),
             url: faq.mediaUrl,
             title: faq.mediaLabel || faq.question,
             source: 'faq',

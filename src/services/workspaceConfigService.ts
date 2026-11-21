@@ -128,7 +128,18 @@ export interface SellerRemindersConfig {
   lastPublishedAt?: string;
 }
 
-export type FaqCategory = 'Productos' | 'Horarios' | 'Envíos' | 'Pagos' | 'Devoluciones' | 'Otros';
+export const DEFAULT_FAQ_CATEGORIES = [
+  'Productos',
+  'Horarios',
+  'Envíos',
+  'Pagos',
+  'Devoluciones',
+  'Otros',
+] as const;
+
+export type FaqCategory = string;
+export type FaqStatus = 'activo' | 'pausado' | 'borrador';
+export type FaqMediaType = 'image' | 'video' | 'audio' | 'pdf';
 
 export interface CustomFaqItem {
   id: string;
@@ -136,8 +147,11 @@ export interface CustomFaqItem {
   answer: string;
   category: FaqCategory;
   isActive: boolean;
+  status?: FaqStatus;
+  tags?: string[];
   mediaLabel?: string;
   mediaUrl?: string;
+  mediaType?: FaqMediaType;
   updatedAt: string;
 }
 

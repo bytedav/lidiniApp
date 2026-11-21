@@ -1,13 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
-import { domainEventBus } from '../../core';
 import {
-  createCajaCustomer,
-  findCajaCustomerByNameWithoutPhone,
-  findCajaCustomerByPhone,
-  findCajaCustomersByStoreId,
   findCajaOrdersSince,
   findCajaStoreSettingsById,
-  updateCajaCustomerById,
   updateCajaStoreSettingsById,
 } from './cajaRepo';
 
@@ -56,96 +50,6 @@ export async function updateCajaSettings(
     nombre: updated.cajaAskName,
     correo: updated.cajaAskEmail,
     observacion: updated.cajaAskNote,
-  };
-}
-
-export async function listCajaCustomers(prisma: PrismaClient, storeId: string) {
-  const customers = await findCajaCustomersByStoreId(prisma, storeId);
-
-  return customers.map((c: any) => ({
-    ...c,
-    totalSpent: Number(c.totalSpent || 0),
-  }));
-}
-
-export async function upsertCajaCustomer(
-  prisma: PrismaClient,
-  storeId: string,
-  params: {
-    name?: unknown;
-    phone?: unknown;
-    countryCode?: unknown;
-    email?: unknown;
-    docType?: unknown;
-    docNumber?: unknown;
-    notes?: unknown;
-    actorLabel?: string;
-  }
-) {
-  const cleanName = String(params.name || '').trim();
-  const cleanPhone = String(params.phone || '').replace(/\D/g, '');
-  const cleanDial = String(params.countryCode || '+51').trim() || '+51';
-
-  let existing: any = null;
-  if (cleanPhone) {
-    existing = await findCajaCustomerByPhone(prisma, storeId, cleanPhone);
-  } else if (cleanName) {
-    existing = await findCajaCustomerByNameWithoutPhone(prisma, storeId, cleanName);
-  }
-
-  const saved = existing
-    ? await updateCajaCustomerById(prisma, existing.id, {
-        name: cleanName || existing.name,
-        countryCode: cleanDial || existing.countryCode,
-        ...(params.email !== undefined
-          ? { email: params.email ? String(params.email).trim() : null }
-          : {}),
-        ...(params.docType !== undefined
-          ? { docType: params.docType ? String(params.docType).trim() : null }
-          : {}),
-        ...(params.docNumber !== undefined
-          ? { docNumber: params.docNumber ? String(params.docNumber).trim() : null }
-          : {}),
-        ...(params.notes !== undefined
-          ? { notes: params.notes ? String(params.notes).trim() : null }
-          : {}),
-      })
-    : await createCajaCustomer(prisma, {
-        storeId,
-        name: cleanName || cleanPhone,
-        phone: cleanPhone,
-        countryCode: cleanDial,
-        email: params.email ? String(params.email).trim() : null,
-        docType: params.docType ? String(params.docType).trim() : null,
-        docNumber: params.docNumber ? String(params.docNumber).trim() : null,
-        notes: params.notes ? String(params.notes).trim() : null,
-      });
-
-  const changedFields = ['name', 'countryCode']
-    .concat(params.email !== undefined ? ['email'] : [])
-    .concat(params.docType !== undefined ? ['docType'] : [])
-    .concat(params.docNumber !== undefined ? ['docNumber'] : [])
-    .concat(params.notes !== undefined ? ['notes'] : []);
-
-  void domainEventBus.emit(
-    'contact.updated',
-    {
-      storeId,
-      customerId: saved.id,
-      changedFields,
-      source: 'caja',
-      actor: params.actorLabel || 'Caja POS',
-      updatedAt: new Date().toISOString(),
-    },
-    'caja'
-  );
-
-  return {
-    isUpdate: Boolean(existing),
-    customer: {
-      ...saved,
-      totalSpent: Number((saved as any).totalSpent || 0),
-    },
   };
 }
 

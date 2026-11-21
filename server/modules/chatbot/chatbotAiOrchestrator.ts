@@ -487,19 +487,38 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           continue;
         }
 
-        const msgMediaType: ChatbotMediaType = media.type === 'pdf' ? 'document' : 'image';
+        const msgMediaType: ChatbotMediaType =
+          media.type === 'pdf'
+            ? 'document'
+            : media.type === 'audio'
+              ? 'audio'
+              : media.type === 'video'
+                ? 'video'
+                : 'image';
         const outgoingMediaType: OutgoingWhatsappMediaType =
-          media.type === 'pdf' ? 'document' : 'image';
+          media.type === 'pdf'
+            ? 'document'
+            : media.type === 'audio'
+              ? 'audio'
+              : media.type === 'video'
+                ? 'video'
+                : 'image';
         const safeFileBase = cleanTitle
           .toLowerCase()
           .replace(/[^a-z0-9_-]+/g, '-')
           .replace(/^-+|-+$/g, '') || 'archivo';
-        const fileName =
+        const inferredExt = cleanUrl.split('?')[0].split('.').pop()?.toLowerCase() || '';
+        const defaultExt =
           media.type === 'pdf'
-            ? safeFileBase.endsWith('.pdf')
-              ? safeFileBase
-              : `${safeFileBase}.pdf`
-            : `${safeFileBase}.jpg`;
+            ? 'pdf'
+            : media.type === 'audio'
+              ? inferredExt || 'mp3'
+              : media.type === 'video'
+                ? inferredExt || 'mp4'
+                : inferredExt || 'jpg';
+        const fileName = safeFileBase.endsWith(`.${defaultExt}`)
+          ? safeFileBase
+          : `${safeFileBase}.${defaultExt}`;
 
         const savedMedia = await appendChatMessage(prisma, {
           conversationId: conv.id,

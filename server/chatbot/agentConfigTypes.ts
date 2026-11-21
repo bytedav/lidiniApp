@@ -182,15 +182,21 @@ export interface SellerRemindersConfig {
   lastPublishedAt?: string;
 }
 
+export type FaqStatus = 'activo' | 'pausado' | 'borrador';
+export type FaqMediaType = 'image' | 'video' | 'audio' | 'pdf';
+
 export interface SellerFaqItem {
   id: string;
   question: string;
   answer: string;
   category: string;
   isActive: boolean;
+  status?: FaqStatus;
+  tags?: string[];
   updatedAt: string;
   mediaLabel?: string;
   mediaUrl?: string;
+  mediaType?: FaqMediaType;
   source?: 'custom' | 'auto-shipping';
 }
 
@@ -587,15 +593,42 @@ export function sanitizeAgentConfigBundle(
     ...(sanitizedSteps ? { steps: sanitizedSteps } : {}),
   };
 
-  const faqs: SellerFaqItem[] = Array.isArray(obj.faqs)
-    ? obj.faqs
-        .filter((f: any) => f && typeof f === 'object' && typeof f.question === 'string')
-        .map((f: any, idx: number): SellerFaqItem => ({
+  const sanitizeFaqList = (list: unknown): SellerFaqItem[] | null => {
+    if (!Array.isArray(list)) return null;
+    return list
+      .filter((f: any) => f && typeof f === 'object' && typeof f.question === 'string')
+      .map((f: any, idx: number): SellerFaqItem => {
+        const rawStatus =
+          f.status === 'activo' || f.status === 'pausado' || f.status === 'borrador'
+            ? (f.status as FaqStatus)
+            : undefined;
+        const isActive = rawStatus ? rawStatus === 'activo' : f.isActive !== false;
+        const status: FaqStatus = rawStatus || (isActive ? 'activo' : 'pausado');
+        const tags: string[] | undefined = Array.isArray(f.tags)
+          ? Array.from(
+              new Set<string>(
+                f.tags
+                  .map((t: any) => String(t || '').trim())
+                  .filter((t: string) => Boolean(t))
+                  .slice(0, 20)
+              )
+            )
+          : undefined;
+        const mediaType =
+          f.mediaType === 'image' ||
+          f.mediaType === 'video' ||
+          f.mediaType === 'audio' ||
+          f.mediaType === 'pdf'
+            ? (f.mediaType as FaqMediaType)
+            : undefined;
+        return {
           id: String(f.id || `faq-${idx}`),
           question: String(f.question || '').trim(),
           answer: String(f.answer || '').trim(),
           category: String(f.category || 'Otros').trim() || 'Otros',
-          isActive: f.isActive !== false,
+          isActive,
+          status,
+          ...(tags && tags.length > 0 ? { tags } : {}),
           updatedAt: String(f.updatedAt || ''),
           ...(typeof f.mediaLabel === 'string' && f.mediaLabel.trim()
             ? { mediaLabel: f.mediaLabel.trim() }
@@ -603,9 +636,13 @@ export function sanitizeAgentConfigBundle(
           ...(typeof f.mediaUrl === 'string' && f.mediaUrl.trim()
             ? { mediaUrl: f.mediaUrl.trim() }
             : {}),
+          ...(mediaType ? { mediaType } : {}),
           ...(f.source === 'custom' || f.source === 'auto-shipping' ? { source: f.source } : {}),
-        }))
-    : def.faqs;
+        };
+      });
+  };
+
+  const faqs: SellerFaqItem[] = sanitizeFaqList(obj.faqs) ?? def.faqs;
 
   const visualCatalog: VisualCatalogConfig = {
     draftItems: Array.isArray(obj.visualCatalog?.draftItems) ? obj.visualCatalog.draftItems : [],
@@ -644,7 +681,7 @@ export function sanitizeAgentConfigBundle(
         edges: Array.isArray(ps.flows?.edges) ? ps.flows.edges : flows.edges,
         ...(ps.flows?.lastPublishedAt ? { lastPublishedAt: String(ps.flows.lastPublishedAt) } : {}),
       },
-      faqs: Array.isArray(ps.faqs) ? ps.faqs : faqs,
+      faqs: sanitizeFaqList(ps.faqs) ?? faqs,
       reminders: {
         ...reminders,
         ...(ps.reminders || {}),

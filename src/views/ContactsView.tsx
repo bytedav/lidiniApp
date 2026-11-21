@@ -84,6 +84,7 @@ interface ContactsViewProps {
   selectedContactId?: string | null;
   onSelectedContactChange?: (contactId: string | null) => void;
   externalSyncTick?: number;
+  onContactsSynced?: (contacts: CrmContact[]) => void;
   onOpenConversation?: (contactPhoneOrId: string) => void;
   onOpenWhatsAppChannel?: () => void;
   onOpenOrderFromContact?: (order: ContactRecentOrderDTO) => void;
@@ -98,6 +99,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   selectedContactId: controlledSelectedContactId,
   onSelectedContactChange,
   externalSyncTick = 0,
+  onContactsSynced,
   onOpenConversation,
   onOpenWhatsAppChannel,
   onOpenOrderFromContact,
@@ -192,6 +194,9 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     }
   };
 
+  const onContactsSyncedRef = useRef(onContactsSynced);
+  onContactsSyncedRef.current = onContactsSynced;
+
   const loadContacts = useCallback(
     async (silent = false) => {
       if (!storeSlug) return;
@@ -199,6 +204,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       const res = await fetchContactsData(storeSlug);
       if (res.success && res.data) {
         setContacts(res.data.contacts);
+        onContactsSyncedRef.current?.(res.data.contacts);
         setTags(res.data.tags);
         setCustomFields(res.data.customFields);
         setSegments(res.data.segments);
@@ -214,6 +220,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   useEffect(() => {
     void loadContacts(false);
   }, [loadContacts]);
+
+  useEffect(() => {
+    if (!loading) {
+      onContactsSyncedRef.current?.(contacts);
+    }
+  }, [contacts, loading]);
 
   useEffect(() => {
     if (externalSyncTick > 0) {

@@ -3,11 +3,9 @@ import { ConfiguracionSubTab, StoreSettings } from '../../types';
 import {
   IoCarOutline,
   IoCardOutline,
-  IoCheckmarkOutline,
   IoChevronForwardOutline,
   IoCloudUploadOutline,
   IoGridOutline,
-  IoLockClosedOutline,
   IoLogoWhatsapp,
   IoStorefrontOutline,
   MenuPreguntasIcon,
@@ -19,8 +17,6 @@ import {
   getStoredAgentDbSummary,
   loadWorkspaceConfig,
   publishAgentSnapshot,
-  saveWorkspaceConfigSection,
-  SellerChecklistSteps,
   WorkspaceConfigBundle,
 } from '../../services/workspaceConfigService';
 import { formatPublishedLabel } from './SellerPageHeader';
@@ -35,9 +31,7 @@ interface SellerOverviewViewProps {
 
 export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
   settings,
-  productsCount,
   onNavigateSubTab,
-  onOpenWhatsAppChannel,
   onPublishAll,
 }) => {
   const slug = settings.username;
@@ -68,73 +62,6 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
     window.addEventListener('lidini:workspace-cfg-changed', sync);
     return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
   }, [slug, settings.businessName, settings.email, settings.personalPhone, settings.country]);
-
-  const checklist = bundle.sellerOverview.checklist;
-  const channelConnected = Boolean(settings.isWhatsappVerified || checklist.canalConectado);
-  const productsDone = checklist.productosSubidos || productsCount > 0;
-
-  const steps: Array<{
-    key: keyof SellerChecklistSteps;
-    number: number;
-    label: string;
-    subtitle?: string;
-    checked: boolean;
-    locked?: boolean;
-    onAction?: () => void;
-  }> = [
-    {
-      key: 'vendedorCreado',
-      number: 1,
-      label: 'Crea tu primer vendedor',
-      checked: checklist.vendedorCreado,
-    },
-    {
-      key: 'productosSubidos',
-      number: 2,
-      label: 'Termina de subir tus productos',
-      checked: productsDone,
-    },
-    {
-      key: 'configRevisada',
-      number: 3,
-      label: 'Revisa tu configuración y califica tu vendedor',
-      checked: checklist.configRevisada,
-    },
-    {
-      key: 'comunidadWa',
-      number: 4,
-      label: 'Únete a la comunidad de WhatsApp',
-      subtitle: 'Tips y ayuda de otros negocios que ya venden con IA.',
-      checked: checklist.comunidadWa,
-    },
-    {
-      key: 'canalConectado',
-      number: 5,
-      label: 'Conecta tu canal',
-      checked: channelConnected,
-      locked: !channelConnected,
-      onAction: onOpenWhatsAppChannel,
-    },
-  ];
-
-  const completedCount = steps.filter((s) => s.checked).length;
-
-  const toggleStep = (key: keyof SellerChecklistSteps, locked?: boolean) => {
-    if (locked) {
-      onOpenWhatsAppChannel?.();
-      return;
-    }
-    const nextChecklist: SellerChecklistSteps = {
-      ...checklist,
-      [key]: !checklist[key],
-    };
-    const nextOverview = {
-      ...bundle.sellerOverview,
-      checklist: nextChecklist,
-    };
-    saveWorkspaceConfigSection(slug, 'sellerOverview', nextOverview);
-    setBundle((prev) => ({ ...prev, sellerOverview: nextOverview }));
-  };
 
   const handlePublishSeller = async () => {
     const ts = new Date().toISOString();
@@ -217,78 +144,6 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
           <IoCloudUploadOutline className="w-4 h-4" />
           <span>Publicar</span>
         </button>
-      </div>
-
-      {/* Onboarding Checklist Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 space-y-4 shadow-2xs">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[11.5px] font-bold uppercase tracking-wider text-slate-600">
-            PARA DEJAR TU VENDEDOR LISTO
-          </span>
-          <span className="text-[12px] font-bold text-[#164e43] tabular-nums">
-            {completedCount}/5
-          </span>
-        </div>
-
-        {/* 5-segment progress bar */}
-        <div className="grid grid-cols-5 gap-2">
-          {[0, 1, 2, 3, 4].map((idx) => (
-            <div
-              key={idx}
-              className={`h-1.5 rounded-full transition-colors ${
-                idx < completedCount ? 'bg-[#164e43]' : 'bg-slate-200/80'
-              }`}
-            />
-          ))}
-        </div>
-
-        {/* Steps */}
-        <div className="space-y-3 pt-1">
-          {steps.map((step) => (
-            <button
-              key={step.key}
-              type="button"
-              onClick={() => toggleStep(step.key, step.locked)}
-              className="w-full flex items-start gap-3 text-left group cursor-pointer"
-            >
-              <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
-                  step.checked
-                    ? 'bg-[#164e43] text-white'
-                    : step.locked
-                      ? 'bg-slate-100 border border-slate-200 text-slate-400'
-                      : 'bg-white border border-slate-300 group-hover:border-[#164e43]'
-                }`}
-              >
-                {step.checked ? (
-                  <IoCheckmarkOutline className="w-3.5 h-3.5" />
-                ) : step.locked ? (
-                  <IoLockClosedOutline className="w-3 h-3" />
-                ) : null}
-              </span>
-
-              <div className="min-w-0 flex-1">
-                <div
-                  className={`text-[14px] font-medium leading-snug ${
-                    step.checked
-                      ? 'line-through text-slate-400'
-                      : 'text-slate-900 group-hover:text-[#164e43]'
-                  }`}
-                >
-                  <span className="font-bold mr-1.5">{step.number}</span>
-                  <span>{step.label}</span>
-                </div>
-                {step.subtitle && (
-                  <p className="text-[12.5px] text-slate-500 mt-0.5">{step.subtitle}</p>
-                )}
-              </div>
-            </button>
-          ))}
-        </div>
-
-        <p className="text-[12px] text-slate-400 pt-1">
-          Marca cada casilla cuando la termines. La del canal se marca sola al conectarlo.
-        </p>
       </div>
 
       {/* Shortcuts Grid: TU NEGOCIO + AGENTE AI + LO QUE SABE */}

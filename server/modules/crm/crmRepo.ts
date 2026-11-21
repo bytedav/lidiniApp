@@ -41,10 +41,65 @@ export async function findCustomerByPhonePairInRepo(
   digits: string,
   e164: string
 ) {
-  return prisma.storeCustomer.findFirst({
+  const exact = await prisma.storeCustomer.findFirst({
     where: {
       storeId,
       OR: [{ phone: digits }, { phone: e164 }],
+    },
+  });
+  if (exact) return exact;
+  if (digits.length >= 8) {
+    const tail = digits.slice(-9);
+    return prisma.storeCustomer.findFirst({
+      where: {
+        storeId,
+        phone: { endsWith: tail },
+      },
+    });
+  }
+  return null;
+}
+
+export async function findCustomerByNameWithoutPhoneInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  name: string
+) {
+  const clean = name.trim();
+  if (!clean) return null;
+  return prisma.storeCustomer.findFirst({
+    where: {
+      storeId,
+      OR: [{ phone: null }, { phone: '' }],
+      name: { equals: clean, mode: 'insensitive' },
+    },
+  });
+}
+
+export async function findEnrichedCustomerByIdInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  customerId: string
+) {
+  return prisma.storeCustomer.findFirst({
+    where: { id: customerId, storeId },
+    include: {
+      tags: { include: { tag: true } },
+      events: { orderBy: { occurredAt: 'desc' }, take: 25 },
+      fieldValues: true,
+      conversations: {
+        select: {
+          id: true,
+          channel: true,
+          customerPhone: true,
+          realPhone: true,
+          lastMessageAt: true,
+          unsubscribed: true,
+          contactPermission: true,
+        },
+        orderBy: { lastMessageAt: 'desc' },
+        take: 3,
+      },
     },
   });
 }

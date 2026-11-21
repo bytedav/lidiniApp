@@ -2,7 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import type { PrismaClient } from '@prisma/client';
 import {
-  MAX_AV_MEDIA_BYTES,
+  MAX_FAQ_PDF_BYTES,
   SlidingWindowRateLimiter,
   StorageValidationError,
   decryptPrivatePayload,
@@ -19,6 +19,7 @@ import {
   isPrivateStorageKey,
   localPublicCatalogDir,
   localPublicDesignDir,
+  localPublicFaqMediaDir,
   localPublicProductsDir,
   normalizeStorageKey,
   readPrivateObjectFromStorage,
@@ -37,7 +38,7 @@ export interface MediaR2RouterDeps {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: MAX_AV_MEDIA_BYTES },
+  limits: { fileSize: MAX_FAQ_PDF_BYTES },
 });
 
 function handleSingleUploadMiddleware(
@@ -50,7 +51,7 @@ function handleSingleUploadMiddleware(
       if (err?.code === 'LIMIT_FILE_SIZE') {
         return res.status(413).json({
           success: false,
-          error: 'El archivo supera el límite máximo permitido de 16 MB.',
+          error: 'El archivo supera el límite máximo permitido.',
         });
       }
       return res.status(400).json({
@@ -78,6 +79,7 @@ export function createMediaR2Router(deps: MediaR2RouterDeps) {
   router.use('/uploads/products', express.static(localPublicProductsDir));
   router.use('/uploads/design', express.static(localPublicDesignDir));
   router.use('/uploads/catalog', express.static(localPublicCatalogDir));
+  router.use('/uploads/faq-media', express.static(localPublicFaqMediaDir));
   router.use('/uploads', (_req, res) => {
     return res.status(403).json({ success: false, error: 'Acceso denegado' });
   });

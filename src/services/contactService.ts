@@ -291,15 +291,28 @@ export async function fetchContactsData(
 export async function createContactApi(
   storeSlug: string,
   payload: {
-    phone: string;
+    phone?: string;
+    countryCode?: string;
     name?: string;
     email?: string;
+    notes?: string;
+    docType?: string;
+    docNumber?: string;
     tags?: string | string[];
     country?: string;
     language?: string;
     optInStatus?: ContactOptInStatus;
+    upsertIfExists?: boolean;
+    allowWithoutPhone?: boolean;
+    source?: 'crm' | 'caja';
   }
-): Promise<{ success: boolean; customerId?: string; error?: string }> {
+): Promise<{
+  success: boolean;
+  customerId?: string;
+  contact?: CrmContact;
+  isUpdate?: boolean;
+  error?: string;
+}> {
   try {
     const res = await fetchWithAuthRetry(`/api/contacts?storeSlug=${encodeURIComponent(storeSlug)}`, {
       method: 'POST',
@@ -310,7 +323,12 @@ export async function createContactApi(
     if (!res.ok || !json.success) {
       return { success: false, error: json.error || 'No se pudo crear el contacto.' };
     }
-    return { success: true, customerId: json.customerId };
+    return {
+      success: true,
+      customerId: json.customerId,
+      contact: json.contact,
+      isUpdate: Boolean(json.isUpdate),
+    };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error creando contacto.' };
   }

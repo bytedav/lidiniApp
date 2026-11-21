@@ -5,13 +5,20 @@ export const contactOptInStatusValues = ['confirmado', 'sin_confirmar', 'de_baja
 export const createContactRequestSchema = z
   .object({
     phone: z.any().optional(),
+    countryCode: z.any().optional(),
     name: z.any().optional(),
     email: z.any().optional(),
+    notes: z.any().optional(),
+    docType: z.any().optional(),
+    docNumber: z.any().optional(),
     tags: z.any().optional(),
     country: z.any().optional(),
     language: z.any().optional(),
     optInStatus: z.any().optional(),
     optInSource: z.any().optional(),
+    upsertIfExists: z.boolean().optional(),
+    allowWithoutPhone: z.boolean().optional(),
+    source: z.any().optional(),
   })
   .passthrough();
 

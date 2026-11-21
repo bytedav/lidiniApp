@@ -19,65 +19,6 @@ export async function updateCajaStoreSettingsById(
   });
 }
 
-export async function findCajaCustomersByStoreId(prisma: PrismaClient, storeId: string) {
-  return prisma.storeCustomer.findMany({
-    where: { storeId },
-    orderBy: [{ ordersCount: 'desc' }, { updatedAt: 'desc' }],
-    take: 500,
-  });
-}
-
-export async function findCajaCustomerByPhone(
-  prisma: PrismaClient,
-  storeId: string,
-  cleanPhone: string
-) {
-  return prisma.storeCustomer.findFirst({
-    where: { storeId, phone: cleanPhone },
-  });
-}
-
-export async function findCajaCustomerByNameWithoutPhone(
-  prisma: PrismaClient,
-  storeId: string,
-  cleanName: string
-) {
-  return prisma.storeCustomer.findFirst({
-    where: {
-      storeId,
-      phone: '',
-      name: { equals: cleanName, mode: 'insensitive' },
-    },
-  });
-}
-
-export async function updateCajaCustomerById(
-  prisma: PrismaClient,
-  customerId: string,
-  data: Record<string, any>
-) {
-  return prisma.storeCustomer.update({
-    where: { id: customerId },
-    data,
-  });
-}
-
-export async function createCajaCustomer(
-  prisma: PrismaClient,
-  data: {
-    storeId: string;
-    name: string;
-    phone: string;
-    countryCode: string;
-    email: string | null;
-    docType: string | null;
-    docNumber: string | null;
-    notes: string | null;
-  }
-) {
-  return prisma.storeCustomer.create({ data });
-}
-
 export async function findCajaOrdersSince(
   prisma: PrismaClient,
   storeId: string,
