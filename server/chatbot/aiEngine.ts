@@ -1200,6 +1200,14 @@ export function collectAllowedContextUrls(
   for (const qr of ctx.paymentConfig?.qrImages || []) {
     if (qr) urls.push(qr);
   }
+  for (const node of ctx.agentConfig?.flows?.nodes || []) {
+    for (const gi of node.greetingItems || []) {
+      if (gi.url) urls.push(gi.url);
+    }
+    for (const ma of node.mediaItems || []) {
+      if (ma.url) urls.push(ma.url);
+    }
+  }
   return urls;
 }
 
@@ -1427,7 +1435,10 @@ function evaluateEdgeRules(
         return filled;
       }
       if (ar.kind === 'tools_used' && Array.isArray(ar.tools) && ar.tools.length > 0) {
-        const toolLabel = ar.tools.join(', ');
+        const normalizedTools = ar.tools.map((t) =>
+          t === 'search_products' ? 'search_product' : t === 'send_media' ? 'send_multimedia_links' : t
+        );
+        const toolLabel = normalizedTools.join(', ');
         formatted.push(`Herramientas (${toolLabel}) [EVALUAR]`);
         return null;
       }
@@ -1582,7 +1593,10 @@ async function classifyWithAi(
   const activeEdges = (flowsCfg?.edges || []).filter((e) => {
     const from = e.source || e.from || '';
     const to = e.target || e.to || '';
-    return (!from || activeNodeIdsSet.has(from) || from === 'start') && (!to || activeNodeIdsSet.has(to));
+    return (
+      (!from || activeNodeIdsSet.has(from) || from === 'start') &&
+      (!to || to === '__end__' || activeNodeIdsSet.has(to))
+    );
   });
 
   const entryNodeId =
@@ -1616,8 +1630,17 @@ async function classifyWithAi(
     }
     if (node.productPresentation) {
       const pp = node.productPresentation;
+      const rawPres = pp.presentationMode || 'detalle';
+      const normPres =
+        rawPres === 'solo_cierre' || rawPres === 'lista_resumida' || rawPres === 'solo_texto'
+          ? 'solo_cierre (resumen general con pregunta de cierre)'
+          : rawPres === 'sin_texto_final' || rawPres === 'sin_presentacion'
+            ? 'sin_texto_final (envía fotos sin párrafo final largo)'
+            : 'detalle (detalle completo de cada producto)';
+      const maxF = Math.max(1, Math.min(6, Number(pp.maxPhotos ?? 5) || 5));
+      const minF = Math.max(1, Math.min(maxF, Number(pp.minPhotos ?? 1) || 1));
       parts.push(
-        `Presentación productos: modo=${pp.presentationMode || 'detalle'}, textoFoto=${pp.photoCaptionMode || 'nombre_precio'}, maxFotos=${pp.maxPhotos ?? 5}`
+        `Presentación productos: modo=${normPres}, textoFoto=${pp.photoCaptionMode || 'nombre_precio'}, fotos=${minF}-${maxF}`
       );
     }
     if (Array.isArray(node.autoRules) && node.autoRules.length > 0) {
@@ -1705,7 +1728,10 @@ async function classifyWithAi(
     if (outgoingEdges.length > 0) {
       const outDescs = outgoingEdges.map((e) => {
         const to = e.target || e.to || '';
-        const targetTitle = activeNodes.find((n) => n.id === to)?.title || to;
+        const targetTitle =
+          to === '__end__'
+            ? 'Terminar conversación'
+            : activeNodes.find((n) => n.id === to)?.title || to;
         const cond = e.label || e.condition || 'Cuando corresponda';
         const cType = e.uiConditionType || e.conditionType || '';
         const evalRes = evaluateEdgeRules(e, state, ctx, message);
@@ -2654,14 +2680,25 @@ export async function runChatbotAiTurn(params: {
     }
 
     if (opts.productIds && opts.productIds.length > 0) {
-      for (const pid of opts.productIds) {
+      const activePres = opts.activeNodeId
+        ? activeFlowNodes.find((n) => n.id === opts.activeNodeId)?.productPresentation
+        : undefined;
+      const maxPhotosLimit = Math.max(1, Math.min(6, Number(activePres?.maxPhotos ?? 5) || 5));
+      const captionMode = activePres?.photoCaptionMode || 'nombre_precio';
+      for (const pid of opts.productIds.slice(0, maxPhotosLimit)) {
         const prod = ctx.products.find((p) => p.id === pid);
         const img = prod?.images?.[0];
         if (prod && img) {
+          const title =
+            captionMode === 'sin_texto'
+              ? ''
+              : captionMode === 'solo_nombre'
+                ? prod.name
+                : `${prod.name} — ${formatMoney(prod.price, ctx.currencySymbol, ctx.hideDecimals)}`;
           pushItem({
             type: 'image',
             url: img,
-            title: prod.name,
+            title,
             source: 'product',
           });
         }
@@ -2723,7 +2760,19 @@ export async function runChatbotAiTurn(params: {
     state.activeNodeId = nodeMeta.activeNodeId;
     const greetingNode = activeFlowNodes.find((nd) => nd.id === nodeMeta.activeNodeId);
     let finalGreetingText = aiReply;
-    const exactConfiguredText = (greetingNode?.messages || []).map((m) => String(m || '').trim()).filter(Boolean).join('\n\n');
+    const greetingBlocks =
+      Array.isArray(greetingNode?.greetingItems) && greetingNode.greetingItems.length > 0
+        ? greetingNode.greetingItems
+            .map((gi) =>
+              gi.kind === 'text'
+                ? String(gi.text || '').trim()
+                : gi.kind === 'link'
+                  ? String(gi.url || '').trim()
+                  : ''
+            )
+            .filter(Boolean)
+        : (greetingNode?.messages || []).map((m) => String(m || '').trim()).filter(Boolean);
+    const exactConfiguredText = greetingBlocks.join('\n\n');
     if (greetingNode?.greetingSendMode === 'exact_no_reply' && exactConfiguredText) {
       finalGreetingText = exactConfiguredText;
     } else if (greetingNode?.greetingSendMode === 'exact_and_reply' && exactConfiguredText) {

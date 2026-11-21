@@ -14,13 +14,19 @@ import { PREARMADO_FLOW_PRESETS } from '../../services/workspaceConfigService';
 import type { ConfiguracionSubTab, Product, ShippingRequiredFieldKey, StoreSettings } from '../../types';
 
 export const AVAILABLE_FLOW_TOOLS = [
-  { id: 'search_products', label: 'Buscar productos' },
-  { id: 'send_media', label: 'Enviar multimedia' },
-  { id: 'calculate_shipping', label: 'Calcular envío' },
-  { id: 'create_order', label: 'Crear pedido' },
-  { id: 'send_payment_link', label: 'Enviar link de pago' },
-  { id: 'transfer_human', label: 'Derivar a humano' },
+  { id: 'search_product', label: 'search_product' },
+  { id: 'send_multimedia_links', label: 'send_multimedia_links' },
+  { id: 'calculate_shipping', label: 'calculate_shipping' },
+  { id: 'create_order', label: 'create_order' },
+  { id: 'send_payment_link', label: 'send_payment_link' },
+  { id: 'transfer_human', label: 'transfer_human' },
 ] as const;
+
+export function normalizeToolId(id: string): string {
+  if (id === 'search_products') return 'search_product';
+  if (id === 'send_media') return 'send_multimedia_links';
+  return id;
+}
 
 export const DEFAULT_PRODUCT_PRESENTATION: ProductPresentationConfig = {
   presentationMode: 'detalle',
@@ -28,6 +34,30 @@ export const DEFAULT_PRODUCT_PRESENTATION: ProductPresentationConfig = {
   minPhotos: 1,
   maxPhotos: 5,
 };
+
+export function normalizeProductPresentation(
+  pp?: Partial<ProductPresentationConfig>
+): ProductPresentationConfig {
+  const rawMode = pp?.presentationMode || 'detalle';
+  const presentationMode: 'detalle' | 'solo_cierre' | 'sin_texto_final' =
+    rawMode === 'solo_cierre' || rawMode === 'lista_resumida' || rawMode === 'solo_texto'
+      ? 'solo_cierre'
+      : rawMode === 'sin_texto_final' || rawMode === 'sin_presentacion'
+        ? 'sin_texto_final'
+        : 'detalle';
+  const maxPhotos = Math.max(1, Math.min(6, Number(pp?.maxPhotos ?? 5) || 5));
+  const minPhotos = Math.max(1, Math.min(maxPhotos, Number(pp?.minPhotos ?? 1) || 1));
+  const photoCaptionMode =
+    pp?.photoCaptionMode === 'solo_nombre' || pp?.photoCaptionMode === 'sin_texto'
+      ? pp.photoCaptionMode
+      : 'nombre_precio';
+  return {
+    presentationMode,
+    photoCaptionMode,
+    minPhotos,
+    maxPhotos,
+  };
+}
 
 export const DEFAULT_ORDER_SUMMARY_TEMPLATE = [
   '📋 *Resumen de tu pedido*',
@@ -46,7 +76,7 @@ export const SHIPPING_FIELD_LABELS: Record<ShippingRequiredFieldKey, string> = {
   nombre: 'Nombre completo',
   telefono: 'Teléfono',
   ubicacion: 'Ubicación en el mapa',
-  correo: 'Correo',
+  correo: 'Email',
   ciudad_departamento: 'Ciudad / Departamento',
   agencia_recojo: 'Agencia de recojo',
 };
@@ -136,7 +166,10 @@ export function getNormalizedGreetingItems(node: FlowNodeItem): GreetingMessageI
 
 export function getNormalizedStructuredSlots(node: FlowNodeItem): StructuredDataSlot[] {
   if (Array.isArray(node.structuredSlots) && node.structuredSlots.length > 0) {
-    return node.structuredSlots;
+    return node.structuredSlots.map((s) => ({
+      ...s,
+      type: s.type === 'Correo' ? 'Email' : s.type,
+    }));
   }
   return (node.dataSlots || []).map((name, idx) => ({
     id: `slot-${node.id}-${idx}`,
@@ -150,11 +183,12 @@ export function getNormalizedStructuredSlots(node: FlowNodeItem): StructuredData
 function inferSlotTypeFromName(name: string): StructuredDataSlotType {
   const lower = name.toLowerCase();
   if (lower.includes('tel') || lower.includes('cel') || lower.includes('whatsapp')) return 'Teléfono';
-  if (lower.includes('correo') || lower.includes('mail')) return 'Correo';
+  if (lower.includes('correo') || lower.includes('mail')) return 'Email';
   if (lower.includes('direc') || lower.includes('distrito') || lower.includes('ciudad') || lower.includes('ubic')) return 'Dirección';
   if (lower.includes('prod')) return 'Producto';
   if (lower.includes('cant') || lower.includes('presup') || lower.includes('dni')) return 'Número';
   if (lower.includes('fecha')) return 'Fecha';
+  if (lower.includes('pago') || lower.includes('comprobante') || lower.includes('yape') || lower.includes('plin')) return 'Pago';
   return 'Texto';
 }
 
@@ -278,6 +312,7 @@ export interface OrderCreationFieldRequirement {
   key: string;
   label: string;
   modalities: string[];
+  universal?: boolean;
 }
 
 export function extractOrderCreationRequirements(
@@ -300,9 +335,9 @@ export function extractOrderCreationRequirements(
 
   if (byField.size === 0) {
     return [
-      { key: 'nombre', label: 'Nombre completo', modalities: ['Todos los envíos'] },
-      { key: 'telefono', label: 'Teléfono', modalities: ['Todos los envíos'] },
-      { key: 'direccion', label: 'Dirección', modalities: ['Envío a domicilio'] },
+      { key: 'nombre', label: 'Nombre completo', modalities: ['Todos los envíos'], universal: true },
+      { key: 'telefono', label: 'Teléfono', modalities: ['Todos los envíos'], universal: true },
+      { key: 'direccion', label: 'Dirección', modalities: ['Envío a domicilio'], universal: false },
     ];
   }
 
@@ -310,6 +345,10 @@ export function extractOrderCreationRequirements(
     key,
     label: val.label,
     modalities: Array.from(val.modalities),
+    universal:
+      (key === 'nombre' || key === 'telefono') &&
+      deliveries.length > 0 &&
+      val.modalities.size === deliveries.length,
   }));
 }
 
@@ -338,7 +377,10 @@ export function analyzeFlowDiagnostics(params: {
   for (const edge of edges) {
     if (isEdgeMissingCondition(edge)) {
       const fromTitle = nodes.find((n) => n.id === edge.from)?.title || 'Paso';
-      const toTitle = nodes.find((n) => n.id === edge.to)?.title || 'Paso';
+      const toTitle =
+        edge.to === '__end__'
+          ? 'Terminar conversación'
+          : nodes.find((n) => n.id === edge.to)?.title || 'Paso';
       items.push({
         id: `diag-edge-missing-${edge.id}`,
         title: `Ruta "${fromTitle} → ${toTitle}" sin condición`,
@@ -527,7 +569,10 @@ export function generatePlainTextRules(params: {
     const outEdges = edges.filter((e) => e.from === node.id);
     if (outEdges.length > 0) {
       outEdges.forEach((oe) => {
-        const targetTitle = nodes.find((x) => x.id === oe.to)?.title || oe.to;
+        const targetTitle =
+          oe.to === '__end__'
+            ? 'Terminar conversación'
+            : nodes.find((x) => x.id === oe.to)?.title || oe.to;
         lines.push(`  → Ruta hacia "${targetTitle}": ${oe.condition || oe.conditionType || 'Sin condición'}`);
       });
     }

@@ -61,13 +61,15 @@ export interface GreetingMessageItem {
 
 export type StructuredDataSlotType =
   | 'Texto'
-  | 'Número'
   | 'Teléfono'
-  | 'Correo'
+  | 'Email'
   | 'Dirección'
   | 'Producto'
   | 'Fecha'
-  | 'Lista de opciones';
+  | 'Número'
+  | 'Lista de opciones'
+  | 'Pago'
+  | 'Correo';
 
 export interface StructuredDataSlot {
   id: string;
@@ -75,6 +77,7 @@ export interface StructuredDataSlot {
   type: StructuredDataSlotType;
   required: boolean;
   description: string;
+  options?: string[];
 }
 
 export type AutoRuleAction = 'send_product' | 'send_category' | 'other';
@@ -100,7 +103,13 @@ export interface NodeMediaItem {
 }
 
 export interface ProductPresentationConfig {
-  presentationMode: 'detalle' | 'lista_resumida' | 'solo_texto' | 'sin_presentacion';
+  presentationMode:
+    | 'detalle'
+    | 'solo_cierre'
+    | 'sin_texto_final'
+    | 'lista_resumida'
+    | 'solo_texto'
+    | 'sin_presentacion';
   photoCaptionMode: 'nombre_precio' | 'solo_nombre' | 'sin_texto';
   minPhotos: number;
   maxPhotos: number;
@@ -691,21 +700,21 @@ export const DEFAULT_FLOW_EDGES: FlowEdgeItem[] = [
     id: 'e-saludo-asesoria',
     from: 'saludo',
     to: 'asesoria',
-    condition: 'Si · Enruta aquí SOLO si el cliente aún no elige producto',
+    condition: 'Enruta aquí SOLO si el cliente aún no elige producto',
     conditionType: 'ai_conversation',
   },
   {
     id: 'e-saludo-derivacion',
     from: 'saludo',
     to: 'derivacion',
-    condition: 'Si · Enruta aquí si el cliente pregunta por un asesor o reclamo',
+    condition: 'Enruta aquí si el cliente pregunta por un asesor o reclamo',
     conditionType: 'ai_conversation',
   },
   {
     id: 'e-asesoria-reco',
     from: 'asesoria',
     to: 'recomendacion',
-    condition: 'Si · 1. Cuando el cliente ya dio la información clave',
+    condition: '1. Cuando el cliente ya dio la información clave',
     conditionType: 'ai_conversation',
   },
 ];
@@ -1228,9 +1237,22 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
                     ? 'number'
                     : s.type === 'Lista de opciones'
                       ? 'select'
-                      : 'text',
+                      : s.type === 'Email' || s.type === 'Correo'
+                        ? 'email'
+                        : s.type === 'Teléfono'
+                          ? 'phone'
+                          : s.type === 'Dirección'
+                            ? 'address'
+                            : s.type === 'Producto'
+                              ? 'product'
+                              : s.type === 'Fecha'
+                                ? 'date'
+                                : s.type === 'Pago'
+                                  ? 'payment'
+                                  : 'text',
                 required: Boolean(s.required),
                 description: s.description,
+                ...(Array.isArray(s.options) ? { options: s.options } : {}),
               }))
             : (n.dataSlots || []).map((slotName, idx) => ({
                 id: `slot-${n.id}-${idx}`,

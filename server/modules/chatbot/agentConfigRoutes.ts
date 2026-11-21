@@ -320,12 +320,73 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
                 additionalInstructions: { type: 'string' },
                 messages: { type: 'array', items: { type: 'string' } },
                 accessibleFromAnywhere: { type: 'boolean' },
+                structuredSlots: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      name: { type: 'string' },
+                      type: { type: 'string' },
+                      required: { type: 'boolean' },
+                      description: { type: 'string' },
+                    },
+                    required: ['name'],
+                    additionalProperties: false,
+                  },
+                },
+                autoRules: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      when: { type: 'string' },
+                      action: { type: 'string', enum: ['send_product', 'send_category', 'other'] },
+                      productId: { type: 'string' },
+                      categoryName: { type: 'string' },
+                      customInstruction: { type: 'string' },
+                    },
+                    required: ['when', 'action'],
+                    additionalProperties: false,
+                  },
+                },
+                productPresentation: {
+                  type: 'object',
+                  properties: {
+                    presentationMode: {
+                      type: 'string',
+                      enum: ['detalle', 'solo_cierre', 'sin_texto_final'],
+                    },
+                    photoCaptionMode: {
+                      type: 'string',
+                      enum: ['nombre_precio', 'solo_nombre', 'sin_texto'],
+                    },
+                    minPhotos: { type: 'number' },
+                    maxPhotos: { type: 'number' },
+                  },
+                  additionalProperties: false,
+                },
                 edgeFrom: { type: 'string' },
                 edgeTo: { type: 'string' },
                 edgeCondition: { type: 'string' },
                 edgeConditionType: {
                   type: 'string',
                   enum: ['ai_conversation', 'all_instructions', 'structured_conditions'],
+                },
+                autoSkipMatch: { type: 'string', enum: ['all', 'any'] },
+                autoSkipRules: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      kind: {
+                        type: 'string',
+                        enum: ['tools_used', 'required_fields_filled'],
+                      },
+                      tools: { type: 'array', items: { type: 'string' } },
+                    },
+                    required: ['kind'],
+                    additionalProperties: false,
+                  },
                 },
               },
               required: ['action'],
@@ -339,12 +400,13 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
       const systemPrompt = [
         `Eres el Copiloto de edición de flujos conversacionales para la tienda "${store.businessName}".`,
-        `El comerciante te pedirá en español crear, editar, activar, desactivar, agregar mensajes/reglas/pasos o conectar pasos en su flujo del Agente AI.`,
+        `El comerciante te pedirá en español crear, editar, activar, desactivar, agregar mensajes/datos/reglas automáticas/pasos o conectar rutas en su flujo del Agente AI.`,
         `Analiza los nodos y transiciones actuales provistos en el JSON del usuario y genera un resumen claro en "replyText" más la lista exacta de "operations" para aplicar en el flujo.`,
         `Reglas:`,
         `- Usa los "id" reales de nodos existentes en "nodeId" cuando edites, actives/desactives o elimines un nodo existente.`,
-        `- Para "add_node", incluye "title", "subtitle", "uiKind" ("greeting" | "flow" | "handoff"), "promptText", opcionalmente "stepsInstructions", "additionalInstructions", "messages", "accessibleFromAnywhere", y "connectAfterNodeId" si corresponde.`,
+        `- Para "add_node", incluye "title", "subtitle", "uiKind" ("greeting" | "flow" | "handoff"), "promptText", opcionalmente "stepsInstructions", "additionalInstructions", "messages", "accessibleFromAnywhere", "structuredSlots", "autoRules", "productPresentation" y "connectAfterNodeId" si corresponde.`,
         `- Para "update_node", incluye "nodeId" y SOLO los campos a modificar o enriquecer.`,
+        `- Para "add_edge", usa "edgeTo": "__end__" si la ruta debe terminar la conversación.`,
         `- Si la solicitud es ambigua o es solo una pregunta sin cambios al flujo, devuelve "operations": [] y responde útilmente en "replyText".`,
         `Responde ÚNICAMENTE con JSON válido cumpliendo el schema:`,
         JSON.stringify(copilotSchema),

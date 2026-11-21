@@ -1141,7 +1141,33 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
       draggable: true,
     }));
 
-    setRfNodes([...baseRfNodes, ...systemNodes]);
+    const hasEndTarget = config.edges.some((e) => e.to === '__end__');
+    const endNodes: Node[] = hasEndTarget
+      ? (() => {
+          const sourceNodes = config.edges
+            .filter((e) => e.to === '__end__')
+            .map((e) => config.nodes.find((n) => n.id === e.from))
+            .filter((n): n is FlowNodeItem => Boolean(n));
+          const anchorX =
+            sourceNodes.length > 0
+              ? Math.round(sourceNodes.reduce((sum, n) => sum + n.x, 0) / sourceNodes.length) + 25
+              : 280;
+          const anchorY =
+            sourceNodes.length > 0 ? Math.max(...sourceNodes.map((n) => n.y)) + 230 : 720;
+          return [
+            {
+              id: '__end__',
+              type: 'endTerminalNode',
+              position: { x: anchorX, y: anchorY },
+              data: { label: 'Terminar conversación' },
+              draggable: false,
+              selectable: false,
+            },
+          ];
+        })()
+      : [];
+
+    setRfNodes([...baseRfNodes, ...systemNodes, ...endNodes]);
   }, [
     config.nodes,
     config.edges,
@@ -1765,8 +1791,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         id: `edge-${Date.now()}`,
         from: parentId,
         to: newId,
-        condition: preset.defaultCondition,
+        condition: preset.defaultCondition || 'El cliente ya dio los datos que pide este paso.',
         conditionType: 'ai_conversation',
+        autoSkipMatch: 'all',
+        autoSkipRules: [{ id: `askip-${Date.now()}`, kind: 'required_fields_filled' }],
       };
       updateFlows((prev) => ({
         ...prev,
@@ -1809,8 +1837,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         id: edgeId,
         from: parentId,
         to: newId,
-        condition: '',
+        condition: 'El cliente ya dio los datos que pide este paso.',
         conditionType: 'ai_conversation',
+        autoSkipMatch: 'all',
+        autoSkipRules: [{ id: `askip-${Date.now()}`, kind: 'required_fields_filled' }],
       };
       updateFlows((prev) => ({
         ...prev,
@@ -1818,8 +1848,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         edges: [...prev.edges, newEdge],
       }));
       clearOtherDrawers();
-      setSelectedEdgeId(edgeId);
-      notifyAction(`Flujo "${customTitle}" creado — define cuándo pasa la ruta`, 'info');
+      setSelectedNodeId(newId);
+      notifyAction(`Flujo "${customTitle}" agregado`, 'success');
     },
     [config.nodes, config.edges, updateFlows]
   );
@@ -1857,13 +1887,17 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         condition: targetEdge.condition,
         conditionType: targetEdge.conditionType || 'ai_conversation',
         structuredRules: targetEdge.structuredRules,
+        autoSkipMatch: targetEdge.autoSkipMatch,
+        autoSkipRules: targetEdge.autoSkipRules,
       };
       const midToTarget: FlowEdgeItem = {
         id: `edge-${Date.now()}-b`,
         from: midId,
         to: targetEdge.to,
-        condition: '',
+        condition: 'El cliente ya dio los datos que pide este paso.',
         conditionType: 'ai_conversation',
+        autoSkipMatch: 'all',
+        autoSkipRules: [{ id: `askip-${Date.now() + 2}`, kind: 'required_fields_filled' }],
       };
 
       updateFlows((prev) => ({
@@ -2088,6 +2122,26 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     };
 
     for (const op of operations) {
+      const mappedSlots = Array.isArray(op.structuredSlots)
+        ? op.structuredSlots.map((s, sIdx) => ({
+            id: `slot-${Date.now()}-${sIdx}`,
+            name: String(s.name || `slot_${sIdx + 1}`).trim(),
+            type: (s.type || 'Texto') as any,
+            required: Boolean(s.required),
+            description: s.description || 'Dato que tu vendedor IA debe recoger del cliente.',
+          }))
+        : undefined;
+      const mappedRules = Array.isArray(op.autoRules)
+        ? op.autoRules.slice(0, 5).map((r, rIdx) => ({
+            id: `arule-${Date.now()}-${rIdx}`,
+            when: r.when || '',
+            action: r.action || 'send_product',
+            ...(r.productId ? { productId: r.productId } : {}),
+            ...(r.categoryName ? { categoryName: r.categoryName } : {}),
+            ...(r.customInstruction ? { customInstruction: r.customInstruction } : {}),
+          }))
+        : undefined;
+
       if (op.action === 'add_node') {
         const newId = `flow-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
         const anchor =
@@ -2112,7 +2166,19 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           y: (anchor?.y ?? 310) + 210,
           sendMode: 'texto',
           messages: Array.isArray(op.messages) ? op.messages.filter(Boolean) : [],
-          dataSlots: [],
+          dataSlots: mappedSlots ? mappedSlots.map((s) => s.name) : [],
+          ...(mappedSlots ? { structuredSlots: mappedSlots } : {}),
+          ...(mappedRules ? { autoRules: mappedRules } : {}),
+          ...(op.productPresentation
+            ? {
+                productPresentation: {
+                  presentationMode: op.productPresentation.presentationMode || 'detalle',
+                  photoCaptionMode: op.productPresentation.photoCaptionMode || 'nombre_precio',
+                  minPhotos: op.productPresentation.minPhotos ?? 1,
+                  maxPhotos: op.productPresentation.maxPhotos ?? 5,
+                },
+              }
+            : {}),
           mediaItems: [],
         };
         nodes = [...nodes, newNode];
@@ -2125,6 +2191,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               to: newId,
               condition: op.edgeCondition?.trim() || `El cliente consulta por ${newNode.title}`,
               conditionType: op.edgeConditionType || 'ai_conversation',
+              ...(op.autoSkipMatch ? { autoSkipMatch: op.autoSkipMatch } : {}),
+              ...(Array.isArray(op.autoSkipRules)
+                ? {
+                    autoSkipRules: op.autoSkipRules.map((ar, aIdx) => ({
+                      id: `askip-${Date.now()}-${aIdx}`,
+                      kind: ar.kind,
+                      ...(ar.tools ? { tools: ar.tools } : {}),
+                    })),
+                  }
+                : {}),
             },
           ];
         }
@@ -2152,6 +2228,31 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             active: op.isActive !== undefined ? op.isActive : cur.active,
             messages:
               Array.isArray(op.messages) && op.messages.length > 0 ? op.messages : cur.messages,
+            ...(mappedSlots
+              ? {
+                  structuredSlots: mappedSlots,
+                  dataSlots: mappedSlots.map((s) => s.name),
+                }
+              : {}),
+            ...(mappedRules ? { autoRules: mappedRules } : {}),
+            ...(op.productPresentation
+              ? {
+                  productPresentation: {
+                    presentationMode:
+                      op.productPresentation.presentationMode ||
+                      cur.productPresentation?.presentationMode ||
+                      'detalle',
+                    photoCaptionMode:
+                      op.productPresentation.photoCaptionMode ||
+                      cur.productPresentation?.photoCaptionMode ||
+                      'nombre_precio',
+                    minPhotos:
+                      op.productPresentation.minPhotos ?? cur.productPresentation?.minPhotos ?? 1,
+                    maxPhotos:
+                      op.productPresentation.maxPhotos ?? cur.productPresentation?.maxPhotos ?? 5,
+                  },
+                }
+              : {}),
           };
           nodes[idx] = updated;
           highlightNodeId = updated.id;
@@ -2182,6 +2283,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             to: op.edgeTo,
             condition: op.edgeCondition || '',
             conditionType: op.edgeConditionType || 'ai_conversation',
+            ...(op.autoSkipMatch ? { autoSkipMatch: op.autoSkipMatch } : {}),
+            ...(Array.isArray(op.autoSkipRules)
+              ? {
+                  autoSkipRules: op.autoSkipRules.map((ar, aIdx) => ({
+                    id: `askip-${Date.now()}-${aIdx}`,
+                    kind: ar.kind,
+                    ...(ar.tools ? { tools: ar.tools } : {}),
+                  })),
+                }
+              : {}),
           },
         ];
         summaries.push('Nueva ruta conectada');
@@ -2560,11 +2671,11 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     <p className="whitespace-pre-line">{item.text}</p>
 
                     {item.suggestedProducts && item.suggestedProducts.length > 0 && (
-                      <div className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
-                        <p className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200/70">
+                      <div className="mt-2.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 space-y-2">
+                        <p className="text-[11.5px] font-medium text-slate-500 px-0.5">
                           Productos disponibles
                         </p>
-                        <div className="divide-y divide-slate-200/60">
+                        <div className="space-y-1.5">
                           {item.suggestedProducts.map((p) => (
                             <button
                               key={p.id}
@@ -2572,7 +2683,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                               onClick={() => {
                                 setCopilotInput(`Crea una regla automática para el producto "${p.name}"`);
                               }}
-                              className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[12px] font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
+                              className="w-full px-3 py-2.5 rounded-xl border border-slate-200/80 bg-white hover:border-[#164e43] hover:bg-[#ecfdf5]/30 flex items-center justify-between gap-2 text-left text-[12.5px] font-semibold text-slate-900 cursor-pointer transition-colors"
                             >
                               <span className="truncate">{p.name}</span>
                               <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -2873,11 +2984,11 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     {msg.sender === 'bot' &&
                       msg.suggestedProducts &&
                       msg.suggestedProducts.length > 0 && (
-                        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
-                          <p className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200/70">
+                        <div className="mt-2.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 space-y-2">
+                          <p className="text-[11.5px] font-medium text-slate-500 px-0.5">
                             Productos disponibles
                           </p>
-                          <div className="divide-y divide-slate-200/60">
+                          <div className="space-y-1.5">
                             {msg.suggestedProducts.map((p) => (
                               <button
                                 key={p.id}
@@ -2885,7 +2996,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                                 onClick={() =>
                                   setSimInput(`Quiero saber más sobre ${p.name}`)
                                 }
-                                className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left text-[12px] font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200/80 bg-white hover:border-[#164e43] hover:bg-[#ecfdf5]/30 flex items-center justify-between gap-2 text-left text-[12.5px] font-semibold text-slate-900 cursor-pointer transition-colors"
                               >
                                 <span className="truncate">{p.name}</span>
                                 <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -3033,6 +3144,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
           {editingEdge && (
             <EdgeInspectorDrawer
+              key={editingEdge.id}
               edge={editingEdge}
               nodes={config.nodes}
               sourceNode={edgeSourceNode}
@@ -3051,6 +3163,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
           {selectedNode && selectedNode.kind !== 'start' && (
             <NodeInspectorDrawer
+              key={selectedNode.id}
               node={selectedNode}
               settings={settings}
               products={products}

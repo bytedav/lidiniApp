@@ -78,6 +78,18 @@ export const StartPillNode: React.FC<NodeProps> = () => (
   </div>
 );
 
+export const EndTerminalPillNode: React.FC<NodeProps> = () => (
+  <div className="px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 text-[12px] font-semibold text-slate-700 select-none">
+    <Handle
+      type="target"
+      position={Position.Top}
+      className="!w-2 !h-2 !bg-slate-300 !border-white"
+    />
+    <span className="w-2 h-2 rounded-full bg-slate-400" />
+    <span>Terminar conversación</span>
+  </div>
+);
+
 export const renderNodeIconBadge = (node: FlowNodeItem) => {
   const iconKind = node.iconKind;
   if (node.kind === 'greeting' || iconKind === 'flag') {
@@ -375,7 +387,11 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
                   onClick={submitCustomChild}
                   disabled={!customTitle.trim()}
                   aria-label="Crear flujo custom"
-                  className="w-8 h-8 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-45 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                    customTitle.trim()
+                      ? 'bg-[#164e43] hover:bg-[#123e35] text-white'
+                      : 'bg-[#ecfdf5] text-[#164e43]/40 cursor-not-allowed'
+                  }`}
                 >
                   <IoCheckmarkOutline className="w-4 h-4" />
                 </button>
@@ -399,7 +415,7 @@ export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeD
       onClick={() => onSelectOrderCreation(parentNodeId)}
       className={`relative w-[290px] rounded-2xl bg-[#f8fafc] border p-4 shadow-xs transition-all cursor-pointer select-none ${
         isSelected
-          ? 'border-[#164e43] ring-2 ring-[#164e43]/20 shadow-md'
+          ? 'border-[#164e43] ring-2 ring-[#164e43]/15 shadow-md'
           : 'border-slate-200/90 hover:border-slate-300'
       }`}
     >
@@ -411,30 +427,38 @@ export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeD
 
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200/70">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-7 h-7 rounded-lg bg-slate-200/70 text-slate-700 flex items-center justify-center shrink-0">
-            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
-            </svg>
-          </span>
+          <svg
+            className="w-4 h-4 text-slate-600 shrink-0"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
+          </svg>
           <p className="text-[13.5px] font-bold text-slate-900 truncate">Creación del pedido</p>
         </div>
         <IoInformationCircleOutline className="w-4 h-4 text-slate-400 shrink-0" />
       </div>
 
-      <div className="py-2.5 space-y-1 text-[11.5px] text-slate-500 border-b border-slate-200/70">
+      <div className="py-2.5 space-y-1.5 text-[11.5px] text-slate-500 border-b border-slate-200/70">
         <p>Guarda los productos y los datos confirmados del cliente.</p>
         <p>Disponible en la pantalla de Pedidos.</p>
       </div>
 
       <div className="py-2.5 space-y-2 border-b border-slate-200/70">
-        <p className="text-[11px] font-semibold text-slate-600">Datos obligatorios</p>
-        <div className="space-y-1.5">
-          {requirements.slice(0, 4).map((req) => (
+        <p className="text-[11px] font-semibold text-slate-700">Datos obligatorios</p>
+        <div className="space-y-2">
+          {requirements.map((req) => (
             <div key={req.key} className="text-[11.5px] leading-snug">
               <p className="font-semibold text-slate-800">{req.label}</p>
-              <p className="text-slate-400 truncate">
-                Obligatorio en las modalidades: {req.modalities.join(', ')}
-              </p>
+              {!req.universal && (
+                <p className="text-slate-400 truncate">
+                  Obligatorio en las modalidades: {req.modalities.join(', ')}
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -682,6 +706,7 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
 
 export const FLOW_NODE_TYPES = {
   startNode: StartPillNode,
+  endTerminalNode: EndTerminalPillNode,
   flowStepNode: FlowStepCardNode,
   orderCreationNode: OrderCreationSystemNode,
 };

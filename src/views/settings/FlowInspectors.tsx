@@ -21,7 +21,6 @@ import type { ConfiguracionSubTab, Product, StoreSettings } from '../../types';
 import {
   AVAILABLE_FLOW_TOOLS,
   DEFAULT_ORDER_SUMMARY_TEMPLATE,
-  DEFAULT_PRODUCT_PRESENTATION,
   extractOrderCreationRequirements,
   extractStoreDeliveries,
   getNormalizedCheckoutVariations,
@@ -32,10 +31,13 @@ import {
   isCheckoutNode,
   isEdgeMissingCondition,
   isGreetingNode,
+  normalizeProductPresentation,
+  normalizeToolId,
 } from './flowHelpers';
 import { OrderSummaryEditModal } from './FlowModalsAndAnalysis';
 import {
   IoAddOutline,
+  IoCardOutline,
   IoChevronDownOutline,
   IoCloseOutline,
   IoCloudUploadOutline,
@@ -44,13 +46,11 @@ import {
   IoEllipsisVerticalOutline,
   IoHelpCircleOutline,
   IoImageOutline,
-  IoInformationCircleOutline,
   IoLinkOutline,
   IoLocationOutline,
   IoMicOutline,
   IoOpenOutline,
   IoRefreshOutline,
-  IoSearchOutline,
   IoTrashOutline,
   IoWarningOutline,
   IoCheckmarkOutline,
@@ -73,59 +73,56 @@ export const OrderCreationReadOnlyDrawer: React.FC<OrderCreationDrawerProps> = (
 
   return (
     <div className="fixed md:absolute top-0 right-0 bottom-0 z-40 w-full max-w-[400px] bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
-      <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-        <div className="min-w-0">
-          <h3 className="text-[15.5px] font-bold text-slate-900 truncate">Creación del pedido</h3>
-          <p className="text-[12px] text-slate-500">Etapa automática · solo lectura</p>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold cursor-pointer shrink-0"
-        >
-          <IoCheckmarkOutline className="w-3.5 h-3.5" />
-          <span>Listo</span>
-        </button>
+      <div className="px-5 py-4 border-b border-slate-100 shrink-0">
+        <h3 className="text-[16px] font-bold text-slate-900 truncate">Creación del pedido</h3>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-5">
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex items-start gap-2.5 text-[12.5px] text-slate-600 leading-relaxed">
-          <IoInformationCircleOutline className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" />
-          <span>
-            Esta etapa la ejecuta el sistema automáticamente al confirmar un pedido en el flujo de Carrito y Checkout. Los campos obligatorios provienen de tu configuración de Envíos y plazos.
-          </span>
-        </div>
+      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <p className="text-[12.5px] text-slate-500 pb-3 border-b border-slate-100">
+          Etapa automática · solo lectura
+        </p>
 
-        <div className="space-y-3">
-          <h4 className="text-[13px] font-bold text-slate-900">Datos</h4>
-          <div className="space-y-2.5">
+        <div className="space-y-2">
+          <h4 className="text-[13.5px] font-bold text-slate-900">Datos</h4>
+          <div className="divide-y divide-slate-100">
             {requirements.map((req) => (
-              <div
-                key={req.key}
-                className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 space-y-0.5"
-              >
+              <div key={req.key} className="py-2.5 space-y-0.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[13px] font-semibold text-slate-900">{req.label}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[10.5px] font-semibold">
-                    Obligatorio
-                  </span>
+                  {req.universal && (
+                    <span className="text-[12px] text-slate-400">Obligatorio</span>
+                  )}
                 </div>
-                <p className="text-[11.5px] text-slate-500">
-                  Obligatorio en las modalidades: {req.modalities.join(', ')}
-                </p>
+                {!req.universal && (
+                  <p className="text-[12px] text-slate-500">
+                    Obligatorio en las modalidades: {req.modalities.join(', ')}
+                  </p>
+                )}
               </div>
             ))}
           </div>
         </div>
 
-        <div className="space-y-2">
-          <h4 className="text-[13px] font-bold text-slate-900">Instrucciones</h4>
-          <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 text-[12.5px] text-slate-600 space-y-1.5 leading-relaxed">
-            <p>1. Guarda los productos, variantes, precios y costo de envío confirmados.</p>
-            <p>2. Registra al cliente como contacto verificado y crea la orden en Pedidos.</p>
-            <p>3. Reutiliza datos ya confirmados en la conversación sin volver a pedirlos.</p>
-          </div>
+        <div className="pt-3 border-t border-slate-100 space-y-2">
+          <h4 className="text-[13.5px] font-bold text-slate-900">Instrucciones</h4>
+          <p className="text-[13px] text-slate-900 leading-relaxed">
+            Guarda los productos y los datos confirmados del cliente.
+          </p>
+          <p className="text-[12.5px] text-slate-500 leading-relaxed">
+            Disponible en la pantalla de Pedidos.
+          </p>
         </div>
+      </div>
+
+      <div className="px-5 py-3 border-t border-slate-100 bg-white shrink-0">
+        <button
+          type="button"
+          onClick={onClose}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold cursor-pointer"
+        >
+          <IoCheckmarkOutline className="w-4 h-4" />
+          <span>Listo</span>
+        </button>
       </div>
     </div>
   );
@@ -209,16 +206,22 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
   };
 
   const toggleToolInSkip = (toolId: string) => {
+    const normTarget = normalizeToolId(toolId);
     onUpdateEdge(edge.id, (ed) => ({
       ...ed,
       autoSkipRules: (ed.autoSkipRules || []).map((r) => {
         if (r.kind !== 'tools_used') return r;
-        const cur = r.tools || [];
-        const next = cur.includes(toolId) ? cur.filter((t) => t !== toolId) : [...cur, toolId];
+        const cur = (r.tools || []).map(normalizeToolId);
+        const next = cur.includes(normTarget)
+          ? cur.filter((t) => t !== normTarget)
+          : [...cur, normTarget];
         return { ...r, tools: next };
       }),
     }));
   };
+
+  const targetDisplayTitle =
+    edge.to === '__end__' ? 'Terminar conversación' : targetNode?.title || 'Destino';
 
   return (
     <div className="fixed md:absolute top-0 right-0 bottom-0 z-40 w-full max-w-[400px] bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
@@ -228,7 +231,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
             {sourceNode?.title || 'Flujo'}
           </h3>
           <p className="text-[12.5px] text-slate-500 truncate">
-            {sourceNode?.title || 'Origen'} → {targetNode?.title || 'Destino'}
+            {sourceNode?.title || 'Origen'} → {targetDisplayTitle}
           </p>
         </div>
 
@@ -305,6 +308,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                     </option>
                   );
                 })}
+              <option value="__end__">Terminar conversación</option>
             </select>
             <IoChevronDownOutline className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
@@ -328,7 +332,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
           </button>
 
           {conditionDropdownOpen && (
-            <div className="mt-1.5 rounded-xl border border-slate-200 bg-white shadow-xl py-1.5 z-30">
+            <div className="absolute left-0 right-0 top-full mt-1.5 rounded-xl border border-slate-200 bg-white shadow-xl py-1.5 z-40">
               {(
                 [
                   {
@@ -363,7 +367,7 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
                         : 'text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
                       <span className="leading-snug">{opt.label}</span>
                       {opt.recommended && (
                         <span className="px-2 py-0.5 rounded-full bg-[#164e43]/10 text-[#164e43] text-[10.5px] font-semibold shrink-0">
@@ -540,119 +544,125 @@ export const EdgeInspectorDrawer: React.FC<EdgeInspectorDrawerProps> = ({
         )}
 
         {/* Además, saltar automáticamente en... */}
-        <div className="pt-3 border-t border-slate-100 space-y-2.5">
-          <p className="text-[12.5px] font-semibold text-slate-800">
-            Además, saltar automáticamente en...
-          </p>
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12.5px] font-semibold text-slate-800 leading-snug">
+              Además, saltar automáticamente en...
+            </p>
+            {(hasRequiredFieldsSkip || Boolean(toolsSkipRule)) && (
+              <select
+                value={edge.autoSkipMatch || 'all'}
+                onChange={(e) =>
+                  onUpdateEdge(edge.id, (ed) => ({
+                    ...ed,
+                    autoSkipMatch: e.target.value as 'all' | 'any',
+                  }))
+                }
+                className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[12px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer shrink-0"
+              >
+                <option value="all">todas las condiciones</option>
+                <option value="any">cualquiera de las condiciones</option>
+              </select>
+            )}
+          </div>
 
-          {(hasRequiredFieldsSkip || Boolean(toolsSkipRule)) && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-[12px] text-slate-600">
-                <span>Se cumplen</span>
-                <select
-                  value={edge.autoSkipMatch || 'all'}
-                  onChange={(e) =>
-                    onUpdateEdge(edge.id, (ed) => ({
-                      ...ed,
-                      autoSkipMatch: e.target.value as 'all' | 'any',
-                    }))
-                  }
-                  className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[12px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
+          {hasRequiredFieldsSkip && (
+            <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-semibold text-slate-900">
+                  Campos requeridos llenados
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeAutoSkipRule('required_fields_filled')}
+                  className="p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
                 >
-                  <option value="all">todas las condiciones</option>
-                  <option value="any">cualquiera de las condiciones</option>
-                </select>
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
               </div>
-
-              {hasRequiredFieldsSkip && (
-                <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-semibold text-slate-900">
-                      Campos requeridos llenados
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => removeAutoSkipRule('required_fields_filled')}
-                      className="p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                    >
-                      <IoCloseOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-                  {sourceRequiredSlots.length === 0 ? (
-                    <div className="rounded-lg bg-rose-50 border border-rose-200/80 px-2.5 py-2 text-[11.5px] text-rose-800 leading-snug">
-                      Este paso ya no marca datos como requeridos — la condición se cumple de inmediato y el paso saltará al instante, sin capturar datos.
-                    </div>
-                  ) : (
-                    <p className="text-[11.5px] text-slate-500">
-                      Se activa cuando el cliente complete:{' '}
-                      <span className="font-semibold text-slate-700">
-                        {sourceRequiredSlots.map((s) => s.name).join(', ')}
-                      </span>
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {toolsSkipRule && (
-                <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-semibold text-slate-900">
-                      Herramientas usadas
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => removeAutoSkipRule('tools_used')}
-                      className="p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                    >
-                      <IoCloseOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {AVAILABLE_FLOW_TOOLS.map((tool) => {
-                      const active = (toolsSkipRule.tools || []).includes(tool.id);
-                      return (
-                        <button
-                          key={tool.id}
-                          type="button"
-                          onClick={() => toggleToolInSkip(tool.id)}
-                          className={`px-2.5 py-1 rounded-lg border text-[11.5px] font-medium cursor-pointer transition-colors ${
-                            active
-                              ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43] font-semibold'
-                              : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
-                          }`}
-                        >
-                          {tool.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+              {sourceRequiredSlots.length === 0 ? (
+                <p className="text-[11.5px] text-rose-700 leading-snug">
+                  Este paso ya no marca datos como requeridos — la condición se cumple de inmediato y el paso saltará al instante, sin capturar datos.
+                </p>
+              ) : (
+                <p className="text-[11.5px] text-slate-500">
+                  Se activa cuando el cliente complete:{' '}
+                  <span className="font-semibold text-slate-700">
+                    {sourceRequiredSlots.map((s) => s.name).join(', ')}
+                  </span>
+                </p>
               )}
             </div>
           )}
 
-          <div className="flex flex-wrap gap-2">
-            {!toolsSkipRule && (
-              <button
-                type="button"
-                onClick={() => addAutoSkipRule('tools_used')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-medium text-slate-700 hover:text-[#164e43] cursor-pointer"
-              >
-                <IoAddOutline className="w-3.5 h-3.5" />
-                <span>Herramientas usadas</span>
-              </button>
-            )}
-            {!hasRequiredFieldsSkip && (
-              <button
-                type="button"
-                onClick={() => addAutoSkipRule('required_fields_filled')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-medium text-slate-700 hover:text-[#164e43] cursor-pointer"
-              >
-                <IoAddOutline className="w-3.5 h-3.5" />
-                <span>Campos requeridos llenados</span>
-              </button>
-            )}
-          </div>
+          {toolsSkipRule && (
+            <div className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[12.5px] font-semibold text-slate-900">
+                  Herramientas usadas
+                </span>
+                <button
+                  type="button"
+                  onClick={() => removeAutoSkipRule('tools_used')}
+                  className="p-0.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-24 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-50">
+                {AVAILABLE_FLOW_TOOLS.map((tool) => {
+                  const active = (toolsSkipRule.tools || []).some(
+                    (t) => normalizeToolId(t) === tool.id
+                  );
+                  return (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      onClick={() => toggleToolInSkip(tool.id)}
+                      className={`w-full text-left px-2.5 py-1 text-[12px] cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-slate-200 font-semibold text-slate-900'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {tool.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {!sourceExposesConditions && hasRequiredFieldsSkip && !toolsSkipRule && (
+            <p className="text-[11.5px] text-slate-500 leading-snug">
+              Este paso aún no expone datos, acciones ni objetivo — configura el paso para habilitar auto-transiciones.
+            </p>
+          )}
+
+          {(!toolsSkipRule || !hasRequiredFieldsSkip) && (
+            <div className="flex flex-wrap gap-2 pt-0.5">
+              {!toolsSkipRule && (
+                <button
+                  type="button"
+                  onClick={() => addAutoSkipRule('tools_used')}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 hover:border-[#164e43] text-[12px] font-medium text-slate-700 hover:text-[#164e43] cursor-pointer"
+                >
+                  <IoAddOutline className="w-3.5 h-3.5" />
+                  <span>Herramientas usadas</span>
+                </button>
+              )}
+              {!hasRequiredFieldsSkip && (
+                <button
+                  type="button"
+                  onClick={() => addAutoSkipRule('required_fields_filled')}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 hover:border-[#164e43] text-[12px] font-medium text-slate-700 hover:text-[#164e43] cursor-pointer"
+                >
+                  <IoAddOutline className="w-3.5 h-3.5" />
+                  <span>Campos requeridos llenados</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -722,6 +732,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
   );
   const [expandedDeliveryIds, setExpandedDeliveryIds] = useState<Record<string, boolean>>({});
   const [summaryModalOpen, setSummaryModalOpen] = useState(false);
+  const [exampleEditing, setExampleEditing] = useState(false);
 
   const greetingMode = isGreetingNode(node);
   const catalogMode = isCatalogNode(node);
@@ -731,7 +742,10 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
   const structuredSlots = useMemo(() => getNormalizedStructuredSlots(node), [node]);
   const mediaAttachments = useMemo(() => getNormalizedMediaAttachments(node), [node]);
   const autoRules = useMemo(() => node.autoRules || [], [node.autoRules]);
-  const productPres: ProductPresentationConfig = node.productPresentation || DEFAULT_PRODUCT_PRESENTATION;
+  const productPres: ProductPresentationConfig = useMemo(
+    () => normalizeProductPresentation(node.productPresentation),
+    [node.productPresentation]
+  );
 
   const storeDeliveries = useMemo(() => extractStoreDeliveries(settings), [settings]);
   const checkoutVariations = useMemo(
@@ -1094,6 +1108,77 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
         </div>
       </div>
 
+      {/* Sticky Variation Tabs for Checkout */}
+      {checkoutMode && (
+        <div className="shrink-0 border-b border-slate-100 px-4 py-2.5 bg-white space-y-1.5">
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {checkoutVariations.map((v) => {
+              const isActiveTab = v.id === activeVariation.id;
+              const count = v.assignedDeliveryIds.length;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() =>
+                    onUpdateNode(node.id, (n) => ({
+                      ...n,
+                      activeCheckoutVariationId: v.id,
+                    }))
+                  }
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[12px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                    isActiveTab
+                      ? 'bg-[#ecfdf5]/50 border-[#164e43] text-[#164e43]'
+                      : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>{v.name}</span>
+                  {count === 0 ? (
+                    <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                      Inactiva
+                    </span>
+                  ) : (
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      {count} {count === 1 ? 'tipo' : 'tipos'}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {!activeVariation.isSystem && (
+            <button
+              type="button"
+              onClick={() => {
+                const fallbackId = checkoutVariations[0].id;
+                const orphanIds = activeVariation.assignedDeliveryIds;
+                onUpdateNode(node.id, (n) => ({
+                  ...n,
+                  checkoutVariations: checkoutVariations
+                    .filter((v) => v.id !== activeVariation.id)
+                    .map((v, idx) =>
+                      idx === 0
+                        ? {
+                            ...v,
+                            assignedDeliveryIds: Array.from(
+                              new Set([...v.assignedDeliveryIds, ...orphanIds])
+                            ),
+                          }
+                        : v
+                    ),
+                  activeCheckoutVariationId: fallbackId,
+                }));
+                notifyAction('Variación eliminada');
+              }}
+              className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-rose-600 hover:underline cursor-pointer"
+            >
+              <IoTrashOutline className="w-3.5 h-3.5" />
+              <span>Eliminar variación</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {/* ================================================================
@@ -1124,92 +1209,43 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
 
               {/* Bordered multi-block container */}
               <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden divide-y divide-slate-100">
-                {greetingItems.map((item, idx) => (
-                  <div key={item.id} className="p-3 relative group">
-                    {item.kind === 'text' ? (
-                      <div className="space-y-1.5">
-                        <textarea
-                          rows={3}
-                          value={item.text || ''}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            const next = greetingItems.map((g) =>
-                              g.id === item.id ? { ...g, text: val } : g
-                            );
-                            onUpdateNode(node.id, (n) => ({
-                              ...n,
-                              greetingItems: next,
-                              messages: next
-                                .map((x) => x.text || x.url || x.name || '')
-                                .filter(Boolean),
-                            }));
-                          }}
-                          placeholder="¡Bienvenido/a! Hoy estaré a cargo de tu atención. ¿Qué producto estás buscando?"
-                          className="w-full text-[13px] text-slate-900 outline-none bg-transparent resize-y leading-relaxed"
-                        />
-                        {greetingItems.length > 1 && (
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const next = greetingItems.filter((g) => g.id !== item.id);
-                                onUpdateNode(node.id, (n) => ({
-                                  ...n,
-                                  greetingItems: next,
-                                  messages: next
-                                    .map((x) => x.text || x.url || x.name || '')
-                                    .filter(Boolean),
-                                }));
-                              }}
-                              className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                            >
-                              <IoTrashOutline className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ) : item.kind === 'link' ? (
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#ecfdf5] text-[#164e43] text-[11px] font-semibold shrink-0">
-                            <IoLinkOutline className="w-3 h-3" />
-                            Enlace
-                          </span>
-                          <span className="text-[12.5px] text-slate-700 truncate font-medium">
-                            {item.url}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {idx > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const copy = [...greetingItems];
-                                [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
-                                onUpdateNode(node.id, (n) => ({ ...n, greetingItems: copy }));
-                              }}
-                              className="px-1.5 py-0.5 text-[11px] text-slate-500 hover:text-slate-900 cursor-pointer"
-                            >
-                              ↑
-                            </button>
-                          )}
-                          {idx < greetingItems.length - 1 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const copy = [...greetingItems];
-                                [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
-                                onUpdateNode(node.id, (n) => ({ ...n, greetingItems: copy }));
-                              }}
-                              className="px-1.5 py-0.5 text-[11px] text-slate-500 hover:text-slate-900 cursor-pointer"
-                            >
-                              ↓
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const next = greetingItems.filter((g) => g.id !== item.id);
+                {greetingItems.map((item, idx) => {
+                  const moveGreetingItem = (dir: -1 | 1) => {
+                    const targetIdx = idx + dir;
+                    if (targetIdx < 0 || targetIdx >= greetingItems.length) return;
+                    const copy = [...greetingItems];
+                    [copy[idx], copy[targetIdx]] = [copy[targetIdx], copy[idx]];
+                    onUpdateNode(node.id, (n) => ({
+                      ...n,
+                      greetingItems: copy,
+                      messages: copy
+                        .map((x) => x.text || x.url || x.name || '')
+                        .filter(Boolean),
+                    }));
+                  };
+                  const deleteGreetingItem = () => {
+                    const next = greetingItems.filter((g) => g.id !== item.id);
+                    onUpdateNode(node.id, (n) => ({
+                      ...n,
+                      greetingItems: next,
+                      messages: next
+                        .map((x) => x.text || x.url || x.name || '')
+                        .filter(Boolean),
+                    }));
+                  };
+
+                  return (
+                    <div key={item.id} className="p-3 relative group">
+                      {item.kind === 'text' ? (
+                        <div className="flex items-stretch gap-2">
+                          <textarea
+                            rows={3}
+                            value={item.text || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              const next = greetingItems.map((g) =>
+                                g.id === item.id ? { ...g, text: val } : g
+                              );
                               onUpdateNode(node.id, (n) => ({
                                 ...n,
                                 greetingItems: next,
@@ -1218,64 +1254,151 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                   .filter(Boolean),
                               }));
                             }}
-                            className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                          >
-                            <IoTrashOutline className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                          {item.kind === 'audio' ? (
-                            <div className="flex-1 min-w-0 space-y-1">
-                              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#164e43]">
-                                <IoMicOutline className="w-3.5 h-3.5" />
-                                <span className="truncate">{item.name || 'Nota de voz'}</span>
-                              </div>
-                              {item.dataUrl && (
-                                <audio controls src={item.dataUrl} className="w-full h-7" />
-                              )}
+                            placeholder="¡Bienvenido/a! Hoy estaré a cargo de tu atención. ¿Qué producto estás buscando?"
+                            className="flex-1 min-w-0 text-[13px] text-slate-900 outline-none bg-transparent resize-y leading-relaxed rounded-xl border border-slate-100 px-3 py-2 focus:border-[#164e43]"
+                          />
+                          {greetingItems.length > 1 && (
+                            <div className="flex flex-col items-center justify-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => moveGreetingItem(-1)}
+                                title="Subir"
+                                className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === greetingItems.length - 1}
+                                onClick={() => moveGreetingItem(1)}
+                                title="Bajar"
+                                className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                onClick={deleteGreetingItem}
+                                title="Eliminar"
+                                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                              >
+                                <IoTrashOutline className="w-3.5 h-3.5" />
+                              </button>
                             </div>
-                          ) : (
-                            <>
-                              {item.dataUrl && item.mimeType?.startsWith('image/') ? (
-                                <img
-                                  src={item.dataUrl}
-                                  alt={item.name}
-                                  className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
-                                />
-                              ) : (
-                                <span className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                                  <IoDocumentTextOutline className="w-4 h-4" />
-                                </span>
-                              )}
-                              <span className="text-[12.5px] font-medium text-slate-700 truncate">
-                                {item.name}
-                              </span>
-                            </>
                           )}
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = greetingItems.filter((g) => g.id !== item.id);
-                            onUpdateNode(node.id, (n) => ({
-                              ...n,
-                              greetingItems: next,
-                              messages: next
-                                .map((x) => x.text || x.url || x.name || '')
-                                .filter(Boolean),
-                            }));
-                          }}
-                          className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                        >
-                          <IoTrashOutline className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                      ) : item.kind === 'link' ? (
+                        <div className="flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                            <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                              <IoLinkOutline className="w-4 h-4" />
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                                Enlace
+                              </span>
+                              <p className="text-[12.5px] text-slate-600 truncate mt-0.5">
+                                {item.url}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {greetingItems.length > 1 && (
+                              <div className="flex flex-col items-center">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => moveGreetingItem(-1)}
+                                  className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === greetingItems.length - 1}
+                                  onClick={() => moveGreetingItem(1)}
+                                  className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                >
+                                  ↓
+                                </button>
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={deleteGreetingItem}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <IoTrashOutline className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            {item.kind === 'audio' ? (
+                              <div className="flex-1 min-w-0 space-y-1">
+                                <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#164e43]">
+                                  <IoMicOutline className="w-3.5 h-3.5" />
+                                  <span className="truncate">{item.name || 'Nota de voz'}</span>
+                                </div>
+                                {item.dataUrl && (
+                                  <audio controls src={item.dataUrl} className="w-full h-7" />
+                                )}
+                              </div>
+                            ) : (
+                              <>
+                                {item.dataUrl && item.mimeType?.startsWith('image/') ? (
+                                  <img
+                                    src={item.dataUrl}
+                                    alt={item.name}
+                                    className="w-10 h-10 rounded-lg object-cover border border-slate-200 shrink-0"
+                                  />
+                                ) : (
+                                  <span className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                                    <IoDocumentTextOutline className="w-4 h-4" />
+                                  </span>
+                                )}
+                                <span className="text-[12.5px] font-medium text-slate-700 truncate">
+                                  {item.name}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            {greetingItems.length > 1 && (
+                              <div className="flex flex-col items-center">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => moveGreetingItem(-1)}
+                                  className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                >
+                                  ↑
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === greetingItems.length - 1}
+                                  onClick={() => moveGreetingItem(1)}
+                                  className="px-1.5 py-0.5 text-[11px] text-slate-400 hover:text-slate-800 disabled:opacity-25 cursor-pointer"
+                                >
+                                  ↓
+                                </button>
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              onClick={deleteGreetingItem}
+                              className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                            >
+                              <IoTrashOutline className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Hidden file input for greeting media */}
@@ -1291,8 +1414,61 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 }}
               />
 
-              {/* Controls: Grabar audio + Agregar mensaje */}
+              {/* Controls: Inline link form (when open) + Grabar audio + Agregar mensaje */}
               <div className="space-y-2 relative">
+                {addingLinkInline && (
+                  <div className="space-y-2">
+                    <input
+                      type="url"
+                      autoFocus
+                      value={linkDraft}
+                      onChange={(e) => setLinkDraft(e.target.value)}
+                      placeholder="Ej: tutienda.com/catalogo"
+                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#164e43] bg-white text-[13px] text-slate-900 placeholder:text-slate-400 outline-none"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const clean = linkDraft.trim();
+                          if (!clean) return;
+                          const normalizedUrl = /^https?:\/\//i.test(clean)
+                            ? clean
+                            : `https://${clean}`;
+                          const newItem: GreetingMessageItem = {
+                            id: `glink-${Date.now()}`,
+                            kind: 'link',
+                            url: normalizedUrl,
+                            text: normalizedUrl,
+                          };
+                          onUpdateNode(node.id, (n) => ({
+                            ...n,
+                            greetingItems: [...getNormalizedGreetingItems(n), newItem],
+                            messages: [...n.messages, normalizedUrl],
+                          }));
+                          onAddGreetingLinkToCatalog(normalizedUrl);
+                          setLinkDraft('');
+                          setAddingLinkInline(false);
+                          notifyAction('Enlace agregado al saludo y al Catálogo visual', 'success');
+                        }}
+                        className="flex-1 py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold cursor-pointer"
+                      >
+                        Agregar enlace
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddingLinkInline(false);
+                          setLinkDraft('');
+                        }}
+                        className="px-3 py-2 text-[13px] font-semibold text-slate-700 hover:text-slate-900 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-col items-start gap-2">
                   <button
                     type="button"
@@ -1303,101 +1479,32 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                         : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
                     }`}
                   >
-                    <IoMicOutline className="w-4 h-4" />
+                    <IoMicOutline className="w-4 h-4 text-slate-400" />
                     <span>
                       {recordingFor === 'greeting' ? 'Detener grabación' : 'Grabar audio'}
                     </span>
                   </button>
 
-                  {!addingLinkInline ? (
-                    <button
-                      type="button"
-                      onClick={() => setAddGreetingMenuOpen((v) => !v)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer"
-                    >
-                      <IoAddOutline className="w-4 h-4" />
-                      <span>Agregar mensaje</span>
-                    </button>
-                  ) : (
-                    <div className="w-full rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
-                      <input
-                        type="url"
-                        autoFocus
-                        value={linkDraft}
-                        onChange={(e) => setLinkDraft(e.target.value)}
-                        placeholder="Ej: tutienda.com/catalogo"
-                        className="w-full px-3 py-2 rounded-xl border border-[#164e43] bg-white text-[12.5px] text-slate-900 outline-none"
-                      />
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const clean = linkDraft.trim();
-                            if (!clean) return;
-                            const normalizedUrl = /^https?:\/\//i.test(clean)
-                              ? clean
-                              : `https://${clean}`;
-                            const newItem: GreetingMessageItem = {
-                              id: `glink-${Date.now()}`,
-                              kind: 'link',
-                              url: normalizedUrl,
-                              text: normalizedUrl,
-                            };
-                            onUpdateNode(node.id, (n) => ({
-                              ...n,
-                              greetingItems: [...getNormalizedGreetingItems(n), newItem],
-                              messages: [...n.messages, normalizedUrl],
-                            }));
-                            onAddGreetingLinkToCatalog(normalizedUrl);
-                            setLinkDraft('');
-                            setAddingLinkInline(false);
-                            notifyAction('Enlace agregado al saludo y al Catálogo visual', 'success');
-                          }}
-                          className="px-3 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold cursor-pointer"
-                        >
-                          Agregar enlace
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAddingLinkInline(false);
-                            setLinkDraft('');
-                          }}
-                          className="px-3 py-1.5 rounded-lg text-[12px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAddGreetingMenuOpen((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-[12.5px] font-semibold cursor-pointer transition-colors ${
+                      addGreetingMenuOpen
+                        ? 'border-[#164e43] bg-[#ecfdf5]/60 text-[#164e43]'
+                        : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                    }`}
+                  >
+                    <IoAddOutline className="w-4 h-4" />
+                    <span>Agregar mensaje</span>
+                  </button>
                 </div>
 
                 {addGreetingMenuOpen && (
                   <div className="w-full rounded-2xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-1 animate-scale-in">
                     <button
                       type="button"
-                      onClick={() => {
-                        setAddGreetingMenuOpen(false);
-                        onUpdateNode(node.id, (n) => ({
-                          ...n,
-                          greetingItems: [
-                            ...getNormalizedGreetingItems(n),
-                            { id: `gtxt-${Date.now()}`, kind: 'text', text: '' },
-                          ],
-                        }));
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-start gap-2.5 cursor-pointer"
-                    >
-                      <IoDocumentTextOutline className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
-                      <div>
-                        <p className="text-[12.5px] font-semibold text-slate-800">Texto</p>
-                        <p className="text-[11px] text-slate-400">Otro mensaje de bienvenida</p>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
                       onClick={() => greetingFileInputRef.current?.click()}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-start gap-2.5 cursor-pointer"
+                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-2.5 cursor-pointer"
                     >
                       <IoImageOutline className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
                       <div>
@@ -1415,7 +1522,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                         setAddGreetingMenuOpen(false);
                         setAddingLinkInline(true);
                       }}
-                      className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 flex items-start gap-2.5 cursor-pointer"
+                      className="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-50 flex items-start gap-2.5 cursor-pointer"
                     >
                       <IoLinkOutline className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
                       <div>
@@ -1430,7 +1537,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               </div>
             </div>
 
-            {/* Cómo se envía (3 radio cards) */}
+            {/* Cómo se envía (3 radio options - description only on selected) */}
             <div className="pt-3 border-t border-slate-100 space-y-2.5">
               <div className="flex items-center gap-1.5">
                 <label className="text-[13px] font-bold text-slate-800">Cómo se envía</label>
@@ -1489,7 +1596,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       </span>
                       <div>
                         <p className="text-[13px] font-semibold text-slate-900">{opt.title}</p>
-                        <p className="text-[12px] text-slate-500 leading-snug">{opt.desc}</p>
+                        {selected && (
+                          <p className="text-[12px] text-slate-500 leading-snug mt-0.5">{opt.desc}</p>
+                        )}
                       </div>
                     </button>
                   );
@@ -1537,75 +1646,6 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
              VARIANT B: CARRITO Y CHECKOUT INSPECTOR
              ================================================================ */
           <>
-            {/* Variation tabs */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {checkoutVariations.map((v) => {
-                  const isActiveTab = v.id === activeVariation.id;
-                  const count = v.assignedDeliveryIds.length;
-                  return (
-                    <button
-                      key={v.id}
-                      type="button"
-                      onClick={() =>
-                        onUpdateNode(node.id, (n) => ({
-                          ...n,
-                          activeCheckoutVariationId: v.id,
-                        }))
-                      }
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[12px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                        isActiveTab
-                          ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43]'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span>{v.name}</span>
-                      {count === 0 ? (
-                        <span className="px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
-                          Inactiva
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-slate-500 font-medium">
-                          {count} {count === 1 ? 'tipo' : 'tipos'}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {!activeVariation.isSystem && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const fallbackId = checkoutVariations[0].id;
-                    const orphanIds = activeVariation.assignedDeliveryIds;
-                    onUpdateNode(node.id, (n) => ({
-                      ...n,
-                      checkoutVariations: checkoutVariations
-                        .filter((v) => v.id !== activeVariation.id)
-                        .map((v, idx) =>
-                          idx === 0
-                            ? {
-                                ...v,
-                                assignedDeliveryIds: Array.from(
-                                  new Set([...v.assignedDeliveryIds, ...orphanIds])
-                                ),
-                              }
-                            : v
-                        ),
-                      activeCheckoutVariationId: fallbackId,
-                    }));
-                    notifyAction('Variación eliminada');
-                  }}
-                  className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-rose-600 hover:underline cursor-pointer"
-                >
-                  <IoTrashOutline className="w-3.5 h-3.5" />
-                  <span>Eliminar variación</span>
-                </button>
-              )}
-            </div>
-
             {/* Objetivo + Accesible */}
             <div className="space-y-3">
               <div>
@@ -1624,9 +1664,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               </div>
 
               <div className="flex items-center justify-between gap-3 py-1">
-                <span className="text-[12.5px] font-semibold text-slate-700">
-                  Accesible desde cualquier punto
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[12.5px] font-semibold text-slate-700">
+                    Accesible desde cualquier punto
+                  </span>
+                  <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                </div>
                 <button
                   type="button"
                   onClick={() =>
@@ -1682,8 +1725,8 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   );
                 }
                 return (
-                  <div className="space-y-2">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-1.5 text-[12px]">
+                  <div className="space-y-3">
+                    <div className="space-y-1.5 text-[12.5px]">
                       {assigned.map((d) => {
                         const modeText =
                           d.paymentCollectionMode === 'collect_on_delivery'
@@ -1693,10 +1736,10 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               : 'Pago completo por adelantado';
                         return (
                           <div key={d.id} className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-slate-800 truncate">
+                            <span className="text-slate-700 truncate">
                               {d.zoneName} · {d.deliveryName}
                             </span>
-                            <span className="text-[#164e43] font-medium whitespace-nowrap">
+                            <span className="text-slate-900 font-semibold whitespace-nowrap">
                               {modeText}
                             </span>
                           </div>
@@ -1705,15 +1748,15 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       <button
                         type="button"
                         onClick={() => onNavigateSubTab('envios-plazos')}
-                        className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#164e43] hover:underline cursor-pointer pt-1"
+                        className="text-[12px] font-medium text-[#164e43] underline underline-offset-2 hover:text-[#123e35] cursor-pointer pt-0.5 block"
                       >
-                        <span>Editar envíos y condiciones del adelanto</span>
-                        <IoOpenOutline className="w-3 h-3" />
+                        Editar envíos y condiciones del adelanto
                       </button>
                     </div>
 
                     {assigned.map((d) => {
                       const isExpanded = Boolean(expandedDeliveryIds[d.id]);
+                      const isCod = d.paymentCollectionMode === 'collect_on_delivery';
                       return (
                         <div
                           key={d.id}
@@ -1727,21 +1770,33 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 [d.id]: !isExpanded,
                               }))
                             }
-                            className="w-full px-3 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 cursor-pointer"
+                            className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 cursor-pointer"
                           >
-                            <span className="text-[12.5px] font-semibold text-slate-800">
-                              {d.deliveryName}
-                            </span>
-                            <IoChevronDownOutline
-                              className={`w-4 h-4 text-slate-400 transition-transform ${
-                                isExpanded ? 'rotate-180' : ''
+                            <div className="flex items-center gap-2 min-w-0">
+                              <IoChevronDownOutline
+                                className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                                  isExpanded ? 'rotate-0' : '-rotate-90'
+                                }`}
+                              />
+                              <span className="text-[13px] font-bold text-slate-900 truncate">
+                                {d.deliveryName}
+                              </span>
+                            </div>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0 ${
+                                isCod
+                                  ? 'bg-amber-50 text-amber-800 border border-amber-200/70'
+                                  : 'bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0]'
                               }`}
-                            />
+                            >
+                              <IoCardOutline className="w-3 h-3" />
+                              <span>{isCod ? 'Contra entrega' : 'Pago adelantado'}</span>
+                            </span>
                           </button>
                           {isExpanded && (
-                            <div className="px-3 pb-3 pt-1 border-t border-slate-100 space-y-2 text-[12px]">
-                              <div className="flex items-center gap-1.5 text-slate-600">
-                                <IoLocationOutline className="w-3.5 h-3.5 text-[#164e43]" />
+                            <div className="px-3 pb-3 pt-1.5 border-t border-slate-100 space-y-2.5 text-[12px]">
+                              <div className="flex items-center gap-1.5 text-slate-500">
+                                <IoLocationOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                                 <span>Zonas: {d.zoneName}</span>
                               </div>
                               <div className="flex items-center justify-between gap-2">
@@ -1750,7 +1805,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                   onChange={(e) => {
                                     if (e.target.value) moveDeliveryToVariation(d.id, e.target.value);
                                   }}
-                                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] text-slate-700 outline-none focus:border-[#164e43] cursor-pointer"
+                                  className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] text-slate-700 outline-none focus:border-[#164e43] cursor-pointer"
                                 >
                                   <option value="">Mover a...</option>
                                   {checkoutVariations
@@ -1765,10 +1820,10 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => onNavigateSubTab('envios-plazos')}
-                                  className="inline-flex items-center gap-1 text-[#164e43] font-semibold hover:underline cursor-pointer"
+                                  className="inline-flex items-center gap-1 text-[#164e43] font-semibold hover:underline cursor-pointer shrink-0"
                                 >
-                                  <span>Editar en Envíos</span>
                                   <IoOpenOutline className="w-3 h-3" />
+                                  <span>Editar en Envíos</span>
                                 </button>
                               </div>
                             </div>
@@ -1789,7 +1844,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 </span>
                 <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
               </div>
-              <label className="rounded-xl border border-slate-200 p-3 flex items-start gap-2.5 cursor-pointer">
+              <label className="py-1 flex items-start gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={activeVariation.onlinePaymentEnabled}
@@ -1802,22 +1857,28 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   className="mt-0.5 w-4 h-4 rounded accent-[#164e43] cursor-pointer"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] font-semibold text-slate-900">Pago en línea</p>
-                  <p className="text-[11.5px] text-slate-500">
-                    {settings.paymentConfig?.mercadoPagoConnected
-                      ? 'Mercado Pago conectado y disponible'
-                      : 'Cuenta sin conexión · Conectar cuenta'}
+                  <p className="text-[13px] font-semibold text-slate-900">Pago en línea</p>
+                  <p className="text-[12px] text-slate-500">
+                    {settings.paymentConfig?.mercadoPagoConnected ? (
+                      'Mercado Pago conectado y disponible'
+                    ) : (
+                      <>
+                        Cuenta sin conexión ·{' '}
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.preventDefault();
+                            onNavigateSubTab('metodos-pago');
+                          }}
+                          className="text-[#164e43] underline underline-offset-2 font-medium hover:text-[#123e35] cursor-pointer"
+                        >
+                          Conectar cuenta
+                        </button>
+                      </>
+                    )}
                   </p>
                 </div>
               </label>
-              <button
-                type="button"
-                onClick={() => onNavigateSubTab('metodos-pago')}
-                className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-              >
-                <span>Configurar métodos de pago</span>
-                <IoOpenOutline className="w-3 h-3" />
-              </button>
             </div>
 
             {/* Tiempo para que el cliente pague */}
@@ -1837,7 +1898,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       paymentTimeoutValue: Math.max(1, Number(e.target.value) || 1),
                     }))
                   }
-                  className="w-20 px-3 py-2 rounded-xl border border-slate-200 text-[13px] text-slate-900 outline-none focus:border-[#164e43]"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-[13px] text-slate-900 outline-none focus:border-[#164e43] focus:bg-white"
                 />
                 <select
                   value={activeVariation.paymentTimeoutUnit}
@@ -1847,7 +1908,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       paymentTimeoutUnit: e.target.value as CheckoutVariationConfig['paymentTimeoutUnit'],
                     }))
                   }
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
+                  className="w-28 px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43] cursor-pointer shrink-0"
                 >
                   <option value="Minutos">Minutos</option>
                   <option value="Horas">Horas</option>
@@ -1869,15 +1930,15 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setSummaryModalOpen(true)}
-                  className="px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                  className="px-3 py-1 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
                 >
                   Editar
                 </button>
               </div>
 
-              <div className="space-y-1.5">
-                <p className="text-[11.5px] font-semibold text-slate-500">Vista previa</p>
-                <div className="inline-flex w-full rounded-xl bg-slate-100 p-1 gap-1">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[12px] font-medium text-slate-500 mr-1">Vista previa</span>
                   {(
                     [
                       ['contra_entrega', 'Contra entrega'],
@@ -1889,10 +1950,10 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       key={id}
                       type="button"
                       onClick={() => setPreviewTab(id)}
-                      className={`flex-1 py-1.5 px-2 rounded-lg text-[11px] font-semibold cursor-pointer transition-colors ${
+                      className={`py-1.5 px-2.5 rounded-xl border text-[11.5px] font-semibold cursor-pointer transition-colors ${
                         previewTab === id
-                          ? 'bg-white text-[#164e43] shadow-2xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[#ecfdf5] border-[#bbf7d0] text-[#164e43]'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
                       }`}
                     >
                       {label}
@@ -1907,66 +1968,62 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                       : settings.currency === 'EUR'
                       ? '€'
                       : 'S/';
-                  const sampleProd = products[0];
-                  const prodPrice = sampleProd?.price ?? 89;
-                  const shipCost = storeDeliveries[0]?.price ?? 12;
-                  const total = prodPrice + shipCost;
+                  const p1 = products[0];
+                  const p2 = products[1];
+                  const p1Price = p1?.price ?? 18;
+                  const p2Price = p2?.price ?? 4;
+                  const shipCost = storeDeliveries[0]?.price ?? 5;
+                  const total = p1Price * 2 + p2Price + shipCost;
                   const advPct =
                     storeDeliveries.find((d) => d.paymentCollectionMode === 'partial_advance')
                       ?.advancePercentage || 50;
                   const advAmt = Math.round((total * advPct) / 100);
                   const balance = total - advAmt;
                   return (
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2 text-[12px] text-slate-700">
-                      <p className="text-[11.5px] font-bold text-[#164e43]">Así quedaría tu orden</p>
+                    <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 space-y-2.5 text-[12.5px] text-slate-700">
+                      <p className="text-[12.5px] font-bold text-slate-900">Así quedaría tu orden</p>
                       <div className="space-y-1">
-                        <div className="flex justify-between">
-                          <span>1x {sampleProd?.name || 'Producto de muestra'}</span>
-                          <span className="font-semibold">
-                            {sym} {prodPrice.toFixed(2)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-slate-500">
-                          <span>Envío ({storeDeliveries[0]?.deliveryName || 'Motorizado'})</span>
-                          <span>
-                            {sym} {shipCost.toFixed(2)}
-                          </span>
-                        </div>
-                        <div className="flex justify-between font-bold text-slate-900 pt-1 border-t border-slate-200/80">
-                          <span>Total</span>
-                          <span>
-                            {sym} {total.toFixed(2)}
-                          </span>
-                        </div>
+                        <p>
+                          • 2 × {p1?.name || 'Polo de algodón'} — {sym}{p1Price.toFixed(2)} c/u
+                        </p>
+                        <p>
+                          • 1 × {p2?.name || 'Gorra bordada'} — {sym}{p2Price.toFixed(2)}
+                        </p>
+                      </div>
+                      <div className="space-y-0.5">
+                        <p>
+                          Envío: {storeDeliveries[0]?.deliveryName || 'Recíbelo Mañana'} — {sym}{shipCost.toFixed(2)}
+                        </p>
+                        <p className="font-bold text-slate-900">
+                          Total: {sym}{total.toFixed(2)}
+                        </p>
                         {previewTab === 'con_adelantado' && (
-                          <div className="pt-1 space-y-0.5 text-[11.5px] text-[#164e43] font-semibold">
-                            <div className="flex justify-between">
-                              <span>Adelanto ({advPct}%)</span>
-                              <span>
-                                {sym} {advAmt.toFixed(2)}
-                              </span>
-                            </div>
-                            <div className="flex justify-between text-slate-600 font-medium">
-                              <span>Saldo al entregar</span>
-                              <span>
-                                {sym} {balance.toFixed(2)}
-                              </span>
-                            </div>
+                          <div className="pt-0.5 text-[12px] text-[#164e43] font-semibold">
+                            <p>Adelanto ({advPct}%): {sym}{advAmt.toFixed(2)}</p>
+                            <p className="text-slate-600 font-medium">Saldo al entregar: {sym}{balance.toFixed(2)}</p>
                           </div>
                         )}
                       </div>
-                      <div className="pt-1.5 border-t border-slate-200/70 text-[11.5px] text-slate-600 space-y-0.5">
-                        <p>Contacto: Lucía Pérez · 987 654 321</p>
-                        <p>Dirección: Av. Larco 450, Miraflores</p>
+                      <div className="space-y-0.5">
+                        <p className="font-bold text-slate-900">Contacto</p>
+                        <p>• Nombre: Ana Torres</p>
+                        <p>• Teléfono: 987654321</p>
+                      </div>
+                      <div className="space-y-0.5">
+                        <p className="font-bold text-slate-900">Dirección</p>
+                        <p>• Av. Larco 345, Miraflores</p>
+                      </div>
+                      <div className="space-y-0.5 pt-0.5 text-[12px] text-slate-600">
+                        <p className="font-bold text-slate-900">Pago</p>
                         <p>
-                          Pago:{' '}
+                          •{' '}
                           {previewTab === 'contra_entrega'
                             ? 'Contra entrega (Efectivo / Yape)'
                             : previewTab === 'con_adelantado'
-                              ? 'Adelanto por Yape/Transferencia'
+                              ? 'Adelanto por Yape / Transferencia'
                               : 'Pago completo anticipado'}
                         </p>
-                        <p className="text-slate-400">Válida hasta las 07:05</p>
+                        <p className="text-slate-400 text-[11.5px]">Válida hasta las 07:05</p>
                       </div>
                     </div>
                   );
@@ -1974,24 +2031,106 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               </div>
             </div>
 
-            {/* Ejemplo de respuesta */}
-            <div className="pt-3 border-t border-slate-100 space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-[13px] font-bold text-slate-900">Ejemplo de respuesta</label>
-                <span className="text-[11px] text-slate-400 tabular-nums">
-                  {(activeVariation.responseExample || '').length}/1000
-                </span>
+            {/* Pasos & Instrucciones adicionales */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <div className="flex items-center gap-1.5">
+                  <label className="text-[12.5px] font-semibold text-slate-700">Pasos</label>
+                  <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                </div>
+                {stepsModifiedFromPreset && presetOriginal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onUpdateNode(node.id, (n) => ({
+                        ...n,
+                        stepsInstructions: presetOriginal.stepsInstructions,
+                      }));
+                      notifyAction('Pasos restaurados al original', 'info');
+                    }}
+                    className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                  >
+                    <IoRefreshOutline className="w-3.5 h-3.5" />
+                    <span>Restaurar el original</span>
+                  </button>
+                )}
               </div>
               <textarea
-                rows={3}
-                maxLength={1000}
-                value={activeVariation.responseExample || ''}
+                rows={4}
+                value={node.stepsInstructions || ''}
                 onChange={(e) =>
-                  updateActiveVariation((v) => ({ ...v, responseExample: e.target.value }))
+                  onUpdateNode(node.id, (n) => ({ ...n, stepsInstructions: e.target.value }))
                 }
-                placeholder="Escribe una respuesta de ejemplo para mostrar cómo debería responder tu vendedor en esta etapa..."
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 text-[12.5px] text-slate-800 outline-none focus:border-[#164e43] resize-y"
+                placeholder="Instrucciones paso a paso que sigue el vendedor..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 leading-relaxed outline-none focus:border-[#164e43] focus:bg-white resize-y"
               />
+            </div>
+
+            <div>
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <label className="text-[12.5px] font-semibold text-slate-700">
+                  Instrucciones adicionales
+                </label>
+                <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+              </div>
+              <textarea
+                rows={2}
+                value={node.additionalInstructions || ''}
+                onChange={(e) =>
+                  onUpdateNode(node.id, (n) => ({
+                    ...n,
+                    additionalInstructions: e.target.value,
+                  }))
+                }
+                placeholder="Ej: aclaraciones o excepciones para este flujo."
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 outline-none focus:border-[#164e43] focus:bg-white resize-y"
+              />
+            </div>
+
+            {/* Ejemplo de respuesta (empty clickable card -> active textarea) */}
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <label className="text-[13px] font-bold text-slate-900">Ejemplo de respuesta</label>
+                  <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
+                </div>
+                {(exampleEditing || Boolean(activeVariation.responseExample)) && (
+                  <span className="text-[11px] text-slate-400 tabular-nums">
+                    {(activeVariation.responseExample || '').length}/1000
+                  </span>
+                )}
+              </div>
+
+              {exampleEditing || Boolean(activeVariation.responseExample) ? (
+                <textarea
+                  rows={4}
+                  autoFocus={exampleEditing && !activeVariation.responseExample}
+                  maxLength={1000}
+                  value={activeVariation.responseExample || ''}
+                  onChange={(e) =>
+                    updateActiveVariation((v) => ({ ...v, responseExample: e.target.value }))
+                  }
+                  onBlur={() => {
+                    if (!activeVariation.responseExample?.trim()) {
+                      setExampleEditing(false);
+                    }
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#164e43] bg-white text-[12.5px] text-slate-800 outline-none resize-y"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setExampleEditing(true)}
+                  className="w-full rounded-2xl border border-slate-200/80 bg-slate-50/60 hover:bg-slate-50 hover:border-slate-300 px-5 py-6 text-center transition-colors cursor-pointer"
+                >
+                  <p className="text-[13px] font-bold text-slate-900">
+                    Escribe una respuesta de ejemplo
+                  </p>
+                  <p className="text-[12px] text-slate-500 leading-snug mt-1 max-w-[290px] mx-auto">
+                    Muestra cómo debería responder tu vendedor en esta etapa. Escribe un mensaje real, con el tono y el largo que usarías tú.
+                  </p>
+                </button>
+              )}
             </div>
 
             <OrderSummaryEditModal
@@ -2131,7 +2270,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 onChange={(e) =>
                   onUpdateNode(node.id, (n) => ({ ...n, stepsInstructions: e.target.value }))
                 }
-                placeholder="Instrucciones paso a paso que sigue el vendedor..."
+                placeholder={'Ej:\nAntes de recomendar, pregunta para qué lo necesita.\nSi lleva un producto, ofrece el que suele acompañarlo.\nLo que no vendemos: propón la alternativa más cercana.'}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 leading-relaxed outline-none focus:border-[#164e43] focus:bg-white resize-y"
               />
             </div>
@@ -2164,9 +2303,12 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                 <h4 className="text-[13px] font-bold text-slate-900">Productos</h4>
 
                 <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Cómo se presentan los productos
-                  </label>
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <label className="block text-[12px] font-semibold text-slate-700">
+                      Cómo se presentan los productos
+                    </label>
+                    <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400" />
+                  </div>
                   <select
                     value={productPres.presentationMode}
                     onChange={(e) =>
@@ -2181,60 +2323,100 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
                   >
                     <option value="detalle">Detalle de cada producto</option>
-                    <option value="lista_resumida">Lista resumida con precios</option>
-                    <option value="solo_texto">Solo texto sin precios</option>
-                    <option value="sin_presentacion">Sin presentación automática</option>
+                    <option value="solo_cierre">Solo un mensaje de cierre</option>
+                    <option value="sin_texto_final">Sin texto final</option>
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Texto de cada foto
-                  </label>
-                  <select
-                    value={productPres.photoCaptionMode}
-                    onChange={(e) =>
-                      onUpdateNode(node.id, (n) => ({
-                        ...n,
-                        productPresentation: {
-                          ...productPres,
-                          photoCaptionMode: e.target.value as ProductPresentationConfig['photoCaptionMode'],
-                        },
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
-                  >
-                    <option value="nombre_precio">Nombre y precio</option>
-                    <option value="solo_nombre">Solo nombre</option>
-                    <option value="sin_texto">Sin texto</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="font-semibold text-slate-700">
-                      Fotos al mostrar productos
-                    </span>
-                    <span className="font-bold text-[#164e43]">
-                      hasta {productPres.maxPhotos} fotos
-                    </span>
+                <div className="grid grid-cols-2 gap-3 items-start">
+                  <div>
+                    <div className="flex items-center gap-1 mb-1">
+                      <label className="block text-[12px] font-semibold text-slate-700">
+                        Texto de cada foto
+                      </label>
+                      <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                    </div>
+                    <select
+                      value={productPres.photoCaptionMode}
+                      onChange={(e) =>
+                        onUpdateNode(node.id, (n) => ({
+                          ...n,
+                          productPresentation: {
+                            ...productPres,
+                            photoCaptionMode: e.target.value as ProductPresentationConfig['photoCaptionMode'],
+                          },
+                        }))
+                      }
+                      className="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
+                    >
+                      <option value="nombre_precio">Nombre y precio</option>
+                      <option value="solo_nombre">Solo nombre</option>
+                      <option value="sin_texto">Sin texto</option>
+                    </select>
                   </div>
-                  <input
-                    type="range"
-                    min={1}
-                    max={6}
-                    value={productPres.maxPhotos}
-                    onChange={(e) =>
-                      onUpdateNode(node.id, (n) => ({
-                        ...n,
-                        productPresentation: {
-                          ...productPres,
-                          maxPhotos: Number(e.target.value) || 5,
-                        },
-                      }))
-                    }
-                    className="w-full accent-[#164e43] cursor-pointer"
-                  />
+
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-1 text-[11.5px] leading-tight">
+                      <span className="font-semibold text-slate-700 flex items-center gap-1">
+                        <span>Fotos al mostrar productos</span>
+                        <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      </span>
+                      <span className="font-semibold text-slate-700 whitespace-nowrap">
+                        hasta {productPres.maxPhotos} fotos
+                      </span>
+                    </div>
+
+                    {/* Dual-handle range slider (1 to 6) */}
+                    <div className="relative h-6 flex items-center select-none">
+                      <div className="w-full h-1.5 rounded-full bg-slate-200 relative">
+                        <div
+                          className="absolute top-0 bottom-0 rounded-full bg-[#164e43]"
+                          style={{
+                            left: `${((productPres.minPhotos - 1) / 5) * 100}%`,
+                            right: `${((6 - productPres.maxPhotos) / 5) * 100}%`,
+                          }}
+                        />
+                      </div>
+                      <input
+                        type="range"
+                        min={1}
+                        max={6}
+                        step={1}
+                        value={productPres.minPhotos}
+                        onChange={(e) => {
+                          const nextMin = Math.min(Number(e.target.value) || 1, productPres.maxPhotos);
+                          onUpdateNode(node.id, (n) => ({
+                            ...n,
+                            productPresentation: {
+                              ...productPres,
+                              minPhotos: nextMin,
+                            },
+                          }));
+                        }}
+                        aria-label="Mínimo de fotos"
+                        className="absolute inset-0 w-full appearance-none bg-transparent pointer-events-none z-20 [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#164e43] [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[#164e43] [&::-moz-range-thumb]:cursor-pointer"
+                      />
+                      <input
+                        type="range"
+                        min={1}
+                        max={6}
+                        step={1}
+                        value={productPres.maxPhotos}
+                        onChange={(e) => {
+                          const nextMax = Math.max(Number(e.target.value) || 5, productPres.minPhotos);
+                          onUpdateNode(node.id, (n) => ({
+                            ...n,
+                            productPresentation: {
+                              ...productPres,
+                              maxPhotos: nextMax,
+                            },
+                          }));
+                        }}
+                        aria-label="Máximo de fotos"
+                        className="absolute inset-0 w-full appearance-none bg-transparent pointer-events-none z-30 [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-[#164e43] [&::-webkit-slider-thumb]:cursor-pointer [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-white [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-[#164e43] [&::-moz-range-thumb]:cursor-pointer"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -2248,7 +2430,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
         {!greetingMode && (
           <>
             {/* DATOS SECTION */}
-            {(showSlotsSection || checkoutMode) && (
+            {(checkoutMode || showSlotsSection) && (
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[13px] font-bold text-slate-900">Datos</span>
@@ -2268,196 +2450,254 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                   </div>
                 )}
 
-                {checkoutMode && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 flex items-center justify-between gap-2 text-[12px]">
-                    <span className="text-slate-700 font-medium">
-                      customer_name, phone, delivery_address
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[10.5px] font-semibold">
-                      Sistema · Obligatorio
-                    </span>
-                  </div>
-                )}
-
-                <div className="space-y-2.5">
-                  {structuredSlots.map((slot) => (
-                    <div
-                      key={slot.id}
-                      className="rounded-xl border border-slate-200 bg-white p-3 space-y-2"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="text"
-                          value={slot.name}
-                          onChange={(e) =>
-                            syncStructuredSlots(
-                              structuredSlots.map((s) =>
-                                s.id === slot.id ? { ...s, name: e.target.value } : s
-                              )
-                            )
-                          }
-                          placeholder="slot_1"
-                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[12.5px] font-semibold text-slate-900 outline-none focus:border-[#164e43]"
-                        />
-                        <select
-                          value={slot.type}
-                          onChange={(e) =>
-                            syncStructuredSlots(
-                              structuredSlots.map((s) =>
-                                s.id === slot.id
-                                  ? { ...s, type: e.target.value as StructuredDataSlotType }
-                                  : s
-                              )
-                            )
-                          }
-                          className="px-2 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] text-slate-700 outline-none focus:border-[#164e43]"
-                        >
-                          {(
-                            [
-                              'Texto',
-                              'Número',
-                              'Teléfono',
-                              'Correo',
-                              'Dirección',
-                              'Producto',
-                              'Fecha',
-                              'Lista de opciones',
-                            ] as StructuredDataSlotType[]
-                          ).map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
+                {checkoutMode ? (
+                  <div className="divide-y divide-slate-100 text-[12.5px]">
+                    {[
+                      { label: 'customer_name', key: 'customer_name' },
+                      { label: 'phone', key: 'phone' },
+                      { label: 'delivery_address', key: 'delivery_address' },
+                      ...extractOrderCreationRequirements(settings).map((req) => ({
+                        label:
+                          req.key === 'nombre'
+                            ? 'Nombre'
+                            : req.key === 'ubicacion'
+                              ? 'Ubicación'
+                              : req.label,
+                        key: '',
+                      })),
+                    ].map((row, rIdx) => (
+                      <div key={`${row.label}-${rIdx}`} className="py-2 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-semibold text-slate-800 truncate">{row.label}</span>
+                          {row.key && (
+                            <span className="text-[11.5px] text-slate-400 font-normal truncate">
+                              {row.key}
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[12px] text-slate-400 shrink-0">Obligatorio</span>
                       </div>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    <div className="space-y-3">
+                      {structuredSlots.map((slot) => (
+                        <div key={slot.id} className="space-y-2">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={slot.name}
+                              onChange={(e) =>
+                                syncStructuredSlots(
+                                  structuredSlots.map((s) =>
+                                    s.id === slot.id ? { ...s, name: e.target.value } : s
+                                  )
+                                )
+                              }
+                              placeholder="slot_1"
+                              className="w-28 min-w-0 px-2.5 py-1.5 rounded-xl bg-slate-100/80 border border-transparent focus:border-[#164e43] focus:bg-white text-[12.5px] font-medium text-slate-900 outline-none"
+                            />
+                            <select
+                              value={slot.type === 'Correo' ? 'Email' : slot.type}
+                              onChange={(e) =>
+                                syncStructuredSlots(
+                                  structuredSlots.map((s) =>
+                                    s.id === slot.id
+                                      ? { ...s, type: e.target.value as StructuredDataSlotType }
+                                      : s
+                                  )
+                                )
+                              }
+                              className="flex-1 min-w-0 px-2 py-1.5 rounded-xl border border-slate-200 bg-white text-[12px] text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
+                            >
+                              {(
+                                [
+                                  'Texto',
+                                  'Teléfono',
+                                  'Email',
+                                  'Dirección',
+                                  'Producto',
+                                  'Fecha',
+                                  'Número',
+                                  'Lista de opciones',
+                                  'Pago',
+                                ] as StructuredDataSlotType[]
+                              ).map((t) => (
+                                <option key={t} value={t}>
+                                  {t}
+                                </option>
+                              ))}
+                            </select>
 
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="inline-flex items-center gap-1.5 text-[12px] text-slate-700 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={slot.required}
+                            <label className="inline-flex items-center gap-1 text-[11.5px] text-slate-500 cursor-pointer shrink-0">
+                              <input
+                                type="checkbox"
+                                checked={slot.required}
+                                onChange={(e) =>
+                                  syncStructuredSlots(
+                                    structuredSlots.map((s) =>
+                                      s.id === slot.id ? { ...s, required: e.target.checked } : s
+                                    )
+                                  )
+                                }
+                                className="w-3.5 h-3.5 rounded accent-[#164e43] cursor-pointer"
+                              />
+                              <span>obligatorio</span>
+                            </label>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const dup: StructuredDataSlot = {
+                                  ...slot,
+                                  id: `slot-${Date.now()}`,
+                                  name: `${slot.name}_copia`,
+                                };
+                                syncStructuredSlots([...structuredSlots, dup]);
+                              }}
+                              title="Duplicar dato"
+                              className="p-1 rounded text-slate-400 hover:text-[#164e43] cursor-pointer shrink-0"
+                            >
+                              <IoCopyOutline className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                syncStructuredSlots(
+                                  structuredSlots.filter((s) => s.id !== slot.id)
+                                )
+                              }
+                              title="Eliminar dato"
+                              className="p-1 rounded text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                            >
+                              <IoTrashOutline className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <textarea
+                            rows={2}
+                            value={slot.description}
                             onChange={(e) =>
                               syncStructuredSlots(
                                 structuredSlots.map((s) =>
-                                  s.id === slot.id ? { ...s, required: e.target.checked } : s
+                                  s.id === slot.id ? { ...s, description: e.target.value } : s
                                 )
                               )
                             }
-                            className="w-3.5 h-3.5 rounded accent-[#164e43] cursor-pointer"
+                            placeholder="Dato que tu vendedor IA debe recoger del cliente."
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[12px] text-slate-700 outline-none focus:border-[#164e43] resize-y"
                           />
-                          <span>obligatorio</span>
-                        </label>
-
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const dup: StructuredDataSlot = {
-                                ...slot,
-                                id: `slot-${Date.now()}`,
-                                name: `${slot.name}_copia`,
-                              };
-                              syncStructuredSlots([...structuredSlots, dup]);
-                            }}
-                            title="Duplicar dato"
-                            className="p-1 rounded text-slate-400 hover:text-[#164e43] cursor-pointer"
-                          >
-                            <IoCopyOutline className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              syncStructuredSlots(
-                                structuredSlots.filter((s) => s.id !== slot.id)
-                              )
-                            }
-                            title="Eliminar dato"
-                            className="p-1 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
-                          >
-                            <IoTrashOutline className="w-3.5 h-3.5" />
-                          </button>
                         </div>
-                      </div>
-
-                      <input
-                        type="text"
-                        value={slot.description}
-                        onChange={(e) =>
-                          syncStructuredSlots(
-                            structuredSlots.map((s) =>
-                              s.id === slot.id ? { ...s, description: e.target.value } : s
-                            )
-                          )
-                        }
-                        placeholder="Dato que tu vendedor IA debe recoger del cliente."
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-100 bg-slate-50/70 text-[12px] text-slate-600 outline-none focus:border-[#164e43] focus:bg-white"
-                      />
+                      ))}
                     </div>
-                  ))}
-                </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      syncStructuredSlots([
-                        ...structuredSlots,
-                        {
-                          id: `slot-${Date.now()}`,
-                          name: `slot_${structuredSlots.length + 1}`,
-                          type: 'Texto',
-                          required: false,
-                          description: 'Dato que tu vendedor IA debe recoger del cliente.',
-                        },
-                      ])
-                    }
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
-                  >
-                    <IoAddOutline className="w-3.5 h-3.5" />
-                    <span>Añadir dato</span>
-                  </button>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          syncStructuredSlots([
+                            ...structuredSlots,
+                            {
+                              id: `slot-${Date.now()}`,
+                              name: `slot_${structuredSlots.length + 1}`,
+                              type: 'Texto',
+                              required: false,
+                              description: 'Dato que tu vendedor IA debe recoger del cliente.',
+                            },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                      >
+                        <IoAddOutline className="w-3.5 h-3.5" />
+                        <span>Añadir dato</span>
+                      </button>
 
-                  <div className="flex items-center gap-1.5 text-[12px] text-slate-600">
-                    <span>Preguntar</span>
-                    <select
-                      value={node.askSlotsMode || 'uno_por_uno'}
-                      onChange={(e) =>
-                        onUpdateNode(node.id, (n) => ({
-                          ...n,
-                          askSlotsMode: e.target.value as 'uno_por_uno' | 'todos_juntos',
-                        }))
-                      }
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[12px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
-                    >
-                      <option value="uno_por_uno">uno por uno</option>
-                      <option value="todos_juntos">todos juntos</option>
-                    </select>
-                  </div>
-                </div>
+                      <div className="flex items-center gap-1.5 text-[12px] text-slate-500">
+                        <span>Preguntar</span>
+                        <select
+                          value={node.askSlotsMode || 'uno_por_uno'}
+                          onChange={(e) =>
+                            onUpdateNode(node.id, (n) => ({
+                              ...n,
+                              askSlotsMode: e.target.value as 'uno_por_uno' | 'todos_juntos',
+                            }))
+                          }
+                          className="px-2.5 py-1 rounded-xl border border-slate-200 bg-white text-[12px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
+                        >
+                          <option value="uno_por_uno">uno por uno</option>
+                          <option value="todos_juntos">todos juntos</option>
+                        </select>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
             {/* REGLAS AUTOMÁTICAS SECTION */}
-            {showRulesSection && (
-              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+            {!checkoutMode && showRulesSection && (
+              <div className="pt-3 border-t border-slate-100 space-y-3">
                 <div>
                   <h4 className="text-[13px] font-bold text-slate-900">Reglas automáticas</h4>
-                  <p className="text-[11.5px] text-slate-500 mt-0.5">
+                  <p className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
                     Cuando pase algo específico, tu vendedor ejecuta una acción de inmediato. Hasta 5 reglas.
                   </p>
                 </div>
 
-                <div className="space-y-2.5">
+                <div className="space-y-4">
                   {autoRules.map((rule) => {
                     const matchedProd = products.find((p) => p.id === rule.productId);
-                    const isSearching = openRuleSearchId === rule.id;
+                    const isSearchingProd = openRuleSearchId === `${rule.id}:prod`;
+                    const isSearchingCat = openRuleSearchId === `${rule.id}:cat`;
+                    const filteredCats = categoriesList.filter((cat) =>
+                      cat.toLowerCase().includes(ruleSearchTerm.trim().toLowerCase())
+                    );
                     return (
-                      <div
-                        key={rule.id}
-                        className="rounded-xl border border-slate-200 bg-white p-3 space-y-2"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[11.5px] font-semibold text-slate-500">Cuando</span>
+                      <div key={rule.id} className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <span className="w-16 text-[12px] font-medium text-slate-500 shrink-0">
+                            Cuando
+                          </span>
+                          <input
+                            type="text"
+                            value={rule.when}
+                            onChange={(e) =>
+                              onUpdateNode(node.id, (n) => ({
+                                ...n,
+                                autoRules: (n.autoRules || []).map((r) =>
+                                  r.id === rule.id ? { ...r, when: e.target.value } : r
+                                ),
+                              }))
+                            }
+                            placeholder="el cliente pide un producto para un uso específico"
+                            className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-slate-100/80 border border-transparent focus:border-[#164e43] focus:bg-white text-[12px] text-slate-900 placeholder:text-slate-400 outline-none"
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="w-16 text-[12px] font-medium text-slate-500 shrink-0">
+                            Entonces
+                          </span>
+                          <select
+                            value={rule.action}
+                            onChange={(e) => {
+                              setOpenRuleSearchId(null);
+                              onUpdateNode(node.id, (n) => ({
+                                ...n,
+                                autoRules: (n.autoRules || []).map((r) =>
+                                  r.id === rule.id
+                                    ? { ...r, action: e.target.value as AutoRuleAction }
+                                    : r
+                                ),
+                              }));
+                            }}
+                            className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[12.5px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
+                          >
+                            <option value="send_product">Enviar producto</option>
+                            <option value="send_category">Enviar por categoría</option>
+                            <option value="other">Otro</option>
+                          </select>
                           <button
                             type="button"
                             onClick={() =>
@@ -2466,48 +2706,10 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                 autoRules: (n.autoRules || []).filter((r) => r.id !== rule.id),
                               }))
                             }
-                            className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
                           >
                             <IoTrashOutline className="w-3.5 h-3.5" />
                           </button>
-                        </div>
-                        <input
-                          type="text"
-                          value={rule.when}
-                          onChange={(e) =>
-                            onUpdateNode(node.id, (n) => ({
-                              ...n,
-                              autoRules: (n.autoRules || []).map((r) =>
-                                r.id === rule.id ? { ...r, when: e.target.value } : r
-                              ),
-                            }))
-                          }
-                          placeholder="el cliente pide un producto para un uso específico"
-                          className="w-full px-3 py-1.5 rounded-lg border border-slate-200 text-[12px] text-slate-900 outline-none focus:border-[#164e43]"
-                        />
-
-                        <div className="flex items-center gap-2">
-                          <span className="text-[11.5px] font-semibold text-slate-500">
-                            Entonces
-                          </span>
-                          <select
-                            value={rule.action}
-                            onChange={(e) =>
-                              onUpdateNode(node.id, (n) => ({
-                                ...n,
-                                autoRules: (n.autoRules || []).map((r) =>
-                                  r.id === rule.id
-                                    ? { ...r, action: e.target.value as AutoRuleAction }
-                                    : r
-                                ),
-                              }))
-                            }
-                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
-                          >
-                            <option value="send_product">Enviar producto</option>
-                            <option value="send_category">Enviar por categoría</option>
-                            <option value="other">Otro</option>
-                          </select>
                         </div>
 
                         {rule.action === 'send_product' && (
@@ -2515,27 +2717,27 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             <button
                               type="button"
                               onClick={() => {
-                                setOpenRuleSearchId(isSearching ? null : rule.id);
+                                setOpenRuleSearchId(isSearchingProd ? null : `${rule.id}:prod`);
                                 setRuleSearchTerm('');
                               }}
-                              className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[12px] text-slate-700 cursor-pointer"
+                              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-100/80 hover:bg-slate-100 text-[12.5px] text-slate-800 cursor-pointer"
                             >
-                              <span className="truncate">
+                              <span className={`truncate ${matchedProd ? 'font-medium text-slate-900' : 'text-slate-400'}`}>
                                 {matchedProd
                                   ? `${matchedProd.name} (${matchedProd.sku || matchedProd.id.slice(0, 6)})`
                                   : 'Busca el producto por nombre'}
                               </span>
-                              <IoSearchOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                             </button>
-                            {isSearching && (
-                              <div className="mt-1 rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-1.5 z-30">
+                            {isSearchingProd && (
+                              <div className="absolute left-0 right-0 top-full mt-1 rounded-2xl border border-slate-200 bg-white shadow-xl p-2 space-y-1.5 z-40">
                                 <input
                                   type="text"
                                   autoFocus
                                   value={ruleSearchTerm}
                                   onChange={(e) => setRuleSearchTerm(e.target.value)}
-                                  placeholder="Filtrar productos..."
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[12px] outline-none focus:border-[#164e43]"
+                                  placeholder="Buscar producto..."
+                                  className="w-full px-3 py-1.5 rounded-xl border-2 border-[#164e43] text-[12px] outline-none"
                                 />
                                 <div className="max-h-36 overflow-y-auto space-y-0.5">
                                   {products
@@ -2564,6 +2766,11 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                                         </span>
                                       </button>
                                     ))}
+                                  {products.filter((p) =>
+                                    p.name.toLowerCase().includes(ruleSearchTerm.trim().toLowerCase())
+                                  ).length === 0 && (
+                                    <p className="px-2.5 py-2 text-[12px] text-slate-400">Sin resultados</p>
+                                  )}
                                 </div>
                               </div>
                             )}
@@ -2571,25 +2778,58 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                         )}
 
                         {rule.action === 'send_category' && (
-                          <select
-                            value={rule.categoryName || ''}
-                            onChange={(e) =>
-                              onUpdateNode(node.id, (n) => ({
-                                ...n,
-                                autoRules: (n.autoRules || []).map((r) =>
-                                  r.id === rule.id ? { ...r, categoryName: e.target.value } : r
-                                ),
-                              }))
-                            }
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] text-slate-800 outline-none focus:border-[#164e43]"
-                          >
-                            <option value="">Selecciona una categoría</option>
-                            {categoriesList.map((cat) => (
-                              <option key={cat} value={cat}>
-                                {cat}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenRuleSearchId(isSearchingCat ? null : `${rule.id}:cat`);
+                                setRuleSearchTerm('');
+                              }}
+                              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-100/80 hover:bg-slate-100 text-[12.5px] cursor-pointer"
+                            >
+                              <span className={`truncate ${rule.categoryName ? 'font-medium text-slate-900' : 'text-slate-400'}`}>
+                                {rule.categoryName || 'Nombre de la categoría (ej. Ofertas del mes)'}
+                              </span>
+                              <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            </button>
+                            {isSearchingCat && (
+                              <div className="absolute left-0 right-0 top-full mt-1 rounded-2xl border border-slate-200 bg-white shadow-xl p-2 space-y-1.5 z-40">
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={ruleSearchTerm}
+                                  onChange={(e) => setRuleSearchTerm(e.target.value)}
+                                  placeholder="Buscar categoría..."
+                                  className="w-full px-3 py-1.5 rounded-xl border-2 border-[#164e43] text-[12px] outline-none"
+                                />
+                                <div className="max-h-36 overflow-y-auto space-y-0.5">
+                                  {filteredCats.map((cat) => (
+                                    <button
+                                      key={cat}
+                                      type="button"
+                                      onClick={() => {
+                                        onUpdateNode(node.id, (n) => ({
+                                          ...n,
+                                          autoRules: (n.autoRules || []).map((r) =>
+                                            r.id === rule.id ? { ...r, categoryName: cat } : r
+                                          ),
+                                        }));
+                                        setOpenRuleSearchId(null);
+                                      }}
+                                      className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-[#ecfdf5] text-[12px] text-slate-800 hover:text-[#164e43] cursor-pointer"
+                                    >
+                                      {cat}
+                                    </button>
+                                  ))}
+                                  {filteredCats.length === 0 && (
+                                    <p className="px-2.5 py-2 text-[12px] text-slate-400">
+                                      Sin resultados
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
                         )}
 
                         {rule.action === 'other' && (
@@ -2607,7 +2847,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                               }))
                             }
                             placeholder="Instrucción libre..."
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-[12px] text-slate-800 outline-none focus:border-[#164e43]"
+                            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-[12px] text-slate-800 outline-none focus:border-[#164e43]"
                           />
                         )}
                       </div>
@@ -2639,7 +2879,7 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             )}
 
             {/* MULTIMEDIA SECTION */}
-            {(showMediaSection || checkoutMode) && (
+            {!checkoutMode && showMediaSection && (
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
                 <h4 className="text-[13px] font-bold text-slate-900">Multimedia</h4>
                 <input
@@ -2729,63 +2969,66 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
             )}
 
             {/* Collapsed Add Section Pills (+ Datos, + Regla automática, + Multimedia) */}
-            {(!showSlotsSection || !showRulesSection || !showMediaSection) && (
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
-                {!showSlotsSection && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForceShowSlots(true);
-                      if (structuredSlots.length === 0) {
-                        syncStructuredSlots([
-                          {
-                            id: `slot-${Date.now()}`,
-                            name: 'slot_1',
-                            type: 'Texto',
-                            required: false,
-                            description: 'Dato que tu vendedor IA debe recoger del cliente.',
-                          },
-                        ]);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
-                  >
-                    <IoAddOutline className="w-3.5 h-3.5" />
-                    <span>Datos</span>
-                  </button>
-                )}
-                {!showRulesSection && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForceShowRules(true);
-                      if (autoRules.length === 0) {
-                        onUpdateNode(node.id, (n) => ({
-                          ...n,
-                          autoRules: [
-                            { id: `arule-${Date.now()}`, when: '', action: 'send_product' },
-                          ],
-                        }));
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
-                  >
-                    <IoAddOutline className="w-3.5 h-3.5" />
-                    <span>Regla automática</span>
-                  </button>
-                )}
-                {!showMediaSection && (
-                  <button
-                    type="button"
-                    onClick={() => setForceShowMedia(true)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
-                  >
-                    <IoAddOutline className="w-3.5 h-3.5" />
-                    <span>Multimedia</span>
-                  </button>
-                )}
-              </div>
-            )}
+            {!checkoutMode &&
+              (!showSlotsSection ||
+                (!showRulesSection && (!node.presetKey || node.presetKey === 'catalogo' || catalogMode)) ||
+                !showMediaSection) && (
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+                  {!showSlotsSection && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForceShowSlots(true);
+                        if (structuredSlots.length === 0) {
+                          syncStructuredSlots([
+                            {
+                              id: `slot-${Date.now()}`,
+                              name: 'slot_1',
+                              type: 'Texto',
+                              required: false,
+                              description: 'Dato que tu vendedor IA debe recoger del cliente.',
+                            },
+                          ]);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                      <span>Datos</span>
+                    </button>
+                  )}
+                  {!showRulesSection && (!node.presetKey || node.presetKey === 'catalogo' || catalogMode) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForceShowRules(true);
+                        if (autoRules.length === 0) {
+                          onUpdateNode(node.id, (n) => ({
+                            ...n,
+                            autoRules: [
+                              { id: `arule-${Date.now()}`, when: '', action: 'send_product' },
+                            ],
+                          }));
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                      <span>Regla automática</span>
+                    </button>
+                  )}
+                  {!showMediaSection && (
+                    <button
+                      type="button"
+                      onClick={() => setForceShowMedia(true)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                      <span>Multimedia</span>
+                    </button>
+                  )}
+                </div>
+              )}
           </>
         )}
       </div>

@@ -787,10 +787,34 @@ export interface FlowCopilotOperation {
   additionalInstructions?: string;
   messages?: string[];
   accessibleFromAnywhere?: boolean;
+  structuredSlots?: Array<{
+    name: string;
+    type?: string;
+    required?: boolean;
+    description?: string;
+  }>;
+  autoRules?: Array<{
+    when: string;
+    action: 'send_product' | 'send_category' | 'other';
+    productId?: string;
+    categoryName?: string;
+    customInstruction?: string;
+  }>;
+  productPresentation?: {
+    presentationMode?: 'detalle' | 'solo_cierre' | 'sin_texto_final';
+    photoCaptionMode?: 'nombre_precio' | 'solo_nombre' | 'sin_texto';
+    minPhotos?: number;
+    maxPhotos?: number;
+  };
   edgeFrom?: string;
   edgeTo?: string;
   edgeCondition?: string;
   edgeConditionType?: 'ai_conversation' | 'all_instructions' | 'structured_conditions';
+  autoSkipMatch?: 'all' | 'any';
+  autoSkipRules?: Array<{
+    kind: 'tools_used' | 'required_fields_filled';
+    tools?: string[];
+  }>;
 }
 
 export interface FlowCopilotResponse {

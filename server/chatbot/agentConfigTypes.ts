@@ -40,8 +40,19 @@ export interface SellerMessagesConfig {
 export interface FlowDataSlot {
   id: string;
   name: string;
-  type: 'text' | 'number' | 'select' | 'boolean';
+  type:
+    | 'text'
+    | 'number'
+    | 'select'
+    | 'boolean'
+    | 'email'
+    | 'phone'
+    | 'address'
+    | 'product'
+    | 'date'
+    | 'payment';
   required: boolean;
+  description?: string;
   options?: string[];
 }
 
@@ -81,6 +92,8 @@ export interface FlowNodeItem {
   presetKey?: string;
   title: string;
   subtitle: string;
+  categoryBadge?: string;
+  iconKind?: string;
   isActive: boolean;
   active?: boolean;
   accessibleFromAnywhere: boolean;
@@ -91,12 +104,14 @@ export interface FlowNodeItem {
   sendMode?: 'texto' | 'audio_opcional' | 'texto_y_multimedia';
   dataSlots: FlowDataSlot[];
   uiDataSlots?: Array<Record<string, any> | string>;
+  structuredSlots?: Array<Record<string, any>>;
   mediaItems: FlowMediaAttachment[];
+  mediaAttachments?: Array<Record<string, any>>;
   uiMediaItems?: string[];
   messages?: string[];
   greetingSendMode?: 'exact_no_reply' | 'exact_and_reply' | 'adapted';
   greetingFallbackMessage?: string;
-  greetingItems?: Array<{ id: string; kind: string; text?: string; url?: string; name?: string }>;
+  greetingItems?: Array<{ id: string; kind: string; text?: string; url?: string; name?: string; dataUrl?: string; durationSec?: number }>;
   productPresentation?: {
     presentationMode?: string;
     photoCaptionMode?: string;
@@ -115,6 +130,7 @@ export interface FlowNodeItem {
   checkoutVariations?: Array<{
     id: string;
     name: string;
+    isSystem?: boolean;
     assignedDeliveryIds?: string[];
     onlinePaymentEnabled?: boolean;
     paymentTimeoutValue?: number;
@@ -123,6 +139,7 @@ export interface FlowNodeItem {
     responseExample?: string;
   }>;
   activeCheckoutVariationId?: string;
+  orderCreationPosition?: { x: number; y: number };
   position: { x: number; y: number };
   targetNodeId?: string;
   conditionLabel?: string;
