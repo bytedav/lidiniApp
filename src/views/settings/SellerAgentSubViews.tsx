@@ -1516,6 +1516,13 @@ interface FlowCanvasInnerProps {
   onOpenGuide: () => void;
 }
 
+const FLOW_FIT_PADDING = {
+  top: '82px',
+  right: '24px',
+  bottom: '24px',
+  left: '24px',
+} as const;
+
 const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   config,
   selectedNodeId,
@@ -1541,10 +1548,58 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   onDeleteSelectedOrReset,
   onOpenGuide,
 }) => {
-  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const { zoomIn, zoomOut, fitView, getZoom } = useReactFlow();
   const [zoomPct, setZoomPct] = useState(85);
   const [rfNodes, setRfNodes, onNodesChange] = useNodesState<Node>([]);
   const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const canvasWrapperRef = useRef<HTMLDivElement>(null);
+  const userAdjustedViewportRef = useRef(false);
+  const hasInitialFitRef = useRef(false);
+
+  const runAutoFit = useCallback(
+    (duration = 0) => {
+      window.requestAnimationFrame(() => {
+        void fitView({
+          padding: FLOW_FIT_PADDING,
+          maxZoom: 0.92,
+          duration,
+        }).then(() => {
+          setZoomPct(Math.round(getZoom() * 100));
+        });
+      });
+    },
+    [fitView, getZoom]
+  );
+
+  useEffect(() => {
+    if (!hasInitialFitRef.current && rfNodes.length > 0) {
+      hasInitialFitRef.current = true;
+      const timer = window.setTimeout(() => runAutoFit(0), 60);
+      return () => window.clearTimeout(timer);
+    }
+  }, [rfNodes.length, runAutoFit]);
+
+  useEffect(() => {
+    userAdjustedViewportRef.current = false;
+    const timer = window.setTimeout(() => runAutoFit(220), 60);
+    return () => window.clearTimeout(timer);
+  }, [config.mode, runAutoFit]);
+
+  useEffect(() => {
+    const el = canvasWrapperRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let frameId = 0;
+    const observer = new ResizeObserver(() => {
+      if (userAdjustedViewportRef.current) return;
+      window.cancelAnimationFrame(frameId);
+      frameId = window.requestAnimationFrame(() => runAutoFit(0));
+    });
+    observer.observe(el);
+    return () => {
+      window.cancelAnimationFrame(frameId);
+      observer.disconnect();
+    };
+  }, [runAutoFit]);
 
   useEffect(() => {
     setRfNodes(
@@ -1634,7 +1689,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   );
 
   return (
-    <div className="relative w-full h-full bg-[#f5f6f8]" onClick={onCloseAddMenu}>
+    <div ref={canvasWrapperRef} className="relative w-full h-full bg-[#f5f6f8]" onClick={onCloseAddMenu}>
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}
@@ -1645,10 +1700,14 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
         onNodeDragStop={onNodeDragStop}
         onEdgesChange={onEdgesChange}
         onConnect={onConnect}
-        defaultViewport={{ x: 40, y: 20, zoom: 0.85 }}
-        minZoom={0.45}
+        fitView
+        fitViewOptions={{ padding: FLOW_FIT_PADDING, maxZoom: 0.92 }}
+        minZoom={0.3}
         maxZoom={1.5}
-        onMoveEnd={(_e, viewport) => setZoomPct(Math.round(viewport.zoom * 100))}
+        onMoveEnd={(event, viewport) => {
+          if (event) userAdjustedViewportRef.current = true;
+          setZoomPct(Math.round(viewport.zoom * 100));
+        }}
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={18} size={1.1} color="#cbd5e1" />
@@ -1710,7 +1769,10 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
 
             <button
               type="button"
-              onClick={() => fitView({ padding: 0.22, duration: 250 })}
+              onClick={() => {
+                userAdjustedViewportRef.current = false;
+                runAutoFit(250);
+              }}
               title="Ajustar vista"
               className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
             >
@@ -1722,8 +1784,9 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
             <button
               type="button"
               onClick={() => {
+                userAdjustedViewportRef.current = false;
                 onAutoLayout();
-                window.setTimeout(() => fitView({ padding: 0.22, duration: 250 }), 60);
+                window.setTimeout(() => runAutoFit(250), 60);
               }}
               title="Organizar jerarquía"
               className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
@@ -2579,9 +2642,9 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   );
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-76px)] min-h-[620px] rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
       {/* Top Bar */}
-      <div className="px-4 py-2.5 border-b border-slate-200/80 bg-white flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+      <div className="px-3 sm:px-4 py-2 border-b border-slate-200/80 bg-white flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className="text-[12.5px] font-medium text-slate-500">Modo</span>
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/60">
@@ -2744,10 +2807,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       </div>
 
       {/* Main Split Workspace */}
-      <div className="flex-1 flex flex-col lg:flex-row min-h-0 relative">
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
         {/* Left Split Pane for Copiloto */}
         {config.mode === 'copiloto' && (
-          <div className="w-full lg:w-[43%] xl:w-[41%] border-b lg:border-b-0 lg:border-r border-slate-200/90 bg-white flex flex-col min-h-[280px] lg:min-h-0 shrink-0">
+          <div className="w-full lg:w-[40%] xl:w-[38%] h-[46%] lg:h-full border-b lg:border-b-0 lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
             <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12.5px] relative shrink-0">
               <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10.5px] font-bold tracking-wide">
                 BETA
@@ -2804,7 +2867,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-white">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-3 bg-white">
               {copilotHistory.length === 0 && (
                 <div className="py-10 text-center space-y-2 px-4">
                   <p className="text-[13px] font-semibold text-slate-800">
@@ -2989,8 +3052,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
         {/* Left Split Pane for Live Chat Mode */}
         {config.mode === 'chat' && (
-          <div className="w-full lg:w-[43%] xl:w-[41%] border-b lg:border-b-0 lg:border-r border-slate-200/90 bg-white flex flex-col min-h-[280px] lg:min-h-0 shrink-0">
-            <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <div className="w-full lg:w-[40%] xl:w-[38%] h-[46%] lg:h-full border-b lg:border-b-0 lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
+            <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12px] shrink-0">
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
@@ -3044,7 +3107,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               </span>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3.5 sm:p-4 space-y-3 bg-slate-50/40">
               {simMessages.length === 0 && !isSimTyping && (
                 <div className="py-10 text-center space-y-2 px-4">
                   <p className="text-[13px] font-semibold text-slate-700">
@@ -3114,7 +3177,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               <div ref={chatEndRef} />
             </div>
 
-            <form onSubmit={handleSendSimMessage} className="p-3 border-t border-slate-200 bg-white flex gap-2">
+            <form onSubmit={handleSendSimMessage} className="p-2.5 sm:p-3 border-t border-slate-200 bg-white flex gap-2 shrink-0">
               <input
                 type="text"
                 value={simInput}
@@ -3133,7 +3196,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         )}
 
         {/* Right Interactive React Flow Canvas */}
-        <div className="flex-1 min-h-[380px] relative">
+        <div className="flex-1 min-h-0 min-w-0 relative overflow-hidden">
           <ReactFlowProvider>
             <FlowCanvasInner
               config={config}

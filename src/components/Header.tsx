@@ -3462,7 +3462,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               : 'bg-[#f8fafc]'
           } ${
             (activeTab === 'chatbot' && !isExtraChannelSubTab) ||
-            (activeTab === 'inicio' && activeSubTab === 'pedidos')
+            (activeTab === 'inicio' && activeSubTab === 'pedidos') ||
+            (activeTab === 'configuracion' && activeSubTab === 'agente-flujos')
               ? 'overflow-hidden'
               : activeTab === 'productos' && !isCatalogoVisualSubTab
                 ? 'md:overflow-hidden'

@@ -1597,18 +1597,24 @@ export default function App() {
     !isSystemSuspended &&
     activeTab === 'productos' &&
     productsSubTab !== 'catalogo-visual';
+  const isSellerFlowsTab =
+    screen === 'dashboard' &&
+    !isSystemSuspended &&
+    activeTab === 'configuracion' &&
+    settingsSubTab === 'agente-flujos';
   const isImmersiveWorkspace =
     activeTab === 'chatbot' ||
     activeTab === 'caja' ||
     activeTab === 'mi-web' ||
     activeTab === 'contactos' ||
     (activeTab === 'inicio' && inicioSubTab === 'pedidos') ||
-    (activeTab === 'productos' && productsSubTab !== 'catalogo-visual');
+    (activeTab === 'productos' && productsSubTab !== 'catalogo-visual') ||
+    (activeTab === 'configuracion' && settingsSubTab === 'agente-flujos');
 
   return (
     <div
       className={`${
-        isChatbotTab || isOrdersTab || isMiWebTab
+        isChatbotTab || isOrdersTab || isMiWebTab || isSellerFlowsTab
           ? 'h-[100dvh] overflow-hidden'
           : isProductsTab
             ? 'min-h-screen md:h-[100dvh] md:overflow-hidden'
@@ -1899,7 +1905,9 @@ export default function App() {
                       ? 'flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pb-0 md:pb-2'
                       : activeTab === 'productos' && productsSubTab !== 'catalogo-visual'
                         ? 'flex-1 flex flex-col min-h-0 min-w-0 md:overflow-hidden pb-0 md:pb-2'
-                        : 'flex-1 pb-16'
+                        : activeTab === 'configuracion' && settingsSubTab === 'agente-flujos'
+                          ? 'flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pb-0'
+                          : 'flex-1 pb-16'
             }
           >
             {activeTab === 'inicio' && (

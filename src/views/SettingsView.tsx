@@ -535,9 +535,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     <div
       ref={rootRef}
       className={
-        isModernSellerPage
-          ? 'w-full px-3.5 sm:px-6 lg:px-8 pt-2 sm:pt-3 pb-24 md:pb-10'
-          : 'w-full px-3 sm:px-5 pt-1 pb-6 space-y-6'
+        activeSubTab === 'agente-flujos'
+          ? 'w-full flex-1 flex flex-col min-h-0 px-2.5 sm:px-4 lg:px-5 pt-1.5 sm:pt-2 pb-2.5 sm:pb-3 overflow-hidden'
+          : isModernSellerPage
+            ? 'w-full px-3.5 sm:px-6 lg:px-8 pt-2 sm:pt-3 pb-24 md:pb-10'
+            : 'w-full px-3 sm:px-5 pt-1 pb-6 space-y-6'
       }
     >
       {/* Horizontal Subtabs Scrollbar */}
