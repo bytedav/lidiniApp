@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import {
   markStoreNewsSeenRequestSchema,
+  teamModulesPatchSchema,
   updateStoreSettingsRequestSchema,
   updateWorkspaceSettingsRequestSchema,
 } from './storeSettingsSchemas';
@@ -10,9 +11,11 @@ import {
   fetchFullStoreBySlug,
   getActiveRubros,
   getCachedStoreSummary,
+  getTeamModulesState,
   markStoreNewsSeen,
   saveStoreWorkspaceSettings,
   updateStoreSettings,
+  updateTeamModulesState,
 } from './storeSettingsService';
 
 export interface StoreSettingsRouterDeps {
@@ -170,6 +173,77 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
     } catch (err: any) {
       console.error('Error in /api/store/news-seen:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al marcar novedades vistas' });
+    }
+  });
+
+  // GET /api/store/team-modules?storeSlug=...
+  router.get('/api/store/team-modules', async (req, res) => {
+    try {
+      const rawSlug = String(req.query.storeSlug || '').trim();
+      if (!rawSlug) {
+        return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+      }
+      const cleanSlug = rawSlug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      const [store, auth] = await Promise.all([
+        getCachedStoreSummary(prisma, cleanSlug),
+        getVerifiedAuth(req, res),
+      ]);
+      if (!store) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+      }
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+      const teamModules = await getTeamModulesState(prisma, store.id);
+      return res.json({ success: true, teamModules });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error al cargar tu equipo' });
+    }
+  });
+
+  // PATCH /api/store/team-modules
+  router.patch('/api/store/team-modules', async (req, res) => {
+    try {
+      const parsed = teamModulesPatchSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'Datos inválidos para Tu equipo' });
+      }
+      const { storeSlug, sellerActive, showMiWebModule } = parsed.data;
+      const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      const [store, auth] = await Promise.all([
+        getCachedStoreSummary(prisma, cleanSlug),
+        getVerifiedAuth(req, res),
+      ]);
+      if (!store) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+      }
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+      if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+        return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
+      }
+
+      const teamModules = await updateTeamModulesState(
+        prisma,
+        store.id,
+        {
+          ...(typeof sellerActive === 'boolean' ? { sellerActive } : {}),
+          ...(typeof showMiWebModule === 'boolean' ? { showMiWebModule } : {}),
+        },
+        auth.user?.email || auth.user?.id || 'owner'
+      );
+
+      return res.json({ success: true, teamModules });
+    } catch (err: any) {
+      console.error('Error in PATCH /api/store/team-modules:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al actualizar Tu equipo' });
     }
   });
 

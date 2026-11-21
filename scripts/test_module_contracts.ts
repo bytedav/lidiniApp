@@ -18,7 +18,6 @@ const EXPECTED_MODULE_KEYS = [
   'orders',
   'caja',
   'crm',
-  'campaigns',
   'mi_web',
   'shipping_payments',
   'reports',
@@ -46,7 +45,6 @@ function createPlanMockPrisma(planKey: string, overrides: Record<string, any> = 
     },
     store: {
       findUnique: async () => ({
-        showCampaignsModule: true,
         showMiWebModule: true,
         ...(overrides.store || {}),
       }),
@@ -71,12 +69,12 @@ async function runTests() {
   const modules = registerAllPlatformModules();
   const keys = modules.map((m) => m.key);
 
-  // 1. Verificar que los 15 módulos esperados están registrados sin duplicados
+  // 1. Verificar que los 14 módulos esperados están registrados sin duplicados
   assert.equal(new Set(keys).size, keys.length, 'Las claves de módulos deben ser únicas');
   for (const expectedKey of EXPECTED_MODULE_KEYS) {
     assert.ok(keys.includes(expectedKey), `Falta el módulo registrado: ${expectedKey}`);
   }
-  assert.equal(modules.length, 15, 'Deben existir exactamente 15 PlatformModules registrados');
+  assert.equal(modules.length, 14, 'Deben existir exactamente 14 PlatformModules registrados');
 
   // 2. Verificar contrato de cada módulo y 100% de tools con Zod inputSchema
   const seenToolNames = new Set<string>();
@@ -113,28 +111,28 @@ async function runTests() {
   // 3. Verificar gating por toggles de tienda, overrides en runtime y jerarquía requiresPlan
   invalidateStoreFeatureFlagsCache('store-plan-free');
   invalidateStoreFeatureFlagsCache('store-plan-pro');
-  invalidateStoreFeatureFlagsCache('store-campaigns-off');
+  invalidateStoreFeatureFlagsCache('store-miweb-off');
 
   const freePrisma = createPlanMockPrisma('gratuito');
   const proPrisma = createPlanMockPrisma('comercial');
-  const campaignsOffPrisma = createPlanMockPrisma('comercial', {
-    store: { showCampaignsModule: false },
+  const miWebOffPrisma = createPlanMockPrisma('comercial', {
+    store: { showMiWebModule: false },
   });
 
   const freeCatalog = await moduleRegistry.getAgentCatalogForStore(freePrisma, 'store-plan-free');
   const commercialCatalog = await moduleRegistry.getAgentCatalogForStore(proPrisma, 'store-plan-pro');
   const toggledOffCatalog = await moduleRegistry.getAgentCatalogForStore(
-    campaignsOffPrisma,
-    'store-campaigns-off'
+    miWebOffPrisma,
+    'store-miweb-off'
   );
 
   assert.equal(freeCatalog.planKey, 'gratuito');
   assert.equal(commercialCatalog.planKey, 'comercial');
   assert.ok(freeCatalog.modules.some((m) => m.key === 'catalog'), 'Plan gratuito debe incluir catalog');
-  assert.ok(commercialCatalog.modules.some((m) => m.key === 'campaigns'), 'Campañas debe estar activo por defecto');
+  assert.ok(commercialCatalog.modules.some((m) => m.key === 'mi_web'), 'Mi Web debe estar activo por defecto');
   assert.ok(
-    !toggledOffCatalog.modules.some((m) => m.key === 'campaigns'),
-    'showCampaignsModule=false debe ocultar módulo campaigns en el catálogo del agente'
+    !toggledOffCatalog.modules.some((m) => m.key === 'mi_web'),
+    'showMiWebModule=false debe ocultar módulo mi_web en el catálogo del agente'
   );
 
   // Jerarquía requiresPlan en evaluateModuleFeatureFlag + runtime override

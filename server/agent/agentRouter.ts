@@ -44,8 +44,6 @@ const OWNER_PERMISSIONS: ModulePermission[] = [
   'caja:operate',
   'crm:read',
   'crm:write',
-  'campaigns:read',
-  'campaigns:write',
   'chatbot:read',
   'chatbot:write',
   'mi_web:read',

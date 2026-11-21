@@ -4,7 +4,6 @@ export type MainTab =
   | 'productos' 
   | 'promociones'
   | 'contactos'
-  | 'campanas'
   | 'mi-web'
   | 'planes'
   | 'reportes' 
@@ -194,7 +193,6 @@ export interface StoreSettings {
   isDisabled?: boolean;
   disabledReason?: string;
   suspensionReason?: string | null;
-  showCampaignsModule?: boolean;
   showMiWebModule?: boolean;
   moduleMayoristas?: boolean;
   moduleAsesores?: boolean;
@@ -1137,101 +1135,7 @@ export interface PromotionHistoryEntry {
   targetPromotionId: string;
 }
 
-export type CampaignType = 'envio' | 'automatizacion';
-export type CampaignStatus = 'activo' | 'apagado' | 'borrador' | 'programado' | 'enviado';
-export type CampaignTemplateStatus = 'borrador' | 'pendiente' | 'aprobada' | 'rechazada' | 'no_enviada';
-export type CampaignTemplateCategory = 'marketing' | 'utilidad';
-export type TemplateButtonType = 'quick_reply' | 'url' | 'phone' | 'copy_code';
-export type TemplateVariableFallbackAction = 'use_fallback' | 'exclude_warn' | 'block';
-
-export interface TemplateButtonDTO {
-  id?: string;
-  buttonType: TemplateButtonType;
-  text: string;
-  url?: string;
-  phoneNumber?: string;
-  exampleValue?: string;
-  sortOrder?: number;
-}
-
-export interface TemplateVariableDTO {
-  id?: string;
-  varKey: string;
-  source: string;
-  fallbackAction: TemplateVariableFallbackAction;
-  fallbackValue: string;
-  sampleValue: string;
-  sortOrder?: number;
-}
-
-export interface CampaignTemplateDTO {
-  id: string;
-  storeId: string;
-  presetKey?: string | null;
-  name: string;
-  metaName: string;
-  status: CampaignTemplateStatus;
-  statusReason?: string | null;
-  category: CampaignTemplateCategory;
-  language: 'es' | 'en' | 'pt_BR' | string;
-  quality?: string | null;
-  headerType: 'none' | 'text' | string;
-  headerText: string;
-  bodyText: string;
-  footerText: string;
-  buttons: TemplateButtonDTO[];
-  variables: TemplateVariableDTO[];
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CampaignDTO {
-  id: string;
-  storeId: string;
-  name: string;
-  type: CampaignType;
-  triggerKey?: string | null;
-  status: CampaignStatus;
-  whenLabel: string;
-  segmentId?: string | null;
-  segmentName?: string | null;
-  builtinSegmentKey?: string | null;
-  templateId?: string | null;
-  templateName?: string | null;
-  customMessage?: string;
-  configJson?: Record<string, any>;
-  recipientCount: number;
-  sentCount: number;
-  failedCount: number;
-  scheduledAt?: string | null;
-  sentAt?: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CampaignCustomColumnDTO {
-  id: string;
-  tableScope: 'campaigns' | 'templates' | string;
-  key: string;
-  label: string;
-  isVisible: boolean;
-  sortOrder: number;
-}
-
 export interface TeamModulesConfig {
   sellerActive: boolean;
-  showCampaignsModule: boolean;
   showMiWebModule: boolean;
-}
-
-export interface CampaignsBootstrapPayload {
-  campaigns: CampaignDTO[];
-  templates: CampaignTemplateDTO[];
-  customColumns: CampaignCustomColumnDTO[];
-  segments: Array<{ id: string; name: string }>;
-  hasMetaCredentials: boolean;
-  reachableContactsCount: number;
-  totalContactsCount: number;
-  whatsappStatus: ContactsWhatsappStatusDTO;
-  teamModules: TeamModulesConfig;
 }

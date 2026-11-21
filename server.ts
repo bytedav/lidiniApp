@@ -7,7 +7,6 @@ import cookieParser from 'cookie-parser';
 import { PrismaClient } from '@prisma/client';
 import { createChatbotModule } from './server/modules/chatbot';
 import { createCrmRouter } from './server/modules/crm';
-import { createCampaignsRouter } from './server/modules/campaigns';
 import { createCatalogRouter } from './server/modules/catalog';
 import { createPromotionsRouter } from './server/modules/promotions';
 import { createOrdersRouter } from './server/modules/orders';
@@ -435,16 +434,6 @@ app.use(
     isStoreOwnerOrAdmin,
     isStoreAdminSuspended,
     publishStoreEvent,
-  })
-);
-app.use(
-  '/api/campaigns',
-  createCampaignsRouter({
-    prisma,
-    getVerifiedAuth,
-    getCachedStoreSummary,
-    isStoreOwnerOrAdmin,
-    isStoreAdminSuspended,
   })
 );
 app.use(

@@ -21,7 +21,6 @@ import {
   MenuVendedorIcon,
   MenuPreguntasIcon,
   MenuMiWebIcon,
-  MenuCampanasIcon,
   MenuPromocionesIcon,
   MenuContactosIcon,
   MenuMetricasIcon,
@@ -111,7 +110,6 @@ export interface DashboardLayoutProps extends HeaderProps {
   onOpenFeedback?: () => void;
   teamModules?: TeamModulesConfig;
   onUpdateTeamModules?: (patch: Partial<TeamModulesConfig>) => Promise<void> | void;
-  onTriggerQuickAction?: (action: 'new_campaign' | 'new_automation' | 'sync_meta') => void;
 }
 
 interface SidebarSubEntry {
@@ -338,7 +336,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   onOpenFeedback,
   teamModules,
   onUpdateTeamModules,
-  onTriggerQuickAction,
   storeSlug,
   storeName,
   userEmail,
@@ -456,13 +453,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const [pendingRemoveModule, setPendingRemoveModule] = useState<{
-    key: 'showCampaignsModule' | 'showMiWebModule';
+    key: 'showMiWebModule';
     label: string;
   } | null>(null);
 
   const effectiveTeamModules: TeamModulesConfig = {
     sellerActive: teamModules?.sellerActive ?? true,
-    showCampaignsModule: teamModules?.showCampaignsModule ?? true,
     showMiWebModule: teamModules?.showMiWebModule ?? true,
   };
 
@@ -471,9 +467,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     nextVal: boolean
   ) => {
     onUpdateTeamModules?.({ [key]: nextVal });
-    if (key === 'showCampaignsModule' && !nextVal && activeTab === 'campanas') {
-      navigateTo('inicio', 'general');
-    }
     if (key === 'showMiWebModule' && !nextVal && activeTab === 'mi-web') {
       navigateTo('inicio', 'general');
     }
@@ -484,17 +477,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     nextVal: boolean,
     label?: string
   ) => {
-    if (
-      !nextVal &&
-      (key === 'showCampaignsModule' ||
-        key === 'showMiWebModule')
-    ) {
-      const fallbackLabel =
-        label ||
-        (key === 'showCampaignsModule'
-          ? 'Campañas'
-          : 'Mi web');
-      setPendingRemoveModule({ key, label: fallbackLabel });
+    if (!nextVal && key === 'showMiWebModule') {
+      setPendingRemoveModule({ key, label: label || 'Mi web' });
       return;
     }
     applyTeamModuleToggle(key, nextVal);
@@ -853,7 +837,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     if (activeTab === 'inicio') return { title: 'Inicio' };
     if (activeTab === 'chatbot') return { title: 'Conversaciones' };
     if (activeTab === 'productos') return { title: 'Productos' };
-    if (activeTab === 'campanas') return { title: 'Campañas' };
     if (activeTab === 'promociones') return { title: 'Promociones' };
     if (activeTab === 'contactos') return { title: 'Contactos' };
     if (activeTab === 'reportes') return { title: 'Métricas' };
@@ -1066,18 +1049,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           },
         ],
       },
-      ...(effectiveTeamModules.showCampaignsModule
-        ? [
-            {
-              id: 'campanas',
-              label: 'Campañas',
-              href: pathFromState({ tab: 'campanas' }),
-              icon: <MenuCampanasIcon className="w-[21px] h-[21px]" />,
-              isActive: activeTab === 'campanas',
-              onClick: () => navigateTo('campanas'),
-            } satisfies SidebarEntry,
-          ]
-        : []),
       ...(effectiveTeamModules.showMiWebModule
         ? [
             {
@@ -1512,54 +1483,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const quickActionsAll: SearchMenuResult[] = isDefaultStoreNav
     ? [
         {
-          id: 'quick-nueva-campana',
-          label: 'Nueva campaña',
-          href: pathFromState({
-            tab: 'campanas',
-            campaignsTab: 'campanas',
-            campaignsAction: 'new-campaign',
-          }),
-          onSelect: () => {
-            if (!effectiveTeamModules.showCampaignsModule) {
-              handleToggleTeamModule('showCampaignsModule', true);
-            }
-            navigateTo('campanas');
-            onTriggerQuickAction?.('new_campaign');
-            setIsSearchOpen(false);
-          },
-        },
-        {
-          id: 'quick-nueva-automatizacion',
-          label: 'Nueva automatización',
-          href: pathFromState({ tab: 'campanas' }),
-          onSelect: () => {
-            if (!effectiveTeamModules.showCampaignsModule) {
-              handleToggleTeamModule('showCampaignsModule', true);
-            }
-            navigateTo('campanas');
-            onTriggerQuickAction?.('new_automation');
-            setIsSearchOpen(false);
-          },
-        },
-        {
           id: 'quick-importar-csv',
           label: 'Importar CSV',
           href: pathFromState({ tab: 'contactos' }),
           onSelect: () => {
             navigateTo('contactos');
-            setIsSearchOpen(false);
-          },
-        },
-        {
-          id: 'quick-sincronizar-meta',
-          label: 'Sincronizar con Meta',
-          href: pathFromState({ tab: 'campanas' }),
-          onSelect: () => {
-            if (!effectiveTeamModules.showCampaignsModule) {
-              handleToggleTeamModule('showCampaignsModule', true);
-            }
-            navigateTo('campanas');
-            onTriggerQuickAction?.('sync_meta');
             setIsSearchOpen(false);
           },
         },
@@ -2621,35 +2549,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </button>
             </div>
 
-            {/* Row 2: Campañas (Ca) */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-amber-50 border border-amber-200/70 text-amber-800 text-xs font-bold flex items-center justify-center shrink-0">
-                  Ca
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
-                    Campañas
-                  </div>
-                  <div className="text-[12px] text-slate-500 truncate mt-0.5">
-                    Mensajes a clientes
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleToggleTeamModule('showCampaignsModule', !effectiveTeamModules.showCampaignsModule, 'Campañas')}
-                className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-colors ${
-                  effectiveTeamModules.showCampaignsModule
-                    ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-                    : 'bg-[#164e43] hover:bg-[#123e35] text-white'
-                }`}
-              >
-                {effectiveTeamModules.showCampaignsModule ? 'Quitar' : 'Sumar'}
-              </button>
-            </div>
-
-            {/* Row 4: Mi web (W) */}
+            {/* Row 2: Mi web (W) */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-[#ecfdf5] border border-emerald-200/70 text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0">
@@ -3367,7 +3267,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Right Main Area */}
       <div
         className={`flex-1 flex flex-col min-w-0 min-h-0 ${
-          isWhiteSellerCanvas || activeTab === 'contactos' || activeTab === 'campanas'
+          isWhiteSellerCanvas || activeTab === 'contactos'
             ? 'bg-white'
             : 'bg-[#f8fafc]'
         } ${
@@ -3557,7 +3457,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           className={`flex-1 flex flex-col min-w-0 min-h-0 ${
             hideUnifiedHeader ? 'pt-0' : 'md:pt-1.5'
           } ${
-            isWhiteSellerCanvas || activeTab === 'contactos' || activeTab === 'campanas'
+            isWhiteSellerCanvas || activeTab === 'contactos'
               ? 'bg-white'
               : 'bg-[#f8fafc]'
           } ${
@@ -4345,35 +4245,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                         }`}
                                       >
                                         {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
-                                      </button>
-                                    </div>
-
-                                    <div className="flex items-center justify-between gap-2.5">
-                                      <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold flex items-center justify-center shrink-0">
-                                          Ca
-                                        </div>
-                                        <div className="min-w-0">
-                                          <div className="text-xs font-bold text-slate-900 truncate">Campañas</div>
-                                          <div className="text-[11px] text-slate-500 truncate">Mensajes a clientes</div>
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleToggleTeamModule(
-                                            'showCampaignsModule',
-                                            !effectiveTeamModules.showCampaignsModule,
-                                            'Campañas'
-                                          )
-                                        }
-                                        className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
-                                          effectiveTeamModules.showCampaignsModule
-                                            ? 'bg-white border border-slate-200 text-slate-700'
-                                            : 'bg-[#164e43] text-white'
-                                        }`}
-                                      >
-                                        {effectiveTeamModules.showCampaignsModule ? 'Quitar' : 'Sumar'}
                                       </button>
                                     </div>
 

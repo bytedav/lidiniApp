@@ -6,7 +6,7 @@
 
 ## 1. Objetivo de `server/core/`
 
-Establecer un núcleo liviano y tipado para que cada dominio funcional de la plataforma (Catálogo, Promociones, Pedidos, Caja, CRM, Campañas, Chatbot, Mi Web, Envíos/Pagos, Reportes, Planes, Admin SaaS) funcione como un **bloque independiente** capaz de:
+Establecer un núcleo liviano y tipado para que cada dominio funcional de la plataforma (Catálogo, Promociones, Pedidos, Caja, CRM, Chatbot, Mi Web, Envíos/Pagos, Reportes, Planes, Admin SaaS) funcione como un **bloque independiente** capaz de:
 
 1. Exponer **servicios puros** reutilizables por Express, tareas programadas y webhooks.
 2. Declarar **herramientas (`tools`)** autodescriptivas y seguras por permisos multi-tenant para que el agente IA consulte información real y ejecute acciones solicitadas por el dueño.
@@ -82,7 +82,7 @@ La resolución `resolveStorePlanSnapshot` + `evaluateModuleFeatureFlag` usa excl
 1. **Override en runtime** (`setRuntimeModuleOverride`) — útil para despliegues progresivos (*canary*) y pruebas.
 2. **`SaasSetting`** (`id = 'default'`) — soporta kill-switches globales (`module:<key>`) dentro de metadata JSON sin alterar columnas de producción.
 3. **`Subscription` + `PlanConfig`** (`planKey`: `'gratuito' | 'inicial' | 'comercial' | 'premium'`, `planIsActive`, `isCancelled`, `planExpiryDate`, `features`) — valida jerarquía de plan contra `module.requiresPlan` (si la suscripción venció o fue cancelada, degrada automáticamente a `'gratuito'`).
-4. **Toggles por tienda en `ChatbotConfig`** (`sellerActive`, `showCampaignsModule`, `showMiWebModule`) — conserva 100% la compatibilidad con el panel *"Tu equipo"* ya existente (`PATCH /api/campaigns/team-modules`).
+4. **Toggles por tienda en `Store` / `ChatbotConfig`** (`sellerActive`, `showMiWebModule`) — gobiernan la visibilidad de módulos en el panel *"Tu equipo"* (`GET/PATCH /api/store/team-modules`).
 
 > Incluye caché en memoria de corta duración (15s) con `invalidateStoreFeatureFlagsCache(storeId)` para evitar lecturas redundantes por request.
 

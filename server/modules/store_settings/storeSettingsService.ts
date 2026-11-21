@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import { invalidateStoreFeatureFlagsCache } from '../../core';
+import { domainEventBus, invalidateStoreFeatureFlagsCache } from '../../core';
+import { getOrCreateChatbotConfig, updateChatbotConfig } from '../../chatbot/chatbotStoreRepo';
 import { mapDbPromotionRow } from '../promotions';
 import { serializePublicStorefront } from '../mi_web';
 import {
@@ -310,9 +311,6 @@ export async function updateStoreSettings(
     storeUpdateData.category = cleanCat;
     storeUpdateData.businessCategoryId = await findBusinessCategoryIdByName(prisma, cleanCat);
   }
-  if (updatedSettings.showCampaignsModule !== undefined) {
-    storeUpdateData.showCampaignsModule = Boolean(updatedSettings.showCampaignsModule);
-  }
   if (updatedSettings.showMiWebModule !== undefined) {
     storeUpdateData.showMiWebModule = Boolean(updatedSettings.showMiWebModule);
   }
@@ -530,10 +528,7 @@ export async function updateStoreSettings(
     }
   }
 
-  if (
-    storeUpdateData.showCampaignsModule !== undefined ||
-    storeUpdateData.showMiWebModule !== undefined
-  ) {
+  if (storeUpdateData.showMiWebModule !== undefined) {
     invalidateStoreFeatureFlagsCache(store.id);
   }
 
@@ -820,3 +815,76 @@ export async function updateStoreProfileForAgent(
 
   return findStoreProfileSummaryById(prisma, storeId);
 }
+
+export async function getTeamModulesState(prisma: PrismaClient, storeId: string) {
+  const [cfg, storeFlags] = await Promise.all([
+    getOrCreateChatbotConfig(prisma, storeId),
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: { showMiWebModule: true },
+    }),
+  ]);
+  return {
+    sellerActive: cfg?.sellerActive ?? true,
+    showMiWebModule: storeFlags?.showMiWebModule ?? true,
+  };
+}
+
+export async function updateTeamModulesState(
+  prisma: PrismaClient,
+  storeId: string,
+  patch: {
+    sellerActive?: boolean;
+    showMiWebModule?: boolean;
+  },
+  actor = 'owner'
+) {
+  const [cfg, currentStoreFlags] = await Promise.all([
+    getOrCreateChatbotConfig(prisma, storeId),
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: { showMiWebModule: true },
+    }),
+  ]);
+
+  const storePatch: { showMiWebModule?: boolean } = {};
+  if (typeof patch.showMiWebModule === 'boolean') {
+    storePatch.showMiWebModule = patch.showMiWebModule;
+  }
+
+  const [updatedCfg, updatedStore] = await Promise.all([
+    typeof patch.sellerActive === 'boolean'
+      ? updateChatbotConfig(prisma, storeId, { sellerActive: patch.sellerActive })
+      : Promise.resolve(cfg),
+    Object.keys(storePatch).length > 0
+      ? prisma.store.update({
+          where: { id: storeId },
+          data: storePatch,
+          select: { showMiWebModule: true },
+        })
+      : Promise.resolve(currentStoreFlags),
+  ]);
+
+  invalidateStoreFeatureFlagsCache(storeId);
+
+  const nextSellerActive = updatedCfg?.sellerActive ?? cfg.sellerActive;
+  if (typeof patch.sellerActive === 'boolean' && nextSellerActive !== cfg.sellerActive) {
+    await domainEventBus.emit(
+      'agent.config_changed',
+      {
+        storeId,
+        scope: 'seller_config',
+        sellerActive: nextSellerActive,
+        actor,
+        changedAt: new Date().toISOString(),
+      },
+      'store_settings'
+    );
+  }
+
+  return {
+    sellerActive: nextSellerActive,
+    showMiWebModule: updatedStore?.showMiWebModule ?? currentStoreFlags?.showMiWebModule ?? true,
+  };
+}
+

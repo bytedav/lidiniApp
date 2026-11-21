@@ -72,7 +72,7 @@ export function buildFunctionDeclarationFromManifest(
 export const PLATFORM_HELP_DECLARATION: FunctionDeclaration = {
   name: PLATFORM_HELP_TOOL_NAME,
   description:
-    'Consulta la documentación interna de la plataforma y los módulos activos de la tienda para responder dudas sobre cómo configurar o utilizar cualquier función (catálogo, envíos, promociones, chatbot, campañas, CRM, caja POS, Mi Web, planes).',
+    'Consulta la documentación interna de la plataforma y los módulos activos de la tienda para responder dudas sobre cómo configurar o utilizar cualquier función (catálogo, envíos, promociones, chatbot, CRM, caja POS, Mi Web, planes).',
   parameters: {
     type: Type.OBJECT,
     properties: {

@@ -21,17 +21,16 @@ export type BuiltInSegmentId =
 export interface BuiltInSegmentDef {
   id: BuiltInSegmentId;
   label: string;
-  isCampaignHighlight?: boolean;
 }
 
 export const BUILTIN_SEGMENTS: BuiltInSegmentDef[] = [
   { id: 'todos', label: 'Todos' },
-  { id: 'tus_mejores_clientes', label: 'Tus mejores clientes', isCampaignHighlight: true },
+  { id: 'tus_mejores_clientes', label: 'Tus mejores clientes' },
   { id: 'vence_ciclo', label: 'Vence ciclo' },
   { id: 'aun_no_compran', label: 'Aún no compran' },
   { id: 'clientes_nuevos', label: 'Clientes nuevos' },
-  { id: 'los_que_no_vuelven', label: 'Los que no vuelven', isCampaignHighlight: true },
-  { id: 'compraron_una_vez_reciente', label: 'Compraron una vez hace poco', isCampaignHighlight: true },
+  { id: 'los_que_no_vuelven', label: 'Los que no vuelven' },
+  { id: 'compraron_una_vez_reciente', label: 'Compraron una vez hace poco' },
   { id: 'recurrentes', label: 'Recurrentes' },
   { id: 'vip', label: 'VIP' },
 ];

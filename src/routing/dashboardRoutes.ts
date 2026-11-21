@@ -16,7 +16,6 @@ export type ProductsSubTab = 'mis-productos' | 'catalogo-visual';
 export type ChatbotSubTab = 'inbox' | 'canal-whatsapp';
 export type ChatbotInboxFilter = 'all' | 'unattended' | 'sales';
 export type ReportsSection = 'principales';
-export type CampaignsSubTab = 'campanas' | 'plantillas';
 export type PromotionsStatusTab = 'todas' | 'activas' | 'programadas' | 'pausadas';
 export type IntegrationsCategorySlug =
   | 'todas'
@@ -64,8 +63,6 @@ export interface DashboardRouteState {
   ordersBoardTab?: OrderBoardTab;
   businessConfigTab?: BusinessConfigTabId;
   reportsSection?: ReportsSection;
-  campaignsTab?: CampaignsSubTab;
-  campaignsAction?: 'new-campaign' | 'new-template' | null;
   promoFilter?: PromotionsStatusTab;
   promoAction?: 'new' | 'edit' | null;
   promoId?: string | null;
@@ -82,7 +79,6 @@ const VALID_MAIN_TABS = new Set<MainTab>([
   'productos',
   'promociones',
   'contactos',
-  'campanas',
   'mi-web',
   'planes',
   'reportes',
@@ -313,9 +309,6 @@ export const DASHBOARD_ROUTE_TABLE: Record<MainTab, TabRouteMeta> = {
   contactos: {
     title: 'Contactos',
   },
-  campanas: {
-    title: 'Campañas',
-  },
   'mi-web': {
     title: 'Mi web',
   },
@@ -451,18 +444,6 @@ export function pathFromState(state: DashboardRouteState): string {
         return `${DASHBOARD_BASE}/vendedor/${sellerSlug}`;
       }
       return `${DASHBOARD_BASE}/vendedor/tu-negocio`;
-    }
-
-    case 'campanas': {
-      if (state.campaignsTab === 'plantillas') {
-        return state.campaignsAction === 'new-template'
-          ? `${DASHBOARD_BASE}/campanas/plantillas/nueva`
-          : `${DASHBOARD_BASE}/campanas/plantillas`;
-      }
-      if (state.campaignsAction === 'new-campaign') {
-        return `${DASHBOARD_BASE}/campanas/nueva`;
-      }
-      return `${DASHBOARD_BASE}/campanas`;
     }
 
     case 'mi-web': {
@@ -718,24 +699,6 @@ export function stateFromPath(pathname: string): DashboardRouteState | null {
       return null;
     }
 
-    case 'campanas': {
-      if (!seg1) {
-        return { tab: 'campanas', campaignsTab: 'campanas', campaignsAction: null };
-      }
-      if (seg1 === 'nueva' && !seg2) {
-        return { tab: 'campanas', campaignsTab: 'campanas', campaignsAction: 'new-campaign' };
-      }
-      if (seg1 === 'plantillas') {
-        if (!seg2) {
-          return { tab: 'campanas', campaignsTab: 'plantillas', campaignsAction: null };
-        }
-        if (seg2 === 'nueva') {
-          return { tab: 'campanas', campaignsTab: 'plantillas', campaignsAction: 'new-template' };
-        }
-      }
-      return null;
-    }
-
     case 'mi-web': {
       if (!seg1) {
         return { tab: 'mi-web', miWebRail: 'diseno', miWebDrill: null };
@@ -889,9 +852,6 @@ export function isTabAllowedByTeamModules(
   tab: MainTab,
   teamModules: TeamModulesConfig
 ): boolean {
-  if (tab === 'campanas' && teamModules.showCampaignsModule === false) {
-    return false;
-  }
   if (tab === 'mi-web' && teamModules.showMiWebModule === false) {
     return false;
   }
@@ -922,12 +882,6 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
     if (state.chatbotFilter === 'unattended') return 'No atendidas · Conversaciones · Lidini';
     if (state.chatbotFilter === 'sales') return 'Ventas · Conversaciones · Lidini';
     return 'Conversaciones · Lidini';
-  }
-  if (state.tab === 'campanas') {
-    if (state.campaignsAction === 'new-campaign') return 'Nueva campaña · Lidini';
-    if (state.campaignsAction === 'new-template') return 'Nueva plantilla · Lidini';
-    if (state.campaignsTab === 'plantillas') return 'Plantillas · Campañas · Lidini';
-    return 'Campañas · Lidini';
   }
   if (state.tab === 'promociones') {
     if (state.promoAction === 'new') return 'Nueva promoción · Lidini';

@@ -76,7 +76,6 @@ model Store {
   websiteUrl                 String                      @default("")
   lastPublishedAt            DateTime?                   @db.Timestamptz(6)
   currency                   String                      @default("PEN")
-  showCampaignsModule        Boolean                     @default(true)
   showMiWebModule            Boolean                     @default(true)
   moduleMayoristas           Boolean                     @default(false)
   moduleAsesores             Boolean                     @default(false)
@@ -118,9 +117,6 @@ model Store {
   aiActionLogs               AiActionLog[]
   contactCustomFields        ContactCustomField[]
   contactSegments            ContactSegment[]
-  campaigns                  Campaign[]
-  campaignTemplates          CampaignTemplate[]
-  campaignCustomColumns      CampaignCustomColumn[]
   customerEvents             StoreCustomerEvent[]
   pushSubscriptions          PushSubscription[]
   members                    StoreMember[]
@@ -410,7 +406,6 @@ model StoreCustomer {
   tags                StoreCustomerTag[]
   events              StoreCustomerEvent[]
   fieldValues         StoreCustomerFieldValue[]
-  campaignRecipients  CampaignRecipient[]
 
   @@index([storeId, name])
   @@index([storeId, phone])
@@ -497,7 +492,6 @@ model ContactSegment {
   updatedAt     DateTime              @default(now()) @updatedAt
   store         Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
   groups        ContactSegmentGroup[]
-  campaigns     Campaign[]
 
   @@unique([storeId, name])
   @@index([storeId, createdAt])
@@ -1294,170 +1288,6 @@ model StoreManualPaymentMethod {
   @@index([storeId, sortOrder])
   @@index([paymentConfigId, sortOrder])
   @@map("store_manual_payment_methods")
-}
-
-enum CampaignType {
-  envio
-  automatizacion
-}
-
-enum CampaignStatus {
-  activo
-  apagado
-  borrador
-  programado
-  enviado
-}
-
-enum CampaignTemplateStatus {
-  borrador
-  pendiente
-  aprobada
-  rechazada
-  no_enviada
-}
-
-enum CampaignTemplateCategory {
-  marketing
-  utilidad
-}
-
-enum CampaignRecipientStatus {
-  pendiente
-  enviado
-  fallido
-  omitido
-}
-
-/// TENANT: Plantillas oficiales de WhatsApp/Meta creadas o sincronizadas por la tienda.
-model CampaignTemplate {
-  id           String                     @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId      String
-  presetKey    String?
-  name         String
-  metaName     String
-  status       CampaignTemplateStatus     @default(borrador)
-  statusReason String?
-  category     CampaignTemplateCategory   @default(marketing)
-  language     String                     @default("es")
-  quality      String?
-  headerType   String                     @default("none")
-  headerText   String                     @default("")
-  bodyText     String                     @default("")
-  footerText   String                     @default("")
-  createdAt    DateTime                   @default(now())
-  updatedAt    DateTime                   @default(now()) @updatedAt
-  store        Store                      @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  buttons      CampaignTemplateButton[]
-  variables    CampaignTemplateVariable[]
-  campaigns    Campaign[]
-
-  @@index([storeId, createdAt])
-  @@index([storeId, metaName])
-  @@map("campaign_templates")
-}
-
-/// TENANT (vía CampaignTemplate): Botones normalizados de cada plantilla de WhatsApp/Meta.
-model CampaignTemplateButton {
-  id           String           @id @default(dbgenerated("(gen_random_uuid())::text"))
-  templateId   String
-  buttonType   String           @default("quick_reply")
-  text         String           @default("")
-  url          String?
-  phoneNumber  String?
-  exampleValue String?
-  sortOrder    Int              @default(0)
-  template     CampaignTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
-
-  @@index([templateId, sortOrder])
-  @@map("campaign_template_buttons")
-}
-
-/// TENANT (vía CampaignTemplate): Mapeo normalizado de variables {{...}} por plantilla.
-model CampaignTemplateVariable {
-  id             String           @id @default(dbgenerated("(gen_random_uuid())::text"))
-  templateId     String
-  varKey         String
-  source         String           @default("external_api")
-  fallbackAction String           @default("use_fallback")
-  fallbackValue  String           @default("")
-  sampleValue    String           @default("")
-  sortOrder      Int              @default(0)
-  template       CampaignTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
-
-  @@unique([templateId, varKey])
-  @@index([templateId, sortOrder])
-  @@map("campaign_template_variables")
-}
-
-/// TENANT: Campañas de envío masivo y automatizaciones.
-model Campaign {
-  id                String              @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId           String
-  name              String
-  type              CampaignType        @default(envio)
-  triggerKey        String?
-  status            CampaignStatus      @default(borrador)
-  whenLabel         String              @default("Envío manual")
-  segmentId         String?
-  builtinSegmentKey String?
-  templateId        String?
-  customMessage     String?
-  configJson        Json                @default("{}")
-  recipientCount    Int                 @default(0)
-  sentCount         Int                 @default(0)
-  failedCount       Int                 @default(0)
-  scheduledAt       DateTime?
-  sentAt            DateTime?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @default(now()) @updatedAt
-  store             Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  segment           ContactSegment?     @relation(fields: [segmentId], references: [id], onDelete: SetNull)
-  template          CampaignTemplate?   @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  recipients        CampaignRecipient[]
-
-  @@index([storeId, type])
-  @@index([storeId, status])
-  @@index([storeId, createdAt])
-  @@index([segmentId])
-  @@index([templateId])
-  @@map("campaigns")
-}
-
-/// TENANT (vía Campaign): Registro por destinatario de envíos y automatizaciones.
-model CampaignRecipient {
-  id           String                  @id @default(dbgenerated("(gen_random_uuid())::text"))
-  campaignId   String
-  customerId   String?
-  phone        String
-  customerName String                  @default("")
-  status       CampaignRecipientStatus @default(pendiente)
-  errorMessage String?
-  sentAt       DateTime?
-  createdAt    DateTime                @default(now())
-  campaign     Campaign                @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  customer     StoreCustomer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
-
-  @@index([campaignId, status])
-  @@index([customerId])
-  @@map("campaign_recipients")
-}
-
-/// TENANT: Columnas personalizadas visibles en tablas de Campañas y Plantillas.
-model CampaignCustomColumn {
-  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId    String
-  tableScope String   @default("campaigns")
-  key        String
-  label      String
-  isVisible  Boolean  @default(true)
-  sortOrder  Int      @default(0)
-  createdAt  DateTime @default(now())
-  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@unique([storeId, tableScope, key])
-  @@index([storeId, tableScope, sortOrder])
-  @@map("campaign_custom_columns")
 }
 
 /// TENANT: Configuración del Agente IA del Chatbot (borrador y snapshot publicado).

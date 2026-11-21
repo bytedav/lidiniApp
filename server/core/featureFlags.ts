@@ -15,7 +15,6 @@ export interface StorePlanSnapshot {
   planFeatures: string[];
   storeToggles: {
     sellerActive: boolean;
-    showCampaignsModule: boolean;
     showMiWebModule: boolean;
   };
   saasFlags: Record<string, boolean>;
@@ -34,13 +33,11 @@ export interface StoreFeatureFlagsResult {
 
 const DEFAULT_STORE_TOGGLES = {
   sellerActive: true,
-  showCampaignsModule: true,
   showMiWebModule: true,
 };
 
 const STORE_TOGGLE_TO_MODULE: Record<string, keyof StorePlanSnapshot['storeToggles']> = {
   chatbot: 'sellerActive',
-  campaigns: 'showCampaignsModule',
   mi_web: 'showMiWebModule',
 };
 
@@ -152,7 +149,6 @@ export async function resolveStorePlanSnapshot(
     prisma.store.findUnique({
       where: { id: storeId },
       select: {
-        showCampaignsModule: true,
         showMiWebModule: true,
       },
     }),
@@ -223,7 +219,6 @@ export async function resolveStorePlanSnapshot(
     planFeatures: resolvedFeatures,
     storeToggles: {
       sellerActive: chatbotCfg?.sellerActive ?? DEFAULT_STORE_TOGGLES.sellerActive,
-      showCampaignsModule: storeFlags?.showCampaignsModule ?? DEFAULT_STORE_TOGGLES.showCampaignsModule,
       showMiWebModule: storeFlags?.showMiWebModule ?? DEFAULT_STORE_TOGGLES.showMiWebModule,
     },
     saasFlags: extractSaasModuleFlags(saasCfg),

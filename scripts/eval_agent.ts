@@ -97,7 +97,6 @@ function createStatefulAgentMockPrisma() {
     },
     store: {
       findUnique: async () => ({
-        showCampaignsModule: true,
         showMiWebModule: true,
       }),
       update: async () => ({}),

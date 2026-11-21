@@ -80,7 +80,6 @@ import {
   adminPathFromTab,
   adminTabFromPath,
   buildLoginWithNextUrl,
-  CampaignsSubTab,
   ChatbotInboxFilter,
   DashboardRouteState,
   DEFAULT_DASHBOARD_PATH,
@@ -109,7 +108,6 @@ import { ReportsView } from './views/ReportsView';
 import { SettingsView } from './views/SettingsView';
 import { PromoteView } from './views/PromoteView';
 import { ChatbotView } from './views/ChatbotView';
-import { CampaignsView } from './views/CampaignsView';
 import { MiWebView } from './views/MiWebView';
 import { IntegrationsView } from './views/IntegrationsView';
 import { CatalogoVisualView } from './views/ExtraChannelsAndCatalogView';
@@ -119,7 +117,7 @@ import { WelcomeView } from './views/WelcomeView';
 import { AuthResultView, AuthResultKind } from './views/AuthResultView';
 import { OrderTrackingView } from './views/OrderTrackingView';
 import { fetchSaasConfig } from './services/saasPublicService';
-import { fetchTeamModulesApi, updateTeamModulesApi } from './services/campaignService';
+import { fetchTeamModulesApi, updateTeamModulesApi } from './services/storeService';
 import { fetchAgentConfigApi } from './services/chatbotService';
 import { TestSellerMayaWidget } from './components/TestSellerMayaWidget';
 import {
@@ -186,8 +184,6 @@ export default function App() {
   const [chatbotFilter, setChatbotFilter] = useState<ChatbotInboxFilter>('all');
   const [ordersView, setOrdersView] = useState<'table' | 'board'>('table');
   const [ordersBoardTab, setOrdersBoardTab] = useState<OrderBoardTab>('por-confirmar');
-  const [campaignsTab, setCampaignsTab] = useState<CampaignsSubTab>('campanas');
-  const [campaignsAction, setCampaignsAction] = useState<'new-campaign' | 'new-template' | null>(null);
   const [promoFilter, setPromoFilter] = useState<PromotionsStatusTab>('todas');
   const [promoAction, setPromoAction] = useState<'new' | 'edit' | null>(null);
   const [promoId, setPromoId] = useState<string | null>(null);
@@ -202,13 +198,8 @@ export default function App() {
   const [hideMobileBottomNav, setHideMobileBottomNav] = useState<boolean>(false);
   const [teamModules, setTeamModules] = useState<TeamModulesConfig>({
     sellerActive: true,
-    showCampaignsModule: true,
     showMiWebModule: true,
   });
-  const [campaignQuickAction, setCampaignQuickAction] = useState<{
-    kind: 'new_campaign' | 'new_automation' | 'sync_meta' | null;
-    tick: number;
-  }>({ kind: null, tick: 0 });
 
   const currentCanonicalUrlRef = useRef<string>(DEFAULT_DASHBOARD_PATH);
   const screenRef = useRef<AppScreen>(screen);
@@ -239,8 +230,6 @@ export default function App() {
     ordersTab: ordersInitialTab,
     ordersBoardTab,
     businessConfigTab,
-    campaignsTab,
-    campaignsAction,
     promoFilter,
     promoAction,
     promoId,
@@ -286,12 +275,6 @@ export default function App() {
       setOrdersView(nextState.ordersView === 'board' ? 'board' : 'table');
       setOrdersInitialTab(nextState.ordersTab || 'por-confirmar');
       setOrdersBoardTab(nextState.ordersBoardTab || 'por-confirmar');
-    }
-    if (safeTab === 'campanas') {
-      setCampaignsTab(nextState.campaignsTab || 'campanas');
-      setCampaignsAction(nextState.campaignsAction ?? null);
-    } else {
-      setCampaignsAction(null);
     }
     if (safeTab === 'promociones') {
       setPromoFilter(nextState.promoFilter || 'todas');
@@ -431,7 +414,6 @@ export default function App() {
     setSettings({ ...initialSettings });
     setTeamModules({
       sellerActive: true,
-      showCampaignsModule: true,
       showMiWebModule: true,
     });
   };
@@ -484,7 +466,6 @@ export default function App() {
     if (!targetSlug) return;
     const backendPatch: Partial<TeamModulesConfig> = {};
     if (patch.sellerActive !== undefined) backendPatch.sellerActive = patch.sellerActive;
-    if (patch.showCampaignsModule !== undefined) backendPatch.showCampaignsModule = patch.showCampaignsModule;
     if (patch.showMiWebModule !== undefined) backendPatch.showMiWebModule = patch.showMiWebModule;
     if (Object.keys(backendPatch).length === 0) return;
 
@@ -1414,9 +1395,6 @@ export default function App() {
     if (tab === 'reportes') {
       return { tab: 'reportes', reportsSection: 'principales' };
     }
-    if (tab === 'campanas') {
-      return { tab: 'campanas', campaignsTab, campaignsAction: null };
-    }
     if (tab === 'promociones') {
       return { tab: 'promociones', promoFilter, promoAction: null, promoId: null };
     }
@@ -1849,9 +1827,6 @@ export default function App() {
           onOpenFeedback={() => setIsFeedbackModalOpen(true)}
           teamModules={teamModules}
           onUpdateTeamModules={handleUpdateTeamModules}
-          onTriggerQuickAction={(kind) =>
-            setCampaignQuickAction((prev) => ({ kind, tick: prev.tick + 1 }))
-          }
           banner={
             isStorePlanDeactivated ? (
               <div role="alert" className="mx-4 sm:mx-6 lg:mx-8 mt-3 rounded-2xl border border-[#e55663]/30 bg-white px-4 sm:px-5 py-3 shadow-2xs shrink-0">
@@ -2320,35 +2295,6 @@ export default function App() {
                 onBackToHome={() => handleNavigateToTab('inicio')}
                 onNavigateToSettings={(subTab) => handleNavigateToTab('configuracion', subTab)}
                 onOpenHelp={() => setIsHelpModalOpen(true)}
-              />
-            )}
-            {activeTab === 'campanas' && (
-              <CampaignsView
-                settings={settings}
-                subTab={campaignsTab}
-                onSubTabChange={(st) =>
-                  navigateDashboardRoute({
-                    tab: 'campanas',
-                    campaignsTab: st,
-                    campaignsAction: null,
-                  })
-                }
-                routeAction={campaignsAction}
-                onRouteActionChange={(act) =>
-                  navigateDashboardRoute({
-                    tab: 'campanas',
-                    campaignsTab:
-                      act === 'new-template'
-                        ? 'plantillas'
-                        : act === 'new-campaign'
-                          ? 'campanas'
-                          : campaignsTab,
-                    campaignsAction: act,
-                  })
-                }
-                externalAction={campaignQuickAction}
-                onNavigateToWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
-                onTeamModulesSync={(tm) => setTeamModules(tm)}
               />
             )}
           </main>

@@ -2,11 +2,6 @@ import {
   BalanceTransactionStatus,
   BalanceTransactionType,
   BillingCycle,
-  CampaignRecipientStatus,
-  CampaignStatus,
-  CampaignTemplateCategory,
-  CampaignTemplateStatus,
-  CampaignType,
   ChatbotChannel,
   ChatbotConnectionStatus,
   ChatbotConversationMode,
@@ -83,7 +78,6 @@ async function main() {
         cajaAskEmail: true,
         cajaAskNote: true,
         targetAudience: 'Emprendedores y compradores digitales en todo el Perú',
-        showCampaignsModule: true,
         showMiWebModule: true,
         balance: 185.5,
       },
@@ -1355,154 +1349,7 @@ async function main() {
     }
   }
 
-  // 10. Campañas y Plantillas Meta/WhatsApp
-  const tplAprobada = await prisma.campaignTemplate.upsert({
-    where: { id: 'seed_ctpl_promo_vip' },
-    update: {
-      name: 'Oferta Exclusiva VIP',
-      metaName: 'oferta_exclusiva_vip',
-      status: CampaignTemplateStatus.aprobada,
-      category: CampaignTemplateCategory.marketing,
-      quality: 'Alta',
-      headerType: 'text',
-      headerText: 'Hola {{1}}, tenemos un beneficio VIP',
-      bodyText: 'Por ser parte de LIDINI tienes 15% de descuento usando el código {{2}} hasta fin de mes.',
-      footerText: 'Responde SALIR para dejar de recibir avisos',
-    },
-    create: {
-      id: 'seed_ctpl_promo_vip',
-      storeId: STORE_ID,
-      name: 'Oferta Exclusiva VIP',
-      metaName: 'oferta_exclusiva_vip',
-      status: CampaignTemplateStatus.aprobada,
-      category: CampaignTemplateCategory.marketing,
-      quality: 'Alta',
-      headerType: 'text',
-      headerText: 'Hola {{1}}, tenemos un beneficio VIP',
-      bodyText: 'Por ser parte de LIDINI tienes 15% de descuento usando el código {{2}} hasta fin de mes.',
-      footerText: 'Responde SALIR para dejar de recibir avisos',
-      buttons: {
-        create: [{ id: 'seed_cbtn_1', buttonType: 'url', text: 'Ver catálogo', url: 'https://lidini.pe', sortOrder: 0 }],
-      },
-      variables: {
-        create: [
-          { id: 'seed_cvar_1', varKey: '1', source: 'contact_name', fallbackValue: 'cliente', sampleValue: 'Lucía', sortOrder: 0 },
-          { id: 'seed_cvar_2', varKey: '2', source: 'manual', fallbackValue: 'TECH15', sampleValue: 'TECH15', sortOrder: 1 },
-        ],
-      },
-    },
-  });
-
-  await prisma.campaignTemplate.upsert({
-    where: { id: 'seed_ctpl_pendiente' },
-    update: {
-      name: 'Recordatorio Carrito Abandonado',
-      metaName: 'recordatorio_carrito_v2',
-      status: CampaignTemplateStatus.pendiente,
-      category: CampaignTemplateCategory.utilidad,
-    },
-    create: {
-      id: 'seed_ctpl_pendiente',
-      storeId: STORE_ID,
-      name: 'Recordatorio Carrito Abandonado',
-      metaName: 'recordatorio_carrito_v2',
-      status: CampaignTemplateStatus.pendiente,
-      category: CampaignTemplateCategory.utilidad,
-      headerType: 'none',
-      bodyText: 'Hola {{1}}, guardamos tus productos en LIDINI. Completa tu pedido cuando estés listo.',
-    },
-  });
-
-  await prisma.campaignTemplate.upsert({
-    where: { id: 'seed_ctpl_borrador' },
-    update: { status: CampaignTemplateStatus.borrador },
-    create: {
-      id: 'seed_ctpl_borrador',
-      storeId: STORE_ID,
-      name: 'Lanzamiento Nuevo Lote (Borrador)',
-      metaName: 'lanzamiento_nuevo_lote',
-      status: CampaignTemplateStatus.borrador,
-      category: CampaignTemplateCategory.marketing,
-      bodyText: 'Muy pronto llegan nuevos gadgets a LIDINI.',
-    },
-  });
-
-  const campEnviada = await prisma.campaign.upsert({
-    where: { id: 'seed_camp_envio_vip' },
-    update: {
-      name: 'Lanzamiento Semana Tech VIP',
-      type: CampaignType.envio,
-      status: CampaignStatus.enviado,
-      whenLabel: 'Enviado hace 3 días',
-      segmentId: segVip.id,
-      templateId: tplAprobada.id,
-      recipientCount: 4,
-      sentCount: 2,
-      failedCount: 1,
-      sentAt: daysAgo(3),
-    },
-    create: {
-      id: 'seed_camp_envio_vip',
-      storeId: STORE_ID,
-      name: 'Lanzamiento Semana Tech VIP',
-      type: CampaignType.envio,
-      status: CampaignStatus.enviado,
-      whenLabel: 'Enviado hace 3 días',
-      segmentId: segVip.id,
-      templateId: tplAprobada.id,
-      recipientCount: 4,
-      sentCount: 2,
-      failedCount: 1,
-      sentAt: daysAgo(3),
-    },
-  });
-
-  await prisma.campaignRecipient.deleteMany({ where: { campaignId: campEnviada.id } });
-  await prisma.campaignRecipient.createMany({
-    data: [
-      { id: 'seed_cr_1', campaignId: campEnviada.id, customerId: 'seed_cust_lucia', phone: '51987111222', customerName: 'Lucía Fernández', status: CampaignRecipientStatus.enviado, sentAt: daysAgo(3) },
-      { id: 'seed_cr_2', campaignId: campEnviada.id, customerId: 'seed_cust_mateo', phone: '51988222333', customerName: 'Mateo Quispe', status: CampaignRecipientStatus.enviado, sentAt: daysAgo(3) },
-      { id: 'seed_cr_3', campaignId: campEnviada.id, customerId: 'seed_cust_diego', phone: '51966444555', customerName: 'Diego Paredes', status: CampaignRecipientStatus.fallido, errorMessage: 'Número fuera de línea / ventana 24h' },
-      { id: 'seed_cr_4', campaignId: campEnviada.id, customerId: 'seed_cust_valeria', phone: '51955666777', customerName: 'Valeria Mendoza', status: CampaignRecipientStatus.omitido, errorMessage: 'Contacto dado de baja (opt-out)' },
-    ],
-  });
-
-  await prisma.campaign.upsert({
-    where: { id: 'seed_camp_programada' },
-    update: {
-      name: 'Recordatorio Recompra Mensual',
-      type: CampaignType.envio,
-      status: CampaignStatus.programado,
-      whenLabel: 'Programada para mañana',
-      builtinSegmentKey: 'vence_ciclo',
-      templateId: tplAprobada.id,
-      scheduledAt: daysAhead(1),
-    },
-    create: {
-      id: 'seed_camp_programada',
-      storeId: STORE_ID,
-      name: 'Recordatorio Recompra Mensual',
-      type: CampaignType.envio,
-      status: CampaignStatus.programado,
-      whenLabel: 'Programada para mañana',
-      builtinSegmentKey: 'vence_ciclo',
-      templateId: tplAprobada.id,
-      scheduledAt: daysAhead(1),
-    },
-  });
-
-  for (const col of [
-    { tableScope: 'campaigns', key: 'canal_origen', label: 'Canal', sortOrder: 0 },
-    { tableScope: 'templates', key: 'tasa_apertura', label: 'Apertura est.', sortOrder: 0 },
-  ]) {
-    await prisma.campaignCustomColumn.upsert({
-      where: { storeId_tableScope_key: { storeId: STORE_ID, tableScope: col.tableScope, key: col.key } },
-      update: { label: col.label, isVisible: true },
-      create: { storeId: STORE_ID, ...col, isVisible: true },
-    });
-  }
-
-  // 11. Visitas (últimos 14 días), Feedback y Novedad de tienda
+  // 10. Visitas (últimos 14 días), Feedback y Novedad de tienda
   for (let d = 0; d < 14; d++) {
     const countForDay = (d % 3) + 2;
     for (let i = 0; i < countForDay; i++) {

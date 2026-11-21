@@ -14,7 +14,8 @@ import {
   OrderHistoryEntry,
   StoreVisit,
   StoreCustomer,
-  CajaOrderFieldsConfig
+  CajaOrderFieldsConfig,
+  TeamModulesConfig
 } from '../types';
 import { 
   getStoreDataBySlug, 
@@ -946,7 +947,6 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     isDisabled: storeRow.isDisabled ?? false,
     disabledReason: storeRow.disabledReason ?? '',
     suspensionReason: storeRow.suspensionReason ?? null,
-    showCampaignsModule: storeRow.showCampaignsModule ?? true,
     showMiWebModule: storeRow.showMiWebModule ?? true,
     moduleMayoristas: Boolean(storeRow.moduleMayoristas),
     moduleAsesores: Boolean(storeRow.moduleAsesores),
@@ -4265,4 +4265,43 @@ export async function markStoreNewsSeenInBackend(
     return { success: false, error: err?.message || 'Error marcando novedades vistas' };
   }
 }
+
+export async function fetchTeamModulesApi(
+  storeSlug: string
+): Promise<{ success: boolean; teamModules?: TeamModulesConfig; error?: string }> {
+  try {
+    const resp = await fetchWithAuthRetry(
+      `/api/store/team-modules?storeSlug=${encodeURIComponent(storeSlug)}`,
+      { method: 'GET' }
+    );
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json?.success) {
+      return { success: false, error: json?.error || 'No se pudo cargar Tu equipo.' };
+    }
+    return { success: true, teamModules: json.teamModules };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de red' };
+  }
+}
+
+export async function updateTeamModulesApi(
+  storeSlug: string,
+  patch: Partial<TeamModulesConfig>
+): Promise<{ success: boolean; teamModules?: TeamModulesConfig; error?: string }> {
+  try {
+    const resp = await fetchWithAuthRetry('/api/store/team-modules', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeSlug, ...patch }),
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json?.success) {
+      return { success: false, error: json?.error || 'No se pudo actualizar Tu equipo.' };
+    }
+    return { success: true, teamModules: json.teamModules };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de red' };
+  }
+}
+
 

@@ -25,7 +25,6 @@ import {
   IoCloudUploadOutline,
   IoDownloadOutline,
   IoEllipsisHorizontal,
-  IoMegaphoneOutline,
   IoPersonAddOutline,
   IoPersonOutline,
   IoRefreshOutline,
@@ -537,7 +536,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     onOpenConversation?.(target);
   };
 
-  const handleQuickCampaign = (segmentId?: string) => {
+  const handleWriteToSegment = (segmentId?: string) => {
     const targetSeg = segmentId || selectedSegmentId;
     const subset = filterContactsBySegment(contacts, targetSeg, segments);
     const reachable = subset.filter(
@@ -1331,25 +1330,15 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               </div>
             </div>
 
-            {/* 2-Button Action Row */}
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleQuickCampaign('todos')}
-                className="flex items-center justify-center gap-2 px-3 py-3 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900 cursor-pointer"
-              >
-                <IoMegaphoneOutline className="w-4 h-4 text-slate-600 shrink-0" />
-                <span>Crear campaña</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setImportCsvOpen(true)}
-                className="flex items-center justify-center gap-2 px-3 py-3 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900 cursor-pointer"
-              >
-                <IoCloudUploadOutline className="w-4 h-4 text-slate-600 shrink-0" />
-                <span>Importar contactos</span>
-              </button>
-            </div>
+            {/* Primary Action Button */}
+            <button
+              type="button"
+              onClick={() => setImportCsvOpen(true)}
+              className="w-full flex items-center justify-center gap-2 px-3 py-3 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900 cursor-pointer"
+            >
+              <IoCloudUploadOutline className="w-4 h-4 text-slate-600 shrink-0" />
+              <span>Importar contactos</span>
+            </button>
 
             {/* CONTACTOS Grouped Segment List */}
             <div className="space-y-2 pt-1">
@@ -1423,7 +1412,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            handleQuickCampaign(item.id);
+                            handleWriteToSegment(item.id);
                           }}
                           className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tabular-nums cursor-pointer ${
                             reachableCount > 0

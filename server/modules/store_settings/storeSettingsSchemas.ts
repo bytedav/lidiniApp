@@ -27,6 +27,12 @@ export const markStoreNewsSeenRequestSchema = z.object({
   seenAt: z.string().optional().nullable(),
 });
 
+export const teamModulesPatchSchema = z.object({
+  storeSlug: z.string().trim().min(1, 'Faltan parámetros requeridos'),
+  sellerActive: z.boolean().optional(),
+  showMiWebModule: z.boolean().optional(),
+});
+
 export const storeSettingsGetSummaryToolArgsSchema = z.object({});
 
 export const storeSettingsUpdateProfileToolArgsSchema = z.object({

@@ -19,8 +19,7 @@ La aplicación corre sobre Express (`server.ts`, 3 900 líneas) + React 19 / Vit
    - `server/modules/index.ts:21-38`: `registerAllPlatformModules()` registra 12 módulos (invocado en `server.ts:3807`).
 2. **Backend Express (`server.ts` + routers por módulo)**:
    - `server.ts` (3 900 líneas): middleware de auth/tenant (`server.ts:496`), webhooks tempranos de chatbot (`145-146`), media R2/privada (`1746-1908`), `GET /api/app-version` (`2451`), `GET /api/rubros` (`2471`), `GET /api/store/:slug` (`2491`), `POST /api/store/settings` (`2525-2745`), auth `/api/auth/*` (`2843-3756`), y montaje de los routers modulares (`2459-2840` y `3759-3803`).
-   - Routers modulares activos en `server/modules/*`: `plans_billing`, `shipping_payments`, `caja`, `orders`, `reports`, `catalog`, `promotions`, `mi_web`, `admin_saas`, `crm`, `campaigns`.
-   - Re-exports de transición aún presentes en raíz de `server/`: `server/crmRouter.ts` (10 líneas) y `server/campaignsRouter.ts` (11 líneas).
+   - Routers modulares activos en `server/modules/*`: `plans_billing`, `shipping_payments`, `caja`, `orders`, `reports`, `catalog`, `promotions`, `mi_web`, `admin_saas`, `crm`, `store_settings`, `chatbot`, `auth`.
    - `server/chatbot/chatbotRouter.ts` (5 307 líneas, montado en `/api/chatbot` y `/api/admin/chatbot` en `server.ts:3781-3782`, más webhooks en `145-146`): aún concentra webhooks, evolución QR, SSE, inbox, media, reglas, creación paralela de pedidos y simulación IA.
    - `server/maintenanceAudit.ts` (2 168 líneas): auditoría y limpieza de R2 y huérfanos en BD.
 3. **Frontend SPA (`src/App.tsx` + `src/views/**` + `src/services/**`)**:
@@ -39,8 +38,7 @@ La aplicación corre sobre Express (`server.ts`, 3 900 líneas) + React 19 / Vit
 | 3 | Pedidos y Tracking (`orders`) | `server/modules/orders/` (`ordersRouter.ts:62-503`, `ordersService.ts`) | `orders/PedidosModule.tsx`, `OrderTrackingView.tsx` | `Order`, `OrderItem`, `OrderHistory` |
 | 4 | Caja / POS (`caja`) | `server/modules/caja/` (`cajaRouter.ts:41-172`, `cajaService.ts`) | `CajaView.tsx` | `Store` (`cajaAsk*`), `StoreCustomer`, `Order` |
 | 5 | CRM y Segmentos (`crm`) | `server/modules/crm/` (`crmRouter.ts:86-890`, `crmService.ts`) | `ContactsView.tsx`, `contacts/*` | `StoreCustomer`, `StoreCustomerTag`, `StoreCustomerEvent`, `ContactCustomField`, `StoreCustomerFieldValue`, `ContactSegment*`, `ChatbotTag` |
-| 6 | Campañas y Plantillas (`campaigns`) | `server/modules/campaigns/` (`campaignsRouter.ts`, `campaignsService.ts`) | `CampaignsView.tsx`, `campaigns/*` | `Campaign`, `CampaignRecipient`, `CampaignTemplate*`, `CampaignCustomColumn`, `ChatbotConfig` |
-| 7 | Chatbot, Inbox y Vendedor IA (`chatbot`) | `server/chatbot/chatbotRouter.ts` + `server/modules/chatbot/` + `server.ts:145-146` | `ChatbotView.tsx`, `chatbot/*`, `settings/Seller*`, `ExtraChannelsAndCatalogView.tsx` | `ChatbotConfig`, `ChatbotChannelConfig`, `ChatbotPauseRule`, `ChatbotTag`, `ChatbotConversation*`, `ChatbotMessage`, `ChatbotTemplate`, `ChatbotPaymentRequest`, `chatbot_agent_configs` *(fuera de Prisma)* |
+| 6 | Chatbot, Inbox y Vendedor IA (`chatbot`) | `server/chatbot/chatbotRouter.ts` + `server/modules/chatbot/` + `server.ts:145-146` | `ChatbotView.tsx`, `chatbot/*`, `settings/Seller*`, `ExtraChannelsAndCatalogView.tsx` | `ChatbotConfig`, `ChatbotChannelConfig`, `ChatbotPauseRule`, `ChatbotTag`, `ChatbotConversation*`, `ChatbotMessage`, `ChatbotTemplate`, `ChatbotPaymentRequest`, `chatbot_agent_configs` *(fuera de Prisma)* |
 | 8 | Comentarios IG / TikTok *(sin módulo backend)* | *(Sin backend)* | `ComentariosView.tsx` | *(Solo `localStorage` vía `workspaceConfigService.ts`)* |
 | 9 | Mi Web / Storefront (`mi_web`) | `server/modules/mi_web/` (`miWebRouter.ts:53-183`) + `server.ts:2491` | `MiWebView.tsx`, `miweb/*` | `Store` (`webBuilderDraft`/`Published`, tema), `Category`, `Product`, `DaySchedule`, `Shipping*`, `StorePaymentConfig` |
 | 10 | Envíos, Horarios y Pagos (`shipping_payments`) | `server/modules/shipping_payments/` (`shippingPaymentsRouter.ts:28-67`) + `server.ts:2525-2745` | `settings/EnviosYPlazosView.tsx`, `MetodosDePagoView.tsx`, `SettingsView.tsx` | `DaySchedule`, `TimeRange`, `ShippingZone*`, `ShippingDeliveryType`, `ShippingSchedulePromise`, `ShippingPickup*`, `StoreShippingIntegration`, `StorePaymentConfig`, `StoreManualPaymentMethod` |
@@ -132,24 +130,7 @@ La aplicación corre sobre Express (`server.ts`, 3 900 líneas) + React 19 / Vit
 - **Tablas que lee y escribe**: `store_customers`, `store_customer_tags`, `store_customer_events`, `contact_custom_fields`, `store_customer_field_values`, `contact_segments`, `contact_segment_groups`, `contact_segment_conditions`, `chatbot_tags`, lectura/sync de `chatbot_conversations`, lectura masiva de `orders`.
 - **Lógica mezclada / duplicada verificada**:
   - `buildEnrichedContactPayload` (`crmService.ts:314-450`) todavía escanea hasta **2 500 pedidos en cada `GET /api/contacts`** para recalcular en memoria `ordersCount`, `totalSpent`, `lastOrderAt`, productos favoritos y `nextRepurchaseAt`.
-  - `src/views/contacts/segmentEngine.ts` evalúa segmentos personalizados únicamente en cliente; el backend de campañas no comparte ese motor.
-  - `server/crmRouter.ts` (10 líneas) sigue existiendo como re-export de compatibilidad.
-
----
-
-### Módulo 6: Campañas y Plantillas Meta / WhatsApp (`campaigns`)
-
-- **Pantallas y servicios del front**: `src/views/CampaignsView.tsx`, `src/views/campaigns/TemplateStartModal.tsx`, `src/services/campaignService.ts` (313 líneas, incluye `fetchTeamModulesApi` y `updateTeamModulesApi`).
-- **Endpoints, servicios y tools**:
-  - Router (`server/modules/campaigns/campaignsRouter.ts`, montado en `/api/campaigns`): `GET /`, `GET /team-modules`, `PATCH /team-modules`, `POST/PATCH/DELETE /templates*`, `POST /templates/:id/submit-meta`, `POST /templates/sync-meta`, `POST/PATCH/DELETE /:id`, `POST /:id/send`, `POST/DELETE /columns*`.
-  - Servicios (`server/modules/campaigns/campaignsService.ts`, 1 122 líneas): `getCampaignsDashboardPayload` (`274`), `getTeamModulesState`/`updateTeamModulesState` (`348, 357`), CRUD de plantillas Meta (`402-779`), `sendCampaignNow` (`868`), `listCampaignsAndTemplatesForAgent` (`1042`), `createDraftCampaignForAgent` (`1073`), `toggleCampaignStatusForAgent` (`1094`).
-  - Tools (`server/modules/campaigns/index.ts:88-201`): `campaigns_list`, `campaigns_create_draft`, `campaigns_toggle_status`.
-- **Tablas que lee y escribe**: `campaigns`, `campaign_recipients`, `campaign_templates`, `campaign_template_buttons`, `campaign_template_variables`, `campaign_custom_columns`, `chatbot_configs` (banderas `sellerActive`, `showCampaignsModule`, `showMiWebModule` en `campaignsService.ts:342-398`), `store_customers`, `store_shipping_integrations`.
-- **Lógica mezclada / bugs verificados**:
-  - **Bug activo**: `sendCampaignNow` (`campaignsService.ts:914-929`) **ignora `campaign.segmentId`** y solo evalúa `builtinSegmentKey` (`todos`, `compraron_30d`, `frecuentes`, `sin_confirmar`), aunque la UI y `campaignsService.ts:797` guardan `segmentId`.
-  - `sendCampaignNow` (`campaignsService.ts:905-973`) ejecuta un loop síncrono secuencial sobre máximo 500 clientes en la petición HTTP.
-  - Los flags globales *"Tu equipo"* (`GET/PATCH /team-modules`) siguen acoplados al módulo `campaigns` y escritos en `chatbot_configs`.
-  - `server/campaignsRouter.ts` (11 líneas) persiste como re-export de compatibilidad.
+  - `src/views/contacts/segmentEngine.ts` evalúa segmentos personalizados en cliente.
 
 ---
 
@@ -238,7 +219,7 @@ La aplicación corre sobre Express (`server.ts`, 3 900 líneas) + React 19 / Vit
 - **Tablas**: Todas + `admin_audit_logs`, `saas_settings`, `business_categories`, `news`, `feedbacks`, `users`, `chatbot_payment_requests`.
 - **Bugs/deudas verificadas**:
   - `admin_delete_store()` en `prisma/migrations/20261208000000_drop_legacy_duplicates_and_normalize_sources/migration.sql:241` referencia `"dayScheduleId"` en `shipping_pickup_time_slots` cuando la columna real es `"pickupDayId"` (`schema.prisma:1275`).
-  - `maintenanceAudit.ts` sigue sin auditar las tablas nuevas (`chatbot_agent_configs`, `campaigns*`, `contact_segments*`, `shipping_*`, `store_payment_configs`, `promotion_products/categories`).
+  - `maintenanceAudit.ts` sigue sin auditar las tablas nuevas (`chatbot_agent_configs`, `contact_segments*`, `shipping_*`, `store_payment_configs`, `promotion_products/categories`).
   - `HomeView.tsx` persiste lectura de novedades (`lidini_news_seen_*`) solo en `localStorage`.
 
 ---
@@ -260,17 +241,16 @@ La aplicación corre sobre Express (`server.ts`, 3 900 líneas) + React 19 / Vit
 2. **Remanentes de Fase 3 antes de seguir**:
    - Extraer `POST /api/store/settings` (`server.ts:2525-2745`) a un servicio/router modular y dividir `server/chatbot/chatbotRouter.ts` (5 307 líneas) por responsabilidad (webhooks, evolución QR, inbox/SSE, media, config del agente).
    - Eliminar el bypass de creación de pedidos en `server/chatbot/chatbotRouter.ts:1988-2075` redirigiéndolo a `ordersService.createFullOrder`, y conectar `ordersService.ts:1045-1075` con un evaluador único de `PromotionService`.
-   - Retirar shims obsoletos (`server/crmRouter.ts`, `server/campaignsRouter.ts`) cuando no tengan consumidores.
 3. **Brecha principal para Fases 4–6**:
    - Normalizar en BD los hallazgos de `docs/AUDITORIA_DB.md` (sobre todo `chatbot_agent_configs`, bug `admin_delete_store`, unificación `StoreCustomer` vs `ChatbotConversation`, historial de precios/stock/acciones IA y secciones en `localStorage`).
-   - Implementar `server/agent/` para conectar las 33 `tools` ya declaradas en los 12 módulos de `server/modules/*/index.ts` con Gemini function calling, diferenciando estrictamente el modo **VENTAS** (cliente final) del modo **ADMINISTRACIÓN** (dueño autenticado con vista previa y confirmación).
+   - Implementar `server/agent/` para conectar las `tools` declaradas en los módulos de `server/modules/*/index.ts` con Gemini function calling, diferenciando estrictamente el modo **VENTAS** (cliente final) del modo **ADMINISTRACIÓN** (dueño autenticado con vista previa y confirmación).
 
 ---
 
 <!-- AUTO_GENERATED_MODULE_MAP_START -->
 ## 5. Registro Vivo Generado desde `moduleRegistry`
 
-> Generado automáticamente por `scripts/generate_platform_map.ts` (**15 módulos**, **39 tools**, **39/39 con schema Zod**, **18 mutantes**, **18 con confirmación obligatoria**). No editar manualmente entre los marcadores.
+> Generado automáticamente por `scripts/generate_platform_map.ts` (**14 módulos**, **36 tools**, **36/36 con schema Zod**, **16 mutantes**, **16 con confirmación obligatoria**). No editar manualmente entre los marcadores.
 
 | # | Key | Nombre | Versión | Plan | Feature Flag | Tools | Emite Eventos | Suscrito a Eventos |
 |---|---|---|---|---|---|---|---|---|
@@ -280,14 +260,13 @@ La aplicación corre sobre Express (`server.ts`, 3 900 líneas) + React 19 / Vit
 | 4 | `orders` | Pedidos y Flujo Comercial | `1.0.0` | Todos (`gratuito`+) | — | `orders_list`<br/>`orders_get_detail`<br/>`orders_update_status` *(confirm)* | `order.created`<br/>`order.status_changed`<br/>`contact.updated` | — |
 | 5 | `caja` | Caja / Punto de Venta (POS) | `1.0.0` | Todos (`gratuito`+) | — | `caja_get_settings`<br/>`caja_update_settings` *(confirm)*<br/>`caja_sales_summary` | `contact.updated` | — |
 | 6 | `crm` | CRM, Contactos y Segmentos | `1.0.0` | Todos (`gratuito`+) | — | `crm_search_contacts`<br/>`crm_update_contact` *(confirm)*<br/>`crm_list_segments_and_tags` | `contact.updated` | — |
-| 7 | `campaigns` | Campañas y Plantillas | `1.0.0` | Todos (`gratuito`+) | `showCampaignsModule` | `campaigns_list`<br/>`campaigns_create_draft` *(confirm)*<br/>`campaigns_toggle_status` *(confirm)* | `agent.config_changed` | — |
-| 8 | `mi_web` | Mi Web / Storefront | `1.0.0` | Todos (`gratuito`+) | `showMiWebModule` | `mi_web_get_status`<br/>`mi_web_update_settings` *(confirm)*<br/>`mi_web_toggle_category_visibility` *(confirm)* | — | — |
-| 9 | `shipping_payments` | Envíos, Horarios y Métodos de Pago | `1.0.0` | Todos (`gratuito`+) | — | `shipping_payments_get_summary`<br/>`shipping_toggle_zone` *(confirm)*<br/>`payments_toggle_manual_method` *(confirm)*<br/>`shipping_update_min_order` *(confirm)* | — | — |
-| 10 | `reports` | Reportes, Métricas y Visitas | `1.0.0` | Todos (`gratuito`+) | — | `reports_sales_and_visits_summary`<br/>`reports_top_selling_products` | — | — |
-| 11 | `plans_billing` | Planes, Suscripciones y Saldo | `1.0.0` | Todos (`gratuito`+) | — | `billing_get_plan_and_balance`<br/>`billing_sync_product_limits` *(confirm)* | — | — |
-| 12 | `chatbot` | Chatbot, Inbox y Vendedor IA | `1.0.0` | Todos (`gratuito`+) | `sellerActive` | `chatbot_get_status`<br/>`chatbot_toggle_seller_or_bot` *(confirm)*<br/>`chatbot_set_conversation_mode` *(confirm)*<br/>`chatbot_list_tags_and_templates` | `agent.config_changed`<br/>`order.created`<br/>`contact.updated` | `agent.config_changed`<br/>`product.price_changed`<br/>`product.stock_changed`<br/>`promotion.activated`<br/>`contact.updated`<br/>`order.status_changed` |
-| 13 | `admin_saas` | Portal Admin SaaS y Auditoría | `1.0.0` | Todos (`gratuito`+) | — | `admin_saas_get_metrics`<br/>`admin_saas_list_pending_recharges` | — | — |
-| 14 | `media_r2` | Almacenamiento R2 y Medios Privados | `1.0.0` | Todos (`gratuito`+) | — | `media_r2_status` | — | — |
-| 15 | `store_settings` | Configuración de Tienda, Rubros y Storefront | `1.0.0` | Todos (`gratuito`+) | — | `store_settings_get_summary`<br/>`store_settings_update_profile` *(confirm)* | — | `product.price_changed`<br/>`product.stock_changed`<br/>`promotion.activated`<br/>`agent.config_changed`<br/>`order.status_changed` |
+| 7 | `mi_web` | Mi Web / Storefront | `1.0.0` | Todos (`gratuito`+) | `showMiWebModule` | `mi_web_get_status`<br/>`mi_web_update_settings` *(confirm)*<br/>`mi_web_toggle_category_visibility` *(confirm)* | — | — |
+| 8 | `shipping_payments` | Envíos, Horarios y Métodos de Pago | `1.0.0` | Todos (`gratuito`+) | — | `shipping_payments_get_summary`<br/>`shipping_toggle_zone` *(confirm)*<br/>`payments_toggle_manual_method` *(confirm)*<br/>`shipping_update_min_order` *(confirm)* | — | — |
+| 9 | `reports` | Reportes, Métricas y Visitas | `1.0.0` | Todos (`gratuito`+) | — | `reports_sales_and_visits_summary`<br/>`reports_top_selling_products` | — | — |
+| 10 | `plans_billing` | Planes, Suscripciones y Saldo | `1.0.0` | Todos (`gratuito`+) | — | `billing_get_plan_and_balance`<br/>`billing_sync_product_limits` *(confirm)* | — | — |
+| 11 | `chatbot` | Chatbot, Inbox y Vendedor IA | `1.0.0` | Todos (`gratuito`+) | `sellerActive` | `chatbot_get_status`<br/>`chatbot_toggle_seller_or_bot` *(confirm)*<br/>`chatbot_set_conversation_mode` *(confirm)*<br/>`chatbot_list_tags` | `agent.config_changed`<br/>`order.created`<br/>`contact.updated` | `agent.config_changed`<br/>`product.price_changed`<br/>`product.stock_changed`<br/>`promotion.activated`<br/>`contact.updated`<br/>`order.status_changed` |
+| 12 | `admin_saas` | Portal Admin SaaS y Auditoría | `1.0.0` | Todos (`gratuito`+) | — | `admin_saas_get_metrics`<br/>`admin_saas_list_pending_recharges` | — | — |
+| 13 | `media_r2` | Almacenamiento R2 y Medios Privados | `1.0.0` | Todos (`gratuito`+) | — | `media_r2_status` | — | — |
+| 14 | `store_settings` | Configuración de Tienda, Rubros y Storefront | `1.0.0` | Todos (`gratuito`+) | — | `store_settings_get_summary`<br/>`store_settings_update_profile` *(confirm)* | — | `product.price_changed`<br/>`product.stock_changed`<br/>`promotion.activated`<br/>`agent.config_changed`<br/>`order.status_changed` |
 
 <!-- AUTO_GENERATED_MODULE_MAP_END -->

@@ -35,9 +35,6 @@ BEGIN
   INSERT INTO public.promotions (id, "storeId", name) VALUES
     ('promo-a', s_a, 'Promo A'), ('promo-b', s_b, 'Promo B');
 
-  INSERT INTO public.campaigns (id, "storeId", name) VALUES
-    ('camp-a', s_a, 'Camp A'), ('camp-b', s_b, 'Camp B');
-
   INSERT INTO public.shipping_zones (id, "storeId", name) VALUES
     ('ship-a', s_a, 'Lima'), ('ship-b', s_b, 'Cusco');
 
@@ -90,9 +87,6 @@ BEGIN
 
   SELECT count(*) INTO n FROM public.promotions WHERE "storeId" = s_b;
   RAISE NOTICE '% A no ve promotions de B (visibles: %)', CASE WHEN n = 0 THEN '✅' ELSE '❌' END, n;
-
-  SELECT count(*) INTO n FROM public.campaigns WHERE "storeId" = s_b;
-  RAISE NOTICE '% A no ve campaigns de B (visibles: %)', CASE WHEN n = 0 THEN '✅' ELSE '❌' END, n;
 
   SELECT count(*) INTO n FROM public.shipping_zones WHERE "storeId" = s_b;
   RAISE NOTICE '% A no ve shipping_zones de B (visibles: %)', CASE WHEN n = 0 THEN '✅' ELSE '❌' END, n;
