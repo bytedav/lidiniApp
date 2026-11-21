@@ -1365,7 +1365,8 @@ function evaluateEdgeRules(
   message: string
 ): { summary: string; satisfied: boolean | null } {
   const sRules = Array.isArray(edge.structuredRules) ? edge.structuredRules : [];
-  if (sRules.length === 0) {
+  const autoRules = Array.isArray(edge.autoSkipRules) ? edge.autoSkipRules : [];
+  if (sRules.length === 0 && autoRules.length === 0) {
     return { summary: '', satisfied: null };
   }
   const msgNorm = normStr(message);
@@ -1404,9 +1405,45 @@ function evaluateEdgeRules(
       );
     }
   }
+
+  if (autoRules.length > 0) {
+    const sourceNode = (ctx.agentConfig?.flows?.nodes || []).find(
+      (n) => n.id === (edge.source || edge.from)
+    );
+    const requiredSlots = (sourceNode?.dataSlots || []).filter((s: any) => s?.required);
+    const collected = state.collectedData || {};
+    const autoResults = autoRules.map((ar) => {
+      if (ar.kind === 'required_fields_filled') {
+        const filled =
+          requiredSlots.length === 0 ||
+          requiredSlots.every((rs: any) =>
+            Boolean(
+              Object.entries(collected).find(
+                ([k, v]) => normStr(k) === normStr(rs.name) && String(v || '').trim()
+              )
+            )
+          );
+        formatted.push(`Campos requeridos llenados [${filled ? 'CUMPLIDA' : 'PENDIENTE'}]`);
+        return filled;
+      }
+      if (ar.kind === 'tools_used' && Array.isArray(ar.tools) && ar.tools.length > 0) {
+        const toolLabel = ar.tools.join(', ');
+        formatted.push(`Herramientas (${toolLabel}) [EVALUAR]`);
+        return null;
+      }
+      return null;
+    });
+    const evalBools = autoResults.filter((v): v is boolean => typeof v === 'boolean');
+    if (evalBools.length > 0) {
+      const autoPass =
+        edge.autoSkipMatch === 'any' ? evalBools.some(Boolean) : evalBools.every(Boolean);
+      if (!autoPass) allPassed = false;
+    }
+  }
+
   return {
     summary: formatted.join('; '),
-    satisfied: allPassed,
+    satisfied: sRules.length > 0 ? allPassed : null,
   };
 }
 
@@ -1565,7 +1602,7 @@ async function classifyWithAi(
   const formatNodeSummary = (node: NonNullable<typeof activeNodes>[number]): string => {
     const nodeKind = node.uiKind || node.kind;
     const parts = [
-      `- Nodo "${node.title}" (id="${node.id}", tipo=${nodeKind}, desdeCualquierMomento=${Boolean(node.accessibleFromAnywhere)}${node.sendMode ? `, modoEnvio=${node.sendMode}` : ''})`,
+      `- Nodo "${node.title}" (id="${node.id}", tipo=${nodeKind}, desdeCualquierMomento=${Boolean(node.accessibleFromAnywhere)}${node.accessibleCondition ? ` ["${node.accessibleCondition}"]` : ''}${node.sendMode ? `, modoEnvio=${node.sendMode}` : ''})`,
     ];
     if (node.prompt) parts.push(`Prompt: ${node.prompt}`);
     if (node.stepsInstructions) {
@@ -1574,10 +1611,42 @@ async function classifyWithAi(
     if (node.additionalInstructions) {
       parts.push(`Reglas adicionales: ${node.additionalInstructions}`);
     }
+    if (node.greetingSendMode) {
+      parts.push(`Modo de saludo: ${node.greetingSendMode}`);
+    }
+    if (node.productPresentation) {
+      const pp = node.productPresentation;
+      parts.push(
+        `Presentación productos: modo=${pp.presentationMode || 'detalle'}, textoFoto=${pp.photoCaptionMode || 'nombre_precio'}, maxFotos=${pp.maxPhotos ?? 5}`
+      );
+    }
+    if (Array.isArray(node.autoRules) && node.autoRules.length > 0) {
+      const rDescs = node.autoRules.map((ar) => {
+        if (ar.action === 'send_product' && ar.productId) {
+          const pName = ctx.products.find((p) => p.id === ar.productId)?.name || ar.productId;
+          return `Cuando "${ar.when}" -> Enviar producto "${pName}" (id=${ar.productId})`;
+        }
+        if (ar.action === 'send_category' && ar.categoryName) {
+          return `Cuando "${ar.when}" -> Enviar categoría "${ar.categoryName}"`;
+        }
+        return `Cuando "${ar.when}" -> ${ar.customInstruction || ar.action}`;
+      });
+      parts.push(`Reglas automáticas del nodo: ${rDescs.join(' ; ')}`);
+    }
+    if (Array.isArray(node.checkoutVariations) && node.checkoutVariations.length > 0) {
+      const activeVar =
+        node.checkoutVariations.find((v) => v.id === node.activeCheckoutVariationId) ||
+        node.checkoutVariations[0];
+      if (activeVar?.responseExample?.trim()) {
+        parts.push(`Ejemplo de respuesta checkout: "${activeVar.responseExample.trim()}"`);
+      }
+    }
     if (Array.isArray(node.messages) && node.messages.length > 0) {
       const cleanMsgs = node.messages.map((m) => String(m || '').trim()).filter(Boolean);
       if (cleanMsgs.length > 0) {
-        parts.push(`Mensajes guía del nodo (adáptalos al tono y contexto): ${cleanMsgs.map((m) => `"${m}"`).join(' | ')}`);
+        parts.push(
+          `Mensajes guía del nodo (${node.greetingSendMode === 'exact_and_reply' ? 'respeta el texto exacto y responde la pregunta' : 'adáptalos al tono y contexto'}): ${cleanMsgs.map((m) => `"${m}"`).join(' | ')}`
+        );
       }
     }
     const rawSlots =
@@ -1603,7 +1672,9 @@ async function classifyWithAi(
         parts.push(`Datos ya recopilados: ${filledSlots.join(', ')}`);
       }
       if (missingSlots.length > 0) {
-        parts.push(`Datos aún pendientes por pedir/extraer en extractedSlots: ${missingSlots.join(', ')}`);
+        parts.push(
+          `Datos aún pendientes (${node.askSlotsMode === 'todos_juntos' ? 'pedir todos juntos' : 'pedir uno por uno'}) para extraer en extractedSlots: ${missingSlots.join(', ')}`
+        );
       }
     }
     const mediaRefs = [
@@ -2650,6 +2721,18 @@ export async function runChatbotAiTurn(params: {
     state.step = state.items.length > 0 ? 'browsing' : 'menu';
     const nodeMeta = resolveFlowNodeMeta(ctx, [effectiveParsedActiveNodeId || 'saludo', 'saludo'], 'Saludo');
     state.activeNodeId = nodeMeta.activeNodeId;
+    const greetingNode = activeFlowNodes.find((nd) => nd.id === nodeMeta.activeNodeId);
+    let finalGreetingText = aiReply;
+    const exactConfiguredText = (greetingNode?.messages || []).map((m) => String(m || '').trim()).filter(Boolean).join('\n\n');
+    if (greetingNode?.greetingSendMode === 'exact_no_reply' && exactConfiguredText) {
+      finalGreetingText = exactConfiguredText;
+    } else if (greetingNode?.greetingSendMode === 'exact_and_reply' && exactConfiguredText) {
+      finalGreetingText = aiReply.trim() && !aiReply.includes(exactConfiguredText.slice(0, 20))
+        ? `${exactConfiguredText}\n\n${aiReply}`
+        : aiReply || exactConfiguredText;
+    } else if (!finalGreetingText.trim() && greetingNode?.greetingFallbackMessage?.trim()) {
+      finalGreetingText = greetingNode.greetingFallbackMessage.trim();
+    }
     const outboundMedia = buildTurnOutboundMedia({
       includeVisualCatalog: parsed.attachCatalogMedia === true,
       faqIds: parsed.matchedFaqIds,
@@ -2657,7 +2740,7 @@ export async function runChatbotAiTurn(params: {
       activeNodeId: nodeMeta.activeNodeId,
     });
     return {
-      replyText: aiReply,
+      replyText: finalGreetingText,
       nextState: state,
       ...nodeMeta,
       matchedSources: ['Personalidad', `Flujo: ${nodeMeta.activeNodeTitle}`],

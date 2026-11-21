@@ -46,14 +46,94 @@ export type FlowCanvasMode = 'copiloto' | 'chat' | 'flujo';
 
 export type FlowIconKind = 'sparkle' | 'bag' | 'flag' | 'handoff' | 'cart' | 'truck' | 'check' | 'close';
 
+export type GreetingSendMode = 'exact_no_reply' | 'exact_and_reply' | 'adapted';
+
+export interface GreetingMessageItem {
+  id: string;
+  kind: 'text' | 'link' | 'media' | 'audio';
+  text?: string;
+  url?: string;
+  name?: string;
+  mimeType?: string;
+  dataUrl?: string;
+  durationSec?: number;
+}
+
+export type StructuredDataSlotType =
+  | 'Texto'
+  | 'Número'
+  | 'Teléfono'
+  | 'Correo'
+  | 'Dirección'
+  | 'Producto'
+  | 'Fecha'
+  | 'Lista de opciones';
+
+export interface StructuredDataSlot {
+  id: string;
+  name: string;
+  type: StructuredDataSlotType;
+  required: boolean;
+  description: string;
+}
+
+export type AutoRuleAction = 'send_product' | 'send_category' | 'other';
+
+export interface AutoRuleItem {
+  id: string;
+  when: string;
+  action: AutoRuleAction;
+  productId?: string;
+  categoryName?: string;
+  customInstruction?: string;
+}
+
+export interface NodeMediaItem {
+  id: string;
+  name: string;
+  kind: 'image' | 'video' | 'audio' | 'pdf' | 'link';
+  mimeType?: string;
+  sizeLabel?: string;
+  dataUrl?: string;
+  url?: string;
+  durationSec?: number;
+}
+
+export interface ProductPresentationConfig {
+  presentationMode: 'detalle' | 'lista_resumida' | 'solo_texto' | 'sin_presentacion';
+  photoCaptionMode: 'nombre_precio' | 'solo_nombre' | 'sin_texto';
+  minPhotos: number;
+  maxPhotos: number;
+}
+
+export interface CheckoutVariationConfig {
+  id: string;
+  name: string;
+  isSystem?: boolean;
+  assignedDeliveryIds: string[];
+  onlinePaymentEnabled: boolean;
+  paymentTimeoutValue: number;
+  paymentTimeoutUnit: 'Minutos' | 'Horas' | 'Días';
+  orderSummaryTemplate: string;
+  responseExample: string;
+}
+
+export interface EdgeAutoSkipRule {
+  id: string;
+  kind: 'required_fields_filled' | 'tools_used';
+  tools?: string[];
+}
+
 export interface FlowNodeItem {
   id: string;
   kind: 'start' | 'greeting' | 'flow' | 'handoff';
+  presetKey?: string;
   title: string;
   subtitle: string;
   categoryBadge?: string;
   iconKind?: FlowIconKind;
   accessibleFromAnywhere?: boolean;
+  accessibleCondition?: string;
   prompt: string;
   stepsInstructions?: string;
   additionalInstructions?: string;
@@ -64,6 +144,17 @@ export interface FlowNodeItem {
   messages: string[];
   dataSlots: string[];
   mediaItems: string[];
+  greetingItems?: GreetingMessageItem[];
+  greetingSendMode?: GreetingSendMode;
+  greetingFallbackMessage?: string;
+  productPresentation?: ProductPresentationConfig;
+  structuredSlots?: StructuredDataSlot[];
+  askSlotsMode?: 'uno_por_uno' | 'todos_juntos';
+  autoRules?: AutoRuleItem[];
+  mediaAttachments?: NodeMediaItem[];
+  checkoutVariations?: CheckoutVariationConfig[];
+  activeCheckoutVariationId?: string;
+  orderCreationPosition?: { x: number; y: number };
 }
 
 export type FlowConditionType = 'ai_conversation' | 'all_instructions' | 'structured_conditions';
@@ -82,6 +173,8 @@ export interface FlowEdgeItem {
   condition: string;
   conditionType?: FlowConditionType;
   structuredRules?: FlowStructuredRule[];
+  autoSkipMatch?: 'all' | 'any';
+  autoSkipRules?: EdgeAutoSkipRule[];
 }
 
 export interface SellerFlowsConfig {
@@ -393,81 +486,92 @@ export const PREARMADO_FLOW_PRESETS: Array<{
   messages: string[];
   dataSlots: string[];
   defaultCondition: string;
+  productPresentation?: ProductPresentationConfig;
 }> = [
   {
-    key: 'confirmacion',
-    title: 'Confirmación',
-    subtitle: 'Flujo',
-    categoryBadge: 'Flujo',
-    iconKind: 'check',
-    accessibleFromAnywhere: false,
-    prompt: 'Resume productos, cantidades, monto total, método de pago y dirección para que el cliente confirme su pedido antes de cerrarlo.',
+    key: 'catalogo',
+    title: 'Catálogo',
+    subtitle: 'Catálogo',
+    categoryBadge: 'Catálogo',
+    iconKind: 'bag',
+    accessibleFromAnywhere: true,
+    prompt: 'Ayuda al cliente a encontrar y elegir productos\nEl cliente pregunta por productos, precios o catálogo',
     stepsInstructions:
-      '1. Repite brevemente los productos seleccionados y el total.\n2. Confirma el distrito o dirección de entrega.\n3. Solicita confirmación final para registrar el pedido.',
-    additionalInstructions: 'Si el cliente desea cambiar algo, vuelve amablemente al paso anterior sin perder el carrito.',
-    messages: ['Aquí tienes el resumen de tu pedido. ¿Confirmamos con estos datos para procesarlo?'],
-    dataSlots: ['Confirmación del cliente', 'Método de pago'],
-    defaultCondition: 'Si · El cliente ya eligió sus productos y dio sus datos de entrega',
+      '1. Muestra los productos disponibles que coincidan con lo que busca el cliente.\n2. Indica precio real, variantes y stock.\n3. Invita a elegir el producto o preguntar detalles.',
+    additionalInstructions: 'Nunca inventes productos o precios que no estén en el catálogo.',
+    messages: ['Estos son nuestros productos disponibles en este momento:'],
+    dataSlots: ['Producto', 'Cantidad'],
+    defaultCondition: 'El cliente pregunta por productos, precios o catálogo',
+    productPresentation: {
+      presentationMode: 'detalle',
+      photoCaptionMode: 'nombre_precio',
+      minPhotos: 1,
+      maxPhotos: 5,
+    },
   },
   {
     key: 'carrito',
     title: 'Carrito y Checkout',
-    subtitle: 'Flujo',
-    categoryBadge: 'Catálogo',
+    subtitle: 'Pedido',
+    categoryBadge: 'Pedido',
     iconKind: 'cart',
     accessibleFromAnywhere: true,
-    prompt: 'Ayuda al cliente a armar su pedido, confirmar cantidades y pasar al pago sin fricción.',
+    prompt:
+      'Revisa el carrito, ajusta cantidades y aplica descuentos. Recoge datos de envío y pago, y confirma la orden.\nEl cliente ya eligió un producto y quiere revisar o ajustar el carrito. El cliente está listo para pagar y dar datos de envío.',
     stepsInstructions:
-      '1. Confirma el producto y cantidad deseada.\n2. Calcula el subtotal y pregunta por método de pago.\n3. Envía los datos de pago o enlace de checkout.',
-    additionalInstructions: 'Si el cliente duda entre 2 unidades o más, menciona promociones activas.',
-    messages: ['¡Perfecto! Te ayudo a completar tu pedido al toque. ¿Qué método de pago prefieres?'],
-    dataSlots: ['Producto elegido', 'Cantidad', 'Método de pago'],
-    defaultCondition: 'Si · El cliente quiere comprar o confirmar su pedido',
+      '1. Confirma productos, variantes y cantidades del carrito.\n2. Recoge los datos de envío según la zona elegida y valida el método de pago.\n3. Envía el resumen del pedido antes de confirmarlo.',
+    additionalInstructions: '',
+    messages: ['¡Perfecto! Revisemos tu pedido para coordinar envío y pago.'],
+    dataSlots: ['Nombre', 'Teléfono', 'Dirección'],
+    defaultCondition: 'El cliente ya eligió un producto o quiere finalizar su pedido',
   },
   {
     key: 'entrega',
     title: 'Entrega/flete',
-    subtitle: 'Flujo',
-    categoryBadge: 'Flujo',
+    subtitle: 'Entrega',
+    categoryBadge: 'Entrega',
     iconKind: 'truck',
     accessibleFromAnywhere: true,
-    prompt: 'Informa costos de envío, cobertura por distrito/provincia y plazos estimados de despacho.',
+    prompt:
+      'Recolectar los datos de entrega según la configuración de Envíos y plazos y definir el flete antes de crear el pedido.',
     stepsInstructions:
-      '1. Pregunta el distrito o ciudad si aún no lo indicó.\n2. Indica tarifa exacta y tiempo de entrega.\n3. Ofrece continuar con la compra.',
+      'Pregunta solo los datos de entrega configurados en los tipos de envío de la zona del cliente (ej.: CEP, número y complemento — calle, barrio y ciudad se obtienen a partir del CEP).\n\nInforma el valor y el plazo de entrega configurados para la zona.\n\nAvanza solo cuando los datos de entrega estén recolectados.',
     additionalInstructions: 'Usa siempre las zonas activas configuradas en Envíos y plazos.',
-    messages: ['Hacemos envíos a Lima y provincias. ¿A qué distrito deseas recibir tu pedido?'],
+    messages: ['¿A qué distrito o ciudad deseas recibir tu pedido para calcular el costo y plazo?'],
     dataSlots: ['Distrito o ciudad', 'Dirección de entrega'],
-    defaultCondition: 'Si · El cliente pregunta por costos, tiempos o cobertura de envío',
+    defaultCondition: 'El cliente pregunta por costos, tiempos o cobertura de envío',
+  },
+  {
+    key: 'confirmacion',
+    title: 'Confirmación',
+    subtitle: 'Cobro',
+    categoryBadge: 'Cobro',
+    iconKind: 'check',
+    accessibleFromAnywhere: false,
+    prompt:
+      'Confirma que la orden fue creada y entrega datos de seguimiento\nLa orden fue creada correctamente en el sistema',
+    stepsInstructions:
+      '1. Confirma el código de pedido generado.\n2. Indica los siguientes pasos de pago o despacho.\n3. Agradece la compra.',
+    additionalInstructions: '',
+    messages: ['¡Tu pedido fue confirmado! Te compartimos los detalles para tu seguimiento.'],
+    dataSlots: [],
+    defaultCondition: 'La orden fue creada correctamente en el sistema',
   },
   {
     key: 'despedida',
     title: 'Despedida',
-    subtitle: 'Flujo',
-    categoryBadge: 'Flujo',
-    iconKind: 'flag',
-    accessibleFromAnywhere: false,
-    prompt: 'Cierra la conversación con cordialidad agradeciendo la compra o consulta y dejando la puerta abierta.',
-    stepsInstructions:
-      '1. Agradece al cliente por escribir.\n2. Recuérdale que puede escribir ante cualquier duda.\n3. Despídete con el tono de la marca.',
-    additionalInstructions: 'No envíes mensajes largos si el cliente ya agradeció.',
-    messages: ['¡Muchas gracias por escribirnos! Quedamos atentos para cuando necesites algo más.'],
-    dataSlots: [],
-    defaultCondition: 'Si · El cliente agradece o cierra la conversación',
-  },
-  {
-    key: 'terminar',
-    title: 'Terminar conversación',
-    subtitle: 'Flujo',
-    categoryBadge: 'Flujo',
+    subtitle: 'Cierre',
+    categoryBadge: 'Cierre',
     iconKind: 'close',
     accessibleFromAnywhere: false,
-    prompt: 'Finaliza la atención automática cuando el pedido fue confirmado o el cliente indicó que no requiere más ayuda.',
+    prompt:
+      'Cierra la conversación de forma cálida\nEl cliente indica que la conversación está terminando',
     stepsInstructions:
-      '1. Verifica que no queden dudas pendientes.\n2. Marca la conversación como cerrada cordial y brevemente.',
-    additionalInstructions: '',
-    messages: ['¡Listo! Tu atención quedó completada. ¡Que tengas un excelente día!'],
+      '1. Agradece al cliente por escribirnos.\n2. Recuérdale que estamos atentos si necesita algo más.',
+    additionalInstructions: 'No envíes mensajes largos si el cliente ya se despidió.',
+    messages: ['¡Muchas gracias por escribirnos! Quedamos atentos para cuando necesites algo más.'],
     dataSlots: [],
-    defaultCondition: 'Si · Pedido confirmado o consulta resuelta por completo',
+    defaultCondition: 'El cliente indica que la conversación está terminando',
   },
 ];
 
@@ -1093,26 +1197,63 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
       canvasMode: ws.flows.mode === 'chat' ? 'chat' : 'canvas',
       mode: ws.flows.mode,
       copilotAutoApply: Boolean(ws.flows.copilotAutoApply),
-      nodes: (ws.flows.nodes || []).map((n) => ({
-        ...n,
-        uiKind: n.kind,
-        kind: mapBackendNodeKind(n),
-        isActive: n.active,
-        position: { x: n.x, y: n.y },
-        dataSlots: (n.dataSlots || []).map((slotName, idx) => ({
-          id: `slot-${n.id}-${idx}`,
-          name: slotName,
-          type: 'text',
-          required: false,
-        })),
-        uiDataSlots: n.dataSlots || [],
-        mediaItems: (n.mediaItems || []).map((m, idx) => ({
-          id: `media-${n.id}-${idx}`,
-          name: m,
-          type: 'image',
-        })),
-        uiMediaItems: n.mediaItems || [],
-      })),
+      nodes: (ws.flows.nodes || []).map((n) => {
+        const structuredSlots = Array.isArray(n.structuredSlots) ? n.structuredSlots : undefined;
+        const slotNames = structuredSlots
+          ? structuredSlots.map((s) => s.name).filter(Boolean)
+          : n.dataSlots || [];
+        const greetingMsgs =
+          Array.isArray(n.greetingItems) && n.greetingItems.length > 0
+            ? n.greetingItems
+                .map((g) => (g.kind === 'link' ? g.url || g.text || '' : g.kind === 'text' ? g.text || '' : g.name || ''))
+                .filter(Boolean)
+            : n.messages || [];
+        const mediaAttach = Array.isArray(n.mediaAttachments) ? n.mediaAttachments : undefined;
+        const mediaNames = mediaAttach
+          ? mediaAttach.map((m) => m.name).filter(Boolean)
+          : n.mediaItems || [];
+        return {
+          ...n,
+          uiKind: n.kind,
+          kind: mapBackendNodeKind(n),
+          isActive: n.active,
+          position: { x: n.x, y: n.y },
+          messages: greetingMsgs,
+          dataSlots: structuredSlots
+            ? structuredSlots.map((s) => ({
+                id: s.id,
+                name: s.name,
+                type:
+                  s.type === 'Número'
+                    ? 'number'
+                    : s.type === 'Lista de opciones'
+                      ? 'select'
+                      : 'text',
+                required: Boolean(s.required),
+                description: s.description,
+              }))
+            : (n.dataSlots || []).map((slotName, idx) => ({
+                id: `slot-${n.id}-${idx}`,
+                name: slotName,
+                type: 'text',
+                required: false,
+              })),
+          uiDataSlots: slotNames,
+          mediaItems: mediaAttach
+            ? mediaAttach.map((m) => ({
+                id: m.id,
+                name: m.name,
+                type: m.kind === 'pdf' ? 'pdf' : m.kind === 'video' ? 'video' : 'image',
+                url: m.url || m.dataUrl,
+              }))
+            : (n.mediaItems || []).map((m, idx) => ({
+                id: `media-${n.id}-${idx}`,
+                name: m,
+                type: 'image',
+              })),
+          uiMediaItems: mediaNames,
+        };
+      }),
       edges: (ws.flows.edges || []).map((e) => ({
         ...e,
         source: e.from,
@@ -1255,11 +1396,13 @@ export function hydrateWorkspaceConfigFromServer(
         return {
           id: String(n.id || `node-${idx}`),
           kind: uiKind,
+          presetKey: n.presetKey ? String(n.presetKey) : undefined,
           title: String(n.title || 'Paso'),
           subtitle: String(n.subtitle || 'Flujo'),
           categoryBadge: n.categoryBadge,
           iconKind: n.iconKind,
           accessibleFromAnywhere: Boolean(n.accessibleFromAnywhere),
+          accessibleCondition: n.accessibleCondition ? String(n.accessibleCondition) : undefined,
           prompt: String(n.prompt || ''),
           stepsInstructions: n.stepsInstructions ? String(n.stepsInstructions) : '',
           additionalInstructions: n.additionalInstructions ? String(n.additionalInstructions) : '',
@@ -1270,6 +1413,17 @@ export function hydrateWorkspaceConfigFromServer(
           messages: Array.isArray(n.messages) ? n.messages.map(String) : [],
           dataSlots,
           mediaItems,
+          ...(Array.isArray(n.greetingItems) ? { greetingItems: n.greetingItems } : {}),
+          ...(n.greetingSendMode ? { greetingSendMode: n.greetingSendMode } : {}),
+          ...(n.greetingFallbackMessage !== undefined ? { greetingFallbackMessage: String(n.greetingFallbackMessage) } : {}),
+          ...(n.productPresentation ? { productPresentation: n.productPresentation } : {}),
+          ...(Array.isArray(n.structuredSlots) ? { structuredSlots: n.structuredSlots } : {}),
+          ...(n.askSlotsMode ? { askSlotsMode: n.askSlotsMode } : {}),
+          ...(Array.isArray(n.autoRules) ? { autoRules: n.autoRules } : {}),
+          ...(Array.isArray(n.mediaAttachments) ? { mediaAttachments: n.mediaAttachments } : {}),
+          ...(Array.isArray(n.checkoutVariations) ? { checkoutVariations: n.checkoutVariations } : {}),
+          ...(n.activeCheckoutVariationId ? { activeCheckoutVariationId: String(n.activeCheckoutVariationId) } : {}),
+          ...(n.orderCreationPosition ? { orderCreationPosition: n.orderCreationPosition } : {}),
         };
       })
     : current.flows.nodes;
@@ -1286,6 +1440,8 @@ export function hydrateWorkspaceConfigFromServer(
         condition: String(e.condition ?? e.label ?? ''),
         conditionType: e.uiConditionType || 'ai_conversation',
         structuredRules: Array.isArray(e.structuredRules) ? e.structuredRules : undefined,
+        ...(e.autoSkipMatch ? { autoSkipMatch: e.autoSkipMatch } : {}),
+        ...(Array.isArray(e.autoSkipRules) ? { autoSkipRules: e.autoSkipRules } : {}),
       }))
     : current.flows.edges;
 

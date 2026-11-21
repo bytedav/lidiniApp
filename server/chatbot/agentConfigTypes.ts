@@ -78,11 +78,13 @@ export interface FlowNodeItem {
   id: string;
   kind: 'saludo' | 'asesoria' | 'recomendacion' | 'derivacion' | 'custom' | 'prearmado';
   uiKind?: string;
+  presetKey?: string;
   title: string;
   subtitle: string;
   isActive: boolean;
   active?: boolean;
   accessibleFromAnywhere: boolean;
+  accessibleCondition?: string;
   prompt: string;
   stepsInstructions: string;
   additionalInstructions: string;
@@ -92,6 +94,35 @@ export interface FlowNodeItem {
   mediaItems: FlowMediaAttachment[];
   uiMediaItems?: string[];
   messages?: string[];
+  greetingSendMode?: 'exact_no_reply' | 'exact_and_reply' | 'adapted';
+  greetingFallbackMessage?: string;
+  greetingItems?: Array<{ id: string; kind: string; text?: string; url?: string; name?: string }>;
+  productPresentation?: {
+    presentationMode?: string;
+    photoCaptionMode?: string;
+    minPhotos?: number;
+    maxPhotos?: number;
+  };
+  askSlotsMode?: 'uno_por_uno' | 'todos_juntos';
+  autoRules?: Array<{
+    id: string;
+    when: string;
+    action: string;
+    productId?: string;
+    categoryName?: string;
+    customInstruction?: string;
+  }>;
+  checkoutVariations?: Array<{
+    id: string;
+    name: string;
+    assignedDeliveryIds?: string[];
+    onlinePaymentEnabled?: boolean;
+    paymentTimeoutValue?: number;
+    paymentTimeoutUnit?: string;
+    orderSummaryTemplate?: string;
+    responseExample?: string;
+  }>;
+  activeCheckoutVariationId?: string;
   position: { x: number; y: number };
   targetNodeId?: string;
   conditionLabel?: string;
@@ -111,6 +142,12 @@ export interface FlowEdgeItem {
   description?: string;
   style?: 'dashed' | 'solid';
   structuredRules?: FlowStructuredRule[];
+  autoSkipMatch?: 'all' | 'any';
+  autoSkipRules?: Array<{
+    id: string;
+    kind: 'required_fields_filled' | 'tools_used';
+    tools?: string[];
+  }>;
 }
 
 export interface SellerFlowsConfig {

@@ -5,23 +5,14 @@ import {
   ReactFlowProvider,
   Background,
   BackgroundVariant,
-  BaseEdge,
-  EdgeLabelRenderer,
-  Handle,
-  Position,
-  getBezierPath,
   useNodesState,
   useEdgesState,
-  addEdge,
   useReactFlow,
   Panel,
   type Node,
   type Edge,
-  type NodeProps,
-  type EdgeProps,
   type OnNodeDrag,
   type Connection,
-  type ConnectionLineComponentProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { ConfiguracionSubTab, Product, StoreSettings } from '../../types';
@@ -29,10 +20,8 @@ import {
   DEFAULT_FLOW_EDGES,
   DEFAULT_FLOW_NODES,
   FlowCanvasMode,
-  FlowConditionType,
   FlowEdgeItem,
   FlowNodeItem,
-  FlowStructuredRule,
   PREARMADO_FLOW_PRESETS,
   loadWorkspaceConfig,
   markSellerDraftDirty,
@@ -56,29 +45,47 @@ import {
 import { SellerPageHeader, SaveSyncStatus } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import {
+  CustomDashedConnectionLine,
+  FLOW_EDGE_TYPES,
+  FLOW_NODE_TYPES,
+} from './FlowCanvasNodes';
+import {
+  EdgeInspectorDrawer,
+  NodeInspectorDrawer,
+  OrderCreationReadOnlyDrawer,
+} from './FlowInspectors';
+import {
+  FlowAnalysisDrawer,
+  GuideAndTutorialsModals,
+  TextRulesModal,
+} from './FlowModalsAndAnalysis';
+import {
+  analyzeFlowDiagnostics,
+  generatePlainTextRules,
+  isCheckoutNode,
+  isEdgeMissingCondition,
+} from './flowHelpers';
+import {
   IoAddOutline,
-  IoBagHandleOutline,
   IoBusinessOutline,
-  IoCarOutline,
   IoChatbubbleEllipsesOutline,
   IoCheckmarkCircleOutline,
   IoCheckmarkOutline,
   IoChevronDownOutline,
+  IoChevronForwardOutline,
+  IoChevronUpOutline,
   IoCloseOutline,
   IoCloudUploadOutline,
   IoCopyOutline,
-  IoCreateOutline,
+  IoDocumentTextOutline,
   IoEllipsisHorizontal,
   IoEllipsisVerticalOutline,
   IoFlashOutline,
   IoHappyOutline,
   IoHelpCircleOutline,
-  IoImageOutline,
   IoLayersOutline,
   IoMicOutline,
   IoPaperPlaneOutline,
-  IoPencilOutline,
-  IoRefreshOutline,
   IoSchoolOutline,
   IoSend,
   IoSparklesOutline,
@@ -86,7 +93,6 @@ import {
   IoSwapHorizontalOutline,
   IoTimeOutline,
   IoTrashOutline,
-  IoWarningOutline,
 } from '../../components/Icons';
 
 interface SharedSellerSubViewProps {
@@ -963,542 +969,18 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
    3. AGENTE AI -> FLUJOS Y REGLAS (Copiloto | Chat | Flujo with @xyflow/react)
    ============================================================================ */
 
-interface FlowStepNodeData extends Record<string, unknown> {
-  flowNode: FlowNodeItem;
-  isSelected: boolean;
-  isHighlighted: boolean;
-  isAddMenuOpen: boolean;
-  hasMissingEdgeFromHere: boolean;
-  onSelect: (id: string) => void;
-  onToggleAddMenu: (id: string) => void;
-  onCloseAddMenu: () => void;
-  onCreatePrearmadoChild: (parentId: string, presetKey: string) => void;
-  onCreateCustomChild: (parentId: string, customTitle: string) => void;
-}
-
-interface StartNodeData extends Record<string, unknown> {
-  label: string;
-}
-
-interface ConditionEdgeData extends Record<string, unknown> {
-  edge: FlowEdgeItem;
-  isSelected: boolean;
-  onEdit: (edgeId: string) => void;
-  onInsertMiddle: (edgeId: string) => void;
-  onDelete: (edgeId: string) => void;
-}
-
-function isEdgeMissingCondition(edge: FlowEdgeItem): boolean {
-  if (edge.from === 'start') return false;
-  const cType = edge.conditionType || 'ai_conversation';
-  if (cType === 'all_instructions') return false;
-  if (cType === 'structured_conditions') {
-    return !edge.structuredRules || edge.structuredRules.length === 0;
-  }
-  return !edge.condition || !edge.condition.trim();
-}
-
-const StartPillNode: React.FC<NodeProps<Node<StartNodeData>>> = ({ data }) => (
-  <div className="relative px-4 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-xs flex items-center gap-2 select-none">
-    <svg className="w-3 h-3 text-[#164e43]" viewBox="0 0 16 16" fill="currentColor">
-      <path d="M4.5 2.8a.6.6 0 0 1 .9-.52l8 4.9a.6.6 0 0 1 0 1.04l-8 4.9a.6.6 0 0 1-.9-.52V2.8Z" />
-    </svg>
-    <span className="text-[12.5px] font-semibold text-slate-900">{data.label}</span>
-    <Handle
-      type="source"
-      position={Position.Bottom}
-      className="!w-2.5 !h-2.5 !bg-white !border-2 !border-slate-300 hover:!border-[#164e43]"
-    />
-  </div>
-);
-
-const renderNodeIconBadge = (flowNode: FlowNodeItem) => {
-  const iconKind =
-    flowNode.iconKind ||
-    (flowNode.kind === 'greeting'
-      ? 'flag'
-      : flowNode.kind === 'handoff'
-        ? 'handoff'
-        : flowNode.id === 'recomendacion'
-          ? 'bag'
-          : 'sparkle');
-
-  if (iconKind === 'bag' || iconKind === 'cart') {
-    return (
-      <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/60 flex items-center justify-center shrink-0">
-        <IoBagHandleOutline className="w-4 h-4" />
-      </span>
-    );
-  }
-  if (iconKind === 'flag') {
-    return (
-      <span className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-        <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M5 21V4" />
-          <path d="M5 4h11l-2 4 2 4H5" />
-        </svg>
-      </span>
-    );
-  }
-  if (iconKind === 'handoff') {
-    return (
-      <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-        <IoSwapHorizontalOutline className="w-4 h-4" />
-      </span>
-    );
-  }
-  if (iconKind === 'truck') {
-    return (
-      <span className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-        <IoCarOutline className="w-4 h-4" />
-      </span>
-    );
-  }
-  if (iconKind === 'check') {
-    return (
-      <span className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-        <IoCheckmarkCircleOutline className="w-4 h-4" />
-      </span>
-    );
-  }
-  return (
-    <span className="w-8 h-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-      <IoSparklesOutline className="w-4 h-4" />
-    </span>
-  );
-};
-
-const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ data }) => {
-  const {
-    flowNode,
-    isSelected,
-    isHighlighted,
-    isAddMenuOpen,
-    onSelect,
-    onToggleAddMenu,
-    onCloseAddMenu,
-    onCreatePrearmadoChild,
-    onCreateCustomChild,
-  } = data;
-
-  const [customInputMode, setCustomInputMode] = useState(false);
-  const [customTitle, setCustomTitle] = useState('');
-
-  useEffect(() => {
-    if (!isAddMenuOpen) {
-      setCustomInputMode(false);
-      setCustomTitle('');
-    }
-  }, [isAddMenuOpen]);
-
-  const hasPrompt = Boolean(flowNode.prompt?.trim());
-  const showPromptBox = flowNode.kind !== 'greeting';
-  const needsSetup = showPromptBox && !hasPrompt;
-  const subtitleBase = flowNode.categoryBadge || flowNode.subtitle || 'Flujo';
-  const subtitleFull = `${subtitleBase}${flowNode.accessibleFromAnywhere ? ' · desde cualquier flujo' : ''}${
-    !flowNode.active ? ' · Desactivado' : ''
-  }`;
-
-  const submitCustomChild = () => {
-    const clean = customTitle.trim();
-    if (!clean) return;
-    onCreateCustomChild(flowNode.id, clean);
-    setCustomTitle('');
-    setCustomInputMode(false);
-  };
-
-  return (
-    <div
-      onClick={() => onSelect(flowNode.id)}
-      className={`relative w-[276px] rounded-2xl bg-white border p-3.5 pb-4 shadow-xs transition-all cursor-pointer select-none ${
-        isSelected
-          ? 'border-[#164e43] ring-2 ring-[#164e43]/20 shadow-md'
-          : isHighlighted
-            ? 'border-[#10b981] ring-2 ring-[#10b981]/30 shadow-md'
-            : isAddMenuOpen || needsSetup
-              ? 'border-amber-400 ring-1 ring-amber-200 shadow-sm'
-              : 'border-slate-200/90 hover:border-slate-300'
-      } ${!flowNode.active ? 'opacity-55' : ''}`}
-    >
-      <Handle
-        type="target"
-        position={Position.Top}
-        className="!w-2.5 !h-2.5 !bg-white !border-2 !border-slate-300 hover:!border-[#164e43]"
-      />
-
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {renderNodeIconBadge(flowNode)}
-          <div className="min-w-0">
-            <p className="text-[13.5px] font-bold text-slate-900 truncate">{flowNode.title}</p>
-            <p className="text-[11.5px] text-slate-500 truncate">{subtitleFull}</p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect(flowNode.id);
-          }}
-          aria-label={`Editar ${flowNode.title}`}
-          className="p-1 rounded-lg text-slate-400 hover:text-[#164e43] hover:bg-[#ecfdf5] shrink-0 cursor-pointer transition-colors"
-        >
-          <IoCreateOutline className="w-4 h-4" />
-        </button>
-      </div>
-
-      {showPromptBox && (
-        <div
-          className={`mt-3 rounded-xl px-3 py-2 text-[11.5px] leading-relaxed line-clamp-4 border ${
-            hasPrompt
-              ? 'bg-slate-50/90 border-slate-100 text-slate-600'
-              : 'bg-slate-50/70 border-slate-100 text-slate-400'
-          }`}
-        >
-          {hasPrompt ? flowNode.prompt : 'Describe qué debe lograr tu vendedor en este paso'}
-        </div>
-      )}
-
-      {/* Draggable bottom source handles + centered "+" add child button */}
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="src-main"
-        style={{ left: '50%' }}
-        className="!w-2.5 !h-2.5 !bg-white !border-2 !border-slate-300 hover:!border-[#164e43] !-bottom-1"
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="src-left"
-        style={{ left: '28%' }}
-        className="!w-2 !h-2 !bg-slate-200 !border !border-white hover:!bg-[#164e43] !-bottom-1"
-      />
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="src-right"
-        style={{ left: '72%' }}
-        className="!w-2 !h-2 !bg-slate-200 !border !border-white hover:!bg-[#164e43] !-bottom-1"
-      />
-
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onToggleAddMenu(flowNode.id);
-        }}
-        title="Agregar siguiente paso"
-        className={`nodrag nopan absolute left-1/2 -bottom-3 -translate-x-1/2 z-20 w-6 h-6 rounded-lg border shadow-xs flex items-center justify-center transition-colors cursor-pointer ${
-          isAddMenuOpen
-            ? 'bg-[#164e43] border-[#164e43] text-white'
-            : 'bg-slate-100 hover:bg-[#ecfdf5] border-slate-200 text-slate-500 hover:text-[#164e43] hover:border-[#164e43]'
-        }`}
-      >
-        <IoAddOutline className="w-3.5 h-3.5" />
-      </button>
-
-      {/* Inline PREARMADO / CUSTOM Child Creation Popover (matches screenshots bba92d0b & 090b356c) */}
-      {isAddMenuOpen && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="nodrag nopan nowheel absolute left-1/2 top-full mt-4 -translate-x-1/2 z-50 w-[236px] rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden text-left animate-scale-in"
-        >
-          <div className="px-3.5 pt-3 pb-1.5 flex items-center justify-between">
-            <span className="text-[10.5px] font-bold tracking-wider uppercase text-slate-400">
-              Prearmado
-            </span>
-            <button
-              type="button"
-              onClick={onCloseAddMenu}
-              className="p-0.5 rounded text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <IoCloseOutline className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="px-1.5 pb-2 space-y-0.5 max-h-44 overflow-y-auto">
-            {PREARMADO_FLOW_PRESETS.map((preset) => (
-              <button
-                key={preset.key}
-                type="button"
-                onClick={() => onCreatePrearmadoChild(flowNode.id, preset.key)}
-                className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-[#ecfdf5]/70 text-[13px] font-medium text-slate-800 hover:text-[#164e43] transition-colors cursor-pointer text-left"
-              >
-                <IoCheckmarkCircleOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span className="truncate">{preset.title}</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="border-t border-slate-100 px-3.5 pt-2.5 pb-3 space-y-2">
-            <div className="text-[10.5px] font-bold tracking-wider uppercase text-slate-400">
-              Custom
-            </div>
-            {!customInputMode ? (
-              <button
-                type="button"
-                onClick={() => setCustomInputMode(true)}
-                className="w-full flex items-center gap-2.5 px-2 py-1.5 -mx-1 rounded-xl hover:bg-[#ecfdf5]/70 text-[13px] font-medium text-slate-800 hover:text-[#164e43] transition-colors cursor-pointer text-left"
-              >
-                <IoSparklesOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Flujo custom</span>
-              </button>
-            ) : (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  autoFocus
-                  value={customTitle}
-                  onChange={(e) => setCustomTitle(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      submitCustomChild();
-                    } else if (e.key === 'Escape') {
-                      setCustomInputMode(false);
-                    }
-                  }}
-                  placeholder="Nombre del flujo..."
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border-2 border-[#164e43] bg-white text-[13px] text-slate-900 outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={submitCustomChild}
-                  disabled={!customTitle.trim()}
-                  aria-label="Crear flujo custom"
-                  className="w-8 h-8 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-45 text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                >
-                  <IoCheckmarkOutline className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-};
-
-const CustomDashedConnectionLine: React.FC<ConnectionLineComponentProps> = ({
-  fromX,
-  fromY,
-  toX,
-  toY,
-  fromPosition,
-  toPosition,
-}) => {
-  const [edgePath] = getBezierPath({
-    sourceX: fromX,
-    sourceY: fromY,
-    sourcePosition: fromPosition,
-    targetX: toX,
-    targetY: toY,
-    targetPosition: toPosition,
-  });
-
-  return (
-    <g>
-      <path
-        fill="none"
-        stroke="#164e43"
-        strokeWidth={2}
-        strokeDasharray="6 4"
-        d={edgePath}
-      />
-      <circle cx={toX} cy={toY} r={4} fill="#164e43" />
-      <g transform={`translate(${toX + 12}, ${toY - 12})`}>
-        <rect x={0} y={0} width={88} height={24} rx={6} fill="#1e293b" />
-        <text
-          x={44}
-          y={15}
-          textAnchor="middle"
-          fill="#ffffff"
-          fontSize="11"
-          fontWeight="600"
-        >
-          Ruta entrante
-        </text>
-      </g>
-    </g>
-  );
-};
-
-const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> = ({
-  id,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  sourcePosition,
-  targetPosition,
-  data,
-}) => {
-  const [hovered, setHovered] = useState(false);
-  const [insertTooltip, setInsertTooltip] = useState(false);
-
-  const [edgePath, labelX, labelY] = getBezierPath({
-    sourceX,
-    sourceY,
-    sourcePosition,
-    targetX,
-    targetY,
-    targetPosition,
-  });
-
-  const edge = data?.edge;
-  if (!edge) {
-    return <BaseEdge id={id} path={edgePath} style={{ stroke: '#cbd5e1', strokeWidth: 1.85 }} />;
-  }
-
-  const isStartEdge = edge.from === 'start';
-  const missing = isEdgeMissingCondition(edge);
-  const cType = edge.conditionType || 'ai_conversation';
-  const rawCond = edge.condition || '';
-  const cleanLabel = rawCond.replace(/^Si\s*·\s*/i, '').trim();
-
-  const summaryText =
-    cType === 'all_instructions'
-      ? 'Cuando cumple todas las instrucciones del paso'
-      : cType === 'structured_conditions' && edge.structuredRules?.length
-        ? `${edge.structuredRules[0].field}${
-            edge.structuredRules[0].value ? ` = ${edge.structuredRules[0].value}` : ''
-          }${edge.structuredRules.length > 1 ? ` (+${edge.structuredRules.length - 1})` : ''}`
-        : cleanLabel || rawCond;
-
-  const showToolbar = !isStartEdge && (hovered || Boolean(data?.isSelected));
-
-  return (
-    <>
-      <BaseEdge
-        id={id}
-        path={edgePath}
-        style={{
-          stroke: data?.isSelected ? '#164e43' : hovered ? '#64748b' : '#cbd5e1',
-          strokeWidth: data?.isSelected ? 2.4 : 1.85,
-        }}
-      />
-      {!isStartEdge && (
-        <EdgeLabelRenderer>
-          <div
-            onMouseEnter={() => setHovered(true)}
-            onMouseLeave={() => {
-              setHovered(false);
-              setInsertTooltip(false);
-            }}
-            style={{
-              position: 'absolute',
-              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-              pointerEvents: 'all',
-            }}
-            className="nodrag nopan z-20 flex flex-col items-center gap-1.5"
-          >
-            {missing ? (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  data?.onEdit(id);
-                }}
-                title="falta definir cuándo"
-                className={`px-3 py-1 rounded-full bg-[#fde68a] border text-[#92400e] text-[11.5px] font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-all ${
-                  data?.isSelected
-                    ? 'border-[#164e43] ring-2 ring-[#164e43]/20'
-                    : 'border-amber-300/90 hover:border-amber-500'
-                }`}
-              >
-                <IoWarningOutline className="w-3.5 h-3.5 shrink-0" />
-                <span className="whitespace-nowrap">falta definir cuándo</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  data?.onEdit(id);
-                }}
-                title="Clic para editar ruta y condición"
-                className={`max-w-[245px] px-3 py-1.5 rounded-full bg-white border shadow-xs text-[11.5px] text-slate-600 flex items-center gap-1.5 cursor-pointer transition-all ${
-                  data?.isSelected
-                    ? 'border-[#164e43] ring-2 ring-[#164e43]/20'
-                    : 'border-slate-200/90 hover:border-[#164e43]'
-                }`}
-              >
-                <span className="font-semibold text-slate-800 shrink-0">Si</span>
-                <span className="truncate">{summaryText}</span>
-              </button>
-            )}
-
-            {/* Floating 3-button Action Bar on Hover/Select (matches screenshots cbf0a739 & 4b29ddc3) */}
-            {showToolbar && (
-              <div className="relative inline-flex items-center gap-0.5 rounded-xl bg-white border border-slate-200 shadow-lg p-1 animate-fade-in">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    data?.onEdit(id);
-                  }}
-                  title="Editar condición"
-                  className="p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
-                >
-                  <IoPencilOutline className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onMouseEnter={() => setInsertTooltip(true)}
-                  onMouseLeave={() => setInsertTooltip(false)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    data?.onInsertMiddle(id);
-                  }}
-                  aria-label="Insertar flujo aquí"
-                  className="p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
-                >
-                  <IoAddOutline className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    data?.onDelete(id);
-                  }}
-                  title="Eliminar ruta"
-                  className="p-1.5 rounded-lg text-rose-600 bg-rose-50/70 hover:bg-rose-100 cursor-pointer transition-colors"
-                >
-                  <IoTrashOutline className="w-3.5 h-3.5" />
-                </button>
-
-                {insertTooltip && (
-                  <div className="absolute left-1/2 top-full mt-1.5 -translate-x-1/2 px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium whitespace-nowrap shadow-lg pointer-events-none">
-                    Insertar flujo aquí
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </EdgeLabelRenderer>
-      )}
-    </>
-  );
-};
-
-const FLOW_NODE_TYPES = {
-  startNode: StartPillNode,
-  flowStepNode: FlowStepCardNode,
-};
-
-const FLOW_EDGE_TYPES = {
-  conditionEdge: ConditionBezierEdge,
-};
-
 interface FlowCanvasInnerProps {
   config: SellerFlowsConfig;
+  settings: StoreSettings;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
+  selectedOrderCreationParentId: string | null;
   highlightedNodeId: string | null;
   addMenuNodeId: string | null;
   canUndo: boolean;
   canRedo: boolean;
   onSelectNode: (id: string) => void;
+  onSelectOrderCreation: (parentNodeId: string) => void;
   onToggleAddMenu: (id: string) => void;
   onCloseAddMenu: () => void;
   onCreatePrearmadoChild: (parentId: string, presetKey: string) => void;
@@ -1507,12 +989,13 @@ interface FlowCanvasInnerProps {
   onInsertMiddleNode: (edgeId: string) => void;
   onDeleteEdge: (edgeId: string) => void;
   onNodesPositionCommit: (nodes: FlowNodeItem[]) => void;
+  onOrderCreationPositionCommit: (parentId: string, pos: { x: number; y: number }) => void;
   onConnectNodes: (source: string, target: string) => void;
   onUndo: () => void;
   onRedo: () => void;
   onAutoLayout: () => void;
-  onAddNode: () => void;
-  onDeleteSelectedOrReset: () => void;
+  onConfirmClearCanvas: () => void;
+  onDeleteSelectedItem: () => boolean;
   onOpenGuide: () => void;
 }
 
@@ -1525,13 +1008,16 @@ const FLOW_FIT_PADDING = {
 
 const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   config,
+  settings,
   selectedNodeId,
   selectedEdgeId,
+  selectedOrderCreationParentId,
   highlightedNodeId,
   addMenuNodeId,
   canUndo,
   canRedo,
   onSelectNode,
+  onSelectOrderCreation,
   onToggleAddMenu,
   onCloseAddMenu,
   onCreatePrearmadoChild,
@@ -1540,16 +1026,18 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   onInsertMiddleNode,
   onDeleteEdge,
   onNodesPositionCommit,
+  onOrderCreationPositionCommit,
   onConnectNodes,
   onUndo,
   onRedo,
   onAutoLayout,
-  onAddNode,
-  onDeleteSelectedOrReset,
+  onConfirmClearCanvas,
+  onDeleteSelectedItem,
   onOpenGuide,
 }) => {
   const { zoomIn, zoomOut, fitView, getZoom } = useReactFlow();
   const [zoomPct, setZoomPct] = useState(85);
+  const [clearConfirmInline, setClearConfirmInline] = useState(false);
   const [rfNodes, setRfNodes, onNodesChange] = useNodesState<Node>([]);
   const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const canvasWrapperRef = useRef<HTMLDivElement>(null);
@@ -1602,47 +1090,68 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   }, [runAutoFit]);
 
   useEffect(() => {
-    setRfNodes(
-      config.nodes.map((node) => {
-        const isAddOpen = addMenuNodeId === node.id;
-        return node.kind === 'start'
-          ? {
-              id: node.id,
-              type: 'startNode',
-              position: { x: node.x, y: node.y },
-              data: { label: node.title },
-              draggable: true,
-            }
-          : {
-              id: node.id,
-              type: 'flowStepNode',
-              position: { x: node.x, y: node.y },
-              zIndex: isAddOpen ? 60 : selectedNodeId === node.id ? 20 : 1,
-              data: {
-                flowNode: node,
-                isSelected: selectedNodeId === node.id,
-                isHighlighted: highlightedNodeId === node.id,
-                isAddMenuOpen: isAddOpen,
-                hasMissingEdgeFromHere: config.edges.some(
-                  (ed) => ed.from === node.id && isEdgeMissingCondition(ed)
-                ),
-                onSelect: onSelectNode,
-                onToggleAddMenu,
-                onCloseAddMenu,
-                onCreatePrearmadoChild,
-                onCreateCustomChild,
-              },
-              draggable: true,
-            };
-      })
+    const baseRfNodes: Node[] = config.nodes.map((node) => {
+      const isAddOpen = addMenuNodeId === node.id;
+      return node.kind === 'start'
+        ? {
+            id: node.id,
+            type: 'startNode',
+            position: { x: node.x, y: node.y },
+            data: { label: node.title },
+            draggable: true,
+          }
+        : {
+            id: node.id,
+            type: 'flowStepNode',
+            position: { x: node.x, y: node.y },
+            zIndex: isAddOpen ? 60 : selectedNodeId === node.id ? 20 : 1,
+            data: {
+              flowNode: node,
+              allNodes: config.nodes,
+              isSelected: selectedNodeId === node.id,
+              isHighlighted: highlightedNodeId === node.id,
+              isAddMenuOpen: isAddOpen,
+              hasMissingEdgeFromHere: config.edges.some(
+                (ed) => ed.from === node.id && isEdgeMissingCondition(ed)
+              ),
+              onSelect: onSelectNode,
+              onToggleAddMenu,
+              onCloseAddMenu,
+              onCreatePrearmadoChild,
+              onCreateCustomChild,
+            },
+            draggable: true,
+          };
+    });
+
+    const checkoutNodes = config.nodes.filter(
+      (n) => n.kind !== 'start' && isCheckoutNode(n)
     );
+    const systemNodes: Node[] = checkoutNodes.map((cn) => ({
+      id: `order-creation-${cn.id}`,
+      type: 'orderCreationNode',
+      position: cn.orderCreationPosition || { x: cn.x + 365, y: cn.y + 8 },
+      zIndex: selectedOrderCreationParentId === cn.id ? 20 : 1,
+      data: {
+        parentNodeId: cn.id,
+        settings,
+        isSelected: selectedOrderCreationParentId === cn.id,
+        onSelectOrderCreation,
+      },
+      draggable: true,
+    }));
+
+    setRfNodes([...baseRfNodes, ...systemNodes]);
   }, [
     config.nodes,
     config.edges,
+    settings,
     selectedNodeId,
+    selectedOrderCreationParentId,
     highlightedNodeId,
     addMenuNodeId,
     onSelectNode,
+    onSelectOrderCreation,
     onToggleAddMenu,
     onCloseAddMenu,
     onCreatePrearmadoChild,
@@ -1651,25 +1160,53 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   ]);
 
   useEffect(() => {
-    setRfEdges(
-      config.edges.map((edge) => ({
-        id: edge.id,
-        source: edge.from,
-        target: edge.to,
-        type: 'conditionEdge',
-        data: {
-          edge,
-          isSelected: selectedEdgeId === edge.id,
-          onEdit: onEditEdge,
-          onInsertMiddle: onInsertMiddleNode,
-          onDelete: onDeleteEdge,
-        },
-      }))
+    const standardEdges: Edge[] = config.edges.map((edge) => ({
+      id: edge.id,
+      source: edge.from,
+      target: edge.to,
+      type: 'conditionEdge',
+      data: {
+        edge,
+        isSelected: selectedEdgeId === edge.id,
+        onEdit: onEditEdge,
+        onInsertMiddle: onInsertMiddleNode,
+        onDelete: onDeleteEdge,
+      },
+    }));
+
+    const checkoutNodes = config.nodes.filter(
+      (n) => n.kind !== 'start' && isCheckoutNode(n)
     );
-  }, [config.edges, selectedEdgeId, onEditEdge, onInsertMiddleNode, onDeleteEdge, setRfEdges]);
+    const systemEdges: Edge[] = checkoutNodes.map((cn) => ({
+      id: `sys-edge-order-${cn.id}`,
+      source: cn.id,
+      sourceHandle: 'order-link-out',
+      target: `order-creation-${cn.id}`,
+      type: 'systemDashedEdge',
+      selectable: false,
+    }));
+
+    setRfEdges([...standardEdges, ...systemEdges]);
+  }, [
+    config.edges,
+    config.nodes,
+    selectedEdgeId,
+    onEditEdge,
+    onInsertMiddleNode,
+    onDeleteEdge,
+    setRfEdges,
+  ]);
 
   const onNodeDragStop: OnNodeDrag = useCallback(
     (_event, draggedNode) => {
+      if (draggedNode.id.startsWith('order-creation-')) {
+        const parentId = draggedNode.id.replace('order-creation-', '');
+        onOrderCreationPositionCommit(parentId, {
+          x: Math.round(draggedNode.position.x),
+          y: Math.round(draggedNode.position.y),
+        });
+        return;
+      }
       const updated = config.nodes.map((n) =>
         n.id === draggedNode.id
           ? { ...n, x: Math.round(draggedNode.position.x), y: Math.round(draggedNode.position.y) }
@@ -1677,12 +1214,20 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
       );
       onNodesPositionCommit(updated);
     },
-    [config.nodes, onNodesPositionCommit]
+    [config.nodes, onNodesPositionCommit, onOrderCreationPositionCommit]
   );
 
   const onConnect = useCallback(
     (connection: Connection) => {
-      if (!connection.source || !connection.target || connection.source === connection.target) return;
+      if (
+        !connection.source ||
+        !connection.target ||
+        connection.source === connection.target ||
+        connection.target.startsWith('order-creation-') ||
+        connection.source.startsWith('order-creation-')
+      ) {
+        return;
+      }
       onConnectNodes(connection.source, connection.target);
     },
     [onConnectNodes]
@@ -1799,26 +1344,48 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
               </svg>
             </button>
 
-            <button
-              type="button"
-              onClick={onAddNode}
-              title="Agregar nuevo paso"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#ecfdf5] text-[#164e43] text-[12px] font-semibold hover:bg-[#d1fae5] cursor-pointer ml-0.5"
-            >
-              <IoAddOutline className="w-3.5 h-3.5" />
-              <span>Paso</span>
-            </button>
-
             <div className="w-px h-4 bg-slate-200 mx-1" />
 
-            <button
-              type="button"
-              onClick={onDeleteSelectedOrReset}
-              title={selectedNodeId ? 'Eliminar paso seleccionado' : 'Descartar cambios'}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
-            >
-              <IoTrashOutline className="w-4 h-4" />
-            </button>
+            {clearConfirmInline ? (
+              <div className="inline-flex items-center gap-1.5 pl-1 pr-0.5 animate-fade-in">
+                <span className="text-[12px] font-semibold text-slate-700 whitespace-nowrap">
+                  ¿Borrar todo?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setClearConfirmInline(false)}
+                  aria-label="Cancelar borrado"
+                  className="p-1 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                >
+                  <IoCloseOutline className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClearConfirmInline(false);
+                    onConfirmClearCanvas();
+                  }}
+                  aria-label="Confirmar borrar todo"
+                  className="p-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                >
+                  <IoCheckmarkOutline className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  const deletedSelected = onDeleteSelectedItem();
+                  if (!deletedSelected) {
+                    setClearConfirmInline(true);
+                  }
+                }}
+                title={selectedNodeId || selectedEdgeId ? 'Eliminar elemento seleccionado' : 'Borrar todo'}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+              >
+                <IoTrashOutline className="w-4 h-4" />
+              </button>
+            )}
           </div>
 
           <button
@@ -1835,9 +1402,27 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   );
 };
 
+interface CopilotMessage {
+  id: string;
+  role: 'user' | 'maya';
+  text: string;
+  time: string;
+  isError?: boolean;
+  appliedSummary?: string;
+  pendingOperations?: FlowCopilotOperation[];
+  suggestedProducts?: Product[];
+}
+
+interface CopilotSessionRecord {
+  id: string;
+  title: string;
+  messages: CopilotMessage[];
+}
+
 export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   settings,
   products = [],
+  onNavigateSubTab,
 }) => {
   const [config, setConfig] = useState<SellerFlowsConfig>(
     () =>
@@ -1850,29 +1435,24 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [selectedOrderCreationParentId, setSelectedOrderCreationParentId] = useState<string | null>(
+    null
+  );
   const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
   const [addMenuNodeId, setAddMenuNodeId] = useState<string | null>(null);
   const [hasUnsaved, setHasUnsaved] = useState<boolean>(
-    () =>
-      loadWorkspaceConfig(settings.username).sellerOverview.hasUnpublishedDraft ?? true
+    () => loadWorkspaceConfig(settings.username).sellerOverview.hasUnpublishedDraft ?? true
   );
-  const [savedNowTick, setSavedNowTick] = useState(true);
+  const [lastSavedAt, setLastSavedAt] = useState<number>(() => Date.now());
+  const [relativeSaveLabel, setRelativeSaveLabel] = useState<string>('Guardado ahora');
   const [undoStack, setUndoStack] = useState<SellerFlowsConfig[]>([]);
   const [redoStack, setRedoStack] = useState<SellerFlowsConfig[]>([]);
   const [guideOpen, setGuideOpen] = useState(false);
   const [tutorialsOpen, setTutorialsOpen] = useState(false);
-  const [noticesOpen, setNoticesOpen] = useState(false);
-  const [nodeMenuOpen, setNodeMenuOpen] = useState(false);
-  const [edgeMenuOpen, setEdgeMenuOpen] = useState(false);
-  const [conditionDropdownOpen, setConditionDropdownOpen] = useState(false);
+  const [analysisOpen, setAnalysisOpen] = useState(false);
+  const [textRulesOpen, setTextRulesOpen] = useState(false);
   const [isNodeDrawerWide, setIsNodeDrawerWide] = useState(false);
-  const [openHelpTooltip, setOpenHelpTooltip] = useState<string | null>(null);
   const [topMenuOpen, setTopMenuOpen] = useState(false);
-  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
-  const [analyzeReport, setAnalyzeReport] = useState<string[] | null>(null);
-  const [recordingAudio, setRecordingAudio] = useState(false);
-  const [newSlotText, setNewSlotText] = useState('');
-  const [showSlotInput, setShowSlotInput] = useState(false);
 
   // Copiloto UI state
   const [copilotInput, setCopilotInput] = useState('');
@@ -1880,17 +1460,36 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   const [copilotAuthOpen, setCopilotAuthOpen] = useState(false);
   const [copilotHistoryOpen, setCopilotHistoryOpen] = useState(false);
   const [showTestChip, setShowTestChip] = useState(true);
-  const [copilotHistory, setCopilotHistory] = useState<
-    Array<{
-      id: string;
-      role: 'user' | 'maya';
-      text: string;
-      time: string;
-      isError?: boolean;
-      appliedSummary?: string;
-      pendingOperations?: FlowCopilotOperation[];
-    }>
-  >([]);
+  const [isListeningMic, setIsListeningMic] = useState(false);
+  const [sentPromptsHistory, setSentPromptsHistory] = useState<string[]>([]);
+  const [promptHistoryCursor, setPromptHistoryCursor] = useState<number>(-1);
+  const [copilotSessions, setCopilotSessions] = useState<CopilotSessionRecord[]>([
+    { id: 'session-1', title: 'Conversación actual', messages: [] },
+  ]);
+  const [activeCopilotSessionId, setActiveCopilotSessionId] = useState('session-1');
+
+  const copilotHistory = useMemo(
+    () => copilotSessions.find((s) => s.id === activeCopilotSessionId)?.messages || [],
+    [copilotSessions, activeCopilotSessionId]
+  );
+
+  const setCopilotHistory = useCallback(
+    (updater: (prev: CopilotMessage[]) => CopilotMessage[]) => {
+      setCopilotSessions((prevSessions) =>
+        prevSessions.map((sess) => {
+          if (sess.id !== activeCopilotSessionId) return sess;
+          const nextMsgs = updater(sess.messages);
+          const firstUser = nextMsgs.find((m) => m.role === 'user')?.text;
+          return {
+            ...sess,
+            title: firstUser ? firstUser.slice(0, 34) : sess.title,
+            messages: nextMsgs,
+          };
+        })
+      );
+    },
+    [activeCopilotSessionId]
+  );
 
   // Live Chat simulator state
   const [simInput, setSimInput] = useState('');
@@ -1904,7 +1503,15 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   const [activeFlowLabel, setActiveFlowLabel] = useState<string>('Saludo');
   const initialGreetingMsg = config.nodes.find((n) => n.id === 'saludo')?.messages?.[0]?.trim();
   const [simMessages, setSimMessages] = useState<
-    Array<{ id: string; sender: 'user' | 'bot'; text: string; time: string; stepTitle?: string; sources?: string[] }>
+    Array<{
+      id: string;
+      sender: 'user' | 'bot';
+      text: string;
+      time: string;
+      stepTitle?: string;
+      sources?: string[];
+      suggestedProducts?: Product[];
+    }>
   >(() =>
     initialGreetingMsg
       ? [
@@ -1939,6 +1546,22 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
 
   useEffect(() => {
+    const updateLabel = () => {
+      const diffMin = Math.floor((Date.now() - lastSavedAt) / 60000);
+      setRelativeSaveLabel(
+        diffMin < 1
+          ? 'Guardado ahora'
+          : diffMin === 1
+            ? 'Guardado hace 1 min'
+            : `Guardado hace ${diffMin} min`
+      );
+    };
+    updateLabel();
+    const timer = window.setInterval(updateLabel, 15000);
+    return () => window.clearInterval(timer);
+  }, [lastSavedAt]);
+
+  useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [simMessages, isSimTyping]);
 
@@ -1960,7 +1583,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       if (pushUndo) {
         markSellerDraftDirty(settings.username, true);
         setHasUnsaved(true);
-        setSavedNowTick(true);
+        setLastSavedAt(Date.now());
+        setRelativeSaveLabel('Guardado ahora');
       }
     },
     [settings.username]
@@ -1986,44 +1610,40 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     [config.nodes, editingEdge]
   );
 
-  const noticesList = useMemo(() => {
-    const items: Array<{ label: string; nodeId?: string; edgeId?: string }> = [];
-    config.edges.forEach((ed) => {
-      if (isEdgeMissingCondition(ed)) {
-        const fromTitle = config.nodes.find((n) => n.id === ed.from)?.title || 'Paso';
-        const toTitle = config.nodes.find((n) => n.id === ed.to)?.title || 'Paso';
-        items.push({
-          label: `Ruta "${fromTitle} → ${toTitle}": falta definir cuándo se activa.`,
-          edgeId: ed.id,
-        });
-      }
+  const diagnostics = useMemo(
+    () =>
+      analyzeFlowDiagnostics({
+        nodes: config.nodes,
+        edges: config.edges,
+        settings,
+        products,
+      }),
+    [config.nodes, config.edges, settings, products]
+  );
+
+  const plainTextRules = useMemo(() => {
+    const bundle = loadWorkspaceConfig(settings.username, {
+      storeName: settings.businessName,
+      email: settings.email,
+      phone: settings.whatsappNumber,
+      country: settings.country,
     });
-    config.nodes.forEach((n) => {
-      if (n.kind !== 'start' && n.kind !== 'greeting' && !n.prompt?.trim()) {
-        items.push({
-          label: `Paso "${n.title}" aún no tiene objetivo configurado.`,
-          nodeId: n.id,
-        });
-      }
-      if (!n.active && n.kind !== 'start') {
-        items.push({
-          label: `El paso "${n.title}" está desactivado temporalmente.`,
-          nodeId: n.id,
-        });
-      }
+    return generatePlainTextRules({
+      nodes: config.nodes,
+      edges: config.edges,
+      settings,
+      personality: bundle.personality,
+      messages: bundle.messages,
     });
-    if (hasUnsaved) {
-      items.push({ label: 'Los cambios del borrador aún no están publicados para clientes.' });
-    }
-    return items;
-  }, [config.nodes, config.edges, hasUnsaved]);
+  }, [config.nodes, config.edges, settings]);
 
   const handlePublish = async () => {
     const stamp = new Date().toISOString();
     updateFlows((prev) => ({ ...prev, lastPublishedAt: stamp }), false);
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
     setHasUnsaved(false);
-    setSavedNowTick(true);
+    setLastSavedAt(Date.now());
+    setRelativeSaveLabel('Guardado ahora');
     notifyAction(
       ok
         ? 'Flujos y reglas publicados en vivo'
@@ -2066,10 +1686,13 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       otherNodes.forEach((n, idx) => {
         const col = idx % 2;
         const row = Math.floor(idx / 2);
+        const nx = col === 0 ? 70 : 450;
+        const ny = 310 + row * 245;
         arranged.push({
           ...n,
-          x: col === 0 ? 70 : 450,
-          y: 310 + row * 235,
+          x: nx,
+          y: ny,
+          ...(isCheckoutNode(n) ? { orderCreationPosition: { x: nx + 365, y: ny + 8 } } : {}),
         });
       });
 
@@ -2078,18 +1701,35 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     notifyAction('Jerarquía del flujo organizada', 'info');
   };
 
+  const clearOtherDrawers = () => {
+    setAddMenuNodeId(null);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setSelectedOrderCreationParentId(null);
+    setAnalysisOpen(false);
+  };
+
   const handleSelectNode = useCallback((id: string) => {
     setSelectedEdgeId(null);
+    setSelectedOrderCreationParentId(null);
+    setAnalysisOpen(false);
     setAddMenuNodeId(null);
-    setNodeMenuOpen(false);
     setSelectedNodeId(id);
+  }, []);
+
+  const handleSelectOrderCreation = useCallback((parentNodeId: string) => {
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setAnalysisOpen(false);
+    setAddMenuNodeId(null);
+    setSelectedOrderCreationParentId(parentNodeId);
   }, []);
 
   const handleEditEdge = useCallback((edgeId: string) => {
     setSelectedNodeId(null);
+    setSelectedOrderCreationParentId(null);
+    setAnalysisOpen(false);
     setAddMenuNodeId(null);
-    setEdgeMenuOpen(false);
-    setConditionDropdownOpen(false);
     setSelectedEdgeId(edgeId);
   }, []);
 
@@ -2103,6 +1743,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       const newNode: FlowNodeItem = {
         id: newId,
         kind: 'flow',
+        presetKey: preset.key,
         title: preset.title,
         subtitle: preset.subtitle,
         categoryBadge: preset.categoryBadge,
@@ -2114,10 +1755,11 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         active: true,
         x: (parent?.x ?? 250) + (siblingCount % 2 === 0 ? -150 : 180),
         y: (parent?.y ?? 300) + 235,
-        sendMode: 'texto',
+        sendMode: preset.key === 'catalogo' ? 'texto_y_multimedia' : 'texto',
         messages: [...preset.messages],
         dataSlots: [...preset.dataSlots],
         mediaItems: [],
+        ...(preset.productPresentation ? { productPresentation: { ...preset.productPresentation } } : {}),
       };
       const newEdge: FlowEdgeItem = {
         id: `edge-${Date.now()}`,
@@ -2131,8 +1773,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         nodes: [...prev.nodes, newNode],
         edges: [...prev.edges, newEdge],
       }));
-      setAddMenuNodeId(null);
-      setSelectedEdgeId(null);
+      clearOtherDrawers();
       setSelectedNodeId(newId);
       notifyAction(`Paso "${preset.title}" agregado al flujo`, 'success');
     },
@@ -2176,8 +1817,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         nodes: [...prev.nodes, newNode],
         edges: [...prev.edges, newEdge],
       }));
-      setAddMenuNodeId(null);
-      setSelectedNodeId(null);
+      clearOtherDrawers();
       setSelectedEdgeId(edgeId);
       notifyAction(`Flujo "${customTitle}" creado — define cuándo pasa la ruta`, 'info');
     },
@@ -2231,7 +1871,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         nodes: [...prev.nodes, midNode],
         edges: [...prev.edges.filter((e) => e.id !== edgeId), edgeToMid, midToTarget],
       }));
-      setSelectedEdgeId(null);
+      clearOtherDrawers();
       setSelectedNodeId(midId);
       notifyAction('Paso insertado en la ruta', 'success');
     },
@@ -2250,47 +1890,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     [selectedEdgeId, updateFlows]
   );
 
-  const handleAddCustomNode = () => {
-    const id = `flow-${Date.now()}`;
-    const edgeId = `edge-${Date.now() + 1}`;
-    const newNode: FlowNodeItem = {
-      id,
-      kind: 'flow',
-      title: 'Nuevo paso',
-      subtitle: 'Flujo',
-      categoryBadge: 'Flujo',
-      iconKind: 'sparkle',
-      accessibleFromAnywhere: false,
-      prompt: '',
-      stepsInstructions: '',
-      additionalInstructions: '',
-      active: true,
-      x: 420,
-      y: 520,
-      sendMode: 'texto',
-      messages: [],
-      dataSlots: [],
-      mediaItems: [],
-    };
-    const newEdge: FlowEdgeItem = {
-      id: edgeId,
-      from: 'asesoria',
-      to: id,
-      condition: '',
-      conditionType: 'ai_conversation',
-    };
-    updateFlows((prev) => ({
-      ...prev,
-      nodes: [...prev.nodes, newNode],
-      edges: [...prev.edges, newEdge],
-    }));
-    setSelectedEdgeId(null);
-    setSelectedNodeId(id);
-    notifyAction('Paso añadido al flujo', 'success');
-  };
-
-  const handleDeleteSelectedOrReset = () => {
-    if (selectedNodeId && selectedNodeId !== 'start') {
+  const handleDeleteSelectedItem = useCallback((): boolean => {
+    if (selectedNodeId && selectedNodeId !== 'start' && selectedNodeId !== 'saludo') {
       updateFlows((prev) => ({
         ...prev,
         nodes: prev.nodes.filter((n) => n.id !== selectedNodeId),
@@ -2298,29 +1899,88 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       }));
       setSelectedNodeId(null);
       notifyAction('Paso eliminado del flujo');
-      return;
+      return true;
     }
     if (selectedEdgeId) {
       handleDeleteEdge(selectedEdgeId);
-      return;
+      return true;
     }
-    setDiscardConfirmOpen(true);
+    return false;
+  }, [selectedNodeId, selectedEdgeId, updateFlows, handleDeleteEdge]);
+
+  const handleConfirmClearCanvas = useCallback(() => {
+    const startNode =
+      config.nodes.find((n) => n.kind === 'start') || DEFAULT_FLOW_NODES[0];
+    const saludoNode =
+      config.nodes.find((n) => n.kind === 'greeting' || n.id === 'saludo') ||
+      DEFAULT_FLOW_NODES[1];
+    updateFlows((prev) => ({
+      ...prev,
+      nodes: [startNode, { ...saludoNode, x: 255, y: 112 }],
+      edges: [
+        {
+          id: 'e-start-saludo',
+          from: startNode.id,
+          to: saludoNode.id,
+          condition: '',
+          conditionType: 'ai_conversation',
+        },
+      ],
+    }));
+    clearOtherDrawers();
+    notifyAction('Canvas reiniciado al paso Saludo', 'info');
+  }, [config.nodes, updateFlows]);
+
+  const handleDiscardToLastPublished = () => {
+    setTopMenuOpen(false);
+    const bundle = loadWorkspaceConfig(settings.username, {
+      storeName: settings.businessName,
+      email: settings.email,
+      phone: settings.whatsappNumber,
+      country: settings.country,
+    });
+    const restoredFlows: SellerFlowsConfig = bundle.publishedAgent?.flows
+      ? { ...bundle.publishedAgent.flows, mode: config.mode }
+      : {
+          ...config,
+          nodes: DEFAULT_FLOW_NODES,
+          edges: DEFAULT_FLOW_EDGES,
+        };
+    setConfig(restoredFlows);
+    saveWorkspaceConfigSection(settings.username, 'flows', restoredFlows);
+    markSellerDraftDirty(settings.username, false);
+    setHasUnsaved(false);
+    clearOtherDrawers();
+    notifyAction(
+      bundle.publishedAgent?.flows
+        ? 'Cambios descartados — restaurado a la última publicación'
+        : 'Cambios descartados al flujo base',
+      'info'
+    );
   };
 
-  const handleDiscardAll = () => {
-    const resetCfg: SellerFlowsConfig = {
-      ...config,
-      nodes: DEFAULT_FLOW_NODES,
-      edges: DEFAULT_FLOW_EDGES,
-    };
-    setConfig(resetCfg);
-    saveWorkspaceConfigSection(settings.username, 'flows', resetCfg);
-    setHasUnsaved(false);
-    setSelectedNodeId(null);
-    setSelectedEdgeId(null);
-    setDiscardConfirmOpen(false);
-    notifyAction('Cambios descartados al flujo base');
-  };
+  const findMatchedProductsInText = useCallback(
+    (text: string): Product[] => {
+      if (!text || products.length === 0) return [];
+      const lower = text.toLowerCase();
+      const matched = products.filter(
+        (p) =>
+          !p.isArchived &&
+          p.isAvailable !== false &&
+          p.productType !== 'Oculto:' &&
+          (lower.includes(p.name.toLowerCase()) ||
+            (p.category && lower.includes(p.category.toLowerCase())))
+      );
+      if (matched.length > 0) return matched.slice(0, 4);
+      if (/productos disponibles|cat[aá]logo|te muestro|opciones/i.test(lower)) {
+        return products
+          .filter((p) => !p.isArchived && p.isAvailable !== false && p.productType !== 'Oculto:')
+          .slice(0, 3);
+      }
+      return [];
+    },
+    [products]
+  );
 
   const handleSendSimMessage = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -2381,6 +2041,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           time: timeStr,
           stepTitle: apiRes.skippedAsPersonal ? 'Filtro anti-spam' : nextStepTitle,
           sources: apiRes.matchedSources,
+          suggestedProducts: findMatchedProductsInText(botText),
         },
       ]);
       setIsSimTyping(false);
@@ -2462,7 +2123,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               id: `edge-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
               from: anchor.id,
               to: newId,
-              condition: op.edgeCondition?.trim() || `Si · El cliente consulta por ${newNode.title}`,
+              condition: op.edgeCondition?.trim() || `El cliente consulta por ${newNode.title}`,
               conditionType: op.edgeConditionType || 'ai_conversation',
             },
           ];
@@ -2534,13 +2195,50 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     };
   };
 
+  const handleToggleSpeechInput = () => {
+    const SpeechRec =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      notifyAction('Dictado por voz no soportado en este navegador. Escribe tu instrucción para Maya.', 'info');
+      return;
+    }
+    if (isListeningMic) {
+      setIsListeningMic(false);
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'es-PE';
+      rec.interimResults = false;
+      rec.onresult = (event: any) => {
+        const transcript = event?.results?.[0]?.[0]?.transcript || '';
+        if (transcript) {
+          setCopilotInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+        }
+        setIsListeningMic(false);
+      };
+      rec.onerror = () => setIsListeningMic(false);
+      rec.onend = () => setIsListeningMic(false);
+      setIsListeningMic(true);
+      rec.start();
+    } catch {
+      setIsListeningMic(false);
+    }
+  };
+
   const handleSendCopilot = async (e: React.FormEvent) => {
     e.preventDefault();
     const prompt = copilotInput.trim();
-    if (!prompt || isCopilotTyping) return;
+    if (!prompt) {
+      handleToggleSpeechInput();
+      return;
+    }
+    if (isCopilotTyping) return;
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const autoApplied = Boolean(config.copilotAutoApply);
+    setSentPromptsHistory((prev) => [...prev.slice(-19), prompt]);
+    setPromptHistoryCursor(-1);
     setCopilotInput('');
     setIsCopilotTyping(true);
 
@@ -2580,8 +2278,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         {
           id: `cm-${Date.now() + 1}`,
           role: 'maya',
-          text:
-            apiRes.error || 'La IA no pudo procesar tu instrucción en este momento.',
+          text: apiRes.error || 'La IA no pudo procesar tu instrucción en este momento.',
           time: timeStr,
           isError: true,
         },
@@ -2591,6 +2288,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
     const ops = Array.isArray(apiRes.operations) ? apiRes.operations : [];
     const replyText = apiRes.replyText || 'Propuesta generada.';
+    const matchedProds = findMatchedProductsInText(`${prompt} ${replyText}`);
 
     if (ops.length > 0 && autoApplied) {
       let computedSummary = 'Cambios aplicados al borrador';
@@ -2610,6 +2308,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           text: replyText,
           time: timeStr,
           appliedSummary: computedSummary,
+          suggestedProducts: matchedProds,
         },
       ]);
       return;
@@ -2623,23 +2322,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         text: replyText,
         time: timeStr,
         pendingOperations: ops.length > 0 ? ops : undefined,
+        suggestedProducts: matchedProds,
       },
     ]);
   };
-
-  const renderConditionTypeLabel = (type?: FlowConditionType) => {
-    if (type === 'all_instructions') return 'Cuando el agente cumple todas las instrucciones del paso';
-    if (type === 'structured_conditions')
-      return 'Cuando se cumplen ciertas condiciones (datos, acciones, valores)';
-    return 'El vendedor decide en base a la conversación';
-  };
-
-  const sourceExposesConditions = Boolean(
-    edgeSourceNode &&
-      (edgeSourceNode.dataSlots.length > 0 ||
-        edgeSourceNode.prompt?.trim() ||
-        edgeSourceNode.stepsInstructions?.trim())
-  );
 
   return (
     <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
@@ -2688,47 +2374,19 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         <div className="flex flex-wrap items-center gap-2 relative">
           <button
             type="button"
-            onClick={() => setNoticesOpen((v) => !v)}
+            onClick={() => {
+              clearOtherDrawers();
+              setAnalysisOpen(true);
+            }}
             className="px-3 py-1 rounded-full bg-amber-50 border border-amber-200/80 text-amber-800 text-[12px] font-semibold cursor-pointer tabular-nums hover:bg-amber-100/70 transition-colors"
           >
-            {noticesList.length} {noticesList.length === 1 ? 'aviso' : 'avisos'}
+            {diagnostics.length} {diagnostics.length === 1 ? 'aviso' : 'avisos'}
           </button>
 
-          {noticesOpen && (
-            <div className="absolute right-0 top-10 z-40 w-80 rounded-2xl border border-slate-200 bg-white shadow-2xl p-3 space-y-2 animate-scale-in">
-              <div className="flex items-center justify-between px-1">
-                <p className="text-[12.5px] font-bold text-slate-900">Avisos del flujo</p>
-                <button
-                  type="button"
-                  onClick={() => setNoticesOpen(false)}
-                  className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
-              </div>
-              {noticesList.map((item, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    setNoticesOpen(false);
-                    if (item.edgeId) handleEditEdge(item.edgeId);
-                    else if (item.nodeId) handleSelectNode(item.nodeId);
-                  }}
-                  className="w-full text-left text-[12px] text-amber-950 bg-amber-50/80 hover:bg-amber-100/80 border border-amber-200/60 rounded-xl px-3 py-2 cursor-pointer transition-colors"
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {savedNowTick && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] text-[12px] font-medium">
-              <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
-              <span>Guardado ahora</span>
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] text-[12px] font-medium">
+            <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
+            <span>{relativeSaveLabel}</span>
+          </span>
 
           <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-500 px-1.5">
             <span className={`w-2 h-2 rounded-full ${hasUnsaved ? 'bg-amber-500' : 'bg-emerald-500'}`} />
@@ -2738,22 +2396,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           <button
             type="button"
             onClick={() => {
-              const missingEdges = config.edges.filter(isEdgeMissingCondition).length;
-              const emptyNodes = config.nodes.filter(
-                (n) => n.kind !== 'start' && n.kind !== 'greeting' && !n.prompt?.trim()
-              ).length;
-              setAnalyzeReport([
-                `Pasos activos: ${config.nodes.filter((n) => n.active && n.kind !== 'start').length} de ${
-                  config.nodes.filter((n) => n.kind !== 'start').length
-                }`,
-                missingEdges > 0
-                  ? `⚠ ${missingEdges} ruta(s) sin condición definida ("falta definir cuándo").`
-                  : '✓ Todas las rutas tienen condición configurada.',
-                emptyNodes > 0
-                  ? `⚠ ${emptyNodes} paso(s) aún no tienen objetivo definido.`
-                  : '✓ Todos los pasos cuentan con objetivo definido.',
-                'Sin bucles infinitos bloqueantes detectados.',
-              ]);
+              clearOtherDrawers();
+              setAnalysisOpen(true);
             }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer"
           >
@@ -2779,26 +2423,14 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               <IoEllipsisVerticalOutline className="w-4 h-4" />
             </button>
             {topMenuOpen && (
-              <div className="absolute right-0 top-10 z-30 w-52 rounded-xl border border-slate-200 bg-white shadow-xl py-1.5">
+              <div className="absolute right-0 top-10 z-30 w-56 rounded-2xl border border-slate-200 bg-white shadow-xl p-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setTopMenuOpen(false);
-                    handleAddCustomNode();
-                  }}
-                  className="w-full text-left px-3.5 py-2 text-[12.5px] text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  onClick={handleDiscardToLastPublished}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer"
                 >
-                  + Agregar paso de flujo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTopMenuOpen(false);
-                    setDiscardConfirmOpen(true);
-                  }}
-                  className="w-full text-left px-3.5 py-2 text-[12.5px] text-rose-600 hover:bg-rose-50 cursor-pointer"
-                >
-                  Descartar cambios
+                  <p className="text-[12.5px] font-semibold text-slate-900">Descartar cambios</p>
+                  <p className="text-[11px] text-slate-400">Vuelve a la última publicación</p>
                 </button>
               </div>
             )}
@@ -2808,29 +2440,42 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
       {/* Main Split Workspace */}
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
-        {/* Left Split Pane for Copiloto */}
+        {/* Left Split Pane for Copiloto (Maya BETA) */}
         {config.mode === 'copiloto' && (
           <div className="w-full lg:w-[40%] xl:w-[38%] h-[46%] lg:h-full border-b lg:border-b-0 lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
-            <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12.5px] relative shrink-0">
-              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10.5px] font-bold tracking-wide">
-                BETA
-              </span>
-              <div className="flex items-center gap-3.5 text-slate-700 font-medium">
+            <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12px] relative shrink-0">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[13.5px] font-bold text-slate-900">Maya</span>
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold tracking-wide">
+                  BETA
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 text-slate-700 font-medium">
                 <button
                   type="button"
                   onClick={() => {
-                    setCopilotHistory([
+                    const newId = `session-${Date.now()}`;
+                    setCopilotSessions((prev) => [
                       {
-                        id: `reset-${Date.now()}`,
-                        role: 'maya',
-                        text: 'Nueva sesión iniciada. Dime qué cambio quieres probar en tu flujo.',
-                        time: 'Ahora',
+                        id: newId,
+                        title: 'Nueva conversación',
+                        messages: [
+                          {
+                            id: `reset-${Date.now()}`,
+                            role: 'maya',
+                            text: 'Nueva sesión iniciada. Dime qué ajuste o producto quieres revisar en tu flujo.',
+                            time: 'Ahora',
+                          },
+                        ],
                       },
+                      ...prev,
                     ]);
+                    setActiveCopilotSessionId(newId);
                   }}
                   className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer"
                 >
-                  <IoAddOutline className="w-4 h-4" />
+                  <IoAddOutline className="w-3.5 h-3.5" />
                   <span>Nueva conversación</span>
                 </button>
 
@@ -2851,18 +2496,38 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   <IoStarOutline className="w-3.5 h-3.5" />
                   <span>Dar mi opinión</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTextRulesOpen(true)}
+                  className="inline-flex items-center gap-1 hover:text-[#164e43] cursor-pointer"
+                >
+                  <IoDocumentTextOutline className="w-3.5 h-3.5" />
+                  <span>Tus reglas en texto</span>
+                </button>
               </div>
 
               {copilotHistoryOpen && (
-                <div className="absolute right-3 top-10 z-30 w-60 rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-1 text-[12px]">
+                <div className="absolute right-3 top-10 z-30 w-64 rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-1 text-[12px]">
                   <p className="px-2 py-1 font-bold text-slate-900">Conversaciones recientes</p>
-                  <button
-                    type="button"
-                    onClick={() => setCopilotHistoryOpen(false)}
-                    className="w-full text-left px-2.5 py-1.5 rounded-lg bg-[#ecfdf5] text-[#164e43] font-medium cursor-pointer"
-                  >
-                    Sesión actual ({copilotHistory.length} mensajes)
-                  </button>
+                  {copilotSessions.map((sess) => (
+                    <button
+                      key={sess.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveCopilotSessionId(sess.id);
+                        setCopilotHistoryOpen(false);
+                      }}
+                      className={`w-full text-left px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2 cursor-pointer ${
+                        sess.id === activeCopilotSessionId
+                          ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                          : 'text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className="truncate">{sess.title}</span>
+                      <span className="text-[10.5px] opacity-70">{sess.messages.length}</span>
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
@@ -2874,7 +2539,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     Copiloto IA para Flujos y Reglas
                   </p>
                   <p className="text-[12px] text-slate-500">
-                    Pídele a la IA agregar pasos, actualizar mensajes o conectar reglas comerciales en tu flujo.
+                    Pídele a Maya agregar pasos, actualizar mensajes, consultar productos o conectar reglas comerciales en tu flujo.
                   </p>
                 </div>
               )}
@@ -2884,7 +2549,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   className={`flex ${item.role === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-[13px] leading-relaxed ${
+                    className={`max-w-[88%] rounded-2xl px-4 py-2.5 text-[13px] leading-relaxed ${
                       item.role === 'user'
                         ? 'bg-slate-100 text-slate-900'
                         : item.isError
@@ -2893,11 +2558,36 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     }`}
                   >
                     <p className="whitespace-pre-line">{item.text}</p>
+
+                    {item.suggestedProducts && item.suggestedProducts.length > 0 && (
+                      <div className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+                        <p className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200/70">
+                          Productos disponibles
+                        </p>
+                        <div className="divide-y divide-slate-200/60">
+                          {item.suggestedProducts.map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                setCopilotInput(`Crea una regla automática para el producto "${p.name}"`);
+                              }}
+                              className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-[12px] font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
+                            >
+                              <span className="truncate">{p.name}</span>
+                              <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {item.appliedSummary && (
                       <p className="mt-1.5 text-[11.5px] font-semibold text-[#164e43]">
                         ✓ {item.appliedSummary}
                       </p>
                     )}
+
                     {item.pendingOperations && item.pendingOperations.length > 0 && (
                       <button
                         type="button"
@@ -2929,6 +2619,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                         Aplicar al flujo
                       </button>
                     )}
+
                     <div className="mt-1.5 flex items-center justify-between gap-3 text-[10.5px] text-slate-400">
                       <button
                         type="button"
@@ -3023,21 +2714,69 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   <IoEllipsisHorizontal className="w-4 h-4" />
                 </button>
 
-                <div className="flex-1 flex items-center gap-2 px-3.5 py-2 rounded-full border border-slate-200/90 bg-white focus-within:border-[#164e43]">
-                  <IoSparklesOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200/90 bg-white focus-within:border-[#164e43]">
+                  <button
+                    type="button"
+                    onClick={() => setTextRulesOpen(true)}
+                    title="Ver reglas en texto"
+                    className="p-1 rounded-full text-slate-400 hover:text-[#164e43] cursor-pointer shrink-0"
+                  >
+                    <IoDocumentTextOutline className="w-4 h-4" />
+                  </button>
                   <input
                     type="text"
                     value={copilotInput}
                     onChange={(e) => setCopilotInput(e.target.value)}
                     placeholder="¡Pregúntale algo a Maya!"
-                    className="flex-1 bg-transparent text-[13px] text-slate-900 outline-none placeholder:text-slate-400"
+                    className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-900 outline-none placeholder:text-slate-400"
                   />
+                  {sentPromptsHistory.length > 0 && (
+                    <div className="flex flex-col -my-1 shrink-0">
+                      <button
+                        type="button"
+                        title="Mensaje anterior"
+                        onClick={() => {
+                          const nextIdx =
+                            promptHistoryCursor < 0
+                              ? sentPromptsHistory.length - 1
+                              : Math.max(0, promptHistoryCursor - 1);
+                          setPromptHistoryCursor(nextIdx);
+                          setCopilotInput(sentPromptsHistory[nextIdx] || '');
+                        }}
+                        className="text-slate-400 hover:text-slate-700 cursor-pointer leading-none"
+                      >
+                        <IoChevronUpOutline className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Mensaje siguiente"
+                        onClick={() => {
+                          if (promptHistoryCursor < 0) return;
+                          const nextIdx = promptHistoryCursor + 1;
+                          if (nextIdx >= sentPromptsHistory.length) {
+                            setPromptHistoryCursor(-1);
+                            setCopilotInput('');
+                          } else {
+                            setPromptHistoryCursor(nextIdx);
+                            setCopilotInput(sentPromptsHistory[nextIdx] || '');
+                          }
+                        }}
+                        className="text-slate-400 hover:text-slate-700 cursor-pointer leading-none"
+                      >
+                        <IoChevronDownOutline className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <button
                   type="submit"
                   aria-label={copilotInput.trim() ? 'Enviar a Maya' : 'Dictar por voz'}
-                  className="w-9 h-9 rounded-full bg-slate-900 hover:bg-[#164e43] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  className={`w-9 h-9 rounded-full text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                    isListeningMic
+                      ? 'bg-rose-600 animate-pulse'
+                      : 'bg-slate-900 hover:bg-[#164e43]'
+                  }`}
                 >
                   {copilotInput.trim() ? (
                     <IoSend className="w-4 h-4" />
@@ -3131,6 +2870,30 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     }`}
                   >
                     <p className="leading-snug">{msg.text}</p>
+                    {msg.sender === 'bot' &&
+                      msg.suggestedProducts &&
+                      msg.suggestedProducts.length > 0 && (
+                        <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50/70 overflow-hidden">
+                          <p className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wide text-slate-500 border-b border-slate-200/70">
+                            Productos disponibles
+                          </p>
+                          <div className="divide-y divide-slate-200/60">
+                            {msg.suggestedProducts.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() =>
+                                  setSimInput(`Quiero saber más sobre ${p.name}`)
+                                }
+                                className="w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left text-[12px] font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
+                              >
+                                <span className="truncate">{p.name}</span>
+                                <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     {msg.sender === 'bot' && msg.sources && msg.sources.length > 0 && (
                       <p className="mt-1.5 text-[10.5px] text-slate-400">
                         Fuentes: {msg.sources.join(' · ')}
@@ -3200,13 +2963,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           <ReactFlowProvider>
             <FlowCanvasInner
               config={config}
+              settings={settings}
               selectedNodeId={selectedNodeId}
               selectedEdgeId={selectedEdgeId}
+              selectedOrderCreationParentId={selectedOrderCreationParentId}
               highlightedNodeId={highlightedNodeId}
               addMenuNodeId={addMenuNodeId}
               canUndo={undoStack.length > 0}
               canRedo={redoStack.length > 0}
               onSelectNode={handleSelectNode}
+              onSelectOrderCreation={handleSelectOrderCreation}
               onToggleAddMenu={(id) =>
                 setAddMenuNodeId((prev) => (prev === id ? null : id))
               }
@@ -3218,6 +2984,17 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               onDeleteEdge={handleDeleteEdge}
               onNodesPositionCommit={(nodes) =>
                 updateFlows((prev) => ({ ...prev, nodes }), true)
+              }
+              onOrderCreationPositionCommit={(parentId, pos) =>
+                updateFlows(
+                  (prev) => ({
+                    ...prev,
+                    nodes: prev.nodes.map((n) =>
+                      n.id === parentId ? { ...n, orderCreationPosition: pos } : n
+                    ),
+                  }),
+                  false
+                )
               }
               onConnectNodes={(source, target) => {
                 const newEdgeId = `edge-${Date.now()}`;
@@ -3240,1073 +3017,127 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               onUndo={handleUndo}
               onRedo={handleRedo}
               onAutoLayout={handleAutoLayout}
-              onAddNode={handleAddCustomNode}
-              onDeleteSelectedOrReset={handleDeleteSelectedOrReset}
+              onConfirmClearCanvas={handleConfirmClearCanvas}
+              onDeleteSelectedItem={handleDeleteSelectedItem}
               onOpenGuide={() => setGuideOpen(true)}
             />
           </ReactFlowProvider>
 
-          {/* ================================================================
-              RIGHT SLIDE-OVER DRAWER 1: ROUTE / EDGE INSPECTOR
-              (Matches screenshots eabef2a8, 0187c362, e436cc65, a569282d, 93f2ed6d, d78f953c)
-             ================================================================ */}
+          {/* RIGHT DRAWERS */}
+          {selectedOrderCreationParentId && (
+            <OrderCreationReadOnlyDrawer
+              settings={settings}
+              onClose={() => setSelectedOrderCreationParentId(null)}
+            />
+          )}
+
           {editingEdge && (
-            <div className="fixed md:absolute top-0 right-0 bottom-0 z-40 w-full max-w-[400px] bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
-              <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-                <div className="min-w-0">
-                  <h3 className="text-[15.5px] font-bold text-slate-900 truncate">
-                    {edgeSourceNode?.title || 'Flujo'}
-                  </h3>
-                  <p className="text-[12.5px] text-slate-500 truncate">
-                    {edgeSourceNode?.title || 'Origen'} → {edgeTargetNode?.title || 'Destino'}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-1.5 relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setEdgeMenuOpen((v) => !v)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                  >
-                    <IoEllipsisVerticalOutline className="w-4 h-4" />
-                  </button>
-                  {edgeMenuOpen && (
-                    <div className="absolute right-0 top-9 z-40 w-44 rounded-xl border border-slate-200 bg-white shadow-xl py-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEdgeMenuOpen(false);
-                          updateFlows((prev) => ({
-                            ...prev,
-                            edges: prev.edges.map((ed) =>
-                              ed.id === editingEdge.id
-                                ? { ...ed, from: ed.to, to: ed.from }
-                                : ed
-                            ),
-                          }));
-                          notifyAction('Dirección de la ruta invertida');
-                        }}
-                        className="w-full text-left px-3 py-2 text-[12.5px] text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        Invertir dirección
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEdgeMenuOpen(false);
-                          handleDeleteEdge(editingEdge.id);
-                        }}
-                        className="w-full text-left px-3 py-2 text-[12.5px] text-rose-600 hover:bg-rose-50 cursor-pointer"
-                      >
-                        Eliminar ruta
-                      </button>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedEdgeId(null);
-                      setEdgeMenuOpen(false);
-                      setConditionDropdownOpen(false);
-                    }}
-                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold cursor-pointer"
-                  >
-                    <IoCheckmarkOutline className="w-3.5 h-3.5" />
-                    <span>Listo</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                {isEdgeMissingCondition(editingEdge) && (
-                  <div className="rounded-xl bg-[#fde68a]/70 border border-amber-300/80 px-3.5 py-3 flex items-start gap-2.5 text-[12.5px] text-[#78350f]">
-                    <IoWarningOutline className="w-4 h-4 shrink-0 mt-0.5 text-[#92400e]" />
-                    <span className="leading-snug">
-                      Esta ruta no tiene condición, así que tu vendedor nunca la va a tomar. Escribe abajo cuándo debería pasar.
-                    </span>
-                  </div>
-                )}
-
-                {/* Hacia Dropdown */}
-                <div>
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1.5">
-                    Hacia
-                  </label>
-                  <div className="relative">
-                    <select
-                      value={editingEdge.to}
-                      onChange={(e) =>
-                        updateFlows((prev) => ({
-                          ...prev,
-                          edges: prev.edges.map((ed) =>
-                            ed.id === editingEdge.id ? { ...ed, to: e.target.value } : ed
-                          ),
-                        }))
-                      }
-                      className="w-full appearance-none px-3.5 py-2.5 pr-9 rounded-xl border border-slate-200 bg-white text-[13px] font-medium text-slate-900 outline-none focus:border-[#164e43] cursor-pointer"
-                    >
-                      {config.nodes
-                        .filter((n) => n.kind !== 'start' && n.id !== editingEdge.from)
-                        .map((node) => {
-                          const hasDupTitle =
-                            config.nodes.filter((x) => x.title === node.title).length > 1;
-                          return (
-                            <option key={node.id} value={node.id}>
-                              {hasDupTitle ? `${node.title} (${node.id})` : node.title}
-                            </option>
-                          );
-                        })}
-                    </select>
-                    <IoChevronDownOutline className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  </div>
-                </div>
-
-                {/* ¿Cuándo pasa esta ruta? Custom Dropdown */}
-                <div className="relative">
-                  <label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">
-                    ¿Cuándo pasa esta ruta?
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setConditionDropdownOpen((v) => !v)}
-                    className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border bg-white text-[13px] text-slate-900 text-left cursor-pointer transition-colors ${
-                      conditionDropdownOpen
-                        ? 'border-[#164e43] ring-2 ring-[#164e43]/15'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <span className="truncate">
-                      {renderConditionTypeLabel(editingEdge.conditionType)}
-                    </span>
-                    <IoChevronDownOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                  </button>
-
-                  {conditionDropdownOpen && (
-                    <div className="mt-1.5 rounded-xl border border-slate-200 bg-white shadow-xl py-1.5 z-30">
-                      {(
-                        [
-                          {
-                            id: 'ai_conversation' as FlowConditionType,
-                            label: 'El vendedor decide en base a la conversación',
-                            recommended: true,
-                          },
-                          {
-                            id: 'all_instructions' as FlowConditionType,
-                            label: 'Cuando el agente cumple todas las instrucciones del paso',
-                            recommended: false,
-                          },
-                          {
-                            id: 'structured_conditions' as FlowConditionType,
-                            label: 'Cuando se cumplen ciertas condiciones (datos, acciones, valores)',
-                            recommended: false,
-                          },
-                        ]
-                      ).map((opt) => {
-                        const selected =
-                          (editingEdge.conditionType || 'ai_conversation') === opt.id;
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() => {
-                              setConditionDropdownOpen(false);
-                              updateFlows((prev) => ({
-                                ...prev,
-                                edges: prev.edges.map((ed) =>
-                                  ed.id === editingEdge.id
-                                    ? { ...ed, conditionType: opt.id }
-                                    : ed
-                                ),
-                              }));
-                            }}
-                            className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left text-[12.5px] cursor-pointer transition-colors ${
-                              selected
-                                ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                                : 'text-slate-700 hover:bg-slate-50'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="leading-snug">{opt.label}</span>
-                              {opt.recommended && (
-                                <span className="px-2 py-0.5 rounded-full bg-[#164e43]/10 text-[#164e43] text-[10.5px] font-semibold shrink-0">
-                                  Recomendado
-                                </span>
-                              )}
-                            </div>
-                            {selected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Mode 1: AI decides based on conversation */}
-                {(editingEdge.conditionType || 'ai_conversation') === 'ai_conversation' && (
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <label className="text-[12.5px] font-semibold text-slate-800">Condición</label>
-                      {!editingEdge.condition?.trim() && (
-                        <span className="w-2 h-2 rounded-full bg-amber-600" />
-                      )}
-                    </div>
-                    <textarea
-                      rows={3}
-                      value={editingEdge.condition}
-                      onChange={(e) =>
-                        updateFlows((prev) => ({
-                          ...prev,
-                          edges: prev.edges.map((ed) =>
-                            ed.id === editingEdge.id ? { ...ed, condition: e.target.value } : ed
-                          ),
-                        }))
-                      }
-                      placeholder="cuando el cliente ya eligió qué comprar"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] resize-y"
-                    />
-                    {!editingEdge.condition?.trim() && (
-                      <p className="text-[12px] text-[#92400e] leading-snug">
-                        Esta ruta no tiene ni intención ni una condición automática, así que nunca se activará.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Mode 2: All instructions completed */}
-                {editingEdge.conditionType === 'all_instructions' && (
-                  <div className="rounded-xl border border-[#bbf7d0] bg-[#ecfdf5]/60 p-3.5 text-[12.5px] text-[#164e43] leading-relaxed">
-                    Maya avanzará automáticamente por esta ruta apenas complete todas las instrucciones definidas en{' '}
-                    <strong>{edgeSourceNode?.title || 'el paso anterior'}</strong>.
-                  </div>
-                )}
-
-                {/* Mode 3: Structured Conditions */}
-                {editingEdge.conditionType === 'structured_conditions' && (
-                  <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[13px] font-bold text-slate-900">Condiciones</span>
-                      {sourceExposesConditions && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const newRule: FlowStructuredRule = {
-                              id: `rule-${Date.now()}`,
-                              field: edgeSourceNode?.dataSlots?.[0] || 'Mensaje del cliente',
-                              operator: 'contains',
-                              value: '',
-                            };
-                            updateFlows((prev) => ({
-                              ...prev,
-                              edges: prev.edges.map((ed) =>
-                                ed.id === editingEdge.id
-                                  ? {
-                                      ...ed,
-                                      structuredRules: [...(ed.structuredRules || []), newRule],
-                                    }
-                                  : ed
-                              ),
-                            }));
-                          }}
-                          className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-                        >
-                          + Agregar regla
-                        </button>
-                      )}
-                    </div>
-
-                    {!sourceExposesConditions ? (
-                      <div className="space-y-2.5">
-                        <p className="text-[12.5px] text-slate-500 leading-relaxed">
-                          Este paso aún no expone datos, acciones ni objetivo — configura el paso para habilitar auto-transiciones.
-                        </p>
-                        {edgeSourceNode && edgeSourceNode.kind !== 'start' && (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectNode(edgeSourceNode.id)}
-                            className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-[#164e43] cursor-pointer"
-                          >
-                            Configurar "{edgeSourceNode.title}"
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        {(editingEdge.structuredRules || []).length === 0 && (
-                          <p className="text-[12px] text-slate-500">
-                            Agrega al menos una regla usando los datos recopilados o palabras clave del paso.
-                          </p>
-                        )}
-                        {(editingEdge.structuredRules || []).map((rule) => (
-                          <div
-                            key={rule.id}
-                            className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
-                          >
-                            <div className="flex items-center gap-1.5">
-                              <select
-                                value={rule.field}
-                                onChange={(e) =>
-                                  updateFlows((prev) => ({
-                                    ...prev,
-                                    edges: prev.edges.map((ed) =>
-                                      ed.id === editingEdge.id
-                                        ? {
-                                            ...ed,
-                                            structuredRules: (ed.structuredRules || []).map((r) =>
-                                              r.id === rule.id ? { ...r, field: e.target.value } : r
-                                            ),
-                                          }
-                                        : ed
-                                    ),
-                                  }))
-                                }
-                                className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px]"
-                              >
-                                {(edgeSourceNode?.dataSlots || []).map((slot) => (
-                                  <option key={slot} value={slot}>
-                                    Dato: {slot}
-                                  </option>
-                                ))}
-                                <option value="Mensaje del cliente">Mensaje del cliente</option>
-                                <option value="Objetivo cumplido">Objetivo cumplido</option>
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateFlows((prev) => ({
-                                    ...prev,
-                                    edges: prev.edges.map((ed) =>
-                                      ed.id === editingEdge.id
-                                        ? {
-                                            ...ed,
-                                            structuredRules: (ed.structuredRules || []).filter(
-                                              (r) => r.id !== rule.id
-                                            ),
-                                          }
-                                        : ed
-                                    ),
-                                  }))
-                                }
-                                className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                              >
-                                <IoCloseOutline className="w-4 h-4" />
-                              </button>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <select
-                                value={rule.operator}
-                                onChange={(e) =>
-                                  updateFlows((prev) => ({
-                                    ...prev,
-                                    edges: prev.edges.map((ed) =>
-                                      ed.id === editingEdge.id
-                                        ? {
-                                            ...ed,
-                                            structuredRules: (ed.structuredRules || []).map((r) =>
-                                              r.id === rule.id
-                                                ? {
-                                                    ...r,
-                                                    operator: e.target.value as FlowStructuredRule['operator'],
-                                                  }
-                                                : r
-                                            ),
-                                          }
-                                        : ed
-                                    ),
-                                  }))
-                                }
-                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px]"
-                              >
-                                <option value="contains">Contiene</option>
-                                <option value="equals">Es igual a</option>
-                                <option value="exists">Existe / definido</option>
-                              </select>
-                              {rule.operator !== 'exists' && (
-                                <input
-                                  type="text"
-                                  value={rule.value}
-                                  onChange={(e) =>
-                                    updateFlows((prev) => ({
-                                      ...prev,
-                                      edges: prev.edges.map((ed) =>
-                                        ed.id === editingEdge.id
-                                          ? {
-                                              ...ed,
-                                              structuredRules: (ed.structuredRules || []).map((r) =>
-                                                r.id === rule.id ? { ...r, value: e.target.value } : r
-                                              ),
-                                            }
-                                          : ed
-                                      ),
-                                    }))
-                                  }
-                                  placeholder="Valor o palabra clave..."
-                                  className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[12px] outline-none focus:border-[#164e43]"
-                                />
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
+            <EdgeInspectorDrawer
+              edge={editingEdge}
+              nodes={config.nodes}
+              sourceNode={edgeSourceNode}
+              targetNode={edgeTargetNode}
+              onUpdateEdge={(edgeId, updater) =>
+                updateFlows((prev) => ({
+                  ...prev,
+                  edges: prev.edges.map((ed) => (ed.id === edgeId ? updater(ed) : ed)),
+                }))
+              }
+              onDeleteEdge={handleDeleteEdge}
+              onSelectNode={handleSelectNode}
+              onClose={() => setSelectedEdgeId(null)}
+            />
           )}
 
-          {/* ================================================================
-              RIGHT SLIDE-OVER DRAWER 2: NODE INSPECTOR
-              (Matches screenshot c84fa341 with Objetivo, Accesible desde cualquier punto, Pasos, Instrucciones adicionales, etc.)
-             ================================================================ */}
           {selectedNode && selectedNode.kind !== 'start' && (
-            <div
-              className={`fixed md:absolute top-0 right-0 bottom-0 z-40 w-full ${
-                isNodeDrawerWide ? 'max-w-[500px]' : 'max-w-[390px]'
-              } bg-white border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in transition-all`}
-            >
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-                <input
-                  type="text"
-                  value={selectedNode.title}
-                  onChange={(e) =>
-                    updateFlows((prev) => ({
-                      ...prev,
-                      nodes: prev.nodes.map((n) =>
-                        n.id === selectedNode.id ? { ...n, title: e.target.value } : n
-                      ),
-                    }))
-                  }
-                  className="text-[15.5px] font-bold text-slate-900 outline-none bg-transparent min-w-0 flex-1"
-                />
-                <div className="flex items-center gap-1 relative shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setIsNodeDrawerWide((w) => !w)}
-                    title={isNodeDrawerWide ? 'Vista compacta' : 'Ampliar panel'}
-                    className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-                  >
-                    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="4" width="18" height="16" rx="2" />
-                      <path d="M14 4v16" />
-                    </svg>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setNodeMenuOpen((v) => !v)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
-                  >
-                    <IoEllipsisVerticalOutline className="w-4 h-4" />
-                  </button>
-                  {nodeMenuOpen && (
-                    <div className="absolute right-0 top-9 z-40 w-44 rounded-xl border border-slate-200 bg-white shadow-xl py-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNodeMenuOpen(false);
-                          updateFlows((prev) => ({
-                            ...prev,
-                            nodes: prev.nodes.map((n) =>
-                              n.id === selectedNode.id ? { ...n, active: !n.active } : n
-                            ),
-                          }));
-                        }}
-                        className="w-full text-left px-3 py-2 text-[12.5px] text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        {selectedNode.active ? 'Desactivar paso' : 'Activar paso'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNodeMenuOpen(false);
-                          const copyId = `${selectedNode.id}-copy-${Date.now()}`;
-                          updateFlows((prev) => ({
-                            ...prev,
-                            nodes: [
-                              ...prev.nodes,
-                              {
-                                ...selectedNode,
-                                id: copyId,
-                                title: `${selectedNode.title} (copia)`,
-                                x: selectedNode.x + 60,
-                                y: selectedNode.y + 60,
-                              },
-                            ],
-                          }));
-                          setSelectedNodeId(copyId);
-                        }}
-                        className="w-full text-left px-3 py-2 text-[12.5px] text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        Duplicar paso
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNodeMenuOpen(false);
-                          updateFlows((prev) => ({
-                            ...prev,
-                            nodes: prev.nodes.filter((n) => n.id !== selectedNode.id),
-                            edges: prev.edges.filter(
-                              (e) => e.from !== selectedNode.id && e.to !== selectedNode.id
-                            ),
-                          }));
-                          setSelectedNodeId(null);
-                          notifyAction('Paso eliminado del flujo');
-                        }}
-                        className="w-full text-left px-3 py-2 text-[12.5px] text-rose-600 hover:bg-rose-50 cursor-pointer"
-                      >
-                        Eliminar paso
-                      </button>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedNodeId(null);
-                      setNodeMenuOpen(false);
-                      setOpenHelpTooltip(null);
-                    }}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold cursor-pointer"
-                  >
-                    <IoCheckmarkOutline className="w-3.5 h-3.5" />
-                    <span>Listo</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                {/* 1. Objetivo (?) */}
-                <div className="relative">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <label className="text-[12.5px] font-semibold text-slate-700">Objetivo</label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenHelpTooltip((v) => (v === 'objetivo' ? null : 'objetivo'))
-                      }
-                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      <IoHelpCircleOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-                  {openHelpTooltip === 'objetivo' && (
-                    <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
-                      Explica qué meta debe cumplir Maya en este paso antes de avanzar al siguiente.
-                    </div>
-                  )}
-                  <textarea
-                    rows={3}
-                    value={selectedNode.prompt}
-                    onChange={(e) =>
-                      updateFlows((prev) => ({
-                        ...prev,
-                        nodes: prev.nodes.map((n) =>
-                          n.id === selectedNode.id ? { ...n, prompt: e.target.value } : n
-                        ),
-                      }))
-                    }
-                    placeholder="Describe qué debe lograr tu vendedor en este paso"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-[12.5px] text-slate-800 outline-none focus:border-[#164e43] resize-y"
-                  />
-                </div>
-
-                {/* 2. Accesible desde cualquier punto (?) toggle */}
-                <div className="flex items-center justify-between gap-3 py-1 relative">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[12.5px] font-semibold text-slate-700">
-                      Accesible desde cualquier punto
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenHelpTooltip((v) => (v === 'accesible' ? null : 'accesible'))
-                      }
-                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      <IoHelpCircleOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateFlows((prev) => ({
-                        ...prev,
-                        nodes: prev.nodes.map((n) =>
-                          n.id === selectedNode.id
-                            ? { ...n, accessibleFromAnywhere: !n.accessibleFromAnywhere }
-                            : n
-                        ),
-                      }))
-                    }
-                    aria-label="Accesible desde cualquier punto"
-                    className={`w-10 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-                      selectedNode.accessibleFromAnywhere ? 'bg-[#164e43]' : 'bg-slate-200'
-                    }`}
-                  >
-                    <span
-                      className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                        selectedNode.accessibleFromAnywhere ? 'translate-x-4' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </div>
-                {openHelpTooltip === 'accesible' && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
-                    Si está activado, Maya puede activar este flujo en cualquier momento de la conversación cuando el cliente lo mencione.
-                  </div>
-                )}
-
-                {/* 3. Pasos (?) */}
-                <div>
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <label className="text-[12.5px] font-semibold text-slate-700">Pasos</label>
-                    <button
-                      type="button"
-                      onClick={() => setOpenHelpTooltip((v) => (v === 'pasos' ? null : 'pasos'))}
-                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      <IoHelpCircleOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-                  {openHelpTooltip === 'pasos' && (
-                    <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
-                      Instrucciones paso a paso que sigue Maya durante este bloque de atención.
-                    </div>
-                  )}
-                  <textarea
-                    rows={5}
-                    value={selectedNode.stepsInstructions || ''}
-                    onChange={(e) =>
-                      updateFlows((prev) => ({
-                        ...prev,
-                        nodes: prev.nodes.map((n) =>
-                          n.id === selectedNode.id
-                            ? { ...n, stepsInstructions: e.target.value }
-                            : n
-                        ),
-                      }))
-                    }
-                    placeholder="Instrucciones (procedimiento)&#10;&#10;1. Identifica la necesidad del cliente.&#10;2. Recomienda opciones concretas."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 leading-relaxed outline-none focus:border-[#164e43] focus:bg-white resize-y"
-                  />
-                </div>
-
-                {/* 4. Instrucciones adicionales (?) */}
-                <div>
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <label className="text-[12.5px] font-semibold text-slate-700">
-                      Instrucciones adicionales
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenHelpTooltip((v) => (v === 'adicionales' ? null : 'adicionales'))
-                      }
-                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      <IoHelpCircleOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-                  {openHelpTooltip === 'adicionales' && (
-                    <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
-                      Aclaraciones, límites o excepciones puntuales para este flujo.
-                    </div>
-                  )}
-                  <textarea
-                    rows={2}
-                    value={selectedNode.additionalInstructions || ''}
-                    onChange={(e) =>
-                      updateFlows((prev) => ({
-                        ...prev,
-                        nodes: prev.nodes.map((n) =>
-                          n.id === selectedNode.id
-                            ? { ...n, additionalInstructions: e.target.value }
-                            : n
-                        ),
-                      }))
-                    }
-                    placeholder="Ej: aclaraciones o excepciones para este flujo."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 outline-none focus:border-[#164e43] focus:bg-white resize-y"
-                  />
-                </div>
-
-                {/* 5. Mensajes guía */}
-                <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                  <label className="block text-[12.5px] font-semibold text-slate-700">
-                    Mensajes guía
-                  </label>
-                  {selectedNode.messages.map((msg, i) => (
-                    <div key={i} className="relative group">
-                      <textarea
-                        rows={2}
-                        value={msg}
-                        onChange={(e) =>
-                          updateFlows((prev) => ({
-                            ...prev,
-                            nodes: prev.nodes.map((n) =>
-                              n.id === selectedNode.id
-                                ? {
-                                    ...n,
-                                    messages: n.messages.map((m, idx) =>
-                                      idx === i ? e.target.value : m
-                                    ),
-                                  }
-                                : n
-                            ),
-                          }))
-                        }
-                        className="w-full px-3 py-2 pr-8 rounded-xl border border-slate-200 text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateFlows((prev) => ({
-                            ...prev,
-                            nodes: prev.nodes.map((n) =>
-                              n.id === selectedNode.id
-                                ? { ...n, messages: n.messages.filter((_, idx) => idx !== i) }
-                                : n
-                            ),
-                          }))
-                        }
-                        title="Quitar mensaje"
-                        className="absolute right-2 top-2 p-1 rounded text-slate-400 hover:text-rose-600 cursor-pointer"
-                      >
-                        <IoCloseOutline className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRecordingAudio((r) => !r);
-                        notifyAction(
-                          !recordingAudio
-                            ? 'Nota de voz de muestra grabada y adjuntada'
-                            : 'Grabación detenida',
-                          'success'
-                        );
-                      }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[12px] font-medium cursor-pointer ${
-                        recordingAudio
-                          ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
-                          : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <IoMicOutline className="w-3.5 h-3.5" />
-                      <span>{recordingAudio ? 'Audio adjunto' : 'Grabar audio'}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateFlows((prev) => ({
-                          ...prev,
-                          nodes: prev.nodes.map((n) =>
-                            n.id === selectedNode.id
-                              ? { ...n, messages: [...n.messages, 'Nuevo mensaje de seguimiento...'] }
-                              : n
-                          ),
-                        }))
-                      }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-[12px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                    >
-                      <IoAddOutline className="w-3.5 h-3.5" />
-                      <span>Agregar mensaje</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* 6. Cómo se envía */}
-                <div className="pt-3 border-t border-slate-100">
-                  <label className="block text-[12.5px] font-semibold text-slate-700 mb-1.5">
-                    Cómo se envía
-                  </label>
-                  <select
-                    value={selectedNode.sendMode}
-                    onChange={(e) =>
-                      updateFlows((prev) => ({
-                        ...prev,
-                        nodes: prev.nodes.map((n) =>
-                          n.id === selectedNode.id
-                            ? { ...n, sendMode: e.target.value as FlowNodeItem['sendMode'] }
-                            : n
-                        ),
-                      }))
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
-                  >
-                    <option value="texto">Solo texto natural adaptado</option>
-                    <option value="audio_opcional">Texto + audio cuando aplique</option>
-                    <option value="texto_y_multimedia">Texto + foto de producto</option>
-                  </select>
-                </div>
-
-                {/* 7. Datos del cliente & Multimedia */}
-                <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[12.5px] font-semibold text-slate-700">Datos del cliente</span>
-                    <button
-                      type="button"
-                      onClick={() => setShowSlotInput((v) => !v)}
-                      className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-                    >
-                      + Datos
-                    </button>
-                  </div>
-                  {showSlotInput && (
-                    <div className="flex gap-1.5">
-                      <input
-                        type="text"
-                        value={newSlotText}
-                        onChange={(e) => setNewSlotText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && newSlotText.trim()) {
-                            e.preventDefault();
-                            updateFlows((prev) => ({
-                              ...prev,
-                              nodes: prev.nodes.map((n) =>
-                                n.id === selectedNode.id
-                                  ? { ...n, dataSlots: [...n.dataSlots, newSlotText.trim()] }
-                                  : n
-                              ),
-                            }));
-                            setNewSlotText('');
-                            setShowSlotInput(false);
-                          }
-                        }}
-                        placeholder="Ej: Distrito"
-                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-[12px]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!newSlotText.trim()) return;
-                          updateFlows((prev) => ({
-                            ...prev,
-                            nodes: prev.nodes.map((n) =>
-                              n.id === selectedNode.id
-                                ? { ...n, dataSlots: [...n.dataSlots, newSlotText.trim()] }
-                                : n
-                            ),
-                          }));
-                          setNewSlotText('');
-                          setShowSlotInput(false);
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-[#164e43] text-white text-[12px] font-semibold cursor-pointer"
-                      >
-                        Añadir
-                      </button>
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedNode.dataSlots.map((slot, idx) => (
-                      <span
-                        key={idx}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11.5px] font-medium"
-                      >
-                        {slot}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateFlows((prev) => ({
-                              ...prev,
-                              nodes: prev.nodes.map((n) =>
-                                n.id === selectedNode.id
-                                  ? { ...n, dataSlots: n.dataSlots.filter((_, i) => i !== idx) }
-                                  : n
-                              ),
-                            }))
-                          }
-                          className="cursor-pointer"
-                        >
-                          <IoCloseOutline className="w-3 h-3" />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="pt-2 flex items-center justify-between">
-                    <span className="text-[12.5px] font-semibold text-slate-700">Multimedia</span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateFlows((prev) => ({
-                          ...prev,
-                          nodes: prev.nodes.map((n) =>
-                            n.id === selectedNode.id
-                              ? {
-                                  ...n,
-                                  mediaItems: [
-                                    ...n.mediaItems,
-                                    `Imagen de catálogo #${n.mediaItems.length + 1}`,
-                                  ],
-                                }
-                              : n
-                          ),
-                        }))
-                      }
-                      className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-                    >
-                      <IoImageOutline className="w-3.5 h-3.5" />
-                      <span>+ Multimedia</span>
-                    </button>
-                  </div>
-                  {selectedNode.mediaItems.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectedNode.mediaItems.map((media, idx) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11.5px] font-medium"
-                        >
-                          {media}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateFlows((prev) => ({
-                                ...prev,
-                                nodes: prev.nodes.map((n) =>
-                                  n.id === selectedNode.id
-                                    ? {
-                                        ...n,
-                                        mediaItems: n.mediaItems.filter((_, i) => i !== idx),
-                                      }
-                                    : n
-                                ),
-                              }))
-                            }
-                            className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                          >
-                            <IoCloseOutline className="w-3 h-3" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+            <NodeInspectorDrawer
+              node={selectedNode}
+              settings={settings}
+              products={products}
+              isWide={isNodeDrawerWide}
+              onToggleWide={() => setIsNodeDrawerWide((w) => !w)}
+              onUpdateNode={(nodeId, updater) =>
+                updateFlows((prev) => ({
+                  ...prev,
+                  nodes: prev.nodes.map((n) => (n.id === nodeId ? updater(n) : n)),
+                }))
+              }
+              onDuplicateNode={(node) => {
+                const copyId = `${node.id}-copy-${Date.now()}`;
+                updateFlows((prev) => ({
+                  ...prev,
+                  nodes: [
+                    ...prev.nodes,
+                    {
+                      ...node,
+                      id: copyId,
+                      title: `${node.title} (copia)`,
+                      x: node.x + 60,
+                      y: node.y + 60,
+                    },
+                  ],
+                }));
+                setSelectedNodeId(copyId);
+              }}
+              onDeleteNode={(nodeId) => {
+                updateFlows((prev) => ({
+                  ...prev,
+                  nodes: prev.nodes.filter((n) => n.id !== nodeId),
+                  edges: prev.edges.filter((e) => e.from !== nodeId && e.to !== nodeId),
+                }));
+                setSelectedNodeId(null);
+                notifyAction('Paso eliminado del flujo');
+              }}
+              onAddGreetingLinkToCatalog={(url) => {
+                const existing = loadWorkspaceConfig(settings.username);
+                const alreadyExists = existing.visualCatalog.draftItems.some(
+                  (it) => it.url === url
+                );
+                if (!alreadyExists) {
+                  saveWorkspaceConfigSection(settings.username, 'visualCatalog', {
+                    ...existing.visualCatalog,
+                    draftItems: [
+                      ...existing.visualCatalog.draftItems,
+                      {
+                        id: `vc-saludo-${Date.now()}`,
+                        type: 'link',
+                        title: 'Enlace del saludo',
+                        url,
+                        description: 'Agregado desde el nodo Saludo',
+                      },
+                    ],
+                  });
+                }
+              }}
+              onNavigateSubTab={onNavigateSubTab}
+              onClose={() => setSelectedNodeId(null)}
+            />
           )}
+
+          <FlowAnalysisDrawer
+            open={analysisOpen}
+            diagnostics={diagnostics}
+            onClose={() => setAnalysisOpen(false)}
+            onSelectNode={handleSelectNode}
+            onSelectEdge={handleEditEdge}
+            onNavigateSubTab={onNavigateSubTab}
+          />
         </div>
       </div>
 
-      {/* Discard Confirm Modal */}
-      {discardConfirmOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4"
-            onClick={() => setDiscardConfirmOpen(false)}
-          >
-            <div
-              className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 className="text-[16px] font-bold text-slate-900">¿Descartar cambios?</h3>
-              <p className="text-[13px] text-slate-600">
-                Se restaurará la estructura inicial del flujo publicado para Maya.
-              </p>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDiscardConfirmOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-[12.5px] font-semibold text-slate-700 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDiscardAll}
-                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Descartar
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <TextRulesModal
+        open={textRulesOpen}
+        rulesText={plainTextRules}
+        onClose={() => setTextRulesOpen(false)}
+      />
 
-      {/* Analyze Modal */}
-      {analyzeReport &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4"
-            onClick={() => setAnalyzeReport(null)}
-          >
-            <div
-              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-3"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 className="text-[16px] font-bold text-slate-900">Análisis del flujo de Maya</h3>
-              <ul className="space-y-2 text-[13px] text-slate-700">
-                {analyzeReport.map((line, i) => (
-                  <li
-                    key={i}
-                    className={`p-2.5 rounded-xl font-medium ${
-                      line.startsWith('⚠')
-                        ? 'bg-amber-50 text-amber-900 border border-amber-200/70'
-                        : 'bg-[#ecfdf5] text-[#164e43]'
-                    }`}
-                  >
-                    {line}
-                  </li>
-                ))}
-              </ul>
-              <div className="flex justify-end pt-2">
-                <button
-                  type="button"
-                  onClick={() => setAnalyzeReport(null)}
-                  className="px-4 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Entendido
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* Guide & Tutorials Modal */}
-      {(guideOpen || tutorialsOpen) &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4"
-            onClick={() => {
-              setGuideOpen(false);
-              setTutorialsOpen(false);
-            }}
-          >
-            <div
-              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-3"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <h3 className="text-[16px] font-bold text-slate-900">
-                {tutorialsOpen ? 'Tutoriales de Flujos y Reglas' : 'Guía rápida del canvas'}
-              </h3>
-              <p className="text-[13px] text-slate-600 leading-relaxed">
-                Haz clic en el botón <strong>+</strong> inferior de cualquier paso para añadir un flujo <strong>Prearmado</strong> o <strong>Custom</strong>. Arrastra desde los puntos inferiores para conectar rutas, haz clic en las condiciones para configurar cuándo se activan, y prueba todo en vivo en <strong>Chat</strong> o <strong>Copiloto</strong> antes de pulsar <strong>Publicar</strong>.
-              </p>
-              <div className="flex justify-end pt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setGuideOpen(false);
-                    setTutorialsOpen(false);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Cerrar
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <GuideAndTutorialsModals
+        guideOpen={guideOpen}
+        tutorialsOpen={tutorialsOpen}
+        onCloseGuide={() => setGuideOpen(false)}
+        onCloseTutorials={() => setTutorialsOpen(false)}
+      />
     </div>
   );
 };
+
