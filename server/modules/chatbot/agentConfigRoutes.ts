@@ -149,11 +149,21 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
         );
       }
 
-      const snapshot = getEffectivePublishedAgentSnapshot(
+      const rawSnapshot = getEffectivePublishedAgentSnapshot(
         effectiveBundle,
         store.businessName,
         mode
       );
+      const snapshot =
+        mode === 'borrador' && rawSnapshot.visualCatalog?.draftItems
+          ? {
+              ...rawSnapshot,
+              visualCatalog: {
+                ...rawSnapshot.visualCatalog,
+                publishedItems: rawSnapshot.visualCatalog.draftItems,
+              },
+            }
+          : rawSnapshot;
 
       const baseUrl = getPublicBaseUrl(req);
       const ctx = buildStoreContextFromFullStore(fullStore, baseUrl, {
@@ -172,6 +182,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
           success: true,
           mode,
           replyText: offlineEval.replyText,
+          mediaAttachments: [],
           nextState: body.conversationState || createEmptyCartState(),
           escalateToPersonal: false,
           activeNodeId: 'offline',
@@ -232,11 +243,17 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
           '(La conversación se derivaría a un asesor humano en tu bandeja).';
       }
 
+      const hasOutboundMedia = Boolean(turn.outboundMedia && turn.outboundMedia.length > 0);
       return res.json({
         success: true,
         mode,
         replyText,
-        skippedAsPersonal: !replyText.trim() && !turn.createOrderPayload && !turn.escalateToPersonal,
+        mediaAttachments: turn.outboundMedia || [],
+        skippedAsPersonal:
+          !replyText.trim() &&
+          !hasOutboundMedia &&
+          !turn.createOrderPayload &&
+          !turn.escalateToPersonal,
         nextState: turn.nextState,
         escalateToPersonal: Boolean(turn.escalateToPersonal),
         activeNodeId: turn.activeNodeId || 'asesoria',

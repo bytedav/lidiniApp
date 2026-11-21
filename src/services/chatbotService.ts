@@ -725,11 +725,20 @@ export interface AgentConversationState {
   [key: string]: any;
 }
 
+export interface OutboundMediaAttachmentDTO {
+  type: 'pdf' | 'image' | 'link';
+  url: string;
+  title: string;
+  description?: string;
+  source?: string;
+}
+
 export interface ChatbotSimulationResponse {
   success: boolean;
   code?: string;
   mode?: 'publicado' | 'borrador';
   replyText?: string;
+  mediaAttachments?: OutboundMediaAttachmentDTO[];
   skippedAsPersonal?: boolean;
   nextState?: any;
   escalateToPersonal?: boolean;

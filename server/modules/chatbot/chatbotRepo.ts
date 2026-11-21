@@ -110,23 +110,68 @@ export async function findCustomerContextForChatbotInRepo(
       },
       select: {
         name: true,
+        email: true,
+        docType: true,
+        docNumber: true,
+        optInStatus: true,
         ordersCount: true,
         totalSpent: true,
         notes: true,
         memorySummary: true,
         memoryUpdatedAt: true,
+        tags: {
+          select: {
+            tag: { select: { name: true } },
+          },
+        },
       },
     });
+
+    let ordersCount = cust ? Number(cust.ordersCount) || 0 : 0;
+    if (ordersCount === 0 && customerPhoneDigits.length >= 6 && typeof (prisma as any)?.order?.count === 'function') {
+      const last9 = customerPhoneDigits.slice(-9);
+      const dbOrderCount = await (prisma as any).order
+        .count({
+          where: {
+            storeId,
+            status: { notIn: ['Cancelado', 'Rechazado'] },
+            OR: [
+              { customerPhone: customerPhoneDigits },
+              { customerPhone: `+${customerPhoneDigits}` },
+              ...(last9.length >= 9 ? [{ customerPhone: { endsWith: last9 } }] : []),
+            ],
+          },
+        })
+        .catch(() => 0);
+      if (Number(dbOrderCount) > 0) {
+        ordersCount = Number(dbOrderCount);
+      }
+    }
+
     if (cust) {
+      const tagNames = Array.isArray(cust.tags)
+        ? cust.tags.map((t: any) => t?.tag?.name).filter((n: unknown): n is string => Boolean(n))
+        : [];
       return {
         name: cust.name || customerName || null,
-        ordersCount: Number(cust.ordersCount) || 0,
+        email: cust.email || null,
+        docType: cust.docType || null,
+        docNumber: cust.docNumber || null,
+        optInStatus: cust.optInStatus ? String(cust.optInStatus) : null,
+        tags: tagNames,
+        ordersCount,
         totalSpent: Number(cust.totalSpent) || 0,
         notes: cust.notes || null,
         memorySummary: cust.memorySummary || null,
         memoryUpdatedAt: cust.memoryUpdatedAt
           ? new Date(cust.memoryUpdatedAt).toISOString()
           : null,
+      };
+    }
+    if (ordersCount > 0 || customerName) {
+      return {
+        ...(customerName ? { name: customerName } : {}),
+        ordersCount,
       };
     }
   } catch {

@@ -11,6 +11,7 @@ import {
 } from '../../services/workspaceConfigService';
 import { simulateChatbotApi } from '../../services/chatbotService';
 import { formatPublishedLabel } from './SellerPageHeader';
+import { getCurrencySymbol } from '../orders/orderHelpers';
 import { notifyAction } from '../../components/ActionToast';
 import {
   IoAddOutline,
@@ -216,15 +217,15 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   const autoShippingFaqs = useMemo<AutoShippingFaq[]>(() => {
     const zones = activeShippingZones;
     if (zones.length === 0) return [];
-    const curSym = settings.currencySymbol || 'S/';
+    const curSym = getCurrencySymbol(settings.currency);
 
     const items: AutoShippingFaq[] = [
       {
         id: 'auto-hacen-envios',
         question: '¿Hacen envíos?',
         answer: `Sí, hacemos envíos a ${zones.map((z) => z.name).join(' y ')}.${
-          settings.minOrderDelivery
-            ? ` Pedido mínimo para envío: ${curSym} ${settings.minOrderDelivery}.`
+          settings.minOrder?.delivery
+            ? ` Pedido mínimo para envío: ${curSym} ${settings.minOrder.delivery}.`
             : ''
         }`,
       },
@@ -311,7 +312,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
     });
 
     return items;
-  }, [activeShippingZones, settings.currencySymbol, settings.minOrderDelivery]);
+  }, [activeShippingZones, settings.currency, settings.minOrder?.delivery]);
 
   const normalizedSearch = searchQuery.trim().toLowerCase();
 

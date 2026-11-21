@@ -3,7 +3,6 @@ import { createPortal } from 'react-dom';
 import {
   IoCheckmarkCircleOutline,
   IoCloseOutline,
-  IoCopyOutline,
   IoFlashOutline,
   IoGlobeOutline,
   IoLinkOutline,
@@ -11,7 +10,6 @@ import {
   IoLogoWhatsapp,
   IoMegaphoneOutline,
   IoSearchOutline,
-  IoSparklesOutline,
   IoStorefrontOutline,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
@@ -28,7 +26,6 @@ import {
 type IntegrationCategory =
   | 'Todas'
   | 'E-commerce'
-  | 'ERP'
   | 'Pagos'
   | 'Marketing'
   | 'Canal';
@@ -42,7 +39,6 @@ interface IntegrationCatalogItem {
   details: string[];
   routeTarget?: { tab: string; subTab?: string };
   comingSoon?: boolean;
-  isMcp?: boolean;
   iconBg: string;
   icon: React.ReactNode;
 }
@@ -55,54 +51,13 @@ const INTEGRATION_ITEMS: IntegrationCatalogItem[] = [
     description: 'Conecta tu número y empieza a vender por WhatsApp',
     actionLabel: 'Revisar',
     details: [
-      'Atención automatizada 24/7 con Maya directamente en tu número.',
+      'Atención automatizada 24/7 con tu asistente IA directamente en tu número.',
       'Envío de catálogo, precios, stock y cobros dentro del chat.',
       'Sincronización de conversaciones y pedidos en tiempo real.',
     ],
     routeTarget: { tab: 'chatbot', subTab: 'canal-whatsapp' },
     iconBg: 'bg-emerald-50 text-emerald-600',
     icon: <IoLogoWhatsapp className="w-6 h-6" />,
-  },
-  {
-    id: 'claude_mcp',
-    name: 'Claude (MCP)',
-    category: 'ERP',
-    description: 'Conecta tu negocio directamente con Claude Desktop o web mediante MCP.',
-    actionLabel: 'Conectar',
-    isMcp: true,
-    details: [
-      'Consulta inventario, resumen de pedidos y ventas diarias desde Claude.',
-      'Autenticación segura mediante clave API privada de tu tienda.',
-    ],
-    iconBg: 'bg-amber-50 text-amber-700',
-    icon: <IoSparklesOutline className="w-6 h-6" />,
-  },
-  {
-    id: 'chatgpt_mcp',
-    name: 'ChatGPT (MCP)',
-    category: 'ERP',
-    description: 'Accede a pedidos, clientes y reportes de tu tienda desde ChatGPT.',
-    actionLabel: 'Conectar',
-    isMcp: true,
-    details: [
-      'Conector oficial compatible con acciones MCP para leer métricas y pedidos.',
-      'Permite generar reportes ejecutivos sin exportar hojas de cálculo.',
-    ],
-    iconBg: 'bg-emerald-50 text-[#164e43]',
-    icon: <IoFlashOutline className="w-6 h-6" />,
-  },
-  {
-    id: 'shopify',
-    name: 'Shopify',
-    category: 'E-commerce',
-    description: 'Sincroniza productos, precios e inventario con tu tienda Shopify.',
-    actionLabel: 'Conectar',
-    details: [
-      'Importación automática de productos y actualización de stock bidireccional.',
-      'Ideal para atender clientes de Shopify directamente por WhatsApp.',
-    ],
-    iconBg: 'bg-emerald-50 text-emerald-700',
-    icon: <IoStorefrontOutline className="w-6 h-6" />,
   },
   {
     id: 'woocommerce',
@@ -146,10 +101,6 @@ const HERO_SLIDES = [
     title: 'Sincroniza tu inventario',
     subtitle: 'Mantén tus productos, variantes y envíos actualizados sin cargas manuales.',
   },
-  {
-    title: 'Conecta IA con tus datos',
-    subtitle: 'Usa los conectores MCP de Claude y ChatGPT para consultar ventas en tiempo real.',
-  },
 ];
 
 interface IntegrationsViewProps {
@@ -170,11 +121,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(settings.username));
   const [heroSlide, setHeroSlide] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
+  const mapControlledCategory = (slug?: IntegrationsCategorySlug): IntegrationCategory => {
+    const label = slug ? INTEGRATIONS_SLUG_TO_CAT_LABEL[slug] : 'Todas';
+    if (!label || label === 'ERP') return 'Todas';
+    return label as IntegrationCategory;
+  };
   const [internalActiveCat, setInternalActiveCat] = useState<IntegrationCategory>(
-    controlledCategory ? INTEGRATIONS_SLUG_TO_CAT_LABEL[controlledCategory] || 'Todas' : 'Todas'
+    mapControlledCategory(controlledCategory)
   );
   const activeCat: IntegrationCategory = controlledCategory
-    ? INTEGRATIONS_SLUG_TO_CAT_LABEL[controlledCategory] || 'Todas'
+    ? mapControlledCategory(controlledCategory)
     : internalActiveCat;
   const setActiveCat = (cat: IntegrationCategory) => {
     setInternalActiveCat(cat);
@@ -195,7 +151,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
 
   useEffect(() => {
     if (controlledCategory) {
-      setInternalActiveCat(INTEGRATIONS_SLUG_TO_CAT_LABEL[controlledCategory] || 'Todas');
+      setInternalActiveCat(mapControlledCategory(controlledCategory));
     }
   }, [controlledCategory]);
 
@@ -210,7 +166,6 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const categories: IntegrationCategory[] = [
     'Todas',
     'E-commerce',
-    'ERP',
     'Pagos',
     'Marketing',
     'Canal',
@@ -255,8 +210,6 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     setConnectFieldValue('');
     setConnectModalItem(item);
   };
-
-  const mcpEndpoint = `https://api.lidini.com/mcp/${settings.username || 'mi-tienda'}`;
 
   return (
     <div className="w-full max-w-[1040px] mx-auto px-3.5 sm:px-6 pt-3 pb-14 space-y-5">
@@ -506,7 +459,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
           document.body
         )}
 
-      {/* Modal: Conectar Integración / MCP */}
+      {/* Modal: Conectar Integración */}
       {connectModalItem &&
         createPortal(
           <div className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4">
@@ -524,88 +477,44 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 </button>
               </div>
 
-              {connectModalItem.isMcp ? (
-                <div className="space-y-3">
-                  <p className="text-[12.5px] text-slate-600 leading-relaxed">
-                    Copia esta URL de servidor MCP en la configuración de {connectModalItem.name} junto con una clave API generada en Configuración &gt; Claves API.
-                  </p>
-                  <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
-                    <code className="flex-1 text-[12px] text-slate-800 truncate">{mcpEndpoint}</code>
+              <div className="space-y-3">
+                <label className="block text-[12.5px] font-semibold text-slate-800">
+                  Dominio o identificador de tienda ({connectModalItem.name})
+                </label>
+                <input
+                  type="text"
+                  value={connectFieldValue}
+                  onChange={(e) => setConnectFieldValue(e.target.value)}
+                  placeholder={`Ej: mi-tienda.${connectModalItem.id}.com`}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] outline-none text-[13px]"
+                />
+                <div className="flex justify-end gap-2 pt-2">
+                  {isConnected(connectModalItem.id) && (
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard?.writeText(mcpEndpoint);
-                        notifyAction('Endpoint MCP copiado', 'success');
-                      }}
-                      className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-[#164e43] cursor-pointer"
-                    >
-                      <IoCopyOutline className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="flex justify-between items-center pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
+                        toggleConnection(connectModalItem.id, false);
                         setConnectModalItem(null);
-                        onNavigateToTab('configuracion', 'cuenta-api-keys');
+                        notifyAction(`${connectModalItem.name} desconectado`, 'info');
                       }}
-                      className="text-[12.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-700 text-[12.5px] font-semibold cursor-pointer"
                     >
-                      Ir a Claves API →
+                      Desconectar
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        toggleConnection(connectModalItem.id, true);
-                        setConnectModalItem(null);
-                        notifyAction(`${connectModalItem.name} marcado como conectado`, 'success');
-                      }}
-                      className="px-4 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
-                    >
-                      Confirmar conexión
-                    </button>
-                  </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleConnection(connectModalItem.id, true);
+                      setConnectModalItem(null);
+                      notifyAction(`${connectModalItem.name} conectado correctamente`, 'success');
+                    }}
+                    className="px-5 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
+                  >
+                    Guardar conexión
+                  </button>
                 </div>
-              ) : (
-                <div className="space-y-3">
-                  <label className="block text-[12.5px] font-semibold text-slate-800">
-                    Dominio o identificador de tienda ({connectModalItem.name})
-                  </label>
-                  <input
-                    type="text"
-                    value={connectFieldValue}
-                    onChange={(e) => setConnectFieldValue(e.target.value)}
-                    placeholder={`Ej: mi-tienda.${connectModalItem.id}.com`}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] outline-none text-[13px]"
-                  />
-                  <div className="flex justify-end gap-2 pt-2">
-                    {isConnected(connectModalItem.id) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          toggleConnection(connectModalItem.id, false);
-                          setConnectModalItem(null);
-                          notifyAction(`${connectModalItem.name} desconectado`, 'info');
-                        }}
-                        className="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-700 text-[12.5px] font-semibold cursor-pointer"
-                      >
-                        Desconectar
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        toggleConnection(connectModalItem.id, true);
-                        setConnectModalItem(null);
-                        notifyAction(`${connectModalItem.name} conectado correctamente`, 'success');
-                      }}
-                      className="px-5 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
-                    >
-                      Guardar conexión
-                    </button>
-                  </div>
-                </div>
-              )}
+              </div>
             </div>
           </div>,
           document.body

@@ -3,6 +3,8 @@ import {
   isLidJid,
   normalizeWhatsappNumber,
   sendHumanLikeReply,
+  sendQueuedEvolutionMedia,
+  type OutgoingWhatsappMediaType,
 } from '../../chatbot/evolutionClient';
 import {
   buildStoreContextFromFullStore,
@@ -16,6 +18,7 @@ import {
   detectStorefrontOnlineOrder,
   runChatbotAiTurn,
   type OrderLookupResult,
+  type OutboundMediaItem,
 } from '../../chatbot/aiEngine';
 import {
   analyzeChatbotVisualMedia,
@@ -51,6 +54,7 @@ import {
   TEN_MINUTES_MS,
   TWENTY_FOUR_HOURS_MS,
   buildOrderTrackingUrl,
+  decodeBase64MediaPayload,
   getCanonicalQueueKey,
   getFallbackMediaText,
   type ChatbotRuntime,
@@ -442,6 +446,150 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       }
     };
 
+    const resolveOutboundMediaBuffer = async (
+      rawUrl: string
+    ): Promise<{ buffer: Buffer; mimeType?: string } | null> => {
+      const cleanUrl = String(rawUrl || '').trim();
+      if (!cleanUrl) return null;
+      if (/^data:/i.test(cleanUrl)) {
+        return decodeBase64MediaPayload(cleanUrl);
+      }
+      let targetUrl = cleanUrl;
+      if (targetUrl.startsWith('/') && baseUrl) {
+        targetUrl = `${baseUrl.replace(/\/+$/, '')}${targetUrl}`;
+      }
+      if (!/^https?:\/\//i.test(targetUrl)) return null;
+      try {
+        const resp = await fetch(targetUrl, {
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (!resp.ok) return null;
+        const arr = await resp.arrayBuffer();
+        const buffer = Buffer.from(arr);
+        if (buffer.length === 0) return null;
+        const ct = resp.headers.get('content-type') || undefined;
+        return { buffer, mimeType: ct };
+      } catch {
+        return null;
+      }
+    };
+
+    const dispatchOutboundMedia = async (mediaItems?: OutboundMediaItem[]) => {
+      if (!Array.isArray(mediaItems) || mediaItems.length === 0) return;
+      for (const media of mediaItems) {
+        const cleanTitle = String(media.title || 'Archivo').trim();
+        const cleanUrl = String(media.url || '').trim();
+        if (!cleanUrl) continue;
+
+        if (media.type === 'link') {
+          const linkText = `🔗 *${cleanTitle}*\n${cleanUrl}`;
+          await dispatchBotReply(linkText);
+          continue;
+        }
+
+        const msgMediaType: ChatbotMediaType = media.type === 'pdf' ? 'document' : 'image';
+        const outgoingMediaType: OutgoingWhatsappMediaType =
+          media.type === 'pdf' ? 'document' : 'image';
+        const safeFileBase = cleanTitle
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]+/g, '-')
+          .replace(/^-+|-+$/g, '') || 'archivo';
+        const fileName =
+          media.type === 'pdf'
+            ? safeFileBase.endsWith('.pdf')
+              ? safeFileBase
+              : `${safeFileBase}.pdf`
+            : `${safeFileBase}.jpg`;
+
+        const savedMedia = await appendChatMessage(prisma, {
+          conversationId: conv.id,
+          sender: 'bot',
+          text: cleanTitle,
+          mediaUrl: cleanUrl,
+          mediaType: msgMediaType,
+          mediaFileName: fileName,
+          externalMessageId: null,
+          deliveryStatus: 'sent',
+        });
+
+        if (savedMedia) {
+          publishStoreEvent({
+            type: 'message:created',
+            storeId,
+            conversationId: conv.id,
+            message: savedMedia,
+            conversationPatch: {
+              customerPhone: replyTarget,
+              realPhone: fallbackRealPhone,
+              mode: conv.mode,
+              completed: conv.completed,
+              lastMessageAt: savedMedia.createdAt,
+              lastMessagePreview: formatChatbotMessagePreview(
+                cleanTitle,
+                msgMediaType,
+                fileName
+              ),
+            },
+          });
+        }
+
+        if (
+          !isSimulated &&
+          cfg.evolutionInstanceName &&
+          cfg.connectionStatus === 'connected' &&
+          getEvolutionConfig().isConfigured
+        ) {
+          const resolved = await resolveOutboundMediaBuffer(cleanUrl);
+          if (resolved?.buffer) {
+            const sent = await sendQueuedEvolutionMedia(
+              cfg.evolutionInstanceName,
+              replyTarget,
+              {
+                buffer: resolved.buffer,
+                mediaType: outgoingMediaType,
+                caption: cleanTitle,
+                filename: fileName,
+              },
+              fallbackRealPhone
+            ).catch((err) => ({ ok: false as const, error: String(err) }));
+
+            if (savedMedia) {
+              if (sent.ok) {
+                if ('resolvedTarget' in sent && sent.resolvedTarget && sent.resolvedTarget !== replyTarget) {
+                  await updateConversationFields(prisma, conv.id, {
+                    customerPhone: sent.resolvedTarget,
+                  }).catch(() => {});
+                }
+                if ('externalMessageId' in sent && sent.externalMessageId) {
+                  await updateMessageById(prisma, savedMedia.id, {
+                    externalMessageId: sent.externalMessageId,
+                  });
+                }
+              } else {
+                await updateMessageById(prisma, savedMedia.id, { deliveryStatus: 'failed' });
+                publishStoreEvent({
+                  type: 'message:status',
+                  storeId,
+                  conversationId: conv.id,
+                  messageId: savedMedia.id,
+                  deliveryStatus: 'failed',
+                });
+              }
+            }
+          } else {
+            // Si no se pudo descargar el archivo remoto, enviamos el enlace directo por WhatsApp
+            await sendHumanLikeReply(
+              cfg.evolutionInstanceName,
+              replyTarget,
+              `📎 *${cleanTitle}*\n${cleanUrl}`,
+              lastIncomingExternalId,
+              fallbackRealPhone
+            ).catch(() => {});
+          }
+        }
+      }
+    };
+
     const batchIds = new Set(items.map((it) => it.savedMessageId));
     const historyBeforeBatch = conv.messages.filter((m) => !batchIds.has(m.id));
 
@@ -655,13 +803,15 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       return { conversation: conv, botReplied: false };
     }
 
-    if (!turn.replyText.trim() && !turn.createOrderPayload && !turn.escalateToPersonal) {
+    const hasOutboundMedia = Boolean(turn.outboundMedia && turn.outboundMedia.length > 0);
+    if (!turn.replyText.trim() && !hasOutboundMedia && !turn.createOrderPayload && !turn.escalateToPersonal) {
       return { conversation: conv, botReplied: false };
     }
 
     if (
       !turn.createOrderPayload &&
       !turn.escalateToPersonal &&
+      !hasOutboundMedia &&
       lastBotMsgSinceStore &&
       lastBotMsgSinceStore.text.trim() === turn.replyText.trim() &&
       Date.now() - new Date(lastBotMsgSinceStore.createdAt).getTime() < FIVE_MINUTES_MS
@@ -705,10 +855,13 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       if (hasReply) {
         await dispatchBotReply(turn.replyText);
       }
+      if (hasOutboundMedia) {
+        await dispatchOutboundMedia(turn.outboundMedia);
+      }
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return {
         conversation: updated,
-        botReplied: hasReply,
+        botReplied: hasReply || hasOutboundMedia,
         ...(hasReply ? { botReplyText: turn.replyText } : {}),
       };
     }
@@ -717,6 +870,32 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       const payload = turn.createOrderPayload;
       const orderCode = generateOrderCode(ctx.businessName);
       let createdOrderId = orderCode;
+
+      const matchedManualMethod = (ctx.paymentConfig?.manualMethods || []).find(
+        (m) => m.name.toLowerCase() === String(payload.paymentMethod || '').toLowerCase()
+      );
+      const isValidationRequiredPayment = matchedManualMethod
+        ? ['billetera', 'transferencia', 'qr', 'digital', 'tarjeta', 'online'].includes(
+            String(matchedManualMethod.category || '').toLowerCase()
+          )
+        : /yape|plin|transfer|tarjeta|mercado|qr/i.test(String(payload.paymentMethod || ''));
+
+      const addFields = payload.additionalFieldValues || {};
+      const extractedEmail =
+        addFields['Correo electrónico'] ||
+        addFields['Correo'] ||
+        customerContext?.email ||
+        undefined;
+      const extractedDocNumber =
+        addFields['Documento de identidad (DNI / RUC)'] ||
+        addFields['DNI'] ||
+        addFields['RUC'] ||
+        customerContext?.docNumber ||
+        undefined;
+      const orderNotesParts = [
+        payload.notes || '',
+        payload.giftDescription ? `Regalo por promoción: ${payload.giftDescription}` : '',
+      ].filter(Boolean);
 
       try {
         const orderRes = await createFullOrder(prisma, {
@@ -732,20 +911,22 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             currency: payload.currency,
             status: 'Pendiente',
             workflowStage: 'en_validacion',
-            paymentCondition: /yape|plin|transfer|tarjeta|mercado/i.test(
-              String(payload.paymentMethod || '')
-            )
-              ? 'por_validar'
-              : 'pendiente',
+            paymentCondition: isValidationRequiredPayment ? 'por_validar' : 'pendiente',
             salesChannel: 'WhatsApp',
             orderOrigin: 'Atención de IA',
             customerName: payload.customerName || conv.customerName || undefined,
             customerPhone: payload.customerPhone || conv.realPhone || conv.customerPhone,
+            customerEmail: extractedEmail,
+            customerDocNumber: extractedDocNumber,
             paymentMethod: payload.paymentMethod,
             deliveryMethod: payload.deliveryMethod,
             shippingAddress: payload.shippingAddress,
-            notes: payload.notes,
+            notes: orderNotesParts.length > 0 ? orderNotesParts.join(' | ') : undefined,
             additionalFieldValues: payload.additionalFieldValues || undefined,
+            promotionId: payload.promotionId || undefined,
+            promotionName: payload.promotionName || undefined,
+            discountAmount: payload.discountAmount || 0,
+            couponCode: payload.couponCode || undefined,
             chatbotConversationId: conv.id,
             items: payload.items.map((it) => ({
               name: it.name,
@@ -800,6 +981,9 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           },
         });
         await dispatchBotReply(confirmMsg);
+        if (hasOutboundMedia) {
+          await dispatchOutboundMedia(turn.outboundMedia);
+        }
 
         const orderSummaryMem = [
           `Último pedido ${createdOrderId}`,
@@ -853,7 +1037,12 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       cartData: preserveCartCrmMeta(currentCartData, turn.nextState),
       cartUpdatedAt: hasCartActivity ? new Date() : null,
     });
-    await dispatchBotReply(turn.replyText);
+    if (turn.replyText.trim()) {
+      await dispatchBotReply(turn.replyText);
+    }
+    if (hasOutboundMedia) {
+      await dispatchOutboundMedia(turn.outboundMedia);
+    }
 
     if (hasCartActivity || turn.nextState.checkout?.deliveryMethod || turn.nextState.checkout?.paymentMethod) {
       const activeMem = [
@@ -883,7 +1072,11 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     }
 
     const updated = (await getConversationById(prisma, conv.id)) || conv;
-    return { conversation: updated, botReplied: true, botReplyText: turn.replyText };
+    return {
+      conversation: updated,
+      botReplied: Boolean(turn.replyText.trim() || hasOutboundMedia),
+      botReplyText: turn.replyText,
+    };
   }
 
   function scheduleDebouncedAiTurn(params: {

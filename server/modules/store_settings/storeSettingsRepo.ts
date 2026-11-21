@@ -1,5 +1,17 @@
 import type { PrismaClient } from '@prisma/client';
 
+export const REMOVED_INTEGRATION_PROVIDER_KEYS = [
+  'claude_mcp',
+  'claude-mcp',
+  'claude',
+  'chatgpt_mcp',
+  'chatgpt-mcp',
+  'chatgpt',
+  'shopify',
+] as const;
+
+export const REMOVED_INTEGRATION_PROVIDER_SET = new Set<string>(REMOVED_INTEGRATION_PROVIDER_KEYS);
+
 export const FULL_STORE_SUBQUERIES_SQL = `
   (
     to_jsonb(s) - 'adminNotes'
@@ -15,7 +27,9 @@ export const FULL_STORE_SUBQUERIES_SQL = `
         WHEN s."lastSeenNewsAt" IS NOT NULL
         THEN to_char(s."lastSeenNewsAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
         ELSE NULL
-      END
+      END,
+      'businessCategoryName',
+      (SELECT bc.name FROM business_categories bc WHERE bc.id = s."businessCategoryId" LIMIT 1)
     )
   ) AS store,
   COALESCE((
@@ -447,7 +461,9 @@ export const FULL_STORE_SUBQUERIES_SQL = `
         'connectedAt', CASE WHEN si."connectedAt" IS NOT NULL THEN to_char(si."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END
       ) ORDER BY si."createdAt" ASC
     )
-    FROM store_integrations si WHERE si."storeId" = s.id
+    FROM store_integrations si
+    WHERE si."storeId" = s.id
+      AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify')
   ), '[]'::json) AS integrations
 `;
 
@@ -575,7 +591,14 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
           createdAt: true,
         },
       },
-      integrations: { orderBy: { createdAt: 'asc' } },
+      integrations: {
+        where: {
+          NOT: REMOVED_INTEGRATION_PROVIDER_KEYS.map((key) => ({
+            providerKey: { equals: key, mode: 'insensitive' as const },
+          })),
+        },
+        orderBy: { createdAt: 'asc' },
+      },
     },
   });
 }
@@ -815,9 +838,13 @@ export async function saveWorkspaceSettingsInRepo(
 
     if (params.integrations !== undefined) {
       await tx.storeIntegration.deleteMany({ where: { storeId: params.storeId } });
-      if (params.integrations.length > 0) {
+      const activeIntegrations = params.integrations.filter((si) => {
+        const key = String(si.providerKey || '').trim().toLowerCase();
+        return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
+      });
+      if (activeIntegrations.length > 0) {
         await tx.storeIntegration.createMany({
-          data: params.integrations.map((si) => ({
+          data: activeIntegrations.map((si) => ({
             ...(si.id ? { id: si.id } : {}),
             storeId: params.storeId,
             providerKey: si.providerKey,

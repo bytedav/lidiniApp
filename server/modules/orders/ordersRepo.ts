@@ -83,6 +83,7 @@ export async function findStorePromotionByIdInRepo(
   storeId: string,
   promotionId: string
 ) {
+  if (typeof (prisma as any)?.promotion?.findFirst !== 'function') return null;
   return prisma.promotion.findFirst({
     where: { id: promotionId, storeId },
     select: { id: true, name: true },

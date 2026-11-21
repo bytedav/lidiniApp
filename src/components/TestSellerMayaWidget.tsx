@@ -247,6 +247,9 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
       text: replyText,
       time: nowHHMM(),
       attachmentLabel,
+      ...(apiRes.success && apiRes.mediaAttachments?.length
+        ? { mediaAttachments: apiRes.mediaAttachments }
+        : {}),
     };
     const cur = loadWorkspaceConfig(slug).simulator;
     const afterSessions = cur.testSessions.map((s) =>
@@ -780,6 +783,49 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                             </div>
                           )}
                           <div>{msg.text}</div>
+                          {msg.mediaAttachments && msg.mediaAttachments.length > 0 && (
+                            <div className="mt-2 space-y-1.5">
+                              {msg.mediaAttachments.map((media, mIdx) => {
+                                if (media.type === 'image') {
+                                  return (
+                                    <a
+                                      key={`${media.url}-${mIdx}`}
+                                      href={media.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="block rounded-xl overflow-hidden border border-slate-200 bg-slate-50"
+                                    >
+                                      <img
+                                        src={media.url}
+                                        alt={media.title}
+                                        className="w-full max-h-40 object-cover"
+                                      />
+                                      <div className="px-2.5 py-1 text-[11px] font-medium text-slate-700 truncate">
+                                        {media.title}
+                                      </div>
+                                    </a>
+                                  );
+                                }
+                                return (
+                                  <a
+                                    key={`${media.url}-${mIdx}`}
+                                    href={media.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-[11.5px] font-semibold text-[#164e43] hover:bg-emerald-50 transition-colors"
+                                  >
+                                    <span className="truncate">
+                                      {media.type === 'pdf' ? '📄 ' : '🔗 '}
+                                      {media.title}
+                                    </span>
+                                    <span className="text-[10px] uppercase tracking-wide shrink-0 opacity-75">
+                                      {media.type === 'pdf' ? 'PDF' : 'Abrir'}
+                                    </span>
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          )}
                           {msg.attachmentLabel && (
                             <div className="mt-2 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11.5px] font-semibold text-[#164e43]">
                               📎 {msg.attachmentLabel}

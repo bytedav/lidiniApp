@@ -12,6 +12,7 @@ import {
 } from '../shipping_payments';
 import type { StoreSettingsUpdateProfileToolArgs } from './storeSettingsSchemas';
 import {
+  REMOVED_INTEGRATION_PROVIDER_SET,
   findActiveBusinessCategories,
   findBusinessCategoryIdByName,
   findFullStoreByOwnerRaw,
@@ -139,6 +140,16 @@ export async function getActiveRubros(prisma: PrismaClient, forceFresh = false) 
   return rubros;
 }
 
+function filterActiveStoreIntegrations(integrations: any): any[] {
+  if (!Array.isArray(integrations)) return [];
+  return integrations.filter((item: any) => {
+    const key = String(item?.providerKey || item?.provider || '')
+      .trim()
+      .toLowerCase();
+    return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
+  });
+}
+
 export function mapSqlRowToFullStore(r: any) {
   if (!r || !r.store) return null;
   return {
@@ -160,7 +171,7 @@ export function mapSqlRowToFullStore(r: any) {
     mayaNumbers: Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [],
     billingCards: Array.isArray(r.billingCards) ? r.billingCards : [],
     apiKeys: Array.isArray(r.apiKeys) ? r.apiKeys : [],
-    integrations: Array.isArray(r.integrations) ? r.integrations : [],
+    integrations: filterActiveStoreIntegrations(r.integrations),
   };
 }
 
@@ -193,6 +204,7 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
             planKey: fallbackStore.subscription.planConfig?.planKey,
           }
         : null,
+      integrations: filterActiveStoreIntegrations((fallbackStore as any).integrations),
     };
   }
 }
@@ -727,7 +739,7 @@ export async function saveStoreWorkspaceSettings(params: {
             connectedAt: validConnectedAt,
           };
         })
-        .filter((si: any) => Boolean(si.providerKey))
+        .filter((si: any) => Boolean(si.providerKey) && !REMOVED_INTEGRATION_PROVIDER_SET.has(si.providerKey))
     : undefined;
 
   await saveWorkspaceSettingsInRepo(prisma, {

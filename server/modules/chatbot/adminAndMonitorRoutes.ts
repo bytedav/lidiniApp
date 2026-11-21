@@ -24,8 +24,9 @@ import {
   updateConversationFields,
 } from './chatbotRepo';
 import {
-  STATUS_WA_TEMPLATES,
+  NOTIFIED_ORDER_STATUSES,
   buildWebhookUrl,
+  generatePersonalizedOrderStatusAlert,
   type ChatbotRuntime,
 } from './chatbotRuntime';
 
@@ -152,8 +153,7 @@ export function registerChatbotAdminAndMonitor(
   ): Promise<void> {
     try {
       if (!process.env.DATABASE_URL) return;
-      const templateFn = STATUS_WA_TEMPLATES[newStatus];
-      if (!templateFn) return;
+      if (!NOTIFIED_ORDER_STATUSES.has(newStatus)) return;
 
       const order = await findOrderWithStoreForNotificationInRepo(prisma, orderId);
       if (!order || !order.store) return;
@@ -204,7 +204,13 @@ export function registerChatbotAdminAndMonitor(
 
       if (!conv) return;
 
-      const messageText = templateFn(order.store.businessName);
+      const messageText = await generatePersonalizedOrderStatusAlert(prisma, {
+        storeId: order.store.id,
+        businessName: order.store.businessName,
+        orderId: order.id,
+        newStatus,
+        customerName: (order as any).customerName || conv.customerName,
+      });
       let externalMessageId: string | null = null;
       let deliveryStatus: 'sent' | 'failed' = 'sent';
       if (cfg.evolutionInstanceName && getEvolutionConfig().isConfigured) {

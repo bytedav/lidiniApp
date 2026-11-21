@@ -348,6 +348,7 @@ function createGeminiProvider(cfg: {
             endpoint,
             {
               'x-goog-api-key': cfg.apiKey,
+              'User-Agent': 'aistudio-build',
             },
             payload,
             opts.timeoutMs
@@ -450,9 +451,13 @@ export function getAiProvider(): AiProvider | null {
     primary = createGeminiProvider({ apiKey, model, baseUrl });
   }
 
-  const fbProviderName = normalizeProviderName(process.env.AI_FALLBACK_PROVIDER || '');
-  const fbKey = (process.env.AI_FALLBACK_API_KEY || '').trim();
   const fbModel = (process.env.AI_FALLBACK_MODEL || '').trim();
+  const fbProviderName =
+    normalizeProviderName(process.env.AI_FALLBACK_PROVIDER || '') ||
+    (fbModel ? providerName : null);
+  const fbKey =
+    (process.env.AI_FALLBACK_API_KEY || '').trim() ||
+    (fbProviderName === providerName ? apiKey : '');
   const fbBaseUrl = (process.env.AI_FALLBACK_BASE_URL || '').trim() || undefined;
 
   if (fbProviderName && fbKey && fbModel) {

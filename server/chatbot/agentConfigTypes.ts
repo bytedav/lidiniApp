@@ -57,13 +57,19 @@ export type FlowConditionType =
   | 'siempre'
   | 'si_usuario_dice'
   | 'si_falta_dato'
-  | 'si_no_hay_stock';
+  | 'si_no_hay_stock'
+  | 'ai_conversation'
+  | 'all_instructions'
+  | 'structured_conditions';
 
 export interface FlowStructuredRule {
   id: string;
-  type: FlowConditionType;
-  label: string;
-  description: string;
+  type?: FlowConditionType;
+  label?: string;
+  description?: string;
+  field?: string;
+  operator?: 'exists' | 'equals' | 'contains';
+  value?: string;
   keywords?: string[];
   slotName?: string;
 }
@@ -80,9 +86,11 @@ export interface FlowNodeItem {
   prompt: string;
   stepsInstructions: string;
   additionalInstructions: string;
+  sendMode?: 'texto' | 'audio_opcional' | 'texto_y_multimedia';
   dataSlots: FlowDataSlot[];
-  uiDataSlots?: Array<Record<string, any>>;
+  uiDataSlots?: Array<Record<string, any> | string>;
   mediaItems: FlowMediaAttachment[];
+  uiMediaItems?: string[];
   messages?: string[];
   position: { x: number; y: number };
   targetNodeId?: string;
@@ -349,8 +357,8 @@ export const DEFAULT_FLOW_EDGES: FlowEdgeItem[] = [
 
 export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentConfigBundle {
   const personality: SellerPersonalityConfig = {
-    sellerName: 'Maya',
-    gender: 'femenino',
+    sellerName: 'Asistente',
+    gender: 'neutro',
     tone: 'amigable',
     responseLength: 'medio',
     emojiUsage: 'moderado',
@@ -383,7 +391,7 @@ export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentCo
         ? {
             ...n,
             messages: [
-              `¡Hola! Soy Maya de ${storeName}. ¿Qué producto estás buscando hoy?`,
+              `¡Hola! Bienvenido a ${storeName}. ¿Qué producto estás buscando hoy?`,
             ],
           }
         : n

@@ -15,6 +15,7 @@ import type {
   ChatbotConfigRecord,
   ChatbotMediaType,
 } from '../../chatbot/chatbotStoreRepo';
+import { getAiProvider } from '../../chatbot/aiProvider';
 import {
   disconnectStoreSubscribers,
   publishStoreEvent,
@@ -22,6 +23,7 @@ import {
 import {
   findStoreLiteByOwnerInRepo,
   findStoreLiteBySlugOrIdInRepo,
+  getAgentConfigForStore,
   getCachedAgentConfigFast,
   getEffectivePublishedAgentSnapshot,
   getOrCreateChatbotConfig,
@@ -69,14 +71,87 @@ export const DISCONNECT_STRIKE_WINDOW_MS = 45_000;
 export const RECONNECT_ATTEMPT_COOLDOWN_MS = 15_000;
 export const WEBHOOK_SYNC_COOLDOWN_MS = 10 * 60 * 1000;
 
-export const STATUS_WA_TEMPLATES: Record<string, (storeName: string) => string> = {
-  Confirmado: (t) => `${t} confirmó tu pedido. Te avisaremos por aquí cuando salga.`,
-  Cobrado: (t) => `${t} registró el cobro de tu pedido. ¡Gracias!`,
-  Enviado: () => '¡Tu pedido está en camino!',
-  Entregado: () => 'Tu pedido fue entregado. ¡Gracias por tu compra!',
-  Rechazado: () => 'Tu pedido fue rechazado por la tienda. Escríbenos por aquí si quieres saber más.',
-  Cancelado: () => 'Tu pedido fue cancelado. Escríbenos por aquí ante cualquier duda.',
-};
+export const NOTIFIED_ORDER_STATUSES = new Set([
+  'Confirmado',
+  'Cobrado',
+  'Enviado',
+  'Entregado',
+  'Rechazado',
+  'Cancelado',
+]);
+
+export async function generatePersonalizedOrderStatusAlert(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    businessName: string;
+    orderId: string;
+    newStatus: string;
+    customerName?: string | null;
+  }
+): Promise<string> {
+  const { storeId, businessName, orderId, newStatus, customerName } = params;
+  const trackingUrl = buildOrderTrackingUrl(orderId);
+  const bundle = await getAgentConfigForStore(prisma, storeId, businessName).catch(() => null);
+  const snapshot = getEffectivePublishedAgentSnapshot(bundle, businessName, 'publicado');
+  const p = snapshot.personality;
+  const storeLabel = String(businessName || 'la tienda').trim();
+  const sellerLabel = String(p.sellerName || '').trim();
+  const firstCustomerName = String(customerName || '').trim().split(/\s+/)[0] || '';
+
+  const buildStoreSpecificFallback = (): string => {
+    const greet = firstCustomerName ? `Hola ${firstCustomerName}, ` : 'Hola, ';
+    const statusVerb: Record<string, string> = {
+      Confirmado: `tu pedido *#${orderId}* en *${storeLabel}* fue confirmado`,
+      Cobrado: `registramos el cobro de tu pedido *#${orderId}* en *${storeLabel}*`,
+      Enviado: `tu pedido *#${orderId}* de *${storeLabel}* ya está en camino`,
+      Entregado: `tu pedido *#${orderId}* de *${storeLabel}* fue entregado`,
+      Rechazado: `tu pedido *#${orderId}* en *${storeLabel}* no pudo aprobarse. Escríbenos por aquí si quieres revisarlo`,
+      Cancelado: `tu pedido *#${orderId}* en *${storeLabel}* fue cancelado. Escríbenos por aquí ante cualquier consulta`,
+    };
+    const core = statusVerb[newStatus] || `tu pedido *#${orderId}* en *${storeLabel}* cambió a ${newStatus}`;
+    const sign = sellerLabel ? ` — ${sellerLabel}` : '';
+    return `${greet}${core}${sign}.\n🔎 ${trackingUrl}`;
+  };
+
+  const provider = getAiProvider();
+  if (!provider) {
+    return buildStoreSpecificFallback();
+  }
+
+  try {
+    const rawJson = await provider.completeJson(
+      {
+        system: [
+          sellerLabel
+            ? `Eres ${sellerLabel}, asistente de ventas de "${storeLabel}".`
+            : `Eres el asistente de atención al cliente de "${storeLabel}".`,
+          `Tono configurado: ${p.tone}. Género gramatical: ${p.gender}. Extensión: ${p.responseLength}. Uso de emojis: ${p.emojiUsage}.`,
+          p.customInstructions ? `Instrucciones adicionales: ${p.customInstructions}` : '',
+          'Redacta UN mensaje breve de WhatsApp (máximo 2-3 líneas) notificando el nuevo estado del pedido al cliente, respetando el tono y estilo de la marca.',
+          'Debes incluir el código del pedido y el enlace de seguimiento exacto que se te proporciona.',
+          'Devuelve únicamente JSON con { "message": "..." }.',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        user: `Cliente: ${firstCustomerName || 'Cliente'}\nPedido: #${orderId}\nNuevo estado: ${newStatus}\nEnlace de seguimiento: ${trackingUrl}`,
+        jsonSchema: {
+          type: 'object',
+          properties: { message: { type: 'string' } },
+          required: ['message'],
+        },
+      },
+      { timeoutMs: 8000, temperature: 0.35 }
+    );
+    const cleaned = rawJson.replace(/```json\s*|\s*```/g, '').trim();
+    const parsed = JSON.parse(cleaned);
+    const msg = String(parsed?.message || '').trim();
+    if (!msg) return buildStoreSpecificFallback();
+    return msg.includes(trackingUrl) ? msg : `${msg}\n🔎 ${trackingUrl}`;
+  } catch {
+    return buildStoreSpecificFallback();
+  }
+}
 
 const activeRuntimeCacheInvalidators = new Set<(storeId?: string) => void>();
 

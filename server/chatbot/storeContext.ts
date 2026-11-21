@@ -7,6 +7,8 @@ export interface ChatbotStoreProductOption {
   hasStock: boolean;
   stockQuantity: number | null;
   visible: boolean;
+  sku?: string | null;
+  barcode?: string | null;
 }
 
 export interface ChatbotStoreVariant {
@@ -24,13 +26,20 @@ export interface ChatbotStoreProduct {
   name: string;
   price: number;
   previousPrice?: number | null;
+  categoryId?: string | null;
   category: string;
   description: string;
+  images?: string[];
   productType: string;
   isAvailable: boolean;
   isFeatured?: boolean;
   badges?: string[];
   sku?: string | null;
+  barcode?: string | null;
+  weight?: number | null;
+  depth?: number | null;
+  height?: number | null;
+  width?: number | null;
   hasStock: boolean;
   manageStock: boolean;
   stockQuantity: number | null;
@@ -62,6 +71,14 @@ export interface ChatbotActivePromotion {
   startDate: string | null;
   endDate: string | null;
   applyLabel: string | null;
+  productIds?: string[];
+  excludedProductIds?: string[];
+  categoryNames?: string[];
+  categoryIds?: string[];
+  tagFilterMode?: string | null;
+  firstPurchaseOnly?: boolean;
+  maxTotalUses?: number | null;
+  maxUsesPerCustomer?: number | null;
 }
 
 export interface ChatbotPromoCode {
@@ -97,7 +114,18 @@ export interface ChatbotShippingZone {
     pickupAddress: string;
     pickupMapsUrl?: string;
     pickupPromiseText?: string;
-    pickupHours?: Array<{ day: string; enabled: boolean; from: string; to: string }>;
+    pickupReadyValue?: number | null;
+    pickupReadyUnit?: string | null;
+    pickupCutoffTime?: string | null;
+    pickupPromiseAuto?: boolean;
+    pickupHours?: Array<{
+      day: string;
+      isOpen?: boolean;
+      enabled?: boolean;
+      from?: string;
+      to?: string;
+      slots?: Array<{ open: string; close: string }>;
+    }>;
     paymentAhead?: boolean;
     paymentOnDelivery?: boolean;
     allowPartialPayments?: boolean;
@@ -105,6 +133,7 @@ export interface ChatbotShippingZone {
     partialPaymentMin?: number | null;
     additionalRules?: string;
     requiredFields: string[];
+    customGuideField?: string | null;
     deliverySchedules: Array<{ from: string; to: string; promise: string }>;
   }>;
 }
@@ -112,9 +141,11 @@ export interface ChatbotShippingZone {
 export interface ChatbotPaymentConfig {
   onlinePaymentEnabled: boolean;
   mercadoPagoConnected: boolean;
+  mercadoPagoAccountLabel?: string | null;
   paymentTiming: string;
   qrAttachmentEnabled?: boolean;
   qrImagesCount?: number;
+  qrImages?: string[];
   manualMethods: Array<{
     id: string;
     name: string;
@@ -139,11 +170,24 @@ export interface ChatbotUnifiedPromotion {
   startDate: string | null;
   endDate: string | null;
   applyLabel: string | null;
+  productIds?: string[];
+  excludedProductIds?: string[];
+  categoryNames?: string[];
+  categoryIds?: string[];
+  tagFilterMode?: string | null;
+  firstPurchaseOnly?: boolean;
+  maxTotalUses?: number | null;
+  maxUsesPerCustomer?: number | null;
   isActive: boolean;
 }
 
 export interface ChatbotCustomerContext {
   name?: string | null;
+  email?: string | null;
+  docType?: string | null;
+  docNumber?: string | null;
+  optInStatus?: string | null;
+  tags?: string[];
   ordersCount?: number;
   totalSpent?: number;
   lastOrderId?: string | null;
@@ -157,9 +201,13 @@ export interface ChatbotStoreContext {
   storeId: string;
   username: string;
   businessName: string;
+  businessCategory?: string;
   description: string;
+  highlightMessage?: string;
+  keywords?: string;
   targetAudience?: string;
   websiteUrl?: string;
+  email?: string;
   country: string;
   language: 'es' | 'en' | 'pt';
   currencyCode: string;
@@ -182,6 +230,9 @@ export interface ChatbotStoreContext {
   minOrderGeneral: number;
   minOrderPickup: number | null;
   minOrderDelivery: number | null;
+  cajaAskName?: boolean;
+  cajaAskEmail?: boolean;
+  cajaAskNote?: boolean;
   products: ChatbotStoreProduct[];
   unavailableProducts?: ChatbotUnavailableProduct[];
   categories: string[];
@@ -539,13 +590,20 @@ export function buildStoreContextFromFullStore(
       price: Number(p.price) || 0,
       previousPrice:
         p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : null,
+      categoryId: p.categoryId ? String(p.categoryId) : null,
       category: String(p.categoryName || p.category || 'General').trim() || 'General',
       description: String(p.description || '').trim(),
+      images: Array.isArray(p.images) ? p.images.map(String).filter(Boolean) : [],
       productType: String(p.productType || 'Disponible:'),
       isAvailable: p.isAvailable !== false,
       isFeatured: Boolean(p.isFeatured),
       badges: Array.isArray(p.badges) ? p.badges.map(String) : [],
       sku: p.sku ? String(p.sku) : null,
+      barcode: p.barcode ? String(p.barcode) : null,
+      weight: p.weight !== null && p.weight !== undefined ? Number(p.weight) : null,
+      depth: p.depth !== null && p.depth !== undefined ? Number(p.depth) : null,
+      height: p.height !== null && p.height !== undefined ? Number(p.height) : null,
+      width: p.width !== null && p.width !== undefined ? Number(p.width) : null,
       hasStock: p.hasStock !== false,
       manageStock: Boolean(p.manageStock),
       stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : null,
@@ -589,6 +647,8 @@ export function buildStoreContextFromFullStore(
               hasStock: o.hasStock !== false,
               stockQuantity: typeof o.stockQuantity === 'number' ? o.stockQuantity : null,
               visible: o.visible !== false,
+              sku: o.sku ? String(o.sku) : null,
+              barcode: o.barcode ? String(o.barcode) : null,
             })),
         };
       }),
@@ -627,6 +687,23 @@ export function buildStoreContextFromFullStore(
     if (!p || p.isActive === false) continue;
     const startStr = toPromoDateStr(p.startDate);
     const endStr = toPromoDateStr(p.endDate);
+    const productIds = Array.isArray(p.normalizedProductIds)
+      ? p.normalizedProductIds.map(String)
+      : Array.isArray(p.productIds)
+        ? p.productIds.map(String)
+        : [];
+    const excludedProductIds = Array.isArray(p.normalizedExcludedProductIds)
+      ? p.normalizedExcludedProductIds.map(String)
+      : Array.isArray(p.excludedProductIds)
+        ? p.excludedProductIds.map(String)
+        : [];
+    const categoryNames = Array.isArray(p.normalizedCategoryNames)
+      ? p.normalizedCategoryNames.map(String)
+      : Array.isArray(p.categoryNames)
+        ? p.categoryNames.map(String)
+        : [];
+    const categoryIds = Array.isArray(p.categoryIds) ? p.categoryIds.map(String) : [];
+
     activePromotions.push({
       id: String(p.id),
       name: String(p.name || '').trim(),
@@ -643,22 +720,32 @@ export function buildStoreContextFromFullStore(
       startDate: startStr,
       endDate: endStr,
       applyLabel: p.applyLabel ? String(p.applyLabel) : null,
+      productIds,
+      excludedProductIds,
+      categoryNames,
+      categoryIds,
+      tagFilterMode: p.tagFilterMode ? String(p.tagFilterMode) : null,
+      firstPurchaseOnly: Boolean(p.firstPurchaseOnly),
+      maxTotalUses: p.maxTotalUses != null ? Number(p.maxTotalUses) : null,
+      maxUsesPerCustomer: p.maxUsesPerCustomer != null ? Number(p.maxUsesPerCustomer) : null,
     });
 
     const upperCode = p.code ? String(p.code).trim().toUpperCase() : '';
-    if (!upperCode || p.type !== 'descuento') continue;
-    promoCodesByCode.set(upperCode, {
-      id: String(p.id),
-      code: upperCode,
-      name: String(p.name || upperCode),
-      type: p.discountMode === 'monto_fijo' ? 'fixed' : 'percentage',
-      value: Number(p.discountValue) || 0,
-      minPurchase: Number(p.minPurchase) || 0,
-      maxDiscountCap: p.maxDiscountCap != null ? Number(p.maxDiscountCap) : null,
-      startDate: startStr,
-      expirationDate: endStr,
-      isActive: true,
-    });
+    if (!upperCode) continue;
+    if (p.type === 'descuento') {
+      promoCodesByCode.set(upperCode, {
+        id: String(p.id),
+        code: upperCode,
+        name: String(p.name || upperCode),
+        type: p.discountMode === 'monto_fijo' ? 'fixed' : 'percentage',
+        value: Number(p.discountValue) || 0,
+        minPurchase: Number(p.minPurchase) || 0,
+        maxDiscountCap: p.maxDiscountCap != null ? Number(p.maxDiscountCap) : null,
+        startDate: startStr,
+        expirationDate: endStr,
+        isActive: true,
+      });
+    }
   }
 
   const unifiedPromotions: ChatbotUnifiedPromotion[] = activePromotions.map((p) => ({
@@ -707,6 +794,10 @@ export function buildStoreContextFromFullStore(
             pickupAddress: String(dt.pickupAddress || '').trim(),
             pickupMapsUrl: String(dt.pickupMapsUrl || '').trim(),
             pickupPromiseText: String(dt.pickupPromiseText || '').trim(),
+            pickupReadyValue: dt.pickupReadyValue != null ? Number(dt.pickupReadyValue) : null,
+            pickupReadyUnit: dt.pickupReadyUnit ? String(dt.pickupReadyUnit) : null,
+            pickupCutoffTime: dt.pickupCutoffTime ? String(dt.pickupCutoffTime) : null,
+            pickupPromiseAuto: Boolean(dt.pickupPromiseAuto),
             pickupHours: Array.isArray(dt.pickupHours) ? dt.pickupHours : [],
             paymentAhead: Boolean(dt.paymentAhead),
             paymentOnDelivery: Boolean(dt.paymentOnDelivery),
@@ -715,6 +806,7 @@ export function buildStoreContextFromFullStore(
             partialPaymentMin: dt.partialPaymentMin != null ? Number(dt.partialPaymentMin) : null,
             additionalRules: String(dt.additionalRules || '').trim(),
             requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields.map(String) : [],
+            customGuideField: dt.customGuideField ? String(dt.customGuideField).trim() : null,
             deliverySchedules: (Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : []).map((sp: any) => ({
               from: String(sp.from || ''),
               to: String(sp.to || ''),
@@ -747,14 +839,22 @@ export function buildStoreContextFromFullStore(
         .filter((m: any) => Boolean(m.name))
     : [];
 
+  const qrImages = Array.isArray(rawPayCfg?.qrImages)
+    ? rawPayCfg.qrImages.map(String).filter(Boolean)
+    : [];
+
   const paymentConfig: ChatbotPaymentConfig | null =
     rawPayCfg || legacyManualMethods.length > 0
       ? {
           onlinePaymentEnabled: Boolean(rawPayCfg?.onlinePaymentEnabled),
           mercadoPagoConnected: Boolean(rawPayCfg?.mercadoPagoConnected),
+          mercadoPagoAccountLabel: rawPayCfg?.mercadoPagoAccountLabel
+            ? String(rawPayCfg.mercadoPagoAccountLabel).trim()
+            : null,
           paymentTiming: String(rawPayCfg?.paymentTiming || 'al_confirmar'),
           qrAttachmentEnabled: Boolean(rawPayCfg?.qrAttachmentEnabled),
-          qrImagesCount: Array.isArray(rawPayCfg?.qrImages) ? rawPayCfg.qrImages.length : 0,
+          qrImagesCount: qrImages.length,
+          qrImages,
           manualMethods: cfgManualMethods.length > 0 ? cfgManualMethods : legacyManualMethods,
         }
       : null;
@@ -769,9 +869,15 @@ export function buildStoreContextFromFullStore(
     storeId: String(fullStore.id),
     username,
     businessName: String(fullStore.businessName || username || 'Tienda').trim(),
+    businessCategory: String(
+      fullStore.businessCategoryName || fullStore.category || ''
+    ).trim(),
     description: String(fullStore.description || '').trim(),
+    highlightMessage: String(fullStore.highlightMessage || '').trim(),
+    keywords: String(fullStore.keywords || '').trim(),
     targetAudience: String(fullStore.targetAudience || '').trim(),
     websiteUrl: String(fullStore.websiteUrl || '').trim(),
+    email: String(fullStore.email || '').trim(),
     country: String(fullStore.country || 'Perú'),
     language: meta.lang,
     currencyCode: currencyMeta.code,
@@ -796,6 +902,9 @@ export function buildStoreContextFromFullStore(
       fullStore.minOrderDelivery !== null && fullStore.minOrderDelivery !== undefined
         ? Number(fullStore.minOrderDelivery)
         : null,
+    cajaAskName: fullStore.cajaAskName !== false,
+    cajaAskEmail: Boolean(fullStore.cajaAskEmail),
+    cajaAskNote: Boolean(fullStore.cajaAskNote),
     products: sellableProducts,
     unavailableProducts,
     categories,
@@ -835,7 +944,9 @@ export function buildCompactStoreSummaryForPrompt(ctx: ChatbotStoreContext): {
           name: dt.pickupPointName || dt.label || z.name,
           address: dt.pickupAddress || ctx.address || '',
           promise: dt.pickupPromiseText || '',
-          hoursCount: Array.isArray(dt.pickupHours) ? dt.pickupHours.filter((h) => h.enabled).length : 0,
+          hoursCount: Array.isArray(dt.pickupHours)
+            ? dt.pickupHours.filter((h) => (h.isOpen !== undefined ? h.isOpen : h.enabled)).length
+            : 0,
         });
       }
     }

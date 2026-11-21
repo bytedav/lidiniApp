@@ -1508,7 +1508,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   type="text"
                   value={newKeyName}
                   onChange={(e) => setNewKeyName(e.target.value)}
-                  placeholder="Nombre (Ej: Claude MCP)"
+                  placeholder="Nombre (Ej: ERP o Sistema Contable)"
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-[13px]"
                 />
                 <select
@@ -1562,7 +1562,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 <div>Authorization: Bearer ldn_live_...</div>
               </div>
               <p className="text-[12.5px] text-slate-600">
-                Usa tus claves API para consultar pedidos, actualizar inventario desde tu ERP o conectar clientes MCP.
+                Usa tus claves API para consultar pedidos o actualizar inventario desde tu ERP.
               </p>
             </div>
           </div>,

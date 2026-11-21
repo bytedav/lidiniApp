@@ -207,6 +207,27 @@ export interface BusinessWorkspaceConfig {
   apiKeys: BusinessApiKeyItem[];
 }
 
+export const REMOVED_INTEGRATION_IDS = new Set([
+  'claude_mcp',
+  'claude-mcp',
+  'claude',
+  'chatgpt_mcp',
+  'chatgpt-mcp',
+  'chatgpt',
+  'shopify',
+]);
+
+export function filterActiveIntegrationIds(ids: unknown): string[] {
+  if (!Array.isArray(ids)) return [];
+  return Array.from(
+    new Set(
+      ids
+        .map((id) => String(id || '').trim().toLowerCase())
+        .filter((id) => Boolean(id) && !REMOVED_INTEGRATION_IDS.has(id))
+    )
+  );
+}
+
 export interface IntegrationsWorkspaceConfig {
   connectedIds: string[];
 }
@@ -266,6 +287,13 @@ export interface SimulatorChatMessage {
   time: string;
   attachmentLabel?: string;
   locationLabel?: string;
+  mediaAttachments?: Array<{
+    type: 'pdf' | 'image' | 'link';
+    url: string;
+    title: string;
+    description?: string;
+    source?: string;
+  }>;
 }
 
 export interface SimulatorTestSession {
@@ -466,7 +494,7 @@ export const DEFAULT_FLOW_NODES: FlowNodeItem[] = [
     y: 112,
     sendMode: 'texto',
     messages: [
-      '¡Hola! Soy Maya de tu tienda. Cuéntame qué producto buscas hoy y te ayudo al toque.',
+      '¡Hola! Bienvenido a nuestra tienda. Cuéntame qué producto buscas hoy y con gusto te ayudo.',
     ],
     dataSlots: ['Nombre del cliente'],
     mediaItems: [],
@@ -586,8 +614,8 @@ export function buildDefaultWorkspaceConfig(
   const safeEmail = ownerEmail || 'contacto@lidini.com';
   return {
     personality: {
-      sellerName: 'Maya',
-      gender: 'Femenino',
+      sellerName: 'Asistente',
+      gender: 'Neutro',
       tone: 'amigable',
       responseLength: 'corto',
       emojiUsage: 'moderado',
@@ -874,6 +902,11 @@ export function loadWorkspaceConfig(
       integrations: {
         ...defaults.integrations,
         ...(parsed.integrations || {}),
+        connectedIds: filterActiveIntegrationIds(
+          Array.isArray(parsed.integrations?.connectedIds)
+            ? parsed.integrations!.connectedIds
+            : defaults.integrations.connectedIds
+        ),
       },
       metrics: {
         ...defaults.metrics,
@@ -1518,9 +1551,14 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
 
   const nextIntegrations: IntegrationsWorkspaceConfig = Array.isArray(settings.integrations)
     ? {
-        connectedIds: settings.integrations.filter((i) => i.isConnected).map((i) => i.providerKey),
+        connectedIds: filterActiveIntegrationIds(
+          settings.integrations.filter((i) => i.isConnected).map((i) => i.providerKey)
+        ),
       }
-    : current.integrations;
+    : {
+        ...current.integrations,
+        connectedIds: filterActiveIntegrationIds(current.integrations.connectedIds),
+      };
 
   const rawMetrics =
     settings.metricsConfigJson && typeof settings.metricsConfigJson === 'object'
@@ -1667,7 +1705,7 @@ export function saveWorkspaceConfigSection<K extends keyof WorkspaceConfigBundle
             isDefault: bc.isDefault,
           })),
           apiKeys: apiKeysPayload,
-          integrations: (latest.integrations.connectedIds || []).map((id) => ({
+          integrations: filterActiveIntegrationIds(latest.integrations.connectedIds || []).map((id) => ({
             providerKey: id,
             isConnected: true,
           })),
