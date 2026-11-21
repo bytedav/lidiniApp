@@ -829,14 +829,24 @@ export function sanitizeAgentConfigBundle(
             : messages.offlineSchedule,
       },
       flows: {
-        canvasMode: ps.flows?.canvasMode === 'chat' ? 'chat' : 'flujo',
+        canvasMode:
+          ps.flows?.canvasMode === 'chat' ||
+          ps.flows?.canvasMode === 'flujo' ||
+          ps.flows?.canvasMode === 'copiloto' ||
+          ps.flows?.canvasMode === 'canvas'
+            ? ps.flows.canvasMode
+            : ps.flows?.mode === 'chat' || ps.flows?.mode === 'copiloto' || ps.flows?.mode === 'flujo'
+              ? ps.flows.mode
+              : flows.canvasMode,
         mode:
           ps.flows?.mode === 'copiloto' || ps.flows?.mode === 'chat' || ps.flows?.mode === 'flujo'
             ? ps.flows.mode
-            : 'flujo',
+            : flows.mode,
         ...(typeof ps.flows?.textRulesOverride === 'string'
           ? { textRulesOverride: ps.flows.textRulesOverride }
-          : {}),
+          : ps.flows?.textRulesOverride === null
+            ? { textRulesOverride: null }
+            : {}),
         nodes:
           Array.isArray(ps.flows?.nodes) && ps.flows.nodes.length > 0
             ? ps.flows.nodes

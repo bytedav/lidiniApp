@@ -66,6 +66,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     prisma,
     pendingDebounceByKey,
     resolveStoreDebounceMs,
+    resolveStoreMaxMessagesBeforeGrouping,
     cancelPendingDebounce,
     getCachedFullStoreForChatbot,
     enqueueCustomerMessage,
@@ -696,7 +697,13 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     const offlineEval = evaluateOfflineSchedule(
       publishedAgentSnapshot.messages,
       ctx.openStatus,
-      ctx.businessHoursTimezone
+      ctx.businessHoursTimezone,
+      {
+        businessName: ctx.businessName,
+        sellerName: publishedAgentSnapshot.personality?.sellerName,
+        customerName: conv.customerName || customerContext?.name,
+        useCustomerName: publishedAgentSnapshot.personality?.useCustomerName,
+      }
     );
     if (offlineEval.isOffline && offlineEval.replyText) {
       const alreadySentOffline = botMsgsSinceStore.slice(0, 3).some(
@@ -897,7 +904,9 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         ? ['billetera', 'transferencia', 'qr', 'digital', 'tarjeta', 'online'].includes(
             String(matchedManualMethod.category || '').toLowerCase()
           )
-        : /yape|plin|transfer|tarjeta|mercado|qr/i.test(String(payload.paymentMethod || ''));
+        : /yape|plin|nequi|daviplata|pix|sinpe|spei|bizum|zelle|pse|transfer|tarjeta|mercado|qr/i.test(
+            String(payload.paymentMethod || '')
+          );
 
       const addFields = payload.additionalFieldValues || {};
       const extractedEmail =
@@ -1165,7 +1174,8 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     };
 
     const debounceMs = resolveStoreDebounceMs(storeId);
-    if (debounceMs <= 0) {
+    const maxBeforeGroup = resolveStoreMaxMessagesBeforeGrouping(storeId);
+    if (debounceMs <= 0 || bucket.items.length >= maxBeforeGroup) {
       flush();
       return;
     }

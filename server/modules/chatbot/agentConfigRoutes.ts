@@ -3,6 +3,7 @@ import {
   buildStoreContextFromFullStore,
   evaluateOfflineSchedule,
   generateOrderCode,
+  interpolateStoreTemplateVars,
 } from '../../chatbot/storeContext';
 import {
   createEmptyCartState,
@@ -179,7 +180,13 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       const offlineEval = evaluateOfflineSchedule(
         snapshot.messages,
         ctx.openStatus,
-        ctx.businessHoursTimezone
+        ctx.businessHoursTimezone,
+        {
+          businessName: ctx.businessName,
+          sellerName: snapshot.personality?.sellerName,
+          customerName: typeof body.customerName === 'string' ? body.customerName : null,
+          useCustomerName: snapshot.personality?.useCustomerName,
+        }
       );
 
       if (offlineEval.isOffline && offlineEval.replyText) {
@@ -243,10 +250,21 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
         const simSuffix = `📋 *(Simulación — pedido de ejemplo #${fakeCode} por ${ctx.currencySymbol}${turn.createOrderPayload.amount})*`;
         replyText = aiIntro ? `${aiIntro}\n\n${simSuffix}` : simSuffix;
       } else if (!replyText.trim() && turn.escalateToPersonal) {
-        replyText =
-          snapshot.messages.transferMessage?.trim() ||
-          '(La conversación se derivaría a un asesor humano en tu bandeja).';
+        const rawTransfer = snapshot.messages.transferMessage?.trim();
+        replyText = rawTransfer
+          ? interpolateStoreTemplateVars(rawTransfer, {
+              businessName: ctx.businessName,
+              sellerName: snapshot.personality?.sellerName,
+              customerName: typeof body.customerName === 'string' ? body.customerName : null,
+              useCustomerName: snapshot.personality?.useCustomerName,
+            })
+          : '(La conversación se derivaría a un asesor humano en tu bandeja).';
       }
+
+      const activeFlowNodes = (snapshot.flows?.nodes || []).filter(
+        (n: any) => n && n.isActive !== false && n.active !== false && n.id !== 'start' && n.uiKind !== 'start'
+      );
+      const fallbackNode = activeFlowNodes[0];
 
       const hasOutboundMedia = Boolean(turn.outboundMedia && turn.outboundMedia.length > 0);
       return res.json({
@@ -261,8 +279,8 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
           !turn.escalateToPersonal,
         nextState: turn.nextState,
         escalateToPersonal: Boolean(turn.escalateToPersonal),
-        activeNodeId: turn.activeNodeId || 'asesoria',
-        activeNodeTitle: turn.activeNodeTitle || 'Asesoría',
+        activeNodeId: turn.activeNodeId || fallbackNode?.id || 'asesoria',
+        activeNodeTitle: turn.activeNodeTitle || fallbackNode?.title || 'Asistente',
         matchedSources: turn.matchedSources || ['Base de datos de la tienda'],
         dbSummary: {
           productsCount: ctx.products.length,

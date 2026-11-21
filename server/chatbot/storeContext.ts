@@ -488,10 +488,48 @@ export function computeStoreOpenStatus(
   return { isOpen: false, nextOpeningText: null, summaryLines };
 }
 
+export function interpolateStoreTemplateVars(
+  rawText: string,
+  vars?: {
+    businessName?: string | null;
+    sellerName?: string | null;
+    customerName?: string | null;
+    useCustomerName?: boolean;
+  }
+): string {
+  const cleanText = String(rawText || '');
+  if (!cleanText.trim() || !vars) return cleanText.trim();
+  let firstName = '';
+  if (vars.useCustomerName !== false) {
+    const rawName = String(vars.customerName || '').trim();
+    if (rawName && !/^\+?\d[\d\s-]{5,}$/.test(rawName)) {
+      const candidate = rawName.split(/\s+/)[0]?.replace(/[^\p{L}\p{N}-]/gu, '') || '';
+      if (candidate.length >= 2) firstName = candidate;
+    }
+  }
+  const businessName = String(vars.businessName || '').trim() || 'la tienda';
+  const sellerName = String(vars.sellerName || '').trim() || 'Asistente';
+  return cleanText
+    .replace(/\{\{?\s*nombre_cliente\s*\}?\}/gi, firstName)
+    .replace(/\{\{?\s*nombre\s*\}?\}/gi, firstName)
+    .replace(/\{\{?\s*tienda\s*\}?\}/gi, businessName)
+    .replace(/\{\{?\s*negocio\s*\}?\}/gi, businessName)
+    .replace(/\{\{?\s*vendedor\s*\}?\}/gi, sellerName)
+    .replace(/\s+([,!?.])/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
 export function evaluateOfflineSchedule(
   messagesCfg: SellerMessagesConfig | null | undefined,
   ctxOpenStatus: { isOpen: boolean; nextOpeningText: string | null },
-  timezone = 'America/Lima'
+  timezone = 'America/Lima',
+  templateVars?: {
+    businessName?: string | null;
+    sellerName?: string | null;
+    customerName?: string | null;
+    useCustomerName?: boolean;
+  }
 ): { isOffline: boolean; replyText: string | null } {
   if (!messagesCfg || !messagesCfg.offlineEnabled) {
     return { isOffline: false, replyText: null };
@@ -499,10 +537,11 @@ export function evaluateOfflineSchedule(
 
   const rawMsg = String(messagesCfg.offlineMessage || '').trim();
   if (!rawMsg) return { isOffline: false, replyText: null };
+  const replyMsg = templateVars ? interpolateStoreTemplateVars(rawMsg, templateVars) : rawMsg;
 
   if (messagesCfg.offlineMode !== 'custom') {
     if (!ctxOpenStatus.isOpen) {
-      return { isOffline: true, replyText: rawMsg };
+      return { isOffline: true, replyText: replyMsg };
     }
     return { isOffline: false, replyText: null };
   }
@@ -513,7 +552,7 @@ export function evaluateOfflineSchedule(
   const { dayIdx, minutes } = getZonedDayAndMinutes(timezone);
   const todayEntry = schedule.find((d) => normalizeDayKey(d.day) === dayIdx);
   if (!todayEntry || !todayEntry.active) {
-    return { isOffline: true, replyText: rawMsg };
+    return { isOffline: true, replyText: replyMsg };
   }
 
   const startMin = parseHhMm(todayEntry.start);
@@ -527,14 +566,37 @@ export function evaluateOfflineSchedule(
       ? minutes >= startMin && minutes < endMin
       : minutes >= startMin || minutes < endMin;
 
-  return inRange ? { isOffline: false, replyText: null } : { isOffline: true, replyText: rawMsg };
+  return inRange ? { isOffline: false, replyText: null } : { isOffline: true, replyText: replyMsg };
 }
 
-export function formatMoney(amount: number, symbol: string, hideDecimals: boolean): string {
+function resolveMoneyLocale(symbol: string, currencyCode?: string): string {
+  const code = String(currencyCode || '').trim().toUpperCase();
+  if (code === 'BRL') return 'pt-BR';
+  if (code === 'USD') return 'en-US';
+  if (code === 'EUR') return 'es-ES';
+  if (code === 'MXN') return 'es-MX';
+  if (code === 'COP') return 'es-CO';
+  if (code === 'ARS') return 'es-AR';
+  if (code === 'CLP') return 'es-CL';
+  if (code === 'PEN') return 'es-PE';
+  const sym = String(symbol || '').trim();
+  if (sym === 'R$') return 'pt-BR';
+  if (sym === '€') return 'es-ES';
+  if (sym === 'US$') return 'en-US';
+  return 'es-PE';
+}
+
+export function formatMoney(
+  amount: number,
+  symbol: string,
+  hideDecimals: boolean,
+  currencyCode?: string
+): string {
   const num = Number(amount) || 0;
+  const locale = resolveMoneyLocale(symbol, currencyCode);
   const formatted = hideDecimals
-    ? Math.round(num).toLocaleString('es-PE')
-    : num.toLocaleString('es-PE', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    ? Math.round(num).toLocaleString(locale)
+    : num.toLocaleString(locale, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   return `${symbol}${formatted}`;
 }
 

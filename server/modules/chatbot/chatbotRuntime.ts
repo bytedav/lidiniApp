@@ -482,6 +482,19 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     return INCOMING_DEBOUNCE_MS;
   }
 
+  function resolveStoreMaxMessagesBeforeGrouping(storeId: string): number {
+    const agentBundle = getCachedAgentConfigFast(storeId);
+    if (agentBundle) {
+      const snap = getEffectivePublishedAgentSnapshot(agentBundle);
+      if (!snap.messages.antiSpamEnabled) return 1;
+      const maxMsgs = Number(snap.messages.maxMessagesBeforeGrouping);
+      if (Number.isFinite(maxMsgs) && maxMsgs >= 1) {
+        return Math.min(20, Math.max(1, Math.round(maxMsgs)));
+      }
+    }
+    return 5;
+  }
+
   function invalidateStoreCache(keyOrId?: string): void {
     if (!keyOrId) {
       fullStoreCache.clear();
@@ -1212,6 +1225,7 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     seenIncomingMediaHashes,
     seenFallbackMediaKeys,
     resolveStoreDebounceMs,
+    resolveStoreMaxMessagesBeforeGrouping,
     invalidateStoreCache,
     runChatbotRetentionCleanup,
     isDuplicateWebhookDelivery,
