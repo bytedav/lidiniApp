@@ -40,9 +40,20 @@ async function sleep(ms: number): Promise<void> {
 async function runTests() {
   const originalFetch = globalThis.fetch;
 
+  const prevAiEnv = {
+    AI_PROVIDER: process.env.AI_PROVIDER,
+    AI_API_KEY: process.env.AI_API_KEY,
+    AI_MODEL: process.env.AI_MODEL,
+  };
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.AI_API_KEY = 'mock-fixes-key';
+  process.env.AI_MODEL = 'gemini-4-hydrogen';
+
   const { clearOutgoingEchoTracker, sendEvolutionTextMessage } = await import(
     '../server/chatbot/evolutionClient'
   );
+  const { resetAiProviderCache } = await import('../server/chatbot/aiProvider');
+  resetAiProviderCache();
   const { updateChatbotConfig, listConversationsForStore } = await import(
     '../server/chatbot/chatbotStoreRepo'
   );
@@ -74,7 +85,7 @@ async function runTests() {
     });
 
     // -----------------------------------------------------------------------
-    // 2. Setup Express server + mocked Evolution Go
+    // 2. Setup Express server + mocked Evolution Go + mocked Gemini AI
     // -----------------------------------------------------------------------
     const sentTexts: Array<{ number: string; text: string; id: string }> = [];
     let holdNextSend = false;
@@ -84,6 +95,124 @@ async function runTests() {
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
       const body = init?.body ? JSON.parse(String(init.body)) : {};
+
+      if (url.hostname === 'generativelanguage.googleapis.com') {
+        const rawUserText = String(body?.contents?.[0]?.parts?.[0]?.text || '');
+        const jsonStart = rawUserText.indexOf('{');
+        let ctxPayload: any = {};
+        if (jsonStart >= 0) {
+          try {
+            ctxPayload = JSON.parse(rawUserText.slice(jsonStart));
+          } catch {
+            ctxPayload = {};
+          }
+        }
+        const userMessage = String(ctxPayload?.customerMessage || rawUserText).trim();
+        const lower = userMessage.toLowerCase();
+
+        const storeInfo = ctxPayload?.storeInfo || {};
+        const storeUrl = String(storeInfo?.storeUrl || 'https://lidini.com/tiendafixes');
+        const catalog: any[] = Array.isArray(ctxPayload?.catalog) ? ctxPayload.catalog : [];
+        const zones: any[] = Array.isArray(storeInfo?.shippingZones) ? storeInfo.shippingZones : [];
+        const categories: string[] = Array.isArray(storeInfo?.categories) ? storeInfo.categories : [];
+        const schedules: string[] = Array.isArray(storeInfo?.openStatus?.summaryLines)
+          ? storeInfo.openStatus.summaryLines
+          : [];
+        const ordMatch = userMessage.match(/\b(ORD-[A-Z0-9]{4,12})\b/i);
+
+        let result: Record<string, any> = { intent: 'unknown' };
+
+        if (lower.includes('comprobante') || lower.includes('transferencia')) {
+          result = { intent: 'send_payment_receipt' };
+        } else if (
+          lower.includes('cancelar mi pedido') ||
+          lower.includes('anular mi pedido') ||
+          lower.includes('modificar mi pedido')
+        ) {
+          result = {
+            intent: 'modify_order_existing',
+            requestedOrderCode: ordMatch ? ordMatch[1].toUpperCase() : undefined,
+          };
+        } else if (
+          ordMatch ||
+          lower.includes('estado está mi pedido') ||
+          lower.includes('estado esta mi pedido') ||
+          lower.includes('como va mi orden') ||
+          lower.includes('cómo va mi orden') ||
+          lower.includes('mi pedido')
+        ) {
+          result = {
+            intent: 'query_order_status',
+            requestedOrderCode: ordMatch ? ordMatch[1].toUpperCase() : undefined,
+          };
+        } else if (/^(hola|buenas|buenos dias|buenos días)$/i.test(userMessage.trim())) {
+          result = {
+            intent: 'greeting',
+            answerToCustomerQuestion: `¡Hola! Soy el asistente de ${storeInfo?.businessName || 'Multinovedades TJ'}. ¿En qué te ayudo hoy?`,
+            activeNodeId: 'saludo',
+          };
+        } else if (
+          lower.includes('quiero comprar un pantalón') ||
+          (lower.includes('qué tienes') && !lower.includes('hacer hoy')) ||
+          userMessage.trim() === '3'
+        ) {
+          const isLargeCatalog = catalog.length > 20 || Number(storeInfo?.storeSummary?.totalProducts || 0) > 20;
+          if (isLargeCatalog) {
+            result = {
+              intent: 'view_catalog',
+              answerToCustomerQuestion: `Contamos con categorías como ${categories.join(', ') || 'Bebidas'}. Revisa el catálogo completo aquí: ${storeUrl}`,
+              activeNodeId: 'recomendacion',
+            };
+          } else {
+            const firstProd = catalog[0]?.name || 'Café Latte';
+            result = {
+              intent: 'view_catalog',
+              answerToCustomerQuestion: `Por ahora tenemos *${firstProd}* disponible. Mira todo nuestro catálogo aquí: ${storeUrl}`,
+              activeNodeId: 'recomendacion',
+            };
+          }
+        } else if (lower.includes('realizar un pedido') || lower.includes('realizar pedido')) {
+          result = {
+            intent: 'start_order',
+            answerToCustomerQuestion: `Con gusto, ¿Qué producto te gustaría pedir? Puedes revisar el catálogo completo aquí: ${storeUrl}`,
+            activeNodeId: 'recomendacion',
+          };
+        } else if (lower.includes('qué hora abren') || lower.includes('horario')) {
+          result =
+            schedules.length > 0
+              ? {
+                  intent: 'store_info',
+                  answerToCustomerQuestion: `Nuestros horarios de atención son: ${schedules.join(', ')}`,
+                }
+              : { intent: 'ask_product_detail' };
+        } else if (lower.includes('dónde quedan') || lower.includes('donde quedan')) {
+          const addr = String(storeInfo?.address || '').trim();
+          result = addr
+            ? {
+                intent: 'store_info',
+                answerToCustomerQuestion: `Estamos ubicados en ${addr}.`,
+              }
+            : { intent: 'ask_product_detail' };
+        } else if (lower.includes('hacen envíos') || lower.includes('hacen envios')) {
+          if (zones.length > 0) {
+            const dts = zones.flatMap((z: any) => z.deliveryTypes || []);
+            const delivery = dts.find((d: any) => String(d.label || '').toLowerCase().includes('envío')) || dts[0];
+            const minDeliv = storeInfo?.minOrderDelivery ? ` (pedido mínimo S/${storeInfo.minOrderDelivery})` : '';
+            result = {
+              intent: 'store_info',
+              answerToCustomerQuestion: `Sí, ofrecemos *${delivery?.label || 'Envío a domicilio'}* por S/${delivery?.fixedCost ?? 10}${minDeliv}.`,
+            };
+          } else {
+            result = { intent: 'ask_product_detail' };
+          }
+        } else if (lower.includes('factura electrónica')) {
+          result = { intent: 'ask_product_detail' };
+        }
+
+        return makeJsonResponse(200, {
+          candidates: [{ content: { parts: [{ text: JSON.stringify(result) }] } }],
+        });
+      }
 
       if (url.pathname === '/send/text') {
         if (holdNextSend) {
@@ -1875,42 +2004,59 @@ async function runTests() {
           assert.notEqual(withPriorHistory.escalateToPersonal, true);
         }
 
-        // M6: Guard verification even when an LLM tries to misclassify "Hola jose como estas" -> greeting
-        // or "Vamos a jugar mañana?" -> off_topic or "Quiero realizar un pedido" -> greeting
-        const { resetAiProviderCache } = await import('../server/chatbot/aiProvider');
-        const prevAiEnv = {
-          AI_PROVIDER: process.env.AI_PROVIDER,
-          AI_API_KEY: process.env.AI_API_KEY,
-          AI_MODEL: process.env.AI_MODEL,
-        };
+        // M6: Pure-AI integrity — unconfigured provider aborts explicitly without fake fallback,
+        // off_topic at menu stays silent, and custom agentConfig messages/personality drive AI replies
         const fetchBeforeAiGuard = globalThis.fetch;
         try {
-          process.env.AI_PROVIDER = 'gemini';
-          process.env.AI_API_KEY = 'mock-gemini-key';
-          process.env.AI_MODEL = 'gemini-2.5-flash';
+          process.env.AI_PROVIDER = '';
+          process.env.AI_API_KEY = '';
           resetAiProviderCache();
 
-          globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-            const payload = init?.body ? JSON.parse(String(init.body)) : {};
-            const userText = String(payload?.contents?.[0]?.parts?.[0]?.text || '');
-            let mockIntent = 'unknown';
-            if (userText.includes('Hola jose como estas')) mockIntent = 'greeting';
-            else if (userText.includes('Vamos a jugar mañana?')) mockIntent = 'off_topic';
-            else if (userText.includes('Quiero realizar un pedido')) mockIntent = 'greeting';
-            return makeJsonResponse(200, {
-              candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: mockIntent }) }] } }],
-            });
-          }) as typeof fetch;
-
-          const aiHolaJose = await runChatbotAiTurn({
-            message: 'Hola jose como estas',
+          const noKeyTurn = await runChatbotAiTurn({
+            message: 'Hola',
             customerPhone: '51912340030',
             rawState: createEmptyCartState(),
             ctx: testCtx,
             recentHistory: [],
             isFirstMessageEver: true,
           });
-          assert.equal(aiHolaJose.replyText, '', 'AI misclassification of "Hola jose como estas" as greeting MUST be blocked');
+          assert.equal(noKeyTurn.aiError, 'AI_NOT_CONFIGURED', 'Missing API key must abort explicitly with AI_NOT_CONFIGURED');
+          assert.equal(noKeyTurn.replyText, '', 'Missing API key must NEVER emit a hardcoded greeting menu');
+
+          process.env.AI_PROVIDER = 'gemini';
+          process.env.AI_API_KEY = 'mock-gemini-key';
+          process.env.AI_MODEL = 'gemini-4-hydrogen';
+          resetAiProviderCache();
+
+          let capturedSystemPrompt = '';
+          globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+            const payload = init?.body ? JSON.parse(String(init.body)) : {};
+            capturedSystemPrompt = String(payload?.systemInstruction?.parts?.[0]?.text || '');
+            const userText = String(payload?.contents?.[0]?.parts?.[0]?.text || '');
+            if (userText.includes('Vamos a jugar mañana?')) {
+              return makeJsonResponse(200, {
+                candidates: [{ content: { parts: [{ text: JSON.stringify({ intent: 'off_topic' }) }] } }],
+              });
+            }
+            return makeJsonResponse(200, {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          intent: 'greeting',
+                          activeNodeId: 'saludo',
+                          answerToCustomerQuestion:
+                            '¡Qué tal! Soy Valeria de Multinovedades TJ, bienvenida a nuestra boutique.',
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            });
+          }) as typeof fetch;
 
           const aiVamosJugar = await runChatbotAiTurn({
             message: 'Vamos a jugar mañana?',
@@ -1919,26 +2065,63 @@ async function runTests() {
             ctx: testCtx,
             recentHistory: [{ sender: 'bot', text: '¡Hola!' }],
           });
-          assert.equal(aiVamosJugar.replyText, '', 'AI misclassification of "Vamos a jugar mañana?" as off_topic at menu MUST stay silent');
+          assert.equal(aiVamosJugar.replyText, '', 'AI classification off_topic at menu MUST stay silent');
 
-          const aiRealizarPedido = await runChatbotAiTurn({
-            message: 'Quiero realizar un pedido',
+          const customCtx = {
+            ...testCtx,
+            agentConfig: {
+              personality: {
+                sellerName: 'Valeria',
+                tone: 'amigable' as const,
+                gender: 'femenino' as const,
+                responseLength: 'conciso' as const,
+                emojiUsage: 'moderado' as const,
+                persuasionLevel: 75,
+                useCustomerName: true,
+                avoidRobotPhrases: true,
+                customInstructions: 'Habla siempre como boutique premium.',
+              },
+              flows: {
+                nodes: [
+                  {
+                    id: 'saludo',
+                    title: 'Saludo VIP',
+                    kind: 'message' as const,
+                    prompt: 'Da la bienvenida con el texto boutique configurado.',
+                    stepsInstructions: '',
+                    additionalInstructions: '',
+                    messages: ['¡Qué tal! Soy {{vendedor}} de {{tienda}}, bienvenida a nuestra boutique.'],
+                    accessibleFromAnywhere: true,
+                    isActive: true,
+                  },
+                ],
+                edges: [],
+              },
+            },
+          };
+
+          const customGreetingTurn = await runChatbotAiTurn({
+            message: 'Hola',
             customerPhone: '51912340032',
             rawState: createEmptyCartState(),
-            ctx: testCtx,
+            ctx: customCtx as any,
             recentHistory: [],
           });
           assert.ok(
-            aiRealizarPedido.replyText.includes('Qué producto') &&
-              aiRealizarPedido.replyText.includes(testCtx.storeUrl) &&
-              !aiRealizarPedido.replyText.includes('Información de la tienda'),
-            '"Quiero realizar un pedido" must NEVER show generic welcome menu even if AI tries to return greeting'
+            capturedSystemPrompt.includes('Valeria') &&
+              capturedSystemPrompt.includes('Habla siempre como boutique premium.') &&
+              capturedSystemPrompt.includes('bienvenida a nuestra boutique'),
+            'AI systemInstruction must receive store Personality, customInstructions, and Saludo node messages'
+          );
+          assert.ok(
+            customGreetingTurn.replyText.includes('Valeria'),
+            'Custom Saludo reply must come from personalized AI output, not hardcoded menu'
           );
         } finally {
           globalThis.fetch = fetchBeforeAiGuard;
-          process.env.AI_PROVIDER = prevAiEnv.AI_PROVIDER;
-          process.env.AI_API_KEY = prevAiEnv.AI_API_KEY;
-          process.env.AI_MODEL = prevAiEnv.AI_MODEL;
+          process.env.AI_PROVIDER = 'gemini';
+          process.env.AI_API_KEY = 'mock-fixes-key';
+          process.env.AI_MODEL = 'gemini-4-hydrogen';
           resetAiProviderCache();
         }
       } finally {
@@ -1953,6 +2136,10 @@ async function runTests() {
     }
   } finally {
     globalThis.fetch = originalFetch;
+    process.env.AI_PROVIDER = prevAiEnv.AI_PROVIDER;
+    process.env.AI_API_KEY = prevAiEnv.AI_API_KEY;
+    process.env.AI_MODEL = prevAiEnv.AI_MODEL;
+    resetAiProviderCache();
   }
 }
 

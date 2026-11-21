@@ -225,289 +225,156 @@ function makeMultiStore() {
   };
 }
 
+function buildMockGeminiChatbotOrderReply(requestBody: any): Record<string, unknown> {
+  const systemText = String(requestBody?.systemInstruction?.parts?.[0]?.text || '');
+  const rawUserText = String(requestBody?.contents?.[0]?.parts?.[0]?.text || '');
+  const jsonStart = rawUserText.indexOf('{');
+  const data = jsonStart >= 0 ? JSON.parse(rawUserText.slice(jsonStart)) : {};
+  const msg = String(data.customerMessage || '').trim();
+  const msgLow = msg.toLowerCase();
+  const step = data?.state?.step || 'menu';
+  const catalog: Array<{ id: string; name: string; variants?: any[] }> = data?.catalog || [];
+  const storeName = data?.storeInfo?.businessName || 'la tienda';
+  const storeUrl = data?.storeInfo?.storeUrl || '';
+
+  // Return custom configured saludo when prompted
+  if (/^(hola|buenas)/i.test(msgLow)) {
+    const customSaludoMatch = systemText.match(/Nodo "Saludo"[^—]*—[^\n]*Mensajes configurados del nodo[^:]*:\s*"([^"]+)"/);
+    return {
+      intent: 'greeting',
+      activeNodeId: 'saludo',
+      answerToCustomerQuestion:
+        customSaludoMatch?.[1] || `¡Hola! Soy parte de ${storeName}. ¿En qué producto te puedo ayudar hoy?`,
+    };
+  }
+
+  if (/quiero pedir|hacer pedido|empezar pedido/i.test(msgLow) && !catalog.some((p) => msgLow.includes(p.name.toLowerCase().split(' ')[0]))) {
+    return {
+      intent: 'start_order',
+      activeNodeId: 'recomendacion',
+      answerToCustomerQuestion: `¡Con gusto! ¿Qué producto te gustaría pedir? También puedes ver el catálogo aquí: ${storeUrl}`,
+    };
+  }
+
+  if (/porque no respondes/i.test(msgLow)) {
+    return {
+      intent: 'unknown',
+      activeNodeId: 'asesoria',
+      answerToCustomerQuestion: `Disculpa la demora, sigo aquí atento. ¿Qué producto de ${storeName} te gustaría pedir?`,
+    };
+  }
+
+  if (step === 'confirming_order') {
+    if (/^(si|sí|si confirmo)$/i.test(msgLow)) {
+      return {
+        intent: 'confirm_order',
+        explicitConfirm: true,
+        activeNodeId: 'confirmacion_custom',
+        answerToCustomerQuestion: `¡Listo! Gracias por confiar en ${storeName}, ya registramos tu pedido.`,
+      };
+    }
+    return {
+      intent: 'ask_during_summary',
+      explicitConfirm: false,
+      answerToCustomerQuestion: 'Claro, revisemos tu resumen antes de confirmar.',
+    };
+  }
+
+  if (step === 'checkout_field') {
+    if (msgLow.includes('yape') && msg.includes('?')) {
+      return {
+        intent: 'store_info',
+        activeNodeId: 'asesoria',
+        answerToCustomerQuestion: 'Por ahora contamos con pago en Efectivo contra entrega.',
+      };
+    }
+    return {
+      intent: 'answer_checkout_field',
+      fieldAnswer: msg,
+    };
+  }
+
+  if (msgLow.includes('cupon') || msgLow.includes('cupón') || msgLow.includes('promo10')) {
+    return {
+      intent: 'apply_coupon',
+      couponCode: 'PROMO10',
+    };
+  }
+
+  if (/^(finalizar|eso es todo|pagar|listo)$/i.test(msgLow)) {
+    return { intent: 'checkout_start' };
+  }
+
+  if (msgLow.includes('una burger') && catalog.length > 1) {
+    return {
+      intent: 'view_catalog',
+      activeNodeId: 'recomendacion',
+      answerToCustomerQuestion:
+        'Tenemos Burger Clásica y Burger BBQ disponibles. ¿Cuál de las dos prefieres?',
+    };
+  }
+
+  if (msgLow.includes('dos burger clasica doble') && msgLow.includes('papas fritas')) {
+    const burger = catalog.find((p) => p.name === 'Burger Clásica');
+    const papas = catalog.find((p) => p.name === 'Papas Fritas');
+    return {
+      intent: 'add_items',
+      matchedProducts: [
+        ...(burger ? [{ productId: burger.id, quantity: 2, optionNames: ['Doble'] }] : []),
+        ...(papas ? [{ productId: papas.id, quantity: 1 }] : []),
+      ],
+      answerToCustomerQuestion: '¡Excelente elección!',
+    };
+  }
+
+  if (msgLow.includes('quiero 2 tvs raider 125') && catalog[0]) {
+    return {
+      intent: 'add_items',
+      matchedProducts: [{ productId: catalog[0].id, quantity: 2 }],
+    };
+  }
+
+  if ((msgLow.includes('tvs') || msgLow.includes('raider') || (step === 'browsing' && msgLow === 'si')) && catalog[0]) {
+    return {
+      intent: 'add_items',
+      matchedProducts: [{ productId: catalog[0].id, quantity: 1 }],
+    };
+  }
+
+  if (/gracias/i.test(msgLow)) {
+    return {
+      intent: 'thanks',
+      answerToCustomerQuestion: `¡Gracias a ti por elegir ${storeName}! Cualquier consulta me escribes.`,
+    };
+  }
+
+  return { intent: 'unknown' };
+}
+
 async function runTests() {
-  // -------------------------------------------------------------------------
-  // 1. Kaelos exact reproduction: NO welcome-menu loop, full order creation
-  // -------------------------------------------------------------------------
-  const kaelosCtx = buildStoreContextFromFullStore(makeKaelosStore(), 'https://lidini.com');
-  let state = createEmptyCartState();
-
-  const t1 = await runChatbotAiTurn({
-    message: 'Hola',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-    isFirstMessageEver: true,
-  });
-  assert.ok(t1.replyText.includes('1️⃣ Información de la tienda'));
-  assert.equal(t1.nextState.step, 'menu');
-  state = t1.nextState;
-
-  const t2 = await runChatbotAiTurn({
-    message: '4',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(t2.nextState.step, 'browsing');
-  assert.ok(
-    t2.replyText.includes('Qué producto') && t2.replyText.includes(kaelosCtx.storeUrl),
-    'Debe preguntar qué producto desea y compartir el enlace al catálogo al iniciar pedido'
-  );
-  state = t2.nextState;
-
-  // Unrecognized text in browsing MUST NOT loop back to full welcome menu (1/2/3/4)
-  const tUnknown = await runChatbotAiTurn({
-    message: 'Porque no respondes',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.ok(!tUnknown.replyText.includes('1️⃣ Información de la tienda'), 'No debe volver al menú principal en bucle');
-  assert.equal(tUnknown.nextState.step, 'browsing');
-  state = tUnknown.nextState;
-
-  // Partial product name containing number "125" must match TVS RAIDER 125 INYECTADA with qty=1 (NOT 125!)
-  const t3 = await runChatbotAiTurn({
-    message: 'Tvs raider 125',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(t3.nextState.items.length, 1);
-  assert.equal(t3.nextState.items[0].productId, 'prod-tvs');
-  assert.equal(t3.nextState.items[0].quantity, 1, '125 es parte del nombre, no la cantidad');
-  assert.ok(t3.replyText.includes('TVS RAIDER 125 INYECTADA'));
-  state = t3.nextState;
-
-  // Mid-checkout question handling + active orderFields sequence
-  const t4 = await runChatbotAiTurn({
-    message: 'finalizar',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(t4.nextState.step, 'checkout_field');
-  assert.ok(t4.replyText.includes('Nombre completo'));
-  state = t4.nextState;
-
-  const tQuestionMidCheckout = await runChatbotAiTurn({
-    message: '¿aceptan yape?',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(tQuestionMidCheckout.nextState.step, 'checkout_field');
-  assert.equal(tQuestionMidCheckout.nextState.checkout.customerName, undefined, 'No debe guardar la pregunta como nombre');
-  assert.ok(tQuestionMidCheckout.replyText.includes('Efectivo'));
-  assert.ok(tQuestionMidCheckout.replyText.includes('Nombre completo'), 'Debe volver a preguntar el campo pendiente');
-  state = tQuestionMidCheckout.nextState;
-
-  const t5 = await runChatbotAiTurn({
-    message: 'David',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(t5.nextState.checkout.customerName, 'David');
-  assert.ok(t5.replyText.includes('Método de entrega'));
-  state = t5.nextState;
-
-  const t6 = await runChatbotAiTurn({
-    message: '1',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(t6.nextState.checkout.deliveryMethod, 'Envío a domicilio');
-  assert.ok(t6.replyText.includes('Dirección de envío'));
-  state = t6.nextState;
-
-  const t7 = await runChatbotAiTurn({
-    message: 'Trujillo',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(t7.nextState.checkout.shippingAddress, 'Trujillo');
-  assert.ok(t7.replyText.includes('Forma de pago'));
-  assert.ok(t7.replyText.includes('1) Efectivo'));
-  state = t7.nextState;
-
-  const t8 = await runChatbotAiTurn({
-    message: 'en efectivo',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(t8.nextState.checkout.paymentMethod, 'Efectivo');
-  assert.ok(t8.replyText.includes('Aclaraciones'));
-  state = t8.nextState;
-
-  const t8b = await runChatbotAiTurn({
-    message: 'ninguna',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(t8b.nextState.step, 'confirming_order');
-  assert.ok(t8b.replyText.includes('Resumen de tu pedido'));
-  assert.ok(t8b.replyText.includes('Nombre: David'));
-  assert.ok(t8b.replyText.includes('Dirección de envío: Trujillo'));
-  state = t8b.nextState;
-
-  const t9 = await runChatbotAiTurn({
-    message: 'Si',
-    customerPhone: '51945524929',
-    rawState: state,
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.ok(t9.createOrderPayload, 'Debe generar payload de creación de pedido');
-  assert.equal(t9.createOrderPayload.amount, 55);
-  assert.equal(t9.createOrderPayload.customerName, 'David');
-  assert.equal(t9.createOrderPayload.paymentMethod, 'Efectivo');
-  assert.equal(t9.createOrderPayload.deliveryMethod, 'Envío a domicilio');
-  assert.equal(t9.createOrderPayload.shippingAddress, 'Trujillo');
-  assert.equal(t9.createOrderPayload.items[0].productId, 'prod-tvs');
-  assert.equal(t9.createOrderPayload.items[0].quantity, 1);
-
-  // Variant phrases that failed before on kaelos: "Hacer pedido de tvs raider" & "4" -> "Si" & "quiero 2 tvs raider 125"
-  const phrase1 = await runChatbotAiTurn({
-    message: 'Hacer pedido de tvs raider',
-    customerPhone: '51900000001',
-    rawState: createEmptyCartState(),
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(phrase1.nextState.items.length, 1);
-  assert.equal(phrase1.nextState.items[0].quantity, 1);
-
-  const phrase2 = await runChatbotAiTurn({
-    message: 'quiero 2 tvs raider 125',
-    customerPhone: '51900000001',
-    rawState: createEmptyCartState(),
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(phrase2.nextState.items.length, 1);
-  assert.equal(phrase2.nextState.items[0].quantity, 2);
-
-  const phraseTypo = await runChatbotAiTurn({
-    message: 'Tvs raiddr 125',
-    customerPhone: '51900000001',
-    rawState: { ...createEmptyCartState(), step: 'browsing' },
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(phraseTypo.nextState.items.length, 1);
-  assert.equal(phraseTypo.nextState.items[0].productId, 'prod-tvs');
-  assert.equal(phraseTypo.nextState.items[0].quantity, 1);
-
-  const singleYes = await runChatbotAiTurn({
-    message: 'Si',
-    customerPhone: '51900000001',
-    rawState: { ...createEmptyCartState(), step: 'browsing' },
-    ctx: kaelosCtx,
-    recentHistory: [],
-  });
-  assert.equal(singleYes.nextState.items.length, 1);
-  assert.equal(singleYes.nextState.items[0].productId, 'prod-tvs');
-
-  // -------------------------------------------------------------------------
-  // 2. Multi-product, variants, disambiguation, custom radio, pickup, coupon
-  // -------------------------------------------------------------------------
-  const multiCtx = buildStoreContextFromFullStore(makeMultiStore(), 'https://lidini.com');
-
-  const ambig = await runChatbotAiTurn({
-    message: 'quiero una burger',
-    customerPhone: '51922222222',
-    rawState: createEmptyCartState(),
-    ctx: multiCtx,
-    recentHistory: [],
-  });
-  assert.equal(ambig.nextState.items.length, 0);
-  assert.ok(ambig.replyText.includes('Burger Clásica') && ambig.replyText.includes('Burger BBQ'));
-
-  // Multi-item order with variant option & quantity words
-  const multiAdd = await runChatbotAiTurn({
-    message: 'quiero dos burger clasica doble y 1 papas fritas',
-    customerPhone: '51922222222',
-    rawState: createEmptyCartState(),
-    ctx: multiCtx,
-    recentHistory: [],
-  });
-  assert.equal(multiAdd.nextState.items.length, 2);
-  assert.equal(multiAdd.nextState.items[0].quantity, 2);
-  assert.equal(multiAdd.nextState.items[0].selectedOptions[0].optionName, 'Doble');
-  assert.equal(multiAdd.nextState.items[1].quantity, 1);
-
-  // Coupon + "eso es todo" -> checkout_start
-  let mState = multiAdd.nextState;
-  const cRes = await runChatbotAiTurn({
-    message: 'tengo cupon PROMO10',
-    customerPhone: '51922222222',
-    rawState: mState,
-    ctx: multiCtx,
-    recentHistory: [],
-  });
-  assert.equal(cRes.nextState.couponCode, 'PROMO10');
-  mState = cRes.nextState;
-
-  const startMulti = await runChatbotAiTurn({
-    message: 'eso es todo',
-    customerPhone: '51922222222',
-    rawState: mState,
-    ctx: multiCtx,
-    recentHistory: [],
-  });
-  assert.equal(startMulti.nextState.step, 'checkout_field');
-  mState = startMulti.nextState;
-
-  mState = (await runChatbotAiTurn({ message: 'Ana', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] })).nextState;
-
-  // Choose pickup ("Retiro en el comercio") -> must skip Dirección de envío and jump straight to Forma de pago!
-  const pickupStep = await runChatbotAiTurn({ message: 'retiro en tienda', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
-  assert.equal(pickupStep.nextState.checkout.deliveryMethod, 'Retiro en el comercio');
-  assert.ok(pickupStep.replyText.includes('Forma de pago'));
-  mState = pickupStep.nextState;
-
-  const yapeQ = await runChatbotAiTurn({ message: 'con yape', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
-  assert.equal(yapeQ.nextState.checkout.paymentMethod, 'Yape / Plin');
-  assert.ok(yapeQ.replyText.includes('Aclaraciones'));
-  mState = yapeQ.nextState;
-
-  const notesStep = await runChatbotAiTurn({ message: 'ninguna', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
-  assert.equal(notesStep.nextState.step, 'confirming_order');
-  mState = notesStep.nextState;
-
-  const confirmMulti = await runChatbotAiTurn({ message: 'si confirmo', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
-  assert.ok(confirmMulti.createOrderPayload);
-  // Subtotal = 2 * (20 + 8) + 1 * 10 = 66. 10% coupon PROMO10 = -6.6 -> 59.4
-  assert.equal(confirmMulti.createOrderPayload.amount, 59.4);
-  assert.equal(confirmMulti.createOrderPayload.shippingAddress, null);
-
-  // -------------------------------------------------------------------------
-  // 3. End-to-end Webhook -> prisma.order.create verification
-  // -------------------------------------------------------------------------
   const originalFetch = globalThis.fetch;
+  const { resetAiProviderCache } = await import('../server/chatbot/aiProvider');
+  process.env.AI_PROVIDER = 'gemini';
+  process.env.AI_API_KEY = 'mock-order-flow-key';
+  process.env.AI_MODEL = 'gemini-4-hydrogen';
+  resetAiProviderCache();
+
+  const capturedSystemPrompts: string[] = [];
   const sentMessages: string[] = [];
-  const createdOrdersInPrisma: any[] = [];
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     const body = init?.body ? JSON.parse(String(init.body)) : {};
+    if (url.hostname === 'generativelanguage.googleapis.com') {
+      capturedSystemPrompts.push(String(body?.systemInstruction?.parts?.[0]?.text || ''));
+      const mockParsed = buildMockGeminiChatbotOrderReply(body);
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: JSON.stringify(mockParsed) }] } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
     if (url.pathname === '/send/text') {
       sentMessages.push(String(body.text || ''));
       return new Response(JSON.stringify({ data: { Info: { ID: `out-${sentMessages.length}` } } }), {
@@ -518,189 +385,531 @@ async function runTests() {
     return new Response(JSON.stringify({ ok: true }), { status: 200 });
   }) as typeof fetch;
 
-  const { updateChatbotConfig } = await import('../server/chatbot/chatbotStoreRepo');
-  const { createChatbotModule } = await import('../server/chatbot/chatbotRouter');
-
-  const kaelosRawStore = makeKaelosStore();
-  let memConfig: any = {
-    id: 'cfg-1',
-    storeId: kaelosRawStore.id,
-    evolutionInstanceName: 'lidini_kaelos',
-    connectionStatus: 'connected',
-    hasConnectedBefore: true,
-    connectedPhone: '51945524929',
-    lastQrCode: null,
-    lastQrAt: null,
-    lastHealthCheckAt: null,
-    disconnectNotifiedAt: null,
-  };
-  let memConv: any = null;
-  const memMsgs: any[] = [];
-
-  const mockPrisma = {
-    store: {
-      findFirst: async () => ({
-        id: kaelosRawStore.id,
-        userId: kaelosRawStore.userId,
-        username: kaelosRawStore.username,
-        businessName: kaelosRawStore.businessName,
-        whatsappNumber: kaelosRawStore.whatsappNumber,
-        personalPhone: kaelosRawStore.personalPhone,
-      }),
-    },
-    chatbotConfig: {
-      findUnique: async () => memConfig,
-      create: async (args: any) => (memConfig = { id: 'cfg-1', ...args.data }),
-      upsert: async (args: any) => (memConfig = { ...memConfig, ...args.update }),
-    },
-    chatbotConversation: {
-      findUnique: async () => (memConv ? { ...memConv, messages: [...memMsgs].reverse().slice(0, 30) } : null),
-      create: async (args: any) => {
-        memConv = {
-          id: 'conv-1',
-          unreadCount: 0,
-          rateLimitWindowStart: null,
-          rateLimitCount: 0,
-          rateLimitBlockedUntil: null,
-          cartUpdatedAt: null,
-          lastMessageAt: new Date(),
-          lastMessagePreview: '',
-          ...args.data,
-        };
-        return { ...memConv, messages: [] };
-      },
-      update: async (args: any) => {
-        const incUnread = args.data?.unreadCount?.increment;
-        const nextData = { ...args.data };
-        if (incUnread) {
-          delete nextData.unreadCount;
-          memConv.unreadCount = (memConv.unreadCount || 0) + incUnread;
-        }
-        memConv = { ...memConv, ...nextData };
-        return { ...memConv, messages: [...memMsgs].reverse().slice(0, 30) };
-      },
-    },
-    chatbotMessage: {
-      create: async (args: any) => {
-        const m = {
-          id: `m-${memMsgs.length + 1}`,
-          createdAt: new Date(),
-          ...args.data,
-        };
-        memMsgs.push(m);
-        return m;
-      },
-      update: async (args: any) => {
-        const idx = memMsgs.findIndex((m) => m.id === args.where.id);
-        if (idx >= 0) memMsgs[idx] = { ...memMsgs[idx], ...args.data };
-        return memMsgs[idx];
-      },
-    },
-    order: {
-      create: async (args: any) => {
-        createdOrdersInPrisma.push(args.data);
-        return { id: args.data.id, ...args.data };
-      },
-    },
-  } as any;
-
-  process.env.DATABASE_URL = 'postgresql://mock-test';
-
-  const mod = createChatbotModule({
-    prisma: mockPrisma,
-    getVerifiedAuth: async () => ({ authenticated: true, user: { id: 'owner-kaelos' } }),
-    getVerifiedAdminUser: async () => ({ authorized: false }),
-    isStoreOwnerOrAdmin: () => true,
-    fetchFullStoreBySlug: async () => kaelosRawStore,
-    fetchFullStoreByOwner: async () => kaelosRawStore,
-  });
-
-  const app = express();
-  app.use(express.json());
-  app.post('/api/chatbot/webhook/:storeId', mod.handleWebhook);
-  const server = http.createServer(app);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const addr = server.address() as any;
-  const whUrl = `http://127.0.0.1:${addr.port}/api/chatbot/webhook/${kaelosRawStore.id}?secret=test-webhook-secret`;
-
-  const sendWhMsg = async (msgText: string, idx: number) => {
-    const before = sentMessages.length;
-    const resp = await originalFetch(whUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        event: 'MESSAGE',
-        instance: 'lidini_kaelos',
-        data: {
-          key: {
-            remoteJid: '42812854800433@lid',
-            remoteJidAlt: '51945524929@s.whatsapp.net',
-            fromMe: false,
-            id: `wh-msg-${idx}`,
-          },
-          pushName: 'Cliente Real',
-          message: { conversation: msgText },
-          messageTimestamp: Math.floor(Date.now() / 1000),
-        },
-      }),
-    });
-    assert.equal(resp.status, 200);
-    const start = Date.now();
-    while (sentMessages.length === before) {
-      if (Date.now() - start > 4000) throw new Error(`Timeout waiting bot reply for "${msgText}"`);
-      await new Promise((r) => setTimeout(r, 15));
-    }
-    return sentMessages[sentMessages.length - 1];
-  };
-
   try {
-    const r1 = await sendWhMsg('Hola', 1);
-    assert.ok(r1.includes('4️⃣ Hacer un pedido'));
+    // -------------------------------------------------------------------------
+    // 1. Kaelos exact reproduction: NO hardcoded menu loop, respects custom Agente AI
+    // -------------------------------------------------------------------------
+    const kaelosCtx = buildStoreContextFromFullStore(makeKaelosStore(), 'https://lidini.com', {
+      agentConfig: {
+        personality: {
+          sellerName: 'Sofía',
+          gender: 'femenino',
+          tone: 'amigable',
+          responseLength: 'corto',
+          emojiUsage: 'moderado',
+          persuasionLevel: 70,
+          useCustomerName: true,
+          avoidRobotPhrases: true,
+          customInstructions: 'Siempre menciona que entregamos motos listas para rodar.',
+        },
+        messages: {
+          handoffSituations: 'Reclamos de garantía',
+          pauseOnTransfer: true,
+          transferMessage: 'Te paso con un asesor de Kaelos al instante.',
+          offlineEnabled: false,
+          offlineMode: 'business_hours',
+          offlineSchedule: [],
+          offlineMessage: '',
+          antiSpamEnabled: true,
+          groupingDelaySeconds: 5,
+          maxMessagesBeforeGrouping: 5,
+        },
+        flows: {
+          canvasMode: 'canvas',
+          nodes: [
+            {
+              id: 'saludo',
+              title: 'Saludo',
+              subtitle: 'Mensaje inicial personalizado',
+              kind: 'saludo',
+              isActive: true,
+              accessibleFromAnywhere: false,
+              prompt: 'Saluda con energía y calidez',
+              stepsInstructions: '1. Saluda usando el texto configurado.',
+              additionalInstructions: '',
+              dataSlots: [],
+              mediaItems: [],
+              position: { x: 40, y: 185 },
+              messages: ['¡Hola! Soy Sofía de Kaelos Motos. ¿Qué modelo buscas hoy?'],
+            },
+          ],
+          edges: [],
+        },
+        faqs: [],
+        reminders: {
+          enabled: false,
+          maxRemindersPerConversation: 2,
+          quietHoursEnabled: false,
+          quietHoursStart: '22:00',
+          quietHoursEnd: '08:00',
+          rules: [],
+        },
+        visualCatalog: {
+          draftItems: [],
+          publishedItems: [],
+        },
+        publishedAt: new Date().toISOString(),
+      },
+    });
 
-    const r2 = await sendWhMsg('4', 2);
-    assert.ok(r2.includes('Qué producto') && r2.includes('kaelos'));
+    let state = createEmptyCartState();
 
-    const r3 = await sendWhMsg('Tvs raider 125', 3);
-    assert.ok(r3.includes('1× TVS RAIDER 125 INYECTADA'));
+    const t1 = await runChatbotAiTurn({
+      message: 'Hola',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+      isFirstMessageEver: true,
+    });
+    assert.ok(
+      t1.replyText.includes('Sofía de Kaelos Motos'),
+      'Debe usar el saludo personalizado configurado en Agente AI'
+    );
+    assert.ok(
+      !t1.replyText.includes('1️⃣ Información de la tienda'),
+      'No debe emitir menú numérico hardcodeado'
+    );
+    assert.ok(
+      capturedSystemPrompts[0]?.includes('Sofía') &&
+        capturedSystemPrompts[0]?.includes('entregamos motos listas para rodar') &&
+        capturedSystemPrompts[0]?.includes('Te paso con un asesor de Kaelos'),
+      'El systemPrompt debe incluir Personalidad, Mensajes y Flujos del agente'
+    );
+    assert.equal(t1.nextState.step, 'menu');
+    state = t1.nextState;
 
-    const r4 = await sendWhMsg('Finalizar', 4);
-    assert.ok(r4.includes('Nombre completo'));
+    const t2 = await runChatbotAiTurn({
+      message: 'Quiero pedir',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [{ sender: 'bot', text: t1.replyText }],
+    });
+    assert.equal(t2.nextState.step, 'browsing');
+    assert.ok(
+      t2.replyText.includes(kaelosCtx.storeUrl),
+      'Debe compartir el enlace al catálogo al iniciar pedido'
+    );
+    state = t2.nextState;
 
-    const r5 = await sendWhMsg('David', 5);
-    assert.ok(r5.includes('Método de entrega'));
+    // Unrecognized text in browsing MUST NOT loop back to full welcome menu
+    const tUnknown = await runChatbotAiTurn({
+      message: 'Porque no respondes',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [{ sender: 'bot', text: t2.replyText }],
+    });
+    assert.ok(!tUnknown.replyText.includes('1️⃣ Información de la tienda'), 'No debe volver al menú principal en bucle');
+    assert.equal(tUnknown.nextState.step, 'browsing');
+    state = tUnknown.nextState;
 
-    const r6 = await sendWhMsg('1', 6);
-    assert.ok(r6.includes('Dirección de envío'));
+    const t3 = await runChatbotAiTurn({
+      message: 'Tvs raider 125',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(t3.nextState.items.length, 1);
+    assert.equal(t3.nextState.items[0].productId, 'prod-tvs');
+    assert.equal(t3.nextState.items[0].quantity, 1);
+    assert.ok(t3.replyText.includes('TVS RAIDER 125 INYECTADA'));
+    state = t3.nextState;
 
-    const r7 = await sendWhMsg('Trujillo', 7);
-    assert.ok(r7.includes('Forma de pago'));
+    // Mid-checkout question handling + active orderFields sequence
+    const t4 = await runChatbotAiTurn({
+      message: 'finalizar',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(t4.nextState.step, 'checkout_field');
+    assert.ok(t4.replyText.includes('Nombre completo'));
+    state = t4.nextState;
 
-    const r8 = await sendWhMsg('Efectivo', 8);
-    assert.ok(r8.includes('Aclaraciones'));
+    const tQuestionMidCheckout = await runChatbotAiTurn({
+      message: '¿aceptan yape?',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(tQuestionMidCheckout.nextState.step, 'checkout_field');
+    assert.equal(tQuestionMidCheckout.nextState.checkout.customerName, undefined, 'No debe guardar la pregunta como nombre');
+    assert.ok(tQuestionMidCheckout.replyText.includes('Efectivo'));
+    assert.ok(tQuestionMidCheckout.replyText.includes('Nombre completo'), 'Debe volver a preguntar el campo pendiente');
+    state = tQuestionMidCheckout.nextState;
 
-    const r8b = await sendWhMsg('ninguna', 88);
-    assert.ok(r8b.includes('Resumen de tu pedido'));
+    const t5 = await runChatbotAiTurn({
+      message: 'David',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(t5.nextState.checkout.customerName, 'David');
+    assert.ok(t5.replyText.includes('Método de entrega'));
+    state = t5.nextState;
 
-    const r9 = await sendWhMsg('Si', 9);
-    assert.ok(r9.includes('¡Pedido confirmado!'), 'Debe confirmar el pedido');
-    assert.ok(r9.includes('https://orders.lidini.com/?id='), 'Debe incluir link de seguimiento');
+    const t6 = await runChatbotAiTurn({
+      message: '1',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(t6.nextState.checkout.deliveryMethod, 'Envío a domicilio');
+    assert.ok(t6.replyText.includes('Dirección de envío'));
+    state = t6.nextState;
 
-    assert.equal(createdOrdersInPrisma.length, 1, 'Debe haber creado exactamente 1 pedido en prisma.order.create');
-    assert.equal(createdOrdersInPrisma[0].storeId, kaelosRawStore.id);
-    assert.equal(createdOrdersInPrisma[0].customerPhone, '51945524929');
-    assert.equal(createdOrdersInPrisma[0].customerName, 'David');
-    assert.equal(createdOrdersInPrisma[0].paymentMethod, 'Efectivo');
-    assert.equal(createdOrdersInPrisma[0].deliveryMethod, 'Envío a domicilio');
-    assert.equal(createdOrdersInPrisma[0].shippingAddress, 'Trujillo');
-    assert.equal(createdOrdersInPrisma[0].amount, 55);
+    const t7 = await runChatbotAiTurn({
+      message: 'Trujillo',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(t7.nextState.checkout.shippingAddress, 'Trujillo');
+    assert.ok(t7.replyText.includes('Forma de pago'));
+    assert.ok(t7.replyText.includes('1) Efectivo'));
+    state = t7.nextState;
 
-    const r10 = await sendWhMsg('Gracias', 10);
-    assert.ok(r10.includes('¡Con gusto!'), 'Gracias después del pedido debe responder amablemente');
+    const t8 = await runChatbotAiTurn({
+      message: 'en efectivo',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(t8.nextState.checkout.paymentMethod, 'Efectivo');
+    assert.ok(t8.replyText.includes('Aclaraciones'));
+    state = t8.nextState;
 
-    console.log('ALL CHATBOT ORDER FLOW E2E TESTS PASSED');
+    const t8b = await runChatbotAiTurn({
+      message: 'ninguna',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(t8b.nextState.step, 'confirming_order');
+    assert.ok(t8b.replyText.includes('Resumen de tu pedido'));
+    assert.ok(t8b.replyText.includes('Nombre: David'));
+    assert.ok(t8b.replyText.includes('Dirección de envío: Trujillo'));
+    state = t8b.nextState;
+
+    const t9 = await runChatbotAiTurn({
+      message: 'Si',
+      customerPhone: '51945524929',
+      rawState: state,
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.ok(t9.createOrderPayload, 'Debe generar payload de creación de pedido');
+    assert.ok(t9.replyText.includes('Gracias por confiar en kaelos'));
+    assert.equal(t9.createOrderPayload.amount, 55);
+    assert.equal(t9.createOrderPayload.customerName, 'David');
+    assert.equal(t9.createOrderPayload.paymentMethod, 'Efectivo');
+    assert.equal(t9.createOrderPayload.deliveryMethod, 'Envío a domicilio');
+    assert.equal(t9.createOrderPayload.shippingAddress, 'Trujillo');
+    assert.equal(t9.createOrderPayload.items[0].productId, 'prod-tvs');
+    assert.equal(t9.createOrderPayload.items[0].quantity, 1);
+
+    const phrase1 = await runChatbotAiTurn({
+      message: 'Hacer pedido de tvs raider',
+      customerPhone: '51900000001',
+      rawState: createEmptyCartState(),
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(phrase1.nextState.items.length, 1);
+    assert.equal(phrase1.nextState.items[0].quantity, 1);
+
+    const phrase2 = await runChatbotAiTurn({
+      message: 'quiero 2 tvs raider 125',
+      customerPhone: '51900000001',
+      rawState: createEmptyCartState(),
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(phrase2.nextState.items.length, 1);
+    assert.equal(phrase2.nextState.items[0].quantity, 2);
+
+    const singleYes = await runChatbotAiTurn({
+      message: 'Si',
+      customerPhone: '51900000001',
+      rawState: { ...createEmptyCartState(), step: 'browsing' },
+      ctx: kaelosCtx,
+      recentHistory: [],
+    });
+    assert.equal(singleYes.nextState.items.length, 1);
+    assert.equal(singleYes.nextState.items[0].productId, 'prod-tvs');
+
+    // -------------------------------------------------------------------------
+    // 2. Multi-product, variants, disambiguation, custom radio, pickup, coupon
+    // -------------------------------------------------------------------------
+    const multiCtx = buildStoreContextFromFullStore(makeMultiStore(), 'https://lidini.com');
+
+    const ambig = await runChatbotAiTurn({
+      message: 'quiero una burger',
+      customerPhone: '51922222222',
+      rawState: createEmptyCartState(),
+      ctx: multiCtx,
+      recentHistory: [],
+    });
+    assert.equal(ambig.nextState.items.length, 0);
+    assert.ok(ambig.replyText.includes('Burger Clásica') && ambig.replyText.includes('Burger BBQ'));
+
+    const multiAdd = await runChatbotAiTurn({
+      message: 'quiero dos burger clasica doble y 1 papas fritas',
+      customerPhone: '51922222222',
+      rawState: createEmptyCartState(),
+      ctx: multiCtx,
+      recentHistory: [],
+    });
+    assert.equal(multiAdd.nextState.items.length, 2);
+    assert.equal(multiAdd.nextState.items[0].quantity, 2);
+    assert.equal(multiAdd.nextState.items[0].selectedOptions[0].optionName, 'Doble');
+    assert.equal(multiAdd.nextState.items[1].quantity, 1);
+
+    let mState = multiAdd.nextState;
+    const cRes = await runChatbotAiTurn({
+      message: 'tengo cupon PROMO10',
+      customerPhone: '51922222222',
+      rawState: mState,
+      ctx: multiCtx,
+      recentHistory: [],
+    });
+    assert.equal(cRes.nextState.couponCode, 'PROMO10');
+    mState = cRes.nextState;
+
+    const startMulti = await runChatbotAiTurn({
+      message: 'eso es todo',
+      customerPhone: '51922222222',
+      rawState: mState,
+      ctx: multiCtx,
+      recentHistory: [],
+    });
+    assert.equal(startMulti.nextState.step, 'checkout_field');
+    mState = startMulti.nextState;
+
+    mState = (await runChatbotAiTurn({ message: 'Ana', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] })).nextState;
+
+    const pickupStep = await runChatbotAiTurn({ message: 'retiro en tienda', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
+    assert.equal(pickupStep.nextState.checkout.deliveryMethod, 'Retiro en el comercio');
+    assert.ok(pickupStep.replyText.includes('Forma de pago'));
+    mState = pickupStep.nextState;
+
+    const yapeQ = await runChatbotAiTurn({ message: 'con yape', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
+    assert.equal(yapeQ.nextState.checkout.paymentMethod, 'Yape / Plin');
+    assert.ok(yapeQ.replyText.includes('Aclaraciones'));
+    mState = yapeQ.nextState;
+
+    const notesStep = await runChatbotAiTurn({ message: 'ninguna', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
+    assert.equal(notesStep.nextState.step, 'confirming_order');
+    mState = notesStep.nextState;
+
+    const confirmMulti = await runChatbotAiTurn({ message: 'si confirmo', customerPhone: '51922222222', rawState: mState, ctx: multiCtx, recentHistory: [] });
+    assert.ok(confirmMulti.createOrderPayload);
+    // Subtotal = 2 * (20 + 8) + 1 * 10 = 66. 10% coupon PROMO10 = -6.6 -> 59.4
+    assert.equal(confirmMulti.createOrderPayload.amount, 59.4);
+    assert.equal(confirmMulti.createOrderPayload.shippingAddress, null);
+
+    // -------------------------------------------------------------------------
+    // 3. End-to-end Webhook -> prisma.order.create verification
+    // -------------------------------------------------------------------------
+    const createdOrdersInPrisma: any[] = [];
+    const { createChatbotModule } = await import('../server/chatbot/chatbotRouter');
+
+    const kaelosRawStore = makeKaelosStore();
+    let memConfig: any = {
+      id: 'cfg-1',
+      storeId: kaelosRawStore.id,
+      evolutionInstanceName: 'lidini_kaelos',
+      connectionStatus: 'connected',
+      hasConnectedBefore: true,
+      connectedPhone: '51945524929',
+      lastQrCode: null,
+      lastQrAt: null,
+      lastHealthCheckAt: null,
+      disconnectNotifiedAt: null,
+    };
+    let memConv: any = null;
+    const memMsgs: any[] = [];
+
+    const mockPrisma = {
+      store: {
+        findFirst: async () => ({
+          id: kaelosRawStore.id,
+          userId: kaelosRawStore.userId,
+          username: kaelosRawStore.username,
+          businessName: kaelosRawStore.businessName,
+          whatsappNumber: kaelosRawStore.whatsappNumber,
+          personalPhone: kaelosRawStore.personalPhone,
+        }),
+      },
+      chatbotConfig: {
+        findUnique: async () => memConfig,
+        create: async (args: any) => (memConfig = { id: 'cfg-1', ...args.data }),
+        upsert: async (args: any) => (memConfig = { ...memConfig, ...args.update }),
+      },
+      chatbotConversation: {
+        findUnique: async () => (memConv ? { ...memConv, messages: [...memMsgs].reverse().slice(0, 30) } : null),
+        create: async (args: any) => {
+          memConv = {
+            id: 'conv-1',
+            unreadCount: 0,
+            rateLimitWindowStart: null,
+            rateLimitCount: 0,
+            rateLimitBlockedUntil: null,
+            cartUpdatedAt: null,
+            lastMessageAt: new Date(),
+            lastMessagePreview: '',
+            ...args.data,
+          };
+          return { ...memConv, messages: [] };
+        },
+        update: async (args: any) => {
+          const incUnread = args.data?.unreadCount?.increment;
+          const nextData = { ...args.data };
+          if (incUnread) {
+            delete nextData.unreadCount;
+            memConv.unreadCount = (memConv.unreadCount || 0) + incUnread;
+          }
+          memConv = { ...memConv, ...nextData };
+          return { ...memConv, messages: [...memMsgs].reverse().slice(0, 30) };
+        },
+      },
+      chatbotMessage: {
+        create: async (args: any) => {
+          const m = {
+            id: `m-${memMsgs.length + 1}`,
+            createdAt: new Date(),
+            ...args.data,
+          };
+          memMsgs.push(m);
+          return m;
+        },
+        update: async (args: any) => {
+          const idx = memMsgs.findIndex((m) => m.id === args.where.id);
+          if (idx >= 0) memMsgs[idx] = { ...memMsgs[idx], ...args.data };
+          return memMsgs[idx];
+        },
+      },
+      order: {
+        create: async (args: any) => {
+          createdOrdersInPrisma.push(args.data);
+          return { id: args.data.id, ...args.data };
+        },
+      },
+    } as any;
+
+    process.env.DATABASE_URL = 'postgresql://mock-test';
+
+    const mod = createChatbotModule({
+      prisma: mockPrisma,
+      getVerifiedAuth: async () => ({ authenticated: true, user: { id: 'owner-kaelos' } }),
+      getVerifiedAdminUser: async () => ({ authorized: false }),
+      isStoreOwnerOrAdmin: () => true,
+      fetchFullStoreBySlug: async () => kaelosRawStore,
+      fetchFullStoreByOwner: async () => kaelosRawStore,
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.post('/api/chatbot/webhook/:storeId', mod.handleWebhook);
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address() as any;
+    const whUrl = `http://127.0.0.1:${addr.port}/api/chatbot/webhook/${kaelosRawStore.id}?secret=test-webhook-secret`;
+
+    const sendWhMsg = async (msgText: string, idx: number) => {
+      const before = sentMessages.length;
+      const resp = await originalFetch(whUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: 'MESSAGE',
+          instance: 'lidini_kaelos',
+          data: {
+            key: {
+              remoteJid: '42812854800433@lid',
+              remoteJidAlt: '51945524929@s.whatsapp.net',
+              fromMe: false,
+              id: `wh-msg-${idx}`,
+            },
+            pushName: 'Cliente Real',
+            message: { conversation: msgText },
+            messageTimestamp: Math.floor(Date.now() / 1000),
+          },
+        }),
+      });
+      assert.equal(resp.status, 200);
+      const start = Date.now();
+      while (sentMessages.length === before) {
+        if (Date.now() - start > 4000) throw new Error(`Timeout waiting bot reply for "${msgText}"`);
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      return sentMessages[sentMessages.length - 1];
+    };
+
+    try {
+      const r1 = await sendWhMsg('Hola', 1);
+      assert.ok(r1.includes('kaelos') && !r1.includes('4️⃣ Hacer un pedido'));
+
+      const r2 = await sendWhMsg('Quiero pedir', 2);
+      assert.ok(r2.includes('kaelos'));
+
+      const r3 = await sendWhMsg('Tvs raider 125', 3);
+      assert.ok(r3.includes('1× TVS RAIDER 125 INYECTADA'));
+
+      const r4 = await sendWhMsg('Finalizar', 4);
+      assert.ok(r4.includes('Nombre completo'));
+
+      const r5 = await sendWhMsg('David', 5);
+      assert.ok(r5.includes('Método de entrega'));
+
+      const r6 = await sendWhMsg('1', 6);
+      assert.ok(r6.includes('Dirección de envío'));
+
+      const r7 = await sendWhMsg('Trujillo', 7);
+      assert.ok(r7.includes('Forma de pago'));
+
+      const r8 = await sendWhMsg('Efectivo', 8);
+      assert.ok(r8.includes('Aclaraciones'));
+
+      const r8b = await sendWhMsg('ninguna', 88);
+      assert.ok(r8b.includes('Resumen de tu pedido'));
+
+      const r9 = await sendWhMsg('Si', 9);
+      assert.ok(r9.includes('ya registramos tu pedido'), 'Debe usar confirmación generada por IA');
+      assert.ok(r9.includes('https://orders.lidini.com/?id='), 'Debe incluir link de seguimiento');
+
+      assert.equal(createdOrdersInPrisma.length, 1, 'Debe haber creado exactamente 1 pedido en prisma.order.create');
+      assert.equal(createdOrdersInPrisma[0].storeId, kaelosRawStore.id);
+      assert.equal(createdOrdersInPrisma[0].customerPhone, '51945524929');
+      assert.equal(createdOrdersInPrisma[0].customerName, 'David');
+      assert.equal(createdOrdersInPrisma[0].paymentMethod, 'Efectivo');
+      assert.equal(createdOrdersInPrisma[0].deliveryMethod, 'Envío a domicilio');
+      assert.equal(createdOrdersInPrisma[0].shippingAddress, 'Trujillo');
+      assert.equal(createdOrdersInPrisma[0].amount, 55);
+
+      const r10 = await sendWhMsg('Gracias', 10);
+      assert.ok(r10.includes('Gracias a ti'), 'Gracias después del pedido debe responder con IA amablemente');
+
+      console.log('ALL CHATBOT ORDER FLOW E2E TESTS PASSED');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   } finally {
     globalThis.fetch = originalFetch;
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    delete process.env.AI_PROVIDER;
+    delete process.env.AI_API_KEY;
+    delete process.env.AI_MODEL;
+    resetAiProviderCache();
   }
 }
 

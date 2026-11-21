@@ -4,19 +4,25 @@ import {
   evaluateOfflineSchedule,
   generateOrderCode,
 } from '../../chatbot/storeContext';
-import { createEmptyCartState, runChatbotAiTurn } from '../../chatbot/aiEngine';
+import {
+  createEmptyCartState,
+  extractFirstJsonObject,
+  generateAiReminderMessage,
+  runChatbotAiTurn,
+} from '../../chatbot/aiEngine';
 import { sanitizeAgentConfigBundle } from '../../chatbot/agentConfigTypes';
-import { getAiProvider } from '../../chatbot/aiProvider';
+import { getAiProvider, getAiRequestOptions } from '../../chatbot/aiProvider';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import { domainEventBus } from '../../core';
 import {
   getAgentConfigForStore,
+  getConversationById,
   getEffectivePublishedAgentSnapshot,
   getOrCreateChatbotConfig,
   listConversationsForStore,
   saveAgentConfigForStore,
 } from './chatbotRepo';
-import { simulateTurnRequestSchema } from './chatbotSchemas';
+import { generateReminderRequestSchema, simulateTurnRequestSchema } from './chatbotSchemas';
 import { getPublicBaseUrl, type ChatbotRuntime } from './chatbotRuntime';
 
 export function registerChatbotAgentConfigRoutes(router: express.Router, runtime: ChatbotRuntime) {
@@ -203,23 +209,34 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
         }),
       });
 
+      if (turn.aiError) {
+        return res.status(503).json({
+          success: false,
+          code: turn.aiError,
+          error:
+            turn.aiError === 'AI_NOT_CONFIGURED'
+              ? 'La IA no está configurada en el servidor (falta AI_API_KEY o GEMINI_API_KEY). Configúrala para probar respuestas reales.'
+              : 'El proveedor de IA no pudo generar una respuesta en este momento. Intenta nuevamente.',
+        });
+      }
+
       let replyText = turn.replyText;
       if (turn.createOrderPayload) {
         const fakeCode = generateOrderCode(ctx.businessName);
-        replyText = `✅ ¡Pedido simulado listo! (Código de ejemplo *#${fakeCode}*) para *${ctx.businessName}* por ${ctx.currencySymbol}${turn.createOrderPayload.amount}.`;
+        const aiIntro = replyText?.trim();
+        const simSuffix = `📋 *(Simulación — pedido de ejemplo #${fakeCode} por ${ctx.currencySymbol}${turn.createOrderPayload.amount})*`;
+        replyText = aiIntro ? `${aiIntro}\n\n${simSuffix}` : simSuffix;
       } else if (!replyText.trim() && turn.escalateToPersonal) {
         replyText =
           snapshot.messages.transferMessage?.trim() ||
           '(La conversación se derivaría a un asesor humano en tu bandeja).';
-      } else if (!replyText.trim()) {
-        replyText =
-          'No identifiqué una consulta de tienda en ese mensaje. Prueba preguntar por un producto, precio, envío, método de pago o una FAQ cargada.';
       }
 
       return res.json({
         success: true,
         mode,
         replyText,
+        skippedAsPersonal: !replyText.trim() && !turn.createOrderPayload && !turn.escalateToPersonal,
         nextState: turn.nextState,
         escalateToPersonal: Boolean(turn.escalateToPersonal),
         activeNodeId: turn.activeNodeId || 'asesoria',
@@ -240,6 +257,226 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
     }
   });
 
+  router.post('/flows/copilot', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+      const body = req.body || {};
+      const prompt = String(body.prompt || '').trim();
+      if (!prompt) {
+        return res.status(400).json({ success: false, error: 'Escribe una instrucción para el Copiloto.' });
+      }
+
+      const provider = getAiProvider();
+      if (!provider) {
+        return res.status(503).json({
+          success: false,
+          code: 'AI_NOT_CONFIGURED',
+          error:
+            'La IA no está configurada en el servidor (falta AI_API_KEY o GEMINI_API_KEY) para usar el Copiloto.',
+        });
+      }
+
+      const copilotSchema = {
+        type: 'object',
+        properties: {
+          replyText: { type: 'string' },
+          operations: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                action: {
+                  type: 'string',
+                  enum: ['add_node', 'update_node', 'toggle_node', 'delete_node', 'add_edge'],
+                },
+                nodeId: { type: 'string' },
+                targetTitleHint: { type: 'string' },
+                isActive: { type: 'boolean' },
+                connectAfterNodeId: { type: 'string' },
+                title: { type: 'string' },
+                subtitle: { type: 'string' },
+                uiKind: { type: 'string', enum: ['greeting', 'flow', 'handoff'] },
+                promptText: { type: 'string' },
+                stepsInstructions: { type: 'string' },
+                additionalInstructions: { type: 'string' },
+                messages: { type: 'array', items: { type: 'string' } },
+                accessibleFromAnywhere: { type: 'boolean' },
+                edgeFrom: { type: 'string' },
+                edgeTo: { type: 'string' },
+                edgeCondition: { type: 'string' },
+                edgeConditionType: {
+                  type: 'string',
+                  enum: ['ai_conversation', 'all_instructions', 'structured_conditions'],
+                },
+              },
+              required: ['action'],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ['replyText', 'operations'],
+        additionalProperties: false,
+      };
+
+      const systemPrompt = [
+        `Eres el Copiloto de edición de flujos conversacionales para la tienda "${store.businessName}".`,
+        `El comerciante te pedirá en español crear, editar, activar, desactivar, agregar mensajes/reglas/pasos o conectar pasos en su flujo del Agente AI.`,
+        `Analiza los nodos y transiciones actuales provistos en el JSON del usuario y genera un resumen claro en "replyText" más la lista exacta de "operations" para aplicar en el flujo.`,
+        `Reglas:`,
+        `- Usa los "id" reales de nodos existentes en "nodeId" cuando edites, actives/desactives o elimines un nodo existente.`,
+        `- Para "add_node", incluye "title", "subtitle", "uiKind" ("greeting" | "flow" | "handoff"), "promptText", opcionalmente "stepsInstructions", "additionalInstructions", "messages", "accessibleFromAnywhere", y "connectAfterNodeId" si corresponde.`,
+        `- Para "update_node", incluye "nodeId" y SOLO los campos a modificar o enriquecer.`,
+        `- Si la solicitud es ambigua o es solo una pregunta sin cambios al flujo, devuelve "operations": [] y responde útilmente en "replyText".`,
+        `Responde ÚNICAMENTE con JSON válido cumpliendo el schema:`,
+        JSON.stringify(copilotSchema),
+      ].join('\n');
+
+      const userPayload = {
+        storeName: store.businessName,
+        flows: body.flows || null,
+        personality: body.personality || null,
+        recentHistory: Array.isArray(body.recentHistory) ? body.recentHistory.slice(-6) : [],
+        instruction: prompt,
+      };
+
+      const raw = await provider.completeJson(
+        {
+          system: systemPrompt,
+          user: `DATOS DEL FLUJO E INSTRUCCIÓN:\n${JSON.stringify(userPayload)}`,
+          jsonSchema: copilotSchema,
+        },
+        getAiRequestOptions()
+      );
+
+      const parsed = extractFirstJsonObject(raw);
+      if (!parsed || typeof parsed.replyText !== 'string') {
+        return res.status(502).json({
+          success: false,
+          code: 'AI_PROVIDER_ERROR',
+          error: 'El proveedor de IA devolvió una respuesta inválida para el Copiloto.',
+        });
+      }
+
+      return res.json({
+        success: true,
+        replyText: parsed.replyText,
+        operations: Array.isArray(parsed.operations) ? parsed.operations : [],
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        code: 'AI_PROVIDER_ERROR',
+        error: err?.message || 'Error ejecutando Copiloto de Flujos',
+      });
+    }
+  });
+
+  router.post('/reminders/generate-message', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const { store } = authCtx;
+      const parsed = generateReminderRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: 'Parámetros inválidos para generar el recordatorio con IA.',
+        });
+      }
+      const body = parsed.data;
+
+      const [fullStore, storedBundle] = await Promise.all([
+        getCachedFullStoreForChatbot(store.id),
+        getAgentConfigForStore(prisma, store.id, store.businessName),
+      ]);
+
+      if (!fullStore) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+
+      let effectiveBundle = storedBundle;
+      if (body.draftOverride && typeof body.draftOverride === 'object') {
+        effectiveBundle = sanitizeAgentConfigBundle(
+          {
+            ...storedBundle,
+            ...body.draftOverride,
+          },
+          store.businessName
+        );
+      }
+
+      const snapshot = getEffectivePublishedAgentSnapshot(
+        effectiveBundle,
+        store.businessName,
+        'borrador'
+      );
+
+      let recentHistory = body.recentHistory || [];
+      let customerName = body.customerName || null;
+
+      if (body.conversationId) {
+        const conv = await getConversationById(prisma, body.conversationId);
+        if (!conv || conv.storeId !== store.id) {
+          return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
+        }
+        customerName = customerName || conv.customerName || null;
+        if (recentHistory.length === 0 && Array.isArray(conv.messages)) {
+          recentHistory = conv.messages.slice(-10).map((m) => ({
+            sender: m.sender,
+            text: m.text,
+          }));
+        }
+      }
+
+      const ctx = buildStoreContextFromFullStore(fullStore, getPublicBaseUrl(req), {
+        agentConfig: snapshot,
+        customerContext: customerName ? { name: customerName } : null,
+      });
+
+      const result = await generateAiReminderMessage({
+        ctx,
+        temperature: body.temperature,
+        stepKey: body.stepKey,
+        sellerWrites: body.sellerWrites,
+        writingStyle: body.writingStyle,
+        fixedMessage: body.fixedMessage,
+        sendCases: body.sendCases,
+        customRules: body.customRules?.map((cr) => ({
+          when: cr.when,
+          whatToDo: cr.whatToDo,
+        })),
+        attachmentName: body.attachmentName,
+        scenarioKey: body.scenarioKey,
+        recentHistory,
+        customerName,
+        mode: body.mode,
+      });
+
+      if (result.aiError) {
+        return res.status(result.aiError === 'AI_NOT_CONFIGURED' ? 503 : 502).json({
+          success: false,
+          code: result.aiError,
+          error:
+            result.aiError === 'AI_NOT_CONFIGURED'
+              ? 'La IA no está configurada en el servidor (falta AI_API_KEY o GEMINI_API_KEY). Configúrala para generar recordatorios con IA.'
+              : 'El proveedor de IA no pudo generar el recordatorio en este momento. Intenta nuevamente.',
+        });
+      }
+
+      return res.json({
+        success: true,
+        ...result,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error generando recordatorio con IA',
+      });
+    }
+  });
+
   router.get('/reminders-preview', async (req, res) => {
     try {
       const authCtx = await resolveAuthorizedStoreLite(req, res);
@@ -252,6 +489,13 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       const snap = getEffectivePublishedAgentSnapshot(bundle, store.businessName, 'publicado');
       const now = Date.now();
       const activeRules = (snap.reminders.rules || []).filter((r) => r.enabled);
+      const mapLeadTempKey = (raw?: string | null): 'frio' | 'tibio' | 'caliente' => {
+        const up = String(raw || '').toUpperCase();
+        if (up === 'FRIO') return 'frio';
+        if (up === 'TIBIO') return 'tibio';
+        return 'caliente';
+      };
+
       const candidates =
         !snap.reminders.enabled || activeRules.length === 0
           ? []
@@ -260,12 +504,16 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
               .filter((c) => {
                 const lastAt = new Date(c.lastMessageAt).getTime();
                 const idleMin = Math.floor((now - lastAt) / 60000);
-                return activeRules.some((r) => idleMin >= r.delayMinutes);
+                const convTemp = mapLeadTempKey(c.leadTemperature);
+                return activeRules.some(
+                  (r) => (!r.temperature || r.temperature === convTemp) && idleMin >= r.delayMinutes
+                );
               })
               .slice(0, 20)
               .map((c) => ({
                 conversationId: c.id,
                 customerName: c.customerName || c.customerPhone,
+                leadTemperature: c.leadTemperature || null,
                 lastMessageAt: c.lastMessageAt,
               }));
       return res.json({

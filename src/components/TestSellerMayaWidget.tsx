@@ -19,7 +19,6 @@ import {
 } from './Icons';
 import { notifyAction } from './ActionToast';
 import {
-  getStoredAgentDbSummary,
   loadWorkspaceConfig,
   MayaAssistantMessage,
   MayaAssistantSession,
@@ -30,8 +29,12 @@ import {
   SimulatorChatMessage,
   SimulatorTestSession,
 } from '../services/workspaceConfigService';
-import { simulateChatbotApi } from '../services/chatbotService';
-import { AgentConversationState, generateAgentResponse } from '../services/agentEngineService';
+import {
+  AgentConversationState,
+  chatPlatformAgentApi,
+  confirmPlatformAgentApi,
+  simulateChatbotApi,
+} from '../services/chatbotService';
 
 interface TestSellerMayaWidgetProps {
   settings: StoreSettings;
@@ -215,28 +218,27 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     let replyText: string;
     let attachmentLabel: string | undefined;
 
-    if (apiRes.success && apiRes.replyText) {
-      replyText = apiRes.replyText;
+    if (apiRes.success) {
       if (apiRes.nextState) setAgentConvState(apiRes.nextState);
-      if (apiRes.activeNodeTitle) {
-        const sourcesText =
-          apiRes.matchedSources && apiRes.matchedSources.length > 0
-            ? ` · ${apiRes.matchedSources.join(', ')}`
-            : '';
-        attachmentLabel = `${apiRes.activeNodeTitle}${sourcesText}`;
+      if (apiRes.replyText) {
+        replyText = apiRes.replyText;
+        if (apiRes.activeNodeTitle) {
+          const sourcesText =
+            apiRes.matchedSources && apiRes.matchedSources.length > 0
+              ? ` · ${apiRes.matchedSources.join(', ')}`
+              : '';
+          attachmentLabel = `${apiRes.activeNodeTitle}${sourcesText}`;
+        }
+      } else if (apiRes.skippedAsPersonal) {
+        replyText = '(Sin respuesta automática: el mensaje parece conversación personal, no de compra.)';
+        attachmentLabel = 'Filtro anti-spam';
+      } else {
+        replyText = 'No se generó respuesta para este turno.';
       }
     } else {
-      const localRes = generateAgentResponse({
-        bundle: latestBundle,
-        settings,
-        products,
-        userMessage: promptForBot,
-        mode: simulator.testMode,
-        conversationState: agentConvState,
-      });
-      setAgentConvState(localRes.nextState);
-      replyText = localRes.text;
-      attachmentLabel = localRes.attachmentLabel;
+      replyText = `⚠️ ${apiRes.error || 'No se pudo obtener respuesta de la IA en este momento.'}`;
+      attachmentLabel = 'Error de IA';
+      notifyAction(apiRes.error || 'IA no disponible en el servidor', 'info');
     }
 
     const sellerMsg: SimulatorChatMessage = {
@@ -273,34 +275,15 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     setShowTestHistory(false);
   };
 
-  const buildMayaCopilotReply = (promptText: string): string => {
-    const q = promptText.toLowerCase();
-    const dbSummary = getStoredAgentDbSummary(slug);
-    const availableCount = dbSummary?.productsCount ?? products.filter((p) => !p.isArchived && p.isAvailable).length;
-    const unavailableCount = dbSummary?.unavailableProductsCount ?? products.filter((p) => !p.isArchived && !p.isAvailable).length;
-    const zonesCount = dbSummary?.shippingZonesCount ?? (settings.shippingZones || []).filter((z) => z.isActive).length;
-    const promosCount = dbSummary?.activePromotionsCount ?? 0;
-
-    if (q.includes('stock') || q.includes('producto')) {
-      return `En tu base de datos tienes ${availableCount} productos disponibles${unavailableCount > 0 ? ` y ${unavailableCount} agotados/no disponibles` : ''}${promosCount > 0 ? `, además de ${promosCount} promociones activas` : ''}. El vendedor IA consulta esto en tiempo real.`;
-    }
-    if (q.includes('envio') || q.includes('envío') || q.includes('zona')) {
-      return `Tienes ${zonesCount} ${zonesCount === 1 ? 'zona de envío activa' : 'zonas de envío activas'} conectadas directamente al vendedor. Puedes editarlas en Vendedor -> Envíos y plazos.`;
-    }
-    if (q.includes('catalogo') || q.includes('catálogo') || q.includes('pdf')) {
-      const filesCount = wsBundle.visualCatalog.draftItems.length;
-      return `Tu Catálogo visual tiene ${filesCount} ${filesCount === 1 ? 'archivo cargado' : 'archivos cargados'}. Cuando un cliente pida ver qué vendes, tu vendedor IA los enviará o resumirá junto con el catálogo de BD.`;
-    }
-    if (q.includes('publicar') || q.includes('borrador')) {
-      return 'Los cambios en Personalidad, Mensajes y Flujos se prueban aquí en modo Borrador. Al pulsar Publicar se sincronizan al instante con tu WhatsApp real.';
-    }
-    return `Tu agente está conectado a toda la base de datos: ${availableCount} productos activos, ${zonesCount} zonas de envío y ${promosCount} promociones. ¿Qué configuración deseas revisar?`;
-  };
-
-  const sendMayaMessage = (e?: React.FormEvent) => {
+  const sendMayaMessage = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const text = mayaInput.trim();
-    if (!text) return;
+    if (!text || isMayaTyping) return;
+
+    const historyForApi = activeMayaSession.messages.slice(-10).map((m) => ({
+      role: m.role,
+      text: m.text,
+    }));
 
     const userMsg: MayaAssistantMessage = {
       id: `maya-u-${Date.now()}`,
@@ -319,22 +302,83 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     setMayaInput('');
     setIsMayaTyping(true);
 
-    window.setTimeout(() => {
-      const replyMsg: MayaAssistantMessage = {
-        id: `maya-a-${Date.now()}`,
-        role: 'assistant',
-        text: buildMayaCopilotReply(text),
-        time: nowHHMM(),
-      };
-      const cur = loadWorkspaceConfig(slug).simulator;
-      const afterSessions = cur.mayaSessions.map((s) =>
-        s.id === cur.activeMayaSessionId
-          ? { ...s, messages: [...s.messages, replyMsg] }
-          : s
-      );
-      updateSimulator({ ...cur, mayaSessions: afterSessions });
-      setIsMayaTyping(false);
-    }, 450);
+    const apiRes = await chatPlatformAgentApi({
+      mode: 'administracion',
+      message: text,
+      storeId: settings.id,
+      history: historyForApi,
+    });
+
+    const replyMsg: MayaAssistantMessage = apiRes.ok
+      ? {
+          id: `maya-a-${Date.now()}`,
+          role: 'assistant',
+          text: apiRes.replyText || 'Listo.',
+          time: nowHHMM(),
+          pendingConfirmation: apiRes.pendingConfirmation || null,
+        }
+      : {
+          id: `maya-a-${Date.now()}`,
+          role: 'assistant',
+          text:
+            apiRes.error === 'AI_NOT_CONFIGURED'
+              ? 'La IA no está configurada en el servidor (falta AI_API_KEY o GEMINI_API_KEY). Configúrala para conversar con Maya.'
+              : apiRes.error || 'No se pudo obtener respuesta de Maya IA.',
+          time: nowHHMM(),
+          isError: true,
+        };
+
+    const cur = loadWorkspaceConfig(slug).simulator;
+    const afterSessions = cur.mayaSessions.map((s) =>
+      s.id === cur.activeMayaSessionId
+        ? { ...s, messages: [...s.messages, replyMsg] }
+        : s
+    );
+    updateSimulator({ ...cur, mayaSessions: afterSessions });
+    setIsMayaTyping(false);
+  };
+
+  const handleConfirmMayaAction = async (
+    messageId: string,
+    confirmationId: string,
+    approve: boolean
+  ) => {
+    setIsMayaTyping(true);
+    const res = await confirmPlatformAgentApi({
+      confirmationId,
+      approve,
+      storeId: settings.id,
+    });
+    const cur = loadWorkspaceConfig(slug).simulator;
+    const followUp: MayaAssistantMessage = {
+      id: `maya-c-${Date.now()}`,
+      role: 'assistant',
+      text: res.ok
+        ? res.message || (approve ? 'Acción ejecutada correctamente.' : 'Acción cancelada.')
+        : res.error || 'No se pudo procesar la confirmación.',
+      time: nowHHMM(),
+      isError: !res.ok,
+    };
+    const afterSessions = cur.mayaSessions.map((s) =>
+      s.id === cur.activeMayaSessionId
+        ? {
+            ...s,
+            messages: [
+              ...s.messages.map((m) =>
+                m.id === messageId
+                  ? {
+                      ...m,
+                      confirmationStatus: approve ? ('approved' as const) : ('rejected' as const),
+                    }
+                  : m
+              ),
+              followUp,
+            ],
+          }
+        : s
+    );
+    updateSimulator({ ...cur, mayaSessions: afterSessions });
+    setIsMayaTyping(false);
   };
 
   const startNewMayaSession = () => {
@@ -901,10 +945,54 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                         className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                           msg.role === 'user'
                             ? 'bg-slate-100 text-slate-900 rounded-tr-sm'
-                            : 'bg-white border border-slate-200/80 text-slate-800 rounded-tl-sm shadow-2xs'
+                            : msg.isError
+                              ? 'bg-red-50 border border-red-200 text-red-800 rounded-tl-sm shadow-2xs'
+                              : 'bg-white border border-slate-200/80 text-slate-800 rounded-tl-sm shadow-2xs'
                         }`}
                       >
-                        <div>{msg.text}</div>
+                        <div className="whitespace-pre-line">{msg.text}</div>
+                        {msg.pendingConfirmation && !msg.confirmationStatus && (
+                          <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+                            <p className="text-[11.5px] font-semibold text-amber-950">
+                              {msg.pendingConfirmation.previewSummary}
+                            </p>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={isMayaTyping}
+                                onClick={() =>
+                                  void handleConfirmMayaAction(
+                                    msg.id,
+                                    msg.pendingConfirmation!.confirmationId,
+                                    true
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                Confirmar acción
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isMayaTyping}
+                                onClick={() =>
+                                  void handleConfirmMayaAction(
+                                    msg.id,
+                                    msg.pendingConfirmation!.confirmationId,
+                                    false
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {msg.confirmationStatus && (
+                          <p className="mt-1.5 text-[11px] font-semibold text-[#164e43]">
+                            {msg.confirmationStatus === 'approved' ? '✓ Acción aprobada' : '✕ Acción cancelada'}
+                          </p>
+                        )}
                         <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
                           <button
                             type="button"

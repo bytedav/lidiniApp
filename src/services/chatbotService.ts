@@ -716,10 +716,21 @@ export async function saveAgentConfigApi(
   }
 }
 
+export interface AgentConversationState {
+  currentNodeId?: string;
+  turnCount?: number;
+  collectedData?: Record<string, string>;
+  step?: 'menu' | 'browsing' | 'configuring_product' | 'checkout_field' | 'confirming_order';
+  items?: any[];
+  [key: string]: any;
+}
+
 export interface ChatbotSimulationResponse {
   success: boolean;
+  code?: string;
   mode?: 'publicado' | 'borrador';
   replyText?: string;
+  skippedAsPersonal?: boolean;
   nextState?: any;
   escalateToPersonal?: boolean;
   activeNodeId?: string;
@@ -753,6 +764,114 @@ export async function simulateChatbotApi(
   }
 }
 
+export interface FlowCopilotOperation {
+  action: 'add_node' | 'update_node' | 'toggle_node' | 'delete_node' | 'add_edge';
+  nodeId?: string;
+  targetTitleHint?: string;
+  isActive?: boolean;
+  connectAfterNodeId?: string;
+  title?: string;
+  subtitle?: string;
+  uiKind?: 'greeting' | 'flow' | 'handoff';
+  promptText?: string;
+  stepsInstructions?: string;
+  additionalInstructions?: string;
+  messages?: string[];
+  accessibleFromAnywhere?: boolean;
+  edgeFrom?: string;
+  edgeTo?: string;
+  edgeCondition?: string;
+  edgeConditionType?: 'ai_conversation' | 'all_instructions' | 'structured_conditions';
+}
+
+export interface FlowCopilotResponse {
+  success: boolean;
+  code?: string;
+  replyText?: string;
+  operations?: FlowCopilotOperation[];
+  error?: string;
+}
+
+export async function flowsCopilotApi(
+  params: {
+    prompt: string;
+    flows?: Record<string, any>;
+    personality?: Record<string, any>;
+    recentHistory?: Array<{ role: string; text: string }>;
+  },
+  storeSlug?: string,
+  storeId?: string
+): Promise<FlowCopilotResponse> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/chatbot/flows/copilot${storeParam(storeSlug, storeId)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...params, storeSlug, storeId }),
+      }
+    );
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error consultando el Copiloto IA' };
+  }
+}
+
+export interface PlatformAgentPendingConfirmation {
+  confirmationId: string;
+  toolName: string;
+  moduleKey: string;
+  previewSummary: string;
+  reversible: boolean;
+}
+
+export interface PlatformAgentChatResponse {
+  ok: boolean;
+  mode?: 'ventas' | 'administracion';
+  replyText?: string;
+  providerUsed?: string;
+  pendingConfirmation?: PlatformAgentPendingConfirmation | null;
+  error?: string;
+}
+
+export async function chatPlatformAgentApi(params: {
+  mode: 'ventas' | 'administracion';
+  message: string;
+  storeId?: string;
+  history?: Array<{ role: 'user' | 'assistant'; text: string }>;
+}): Promise<PlatformAgentChatResponse> {
+  try {
+    const res = await fetchWithAuthRetry('/api/agent/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    return await res.json();
+  } catch (err: any) {
+    return {
+      ok: false,
+      error: err?.message || 'Error conectando con Maya IA',
+    };
+  }
+}
+
+export async function confirmPlatformAgentApi(params: {
+  confirmationId: string;
+  approve: boolean;
+  storeId?: string;
+}): Promise<{ ok: boolean; message?: string; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry('/api/agent/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    return await res.json();
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Error confirmando acción' };
+  }
+}
+
 export async function fetchRemindersPreviewApi(
   storeSlug?: string,
   storeId?: string
@@ -760,7 +879,12 @@ export async function fetchRemindersPreviewApi(
   success: boolean;
   enabled?: boolean;
   activeRulesCount?: number;
-  candidates?: Array<{ conversationId: string; customerName: string; lastMessageAt: string }>;
+  candidates?: Array<{
+    conversationId: string;
+    customerName: string;
+    leadTemperature?: string | null;
+    lastMessageAt: string;
+  }>;
   error?: string;
 }> {
   try {
@@ -770,4 +894,58 @@ export async function fetchRemindersPreviewApi(
     return { success: false, error: err?.message || 'Error evaluando recordatorios' };
   }
 }
+
+export interface GenerateReminderMessageResponse {
+  success: boolean;
+  code?: string;
+  shouldSend?: boolean;
+  blockedReason?: string;
+  messageText?: string;
+  suggestions?: string[];
+  detectedCase?: string;
+  appliedRules?: string[];
+  sampleConversation?: Array<{ who: 'client' | 'store'; text: string }>;
+  error?: string;
+}
+
+export async function generateReminderMessageApi(
+  params: {
+    temperature: 'frio' | 'tibio' | 'caliente';
+    stepKey: 'first' | 'second';
+    sellerWrites: boolean;
+    writingStyle?: string;
+    fixedMessage?: string;
+    sendCases?: {
+      noPago?: boolean;
+      hizoPregunta?: boolean;
+      mostroInteres?: boolean;
+      loVaAPensar?: boolean;
+    };
+    customRules?: Array<{ id?: string; when: string; whatToDo: string }>;
+    attachmentName?: string;
+    scenarioKey?: string;
+    conversationId?: string;
+    customerName?: string;
+    recentHistory?: Array<{ sender: string; text: string }>;
+    mode?: 'generate' | 'suggest_template';
+    draftOverride?: Record<string, any>;
+  },
+  storeSlug?: string,
+  storeId?: string
+): Promise<GenerateReminderMessageResponse> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/chatbot/reminders/generate-message${storeParam(storeSlug, storeId)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      }
+    );
+    return await res.json();
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error generando recordatorio con IA' };
+  }
+}
+
 

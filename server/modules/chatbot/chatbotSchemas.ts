@@ -57,3 +57,43 @@ export const simulateTurnRequestSchema = z.object({
   conversationState: z.any().optional(),
   recentHistory: z.array(z.any()).optional(),
 });
+
+export const generateReminderRequestSchema = z.object({
+  temperature: z.enum(['frio', 'tibio', 'caliente']).default('caliente'),
+  stepKey: z.enum(['first', 'second']).default('first'),
+  sellerWrites: z.boolean().default(true),
+  writingStyle: z.string().optional(),
+  fixedMessage: z.string().optional(),
+  sendCases: z
+    .object({
+      noPago: z.boolean().optional(),
+      hizoPregunta: z.boolean().optional(),
+      mostroInteres: z.boolean().optional(),
+      loVaAPensar: z.boolean().optional(),
+    })
+    .optional(),
+  customRules: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        when: z.string(),
+        whatToDo: z.string(),
+      })
+    )
+    .optional(),
+  attachmentName: z.string().optional(),
+  scenarioKey: z.string().optional(),
+  conversationId: z.string().optional(),
+  customerName: z.string().optional(),
+  recentHistory: z
+    .array(
+      z.object({
+        sender: z.string(),
+        text: z.string(),
+      })
+    )
+    .optional(),
+  mode: z.enum(['generate', 'suggest_template']).default('generate'),
+  draftOverride: z.record(z.string(), z.unknown()).optional(),
+});
+

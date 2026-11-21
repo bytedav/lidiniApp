@@ -104,7 +104,7 @@ async function runTests() {
   const originalFetch = globalThis.fetch;
 
   try {
-    // 1. Missing AI_API_KEY / AI_MODEL -> single warning + deterministic fallback
+    // 1. Missing AI_API_KEY / AI_MODEL -> single warning + explicit AI_NOT_CONFIGURED error (no fake fallback)
     clearAiEnv();
     resetAiProviderCache();
     let warnCount = 0;
@@ -120,14 +120,15 @@ async function runTests() {
       console.warn = origWarn;
     }
 
-    const deterministicTurn = await runChatbotAiTurn({
-      message: '3',
+    const unconfiguredTurn = await runChatbotAiTurn({
+      message: 'Hola',
       customerPhone: '51999000222',
       rawState: createEmptyCartState(),
       ctx: sampleCtx,
       recentHistory: [],
     });
-    assert.ok(deterministicTurn.replyText.includes('Burger Clásica'));
+    assert.equal(unconfiguredTurn.replyText, '');
+    assert.equal(unconfiguredTurn.aiError, 'AI_NOT_CONFIGURED');
 
     // 2. openai-compatible adapter: request shape + 400 response_format fallback
     clearAiEnv();

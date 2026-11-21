@@ -648,6 +648,13 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       lookupOrderStatus: lookupOrderStatusForConversation,
     });
 
+    if (turn.aiError) {
+      console.warn(
+        `[Chatbot AI] Sin respuesta automática en WhatsApp (${turn.aiError}) para conv=${conv.id}`
+      );
+      return { conversation: conv, botReplied: false };
+    }
+
     if (!turn.replyText.trim() && !turn.createOrderPayload && !turn.escalateToPersonal) {
       return { conversation: conv, botReplied: false };
     }
@@ -756,9 +763,10 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         createdOrderId = orderRes.order?.id || orderCode;
 
         const trackingUrl = buildOrderTrackingUrl(createdOrderId, baseUrl);
-        const trackingLine = `\n\nPuedes seguir el estado de tu pedido aquí:\n${trackingUrl}`;
-
-        const confirmMsg = `✅ ¡Pedido confirmado! Tu número de orden es *${createdOrderId}*. ${ctx.businessName} ya lo recibió y se contactará por aquí para coordinar. ¡Gracias!${trackingLine}`;
+        const aiConfirmIntro = turn.replyText?.trim();
+        const confirmMsg = aiConfirmIntro
+          ? `${aiConfirmIntro}\n\n📋 *Pedido #${createdOrderId}*\n🔎 ${trackingUrl}`
+          : `✅ *Pedido #${createdOrderId}* registrado.\n\n🔎 ${trackingUrl}`;
 
         const shouldPauseOnSale = cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
         const nextSaleMode: 'IA' | 'PERSONAL' = shouldPauseOnSale ? 'PERSONAL' : conv.mode;

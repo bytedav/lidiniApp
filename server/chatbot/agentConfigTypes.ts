@@ -24,6 +24,7 @@ export interface OfflineDaySchedule {
 
 export interface SellerMessagesConfig {
   handoffSituations: string;
+  handoffSituationsList?: string[];
   pauseOnTransfer: boolean;
   transferMessage: string;
   offlineEnabled: boolean;
@@ -70,14 +71,17 @@ export interface FlowStructuredRule {
 export interface FlowNodeItem {
   id: string;
   kind: 'saludo' | 'asesoria' | 'recomendacion' | 'derivacion' | 'custom' | 'prearmado';
+  uiKind?: string;
   title: string;
   subtitle: string;
   isActive: boolean;
+  active?: boolean;
   accessibleFromAnywhere: boolean;
   prompt: string;
   stepsInstructions: string;
   additionalInstructions: string;
   dataSlots: FlowDataSlot[];
+  uiDataSlots?: Array<Record<string, any>>;
   mediaItems: FlowMediaAttachment[];
   messages?: string[];
   position: { x: number; y: number };
@@ -90,8 +94,12 @@ export interface FlowEdgeItem {
   id: string;
   source: string;
   target: string;
+  from?: string;
+  to?: string;
   label: string;
+  condition?: string;
   conditionType: FlowConditionType;
+  uiConditionType?: string;
   description?: string;
   style?: 'dashed' | 'solid';
   structuredRules?: FlowStructuredRule[];
@@ -104,12 +112,54 @@ export interface SellerFlowsConfig {
   lastPublishedAt?: string;
 }
 
+export type ReminderTemperatureKey = 'frio' | 'tibio' | 'caliente';
+
+export interface ReminderCustomRule {
+  id: string;
+  when: string;
+  whatToDo: string;
+}
+
+export interface ReminderSendCases {
+  noPago: boolean;
+  hizoPregunta: boolean;
+  mostroInteres: boolean;
+  loVaAPensar: boolean;
+}
+
+export interface ReminderStepConfig {
+  enabled: boolean;
+  delayLabel: string;
+  sellerWrites: boolean;
+  writingStyle: string;
+  fixedMessage: string;
+  attachmentName?: string;
+  sendCases: ReminderSendCases;
+  customRules: ReminderCustomRule[];
+}
+
+export type SellerRemindersSteps = Record<
+  ReminderTemperatureKey,
+  {
+    first: ReminderStepConfig;
+    second: ReminderStepConfig;
+  }
+>;
+
 export interface SellerReminderRule {
   id: string;
   label: string;
   delayMinutes: number;
   enabled: boolean;
   message: string;
+  temperature?: ReminderTemperatureKey;
+  stepKey?: 'first' | 'second';
+  sellerWrites?: boolean;
+  writingStyle?: string;
+  fixedMessage?: string;
+  sendCases?: ReminderSendCases;
+  customRules?: ReminderCustomRule[];
+  attachmentName?: string;
 }
 
 export interface SellerRemindersConfig {
@@ -119,6 +169,8 @@ export interface SellerRemindersConfig {
   quietHoursStart: string;
   quietHoursEnd: string;
   rules: SellerReminderRule[];
+  activeTemp?: ReminderTemperatureKey;
+  steps?: SellerRemindersSteps;
   lastPublishedAt?: string;
 }
 
@@ -129,6 +181,8 @@ export interface SellerFaqItem {
   category: string;
   isActive: boolean;
   updatedAt: string;
+  mediaLabel?: string;
+  mediaUrl?: string;
   source?: 'custom' | 'auto-shipping';
 }
 
@@ -436,6 +490,75 @@ export function sanitizeAgentConfigBundle(
     ...(obj.flows?.lastPublishedAt ? { lastPublishedAt: String(obj.flows.lastPublishedAt) } : {}),
   };
 
+  const normalizeReminderRule = (r: any, idx: number): SellerReminderRule => {
+    const isLockedSecond = r?.id === 'rem-frio-second' || r?.id === 'rem-tibio-second';
+    return {
+      id: String(r?.id || `rem-rule-${idx}`),
+      label: String(r?.label || 'Recordatorio'),
+      delayMinutes:
+        typeof r?.delayMinutes === 'number' && Number.isFinite(r.delayMinutes)
+          ? Math.max(1, Math.round(r.delayMinutes))
+          : 120,
+      enabled: isLockedSecond ? false : Boolean(r?.enabled),
+      message: typeof r?.message === 'string' ? r.message : '',
+      ...(r?.temperature === 'frio' || r?.temperature === 'tibio' || r?.temperature === 'caliente'
+        ? { temperature: r.temperature }
+        : {}),
+      ...(r?.stepKey === 'first' || r?.stepKey === 'second' ? { stepKey: r.stepKey } : {}),
+      ...(typeof r?.sellerWrites === 'boolean' ? { sellerWrites: r.sellerWrites } : {}),
+      ...(typeof r?.writingStyle === 'string' ? { writingStyle: r.writingStyle } : {}),
+      ...(typeof r?.fixedMessage === 'string' ? { fixedMessage: r.fixedMessage } : {}),
+      ...(r?.sendCases && typeof r.sendCases === 'object'
+        ? {
+            sendCases: {
+              noPago: Boolean(r.sendCases.noPago),
+              hizoPregunta: Boolean(r.sendCases.hizoPregunta),
+              mostroInteres: Boolean(r.sendCases.mostroInteres),
+              loVaAPensar: Boolean(r.sendCases.loVaAPensar),
+            },
+          }
+        : {}),
+      ...(Array.isArray(r?.customRules)
+        ? {
+            customRules: r.customRules
+              .filter((cr: any) => cr && (cr.when || cr.whatToDo))
+              .slice(0, 3)
+              .map((cr: any, crIdx: number) => ({
+                id: String(cr.id || `rule-${crIdx}`),
+                when: String(cr.when || '').trim(),
+                whatToDo: String(cr.whatToDo || '').trim(),
+              })),
+          }
+        : {}),
+      ...(typeof r?.attachmentName === 'string' && r.attachmentName.trim()
+        ? { attachmentName: r.attachmentName.trim() }
+        : {}),
+    };
+  };
+
+  const rawRemSteps = obj.reminders?.steps;
+  const sanitizedSteps: SellerRemindersSteps | undefined =
+    rawRemSteps && typeof rawRemSteps === 'object'
+      ? {
+          frio: {
+            first: rawRemSteps.frio?.first,
+            second: rawRemSteps.frio?.second
+              ? { ...rawRemSteps.frio.second, enabled: false }
+              : rawRemSteps.frio?.second,
+          },
+          tibio: {
+            first: rawRemSteps.tibio?.first,
+            second: rawRemSteps.tibio?.second
+              ? { ...rawRemSteps.tibio.second, enabled: false }
+              : rawRemSteps.tibio?.second,
+          },
+          caliente: {
+            first: rawRemSteps.caliente?.first,
+            second: rawRemSteps.caliente?.second,
+          },
+        }
+      : undefined;
+
   const reminders: SellerRemindersConfig = {
     ...def.reminders,
     ...(obj.reminders && typeof obj.reminders === 'object' ? obj.reminders : {}),
@@ -447,14 +570,34 @@ export function sanitizeAgentConfigBundle(
       Array.isArray(obj.reminders?.rules) && obj.reminders.rules.length > 0
         ? obj.reminders.rules
         : def.reminders.rules
-    ).map((r: any) =>
-      r?.id === 'rem-frio-second' || r?.id === 'rem-tibio-second'
-        ? { ...r, enabled: false }
-        : r
-    ),
+    ).map(normalizeReminderRule),
+    ...(obj.reminders?.activeTemp === 'frio' ||
+    obj.reminders?.activeTemp === 'tibio' ||
+    obj.reminders?.activeTemp === 'caliente'
+      ? { activeTemp: obj.reminders.activeTemp }
+      : {}),
+    ...(sanitizedSteps ? { steps: sanitizedSteps } : {}),
   };
 
-  const faqs: SellerFaqItem[] = Array.isArray(obj.faqs) ? obj.faqs : def.faqs;
+  const faqs: SellerFaqItem[] = Array.isArray(obj.faqs)
+    ? obj.faqs
+        .filter((f: any) => f && typeof f === 'object' && typeof f.question === 'string')
+        .map((f: any, idx: number): SellerFaqItem => ({
+          id: String(f.id || `faq-${idx}`),
+          question: String(f.question || '').trim(),
+          answer: String(f.answer || '').trim(),
+          category: String(f.category || 'Otros').trim() || 'Otros',
+          isActive: f.isActive !== false,
+          updatedAt: String(f.updatedAt || ''),
+          ...(typeof f.mediaLabel === 'string' && f.mediaLabel.trim()
+            ? { mediaLabel: f.mediaLabel.trim() }
+            : {}),
+          ...(typeof f.mediaUrl === 'string' && f.mediaUrl.trim()
+            ? { mediaUrl: f.mediaUrl.trim() }
+            : {}),
+          ...(f.source === 'custom' || f.source === 'auto-shipping' ? { source: f.source } : {}),
+        }))
+    : def.faqs;
 
   const visualCatalog: VisualCatalogConfig = {
     draftItems: Array.isArray(obj.visualCatalog?.draftItems) ? obj.visualCatalog.draftItems : [],

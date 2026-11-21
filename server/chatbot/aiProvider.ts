@@ -423,7 +423,7 @@ export function getAiProvider(): AiProvider | null {
     if (!missingConfigWarned) {
       missingConfigWarned = true;
       console.warn(
-        '[Chatbot AI] AI_API_KEY/GEMINI_API_KEY o AI_MODEL no están configurados; el chatbot funcionará en modo determinístico.'
+        '[Chatbot AI] AI_API_KEY/GEMINI_API_KEY o AI_MODEL no están configurados; el chatbot AI no responderá hasta configurarlos.'
       );
     }
     cachedProvider = null;
@@ -434,7 +434,7 @@ export function getAiProvider(): AiProvider | null {
     if (!missingConfigWarned) {
       missingConfigWarned = true;
       console.warn(
-        `[Chatbot AI] AI_PROVIDER inválido o vacío ("${rawProvider}"). Valores permitidos: openai-compatible, anthropic, gemini. El chatbot funcionará en modo determinístico.`
+        `[Chatbot AI] AI_PROVIDER inválido o vacío ("${rawProvider}"). Valores permitidos: openai-compatible, anthropic, gemini. El chatbot AI no responderá hasta corregirlo.`
       );
     }
     cachedProvider = null;

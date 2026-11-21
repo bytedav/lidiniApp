@@ -137,6 +137,7 @@ export interface CustomFaqItem {
   category: FaqCategory;
   isActive: boolean;
   mediaLabel?: string;
+  mediaUrl?: string;
   updatedAt: string;
 }
 
@@ -279,6 +280,15 @@ export interface MayaAssistantMessage {
   role: 'user' | 'assistant';
   text: string;
   time: string;
+  isError?: boolean;
+  pendingConfirmation?: {
+    confirmationId: string;
+    toolName: string;
+    moduleKey: string;
+    previewSummary: string;
+    reversible: boolean;
+  } | null;
+  confirmationStatus?: 'approved' | 'rejected';
 }
 
 export interface MayaAssistantSession {
@@ -585,7 +595,7 @@ export function buildDefaultWorkspaceConfig(
       useCustomerName: true,
       avoidRobotPhrases: true,
       customInstructions: '',
-      lastPublishedAt: '18 nov, 16:22',
+      lastPublishedAt: undefined,
     },
     messages: {
       handoffSituations: ['Problema con el pago', 'Sin stock'],
@@ -599,13 +609,13 @@ export function buildDefaultWorkspaceConfig(
         '¡Hola! Gracias por escribirnos. En este momento estamos fuera de nuestro horario de atención, pero apenas abramos te responderemos.',
       antiSpamEnabled: true,
       groupingDelaySeconds: 8,
-      lastPublishedAt: '18 nov, 16:22',
+      lastPublishedAt: undefined,
     },
     flows: {
       mode: 'flujo',
       nodes: DEFAULT_FLOW_NODES,
       edges: DEFAULT_FLOW_EDGES,
-      lastPublishedAt: '18 nov, 16:22',
+      lastPublishedAt: undefined,
     },
     reminders: {
       activeTemp: 'caliente',
@@ -616,7 +626,7 @@ export function buildDefaultWorkspaceConfig(
             delayLabel: '4-6h',
             sellerWrites: true,
             writingStyle: 'Suave y sin presión. Recuerda que seguimos disponibles por si tiene alguna duda.',
-            fixedMessage: '¡Hola! Seguimos por aquí si te animas a revisar nuestro catálogo. Cualquier consulta me escribes.',
+            fixedMessage: '',
             sendCases: { noPago: false, hizoPregunta: true, mostroInteres: true, loVaAPensar: true },
             customRules: [],
           },
@@ -635,8 +645,8 @@ export function buildDefaultWorkspaceConfig(
             enabled: true,
             delayLabel: '3-4h',
             sellerWrites: true,
-            writingStyle: 'Amable y servicial. Pregunta si desea ver fotos adicionales o resolver dudas de talla/envío.',
-            fixedMessage: '¡Hola! ¿Te ayudamos a elegir tu producto o te envío más detalles de entrega?',
+            writingStyle: 'Amable y servicial. Pregunta si desea resolver dudas de producto o entrega.',
+            fixedMessage: '',
             sendCases: { noPago: true, hizoPregunta: true, mostroInteres: true, loVaAPensar: false },
             customRules: [],
           },
@@ -656,8 +666,7 @@ export function buildDefaultWorkspaceConfig(
             delayLabel: '2-3h',
             sellerWrites: true,
             writingStyle: 'Corto y con cariño. Como mucho 1 emoji. No insiste más de una vez.',
-            fixedMessage:
-              'Gracias por tu interés 🙌 Estás a un paso de tener tu pedido listo. ¿Hay algo que te impida concretar? Estoy aquí para ayudarte.',
+            fixedMessage: '',
             sendCases: { noPago: true, hizoPregunta: true, mostroInteres: true, loVaAPensar: false },
             customRules: [],
           },
@@ -666,26 +675,15 @@ export function buildDefaultWorkspaceConfig(
             delayLabel: '22-23h',
             sellerWrites: true,
             writingStyle: 'Corto y con cariño. Como mucho 1 emoji. No insiste más de una vez.',
-            fixedMessage:
-              '¡Hola! Separamos temporalmente tu pedido. Si ya realizaste el pago, compárteme tu comprobante para despacharlo.',
+            fixedMessage: '',
             sendCases: { noPago: true, hizoPregunta: true, mostroInteres: true, loVaAPensar: false },
             customRules: [],
           },
         },
       },
-      lastPublishedAt: '18 nov, 16:22',
+      lastPublishedAt: undefined,
     },
-    faqs: [
-      {
-        id: 'faq-cambios',
-        question: '¿Cuál es su política de cambios o devoluciones?',
-        answer:
-          'Aceptamos cambios dentro de los primeros 7 días calendario presentando tu comprobante y el producto en buen estado con su empaque original.',
-        category: 'Devoluciones',
-        isActive: true,
-        updatedAt: 'Hoy',
-      },
-    ],
+    faqs: [],
     business: {
       country: country || 'Perú',
       currency: 'PEN - Sol Peruano',
@@ -758,7 +756,7 @@ export function buildDefaultWorkspaceConfig(
         canalConectado: false,
       },
       hasUnpublishedDraft: false,
-      lastPublishedAt: '18 nov, 16:22',
+      lastPublishedAt: undefined,
     },
     simulator: {
       testMode: 'borrador',
@@ -978,6 +976,14 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
     delayMinutes: number;
     enabled: boolean;
     message: string;
+    temperature: ReminderTemperatureKey;
+    stepKey: 'first' | 'second';
+    sellerWrites: boolean;
+    writingStyle: string;
+    fixedMessage: string;
+    sendCases: ReminderStepConfig['sendCases'];
+    customRules: ReminderCustomRule[];
+    attachmentName?: string;
   }> = [];
   (['frio', 'tibio', 'caliente'] as const).forEach((temp) => {
     (['first', 'second'] as const).forEach((stepKey) => {
@@ -988,7 +994,15 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
         label: `Recordatorio ${stepKey === 'first' ? '1' : '2'} (${temp})`,
         delayMinutes: parseDelayMinutes(st.delayLabel),
         enabled: Boolean(st.enabled),
-        message: st.fixedMessage || st.writingStyle || '',
+        message: st.sellerWrites ? '' : st.fixedMessage || '',
+        temperature: temp,
+        stepKey,
+        sellerWrites: Boolean(st.sellerWrites),
+        writingStyle: st.writingStyle || '',
+        fixedMessage: st.fixedMessage || '',
+        sendCases: st.sendCases,
+        customRules: st.customRules || [],
+        ...(st.attachmentName ? { attachmentName: st.attachmentName } : {}),
       });
     });
   });

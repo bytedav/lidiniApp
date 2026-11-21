@@ -11,7 +11,11 @@ import {
   saveWorkspaceConfigSection,
   SellerRemindersConfig,
 } from '../../services/workspaceConfigService';
-import { fetchRemindersPreviewApi } from '../../services/chatbotService';
+import {
+  fetchRemindersPreviewApi,
+  generateReminderMessageApi,
+  type GenerateReminderMessageResponse,
+} from '../../services/chatbotService';
 import { SellerPageHeader, SaveSyncStatus } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import {
@@ -21,6 +25,7 @@ import {
   IoHappyOutline,
   IoImageOutline,
   IoLockClosedOutline,
+  IoRefreshOutline,
   IoSparklesOutline,
   IoTrashOutline,
 } from '../../components/Icons';
@@ -31,85 +36,26 @@ interface SellerRecordatoriosViewProps {
   onNavigateSubTab: (tab: ConfiguracionSubTab) => void;
 }
 
-const FIXED_REMINDER_RULES = [
-  'Si el cliente dijo explícitamente que no está interesado ("no gracias", "no me interesa"), nunca se envía recordatorio.',
-  'Si el cliente ya completó el pago o tiene un pedido confirmado en curso, el seguimiento se detiene automáticamente.',
-  'Si un asesor humano intervino manualmente en el chat en las últimas 2 horas, Maya respeta la pausa.',
-  'Nunca se envía más de 1 primer recordatorio (y 1 segundo recordatorio solo para clientes Caliente) por conversación abierta.',
-  'Siempre se respeta la ventana horaria permitida de mensajes de WhatsApp (24h).',
-];
-
-const REMINDER_TEMPLATES = [
-  '¡Hola! Separamos tu consulta por un momento 😊 ¿Te gustaría que te ayude a confirmar tu pedido o ver otro modelo?',
-  'Gracias por tu interés 🙌 Estás a un paso de tener tu pedido listo. ¿Hay algo que te impida concretar? Estoy aquí para ayudarte.',
-  '¡Hola! Quería saber si lograste revisar el catálogo. Si tienes alguna duda con talla o envío, me avisas.',
-];
+function buildFixedReminderRules(sellerName: string): string[] {
+  const safeName = sellerName.trim() || 'el vendedor';
+  return [
+    'Si el cliente dijo explícitamente que no está interesado ("no gracias", "no me interesa"), nunca se envía recordatorio.',
+    'Si el cliente ya completó el pago o tiene un pedido confirmado en curso, el seguimiento se detiene automáticamente.',
+    `Si un asesor humano intervino manualmente en el chat en las últimas 2 horas, ${safeName} respeta la pausa.`,
+    'Nunca se envía más de 1 primer recordatorio (y 1 segundo recordatorio solo para clientes Caliente) por conversación abierta.',
+    'Siempre se respeta la ventana horaria permitida de mensajes de WhatsApp (24h).',
+  ];
+}
 
 const QUICK_EMOJIS = ['🙌', '😊', '✨', '💚', '🛍️', '🚚', '👇', '💬'];
 
-const EXAMPLE_SCENARIOS: Array<{
-  id: string;
-  label: string;
-  messages: Array<{ who: 'client' | 'store' | 'fixed' | 'ai'; text: string }>;
-  blockedNote?: string;
-}> = [
-  {
-    id: 'no-pago',
-    label: 'No pagó',
-    messages: [
-      { who: 'client', text: 'Hola, quiero las zapatillas blancas en talla 38' },
-      { who: 'store', text: '¡Hola! Sí las tenemos en 38. El total con envío es S/ 120.' },
-      { who: 'client', text: 'Perfecto, ¿cómo pago?' },
-      {
-        who: 'store',
-        text: 'Puedes hacer el pago por Yape o transferencia. Cuando lo hagas, mándame el comprobante y despacho tu pedido.',
-      },
-      { who: 'client', text: 'Dale, en un rato hago el pago' },
-      {
-        who: 'ai',
-        text: '¡Hola! Te recuerdo con cariño que sigo atenta por si deseas enviarme tu comprobante para alistar tu despacho hoy mismo 💚',
-      },
-    ],
-  },
-  {
-    id: 'pregunta',
-    label: 'Hizo una pregunta',
-    messages: [
-      { who: 'client', text: '¿Hacen envíos hoy a Miraflores?' },
-      { who: 'store', text: 'Sí, si confirmas antes de la 1:00 pm te llega hoy mismo antes de las 6:00 pm.' },
-      { who: 'ai', text: '¡Hola! ¿Te gustaría que separemos tu envío para el despacho de hoy? 🚚' },
-    ],
-  },
-  {
-    id: 'interes',
-    label: 'Mostró interés',
-    messages: [
-      { who: 'client', text: 'Me encantó el modelo negro mate' },
-      { who: 'store', text: '¡Excelente elección! Quedan pocas unidades disponibles.' },
-      { who: 'ai', text: '¿Quieres que te reserve una unidad en negro mate antes que se agoten? ✨' },
-    ],
-  },
-  {
-    id: 'pensar',
-    label: 'Lo va a pensar',
-    messages: [
-      { who: 'client', text: 'Déjame pensarlo y te confirmo' },
-      { who: 'store', text: '¡Claro! Aquí estoy cuando lo decidas.' },
-      { who: 'ai', text: '¡Hola! Sin compromiso, te cuento que seguimos con stock disponible por si te animas 😊' },
-    ],
-  },
-  {
-    id: 'ya-pago',
-    label: 'Ya pagó',
-    messages: [],
-    blockedNote: 'Ya completó el pago: el vendedor no escribe y no sale ningún recordatorio. Es una regla fija.',
-  },
-  {
-    id: 'dijo-no',
-    label: 'Dijo que no',
-    messages: [],
-    blockedNote: 'Dijo que no quiere: el vendedor no escribe y no sale nada. Es una regla fija.',
-  },
+const SCENARIO_OPTIONS: Array<{ id: string; label: string }> = [
+  { id: 'no-pago', label: 'No pagó' },
+  { id: 'pregunta', label: 'Hizo una pregunta' },
+  { id: 'interes', label: 'Mostró interés' },
+  { id: 'pensar', label: 'Lo va a pensar' },
+  { id: 'ya-pago', label: 'Ya pagó' },
+  { id: 'dijo-no', label: 'Dijo que no' },
 ];
 
 export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = ({
@@ -126,24 +72,39 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
         country: settings.country,
       }).reminders
   );
+  const [sellerName, setSellerName] = useState<string>(
+    () =>
+      loadWorkspaceConfig(settings.username, {
+        storeName: settings.businessName,
+        email: settings.email,
+        phone: settings.whatsappNumber,
+        country: settings.country,
+      }).personality.sellerName || 'Maya'
+  );
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [remindersPreview, setRemindersPreview] = useState<{
     enabled?: boolean;
     activeRulesCount?: number;
     candidatesCount?: number;
+    candidates?: Array<{
+      conversationId: string;
+      customerName: string;
+      leadTemperature?: string | null;
+      lastMessageAt: string;
+    }>;
   } | null>(null);
 
   useEffect(() => {
     const sync = () => {
-      setConfig(
-        loadWorkspaceConfig(settings.username, {
-          storeName: settings.businessName,
-          email: settings.email,
-          phone: settings.whatsappNumber,
-          country: settings.country,
-        }).reminders
-      );
+      const ws = loadWorkspaceConfig(settings.username, {
+        storeName: settings.businessName,
+        email: settings.email,
+        phone: settings.whatsappNumber,
+        country: settings.country,
+      });
+      setConfig(ws.reminders);
+      setSellerName(ws.personality.sellerName || 'Maya');
     };
     sync();
     window.addEventListener('lidini:workspace-cfg-changed', sync);
@@ -158,6 +119,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
           enabled: res.enabled,
           activeRulesCount: res.activeRulesCount,
           candidatesCount: res.candidates?.length || 0,
+          candidates: res.candidates || [],
         });
       }
     }).catch(() => {});
@@ -168,13 +130,107 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   const [styleDraft, setStyleDraft] = useState('');
   const [exampleModalTarget, setExampleModalTarget] = useState<'first' | 'second' | null>(null);
   const [activeExampleScenario, setActiveExampleScenario] = useState('no-pago');
+  const [selectedCandidateConvId, setSelectedCandidateConvId] = useState<string>('');
+  const [exampleLoading, setExampleLoading] = useState(false);
+  const [exampleResult, setExampleResult] = useState<GenerateReminderMessageResponse | null>(null);
   const [whenModalTarget, setWhenModalTarget] = useState<'first' | 'second' | null>(null);
   const [newRuleModalOpen, setNewRuleModalOpen] = useState(false);
   const [ruleWhen, setRuleWhen] = useState('');
   const [ruleWhat, setRuleWhat] = useState('');
   const [fixedRulesModalOpen, setFixedRulesModalOpen] = useState(false);
   const [templatesPickerTarget, setTemplatesPickerTarget] = useState<'first' | 'second' | null>(null);
+  const [aiTemplatesLoading, setAiTemplatesLoading] = useState(false);
+  const [aiTemplatesError, setAiTemplatesError] = useState<string | null>(null);
+  const [aiTemplateSuggestions, setAiTemplateSuggestions] = useState<string[]>([]);
   const [emojiPickerTarget, setEmojiPickerTarget] = useState<'first' | 'second' | null>(null);
+
+  const runAiExamplePreview = async (
+    stepKey: 'first' | 'second',
+    scenarioKey: string,
+    conversationId?: string
+  ) => {
+    const stepCfg = config.steps[config.activeTemp][stepKey];
+    const ws = loadWorkspaceConfig(settings.username);
+    setExampleLoading(true);
+    setExampleResult(null);
+    try {
+      const res = await generateReminderMessageApi(
+        {
+          temperature: config.activeTemp,
+          stepKey,
+          sellerWrites: stepCfg.sellerWrites,
+          writingStyle: stepCfg.writingStyle,
+          fixedMessage: stepCfg.fixedMessage,
+          sendCases: stepCfg.sendCases,
+          customRules: stepCfg.customRules,
+          attachmentName: stepCfg.attachmentName,
+          scenarioKey,
+          ...(conversationId ? { conversationId } : {}),
+          mode: 'generate',
+          draftOverride: {
+            personality: ws.personality,
+            faqs: ws.faqs,
+          },
+        },
+        settings.username,
+        settings.id
+      );
+      setExampleResult(res);
+    } finally {
+      setExampleLoading(false);
+    }
+  };
+
+  const handleRequestAiTemplateSuggestions = async (stepKey: 'first' | 'second') => {
+    if (templatesPickerTarget === stepKey && aiTemplateSuggestions.length > 0) {
+      setTemplatesPickerTarget(null);
+      return;
+    }
+    const stepCfg = config.steps[config.activeTemp][stepKey];
+    const ws = loadWorkspaceConfig(settings.username);
+    setTemplatesPickerTarget(stepKey);
+    setAiTemplatesLoading(true);
+    setAiTemplatesError(null);
+    setAiTemplateSuggestions([]);
+    try {
+      const res = await generateReminderMessageApi(
+        {
+          temperature: config.activeTemp,
+          stepKey,
+          sellerWrites: false,
+          writingStyle: stepCfg.writingStyle,
+          sendCases: stepCfg.sendCases,
+          customRules: stepCfg.customRules,
+          mode: 'suggest_template',
+          draftOverride: {
+            personality: ws.personality,
+            faqs: ws.faqs,
+          },
+        },
+        settings.username,
+        settings.id
+      );
+      if (!res.success) {
+        setAiTemplatesError(res.error || 'No se pudieron generar sugerencias con IA.');
+        return;
+      }
+      const list =
+        Array.isArray(res.suggestions) && res.suggestions.length > 0
+          ? res.suggestions
+          : res.messageText
+            ? [res.messageText]
+            : [];
+      if (list.length === 0) {
+        setAiTemplatesError('La IA no devolvió borradores para este paso.');
+      } else {
+        setAiTemplateSuggestions(list);
+      }
+    } finally {
+      setAiTemplatesLoading(false);
+    }
+  };
+
+  const fixedRulesList = buildFixedReminderRules(sellerName);
 
   const activeTemp = config.activeTemp;
   const currentSteps = config.steps[activeTemp];
@@ -245,7 +301,9 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
               {isSecondLockedForTemp
                 ? 'Solo disponible en Caliente'
                 : !isStepEnabled
-                  ? 'Sin segundo recordatorio'
+                  ? stepKey === 'first'
+                    ? 'Desactivado'
+                    : 'Sin segundo recordatorio'
                   : step.delayLabel}
             </span>
             <button
@@ -369,15 +427,17 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                   onClick={() => {
                     setExampleModalTarget(stepKey);
                     setActiveExampleScenario('no-pago');
+                    setSelectedCandidateConvId('');
+                    void runAiExamplePreview(stepKey, 'no-pago');
                   }}
                   className="w-full px-5 py-3.5 flex items-center justify-between gap-2 hover:bg-slate-50/70 transition-colors cursor-pointer text-left"
                 >
                   <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-slate-900">
                     <IoSparklesOutline className="w-4 h-4 text-[#164e43]" />
-                    <span>Ver ejemplo</span>
+                    <span>Probar con IA</span>
                   </span>
                   <span className="inline-flex items-center gap-1 text-[13px] text-slate-500">
-                    <span>No pagó</span>
+                    <span>Simular escenario</span>
                     <IoChevronForwardOutline className="w-4 h-4" />
                   </span>
                 </button>
@@ -438,13 +498,11 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={() =>
-                          setTemplatesPickerTarget((prev) => (prev === stepKey ? null : stepKey))
-                        }
+                        onClick={() => void handleRequestAiTemplateSuggestions(stepKey)}
                         className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[12px] font-semibold cursor-pointer"
                       >
                         <IoSparklesOutline className="w-3.5 h-3.5" />
-                        <span>Plantillas</span>
+                        <span>Sugerir con IA</span>
                       </button>
 
                       <button
@@ -459,7 +517,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                       </button>
 
                       <span className="hidden sm:inline text-[12px] text-slate-400">
-                        Haz clic en &quot;Plantillas&quot; para sugerencias
+                        Genera borradores con la personalidad de {sellerName}
                       </span>
                     </div>
 
@@ -486,20 +544,42 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     )}
 
                     {templatesPickerTarget === stepKey && (
-                      <div className="absolute left-0 bottom-9 z-20 w-80 rounded-xl border border-slate-200 bg-white shadow-xl p-2 space-y-1">
-                        {REMINDER_TEMPLATES.map((tpl, idx) => (
+                      <div className="absolute left-0 bottom-9 z-20 w-80 sm:w-96 rounded-xl border border-slate-200 bg-white shadow-xl p-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between px-1 pb-1 border-b border-slate-100">
+                          <span className="text-[11.5px] font-semibold text-slate-700">
+                            Sugerencias generadas por IA
+                          </span>
                           <button
-                            key={idx}
                             type="button"
-                            onClick={() => {
-                              updateStep(stepKey, { fixedMessage: tpl });
-                              setTemplatesPickerTarget(null);
-                            }}
-                            className="w-full text-left px-3 py-2 rounded-lg text-[12px] text-slate-700 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
+                            onClick={() => setTemplatesPickerTarget(null)}
+                            className="text-slate-400 hover:text-slate-700 cursor-pointer"
                           >
-                            {tpl}
+                            <IoCloseOutline className="w-4 h-4" />
                           </button>
-                        ))}
+                        </div>
+                        {aiTemplatesLoading ? (
+                          <div className="py-4 text-center text-[12px] text-slate-500">
+                            Generando propuestas con la personalidad y catálogo real...
+                          </div>
+                        ) : aiTemplatesError ? (
+                          <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-[12px] text-rose-700">
+                            {aiTemplatesError}
+                          </div>
+                        ) : (
+                          aiTemplateSuggestions.map((tpl, idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                updateStep(stepKey, { fixedMessage: tpl });
+                                setTemplatesPickerTarget(null);
+                              }}
+                              className="w-full text-left px-3 py-2 rounded-lg text-[12px] text-slate-700 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
+                            >
+                              {tpl}
+                            </button>
+                          ))
+                        )}
                       </div>
                     )}
                   </div>
@@ -548,8 +628,6 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
     );
   };
 
-  const selectedScenario =
-    EXAMPLE_SCENARIOS.find((s) => s.id === activeExampleScenario) || EXAMPLE_SCENARIOS[0];
   const modalStepKey = whenModalTarget || 'first';
   const modalStep = currentSteps[modalStepKey];
 
@@ -615,7 +693,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
         {renderStepCard('second', 2, 'Segundo recordatorio')}
       </div>
 
-      {/* Modal Ver ejemplo */}
+      {/* Modal Probar con IA */}
       {exampleModalTarget &&
         createPortal(
           <div
@@ -628,7 +706,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
             >
               <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-[16px] font-bold text-slate-900">Ejemplo</h3>
+                  <h3 className="text-[16px] font-bold text-slate-900">Prueba real con IA</h3>
                   <span className="text-[13px] text-slate-400">
                     {exampleModalTarget === 'first' ? '1.er recordatorio' : '2.do recordatorio'}
                   </span>
@@ -644,14 +722,19 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
               <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
                 <div className="flex flex-wrap gap-2">
-                  {EXAMPLE_SCENARIOS.map((sc) => {
-                    const active = sc.id === activeExampleScenario;
+                  {SCENARIO_OPTIONS.map((sc) => {
+                    const active = !selectedCandidateConvId && sc.id === activeExampleScenario;
                     return (
                       <button
                         key={sc.id}
                         type="button"
-                        onClick={() => setActiveExampleScenario(sc.id)}
-                        className={`px-3.5 py-1.5 rounded-full border text-[12.5px] font-medium cursor-pointer transition-colors ${
+                        disabled={exampleLoading}
+                        onClick={() => {
+                          setSelectedCandidateConvId('');
+                          setActiveExampleScenario(sc.id);
+                          void runAiExamplePreview(exampleModalTarget, sc.id);
+                        }}
+                        className={`px-3.5 py-1.5 rounded-full border text-[12.5px] font-medium cursor-pointer transition-colors disabled:opacity-60 ${
                           active
                             ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] font-semibold'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -663,39 +746,100 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                   })}
                 </div>
 
+                {remindersPreview?.candidates && remindersPreview.candidates.length > 0 && (
+                  <div className="space-y-1">
+                    <label className="block text-[11.5px] font-semibold text-slate-600">
+                      O probar con una conversación abierta real:
+                    </label>
+                    <select
+                      value={selectedCandidateConvId}
+                      onChange={(e) => {
+                        const convId = e.target.value;
+                        setSelectedCandidateConvId(convId);
+                        if (convId) {
+                          void runAiExamplePreview(exampleModalTarget, 'custom', convId);
+                        } else {
+                          void runAiExamplePreview(exampleModalTarget, activeExampleScenario);
+                        }
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-[12.5px] bg-white outline-none focus:border-[#164e43]"
+                    >
+                      <option value="">-- Escenario simulado con tu catálogo real --</option>
+                      {remindersPreview.candidates.map((cand) => (
+                        <option key={cand.conversationId} value={cand.conversationId}>
+                          {cand.customerName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div className="rounded-2xl bg-[#f8fafc] border border-slate-200/80 p-4 space-y-2.5">
-                  <p className="text-center text-[11.5px] text-slate-400">Ejemplo inventado.</p>
-                  {selectedScenario.blockedNote ? (
-                    <div className="rounded-xl bg-white border border-slate-200 p-3.5 text-[12.5px] text-slate-700">
-                      🚫 {selectedScenario.blockedNote}
+                  <div className="flex items-center justify-between text-[11.5px] text-slate-500">
+                    <span>
+                      Evaluado con Personalidad de {sellerName}, reglas y catálogo real
+                    </span>
+                    <button
+                      type="button"
+                      disabled={exampleLoading}
+                      onClick={() =>
+                        void runAiExamplePreview(
+                          exampleModalTarget,
+                          selectedCandidateConvId ? 'custom' : activeExampleScenario,
+                          selectedCandidateConvId || undefined
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-[#164e43] font-semibold hover:underline cursor-pointer disabled:opacity-50"
+                    >
+                      <IoRefreshOutline className="w-3.5 h-3.5" />
+                      <span>Regenerar</span>
+                    </button>
+                  </div>
+
+                  {exampleLoading ? (
+                    <div className="py-6 text-center text-[12.5px] text-slate-500">
+                      Generando evaluación y mensaje con IA real...
                     </div>
-                  ) : (
-                    selectedScenario.messages.map((m, idx) => (
-                      <div
-                        key={idx}
-                        className={`flex flex-col ${
-                          m.who === 'store' || m.who === 'ai' ? 'items-end' : 'items-start'
-                        }`}
-                      >
-                        {m.who === 'ai' && (
-                          <span className="text-[11px] font-semibold text-[#164e43] mb-1">
-                            ✨ El vendedor escribiría
-                          </span>
-                        )}
-                        <div
-                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug ${
-                            m.who === 'store'
-                              ? 'bg-[#164e43] text-white'
-                              : m.who === 'ai'
-                                ? 'bg-[#ecfdf5] text-[#062019] border border-[#bbf7d0]'
-                                : 'bg-white border border-slate-200 text-slate-800'
-                          }`}
-                        >
-                          {m.text}
+                  ) : exampleResult && !exampleResult.success ? (
+                    <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-[12.5px] text-rose-700">
+                      {exampleResult.error || 'No se pudo generar el recordatorio con IA.'}
+                    </div>
+                  ) : exampleResult ? (
+                    <>
+                      {exampleResult.sampleConversation &&
+                        exampleResult.sampleConversation.map((m, idx) => (
+                          <div
+                            key={idx}
+                            className={`flex flex-col ${m.who === 'store' ? 'items-end' : 'items-start'}`}
+                          >
+                            <div
+                              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug ${
+                                m.who === 'store'
+                                  ? 'bg-[#164e43] text-white'
+                                  : 'bg-white border border-slate-200 text-slate-800'
+                              }`}
+                            >
+                              {m.text}
+                            </div>
+                          </div>
+                        ))}
+
+                      {exampleResult.shouldSend === false ? (
+                        <div className="rounded-xl bg-white border border-slate-200 p-3.5 text-[12.5px] text-slate-700">
+                          🚫 {exampleResult.blockedReason || 'Este caso está bloqueado o desactivado: no se enviará recordatorio.'}
                         </div>
-                      </div>
-                    ))
-                  )}
+                      ) : (
+                        <div className="flex flex-col items-end">
+                          <span className="text-[11px] font-semibold text-[#164e43] mb-1">
+                            ✨ {sellerName} escribiría
+                          </span>
+                          <div className="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug bg-[#ecfdf5] text-[#062019] border border-[#bbf7d0]">
+                            {exampleResult.messageText}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -964,7 +1108,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 </button>
               </div>
               <ul className="space-y-2.5 text-[12.5px] text-slate-700">
-                {FIXED_REMINDER_RULES.map((rule, i) => (
+                {fixedRulesList.map((rule, i) => (
                   <li key={i} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
                     {i + 1}. {rule}
                   </li>

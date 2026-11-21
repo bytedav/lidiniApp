@@ -49,10 +49,10 @@ import {
 } from '../../services/workspaceConfigService';
 import {
   AgentConversationState,
-  generateAgentResponse,
-  interpretCopilotFlowCommand,
-} from '../../services/agentEngineService';
-import { simulateChatbotApi } from '../../services/chatbotService';
+  FlowCopilotOperation,
+  flowsCopilotApi,
+  simulateChatbotApi,
+} from '../../services/chatbotService';
 import { SellerPageHeader, SaveSyncStatus } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import {
@@ -118,6 +118,9 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [toneInfoOpen, setToneInfoOpen] = useState(false);
+  const [previewReply, setPreviewReply] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [isTestingPreview, setIsTestingPreview] = useState(false);
 
   useEffect(() => {
     const sync = (evt?: Event) => {
@@ -473,37 +476,70 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
             />
           </div>
 
-          {/* Live Tone Preview */}
+          {/* Real AI Tone Preview */}
           <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-1 min-w-0">
               <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#164e43]">
-                Vista previa en vivo ({config.sellerName || 'Maya'} · {config.tone})
+                Prueba con IA real ({config.sellerName || 'Maya'} · {config.tone})
               </p>
-              <p className="text-[13px] text-slate-700 leading-relaxed">
-                {(() => {
+              {previewError ? (
+                <p className="text-[12.5px] text-red-700 leading-relaxed">{previewError}</p>
+              ) : previewReply ? (
+                <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
+                  {previewReply}
+                </p>
+              ) : (
+                <p className="text-[12.5px] text-slate-500 leading-relaxed">
+                  Pulsa &quot;Probar con IA&quot; para generar una respuesta en vivo usando tu personalidad, mensajes y flujos configurados.
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={isTestingPreview}
+                onClick={async () => {
+                  setIsTestingPreview(true);
+                  setPreviewError(null);
                   const bundle = loadWorkspaceConfig(settings.username, {
                     storeName: settings.businessName,
                     email: settings.email,
                     phone: settings.whatsappNumber,
                     country: settings.country,
                   });
-                  return generateAgentResponse({
-                    bundle: { ...bundle, personality: config },
-                    settings,
-                    products,
-                    userMessage: 'Hola, ¿qué productos tienes?',
-                    mode: 'borrador',
-                  }).text;
-                })()}
-              </p>
+                  const draftBundle = { ...bundle, personality: config };
+                  const res = await simulateChatbotApi(
+                    {
+                      message: 'Hola, ¿qué productos tienes?',
+                      mode: 'borrador',
+                      draftOverride: serializeAgentBundleForBackend(draftBundle),
+                      customerName: 'Cliente de prueba',
+                    },
+                    settings.username,
+                    settings.id
+                  );
+                  if (res.success && res.replyText) {
+                    setPreviewReply(res.replyText);
+                  } else {
+                    setPreviewReply(null);
+                    setPreviewError(
+                      res.error || 'No se pudo obtener respuesta de la IA en este momento.'
+                    );
+                  }
+                  setIsTestingPreview(false);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {isTestingPreview ? 'Generando...' : 'Probar con IA'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateSubTab('agente-flujos')}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] transition-colors cursor-pointer"
+              >
+                Personalizar flujo
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigateSubTab('agente-flujos')}
-              className="shrink-0 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] transition-colors cursor-pointer"
-            >
-              Personalizar flujo
-            </button>
           </div>
         </div>
       </section>
@@ -1777,6 +1813,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
   // Copiloto UI state
   const [copilotInput, setCopilotInput] = useState('');
+  const [isCopilotTyping, setIsCopilotTyping] = useState(false);
   const [copilotAuthOpen, setCopilotAuthOpen] = useState(false);
   const [copilotHistoryOpen, setCopilotHistoryOpen] = useState(false);
   const [showTestChip, setShowTestChip] = useState(true);
@@ -1786,17 +1823,11 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       role: 'user' | 'maya';
       text: string;
       time: string;
+      isError?: boolean;
       appliedSummary?: string;
-      pendingApplyPrompt?: string;
+      pendingOperations?: FlowCopilotOperation[];
     }>
-  >([
-    {
-      id: 'c1',
-      role: 'maya',
-      text: '¡Hola! Cuéntame qué flujo o regla comercial quieres agregar o editar (por ejemplo: "agrega un flujo de confirmación" o "cambia el saludo a...").',
-      time: '09:51',
-    },
-  ]);
+  >([]);
 
   // Live Chat simulator state
   const [simInput, setSimInput] = useState('');
@@ -1808,19 +1839,22 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     collectedData: {},
   });
   const [activeFlowLabel, setActiveFlowLabel] = useState<string>('Saludo');
+  const initialGreetingMsg = config.nodes.find((n) => n.id === 'saludo')?.messages?.[0]?.trim();
   const [simMessages, setSimMessages] = useState<
     Array<{ id: string; sender: 'user' | 'bot'; text: string; time: string; stepTitle?: string; sources?: string[] }>
-  >([
-    {
-      id: 'm1',
-      sender: 'bot',
-      text:
-        config.nodes.find((n) => n.id === 'saludo')?.messages?.[0] ||
-        `¡Hola! Bienvenido a ${settings.businessName || 'nuestra tienda'}. ¿Qué producto estás buscando hoy?`,
-      time: '09:50',
-      stepTitle: 'Saludo',
-    },
-  ]);
+  >(() =>
+    initialGreetingMsg
+      ? [
+          {
+            id: 'm1',
+            sender: 'bot',
+            text: initialGreetingMsg,
+            time: '09:50',
+            stepTitle: 'Saludo',
+          },
+        ]
+      : []
+  );
   const chatEndRef = useRef<HTMLDivElement>(null);
   const copilotEndRef = useRef<HTMLDivElement>(null);
 
@@ -2262,21 +2296,27 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       settings.id
     );
 
-    if (apiRes.success && apiRes.replyText) {
+    if (apiRes.success) {
+      if (apiRes.nextState) setSimConvState(apiRes.nextState);
       const nextNodeId = apiRes.activeNodeId || simConvState.currentNodeId;
       const nextStepTitle = apiRes.activeNodeTitle || activeFlowLabel;
-      if (apiRes.nextState) setSimConvState(apiRes.nextState);
       if (nextNodeId) setHighlightedNodeId(nextNodeId);
       if (nextStepTitle) setActiveFlowLabel(nextStepTitle);
+
+      const botText = apiRes.replyText?.trim()
+        ? apiRes.replyText
+        : apiRes.skippedAsPersonal
+          ? '(Sin respuesta automática: mensaje detectado como conversación personal)'
+          : '(La IA no devolvió texto para este turno)';
 
       setSimMessages((prev) => [
         ...prev,
         {
           id: `b-${Date.now() + 1}`,
           sender: 'bot',
-          text: apiRes.replyText!,
+          text: botText,
           time: timeStr,
-          stepTitle: nextStepTitle,
+          stepTitle: apiRes.skippedAsPersonal ? 'Filtro anti-spam' : nextStepTitle,
           sources: apiRes.matchedSources,
         },
       ]);
@@ -2284,100 +2324,244 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       return;
     }
 
-    // Respaldo local en caso de estar desconectado del backend
-    const res = generateAgentResponse({
-      bundle: draftBundle,
-      settings,
-      products,
-      userMessage: q,
-      mode: simTestMode,
-      conversationState: simConvState,
-    });
-    setSimConvState(res.nextState);
-    setHighlightedNodeId(res.activeNodeId);
-    setActiveFlowLabel(res.activeNodeTitle);
+    const errText = apiRes.error || 'No se pudo obtener respuesta de la IA en este momento.';
+    notifyAction(errText, 'info');
     setSimMessages((prev) => [
       ...prev,
       {
         id: `b-${Date.now() + 1}`,
         sender: 'bot',
-        text: res.text,
+        text: `⚠️ ${errText}`,
         time: timeStr,
-        stepTitle: res.activeNodeTitle,
+        stepTitle: 'Error IA',
       },
     ]);
     setIsSimTyping(false);
   };
 
-  const handleSendCopilot = (e: React.FormEvent) => {
+  const applyCopilotOperations = (
+    operations: FlowCopilotOperation[],
+    baseFlows: SellerFlowsConfig
+  ): { nextFlows: SellerFlowsConfig; summary: string; highlightNodeId?: string } => {
+    let nodes = [...baseFlows.nodes];
+    let edges = [...baseFlows.edges];
+    const summaries: string[] = [];
+    let highlightNodeId: string | undefined;
+
+    const findNodeIndex = (nodeId?: string, titleHint?: string) => {
+      if (nodeId) {
+        const byId = nodes.findIndex((n) => n.id === nodeId);
+        if (byId >= 0) return byId;
+      }
+      if (titleHint) {
+        const hint = titleHint.trim().toLowerCase();
+        const byTitle = nodes.findIndex(
+          (n) => n.title.toLowerCase().includes(hint) || hint.includes(n.title.toLowerCase())
+        );
+        if (byTitle >= 0) return byTitle;
+      }
+      return -1;
+    };
+
+    for (const op of operations) {
+      if (op.action === 'add_node') {
+        const newId = `flow-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        const anchor =
+          nodes.find((n) => n.id === op.connectAfterNodeId) ||
+          nodes.find((n) => n.id === 'asesoria') ||
+          nodes[nodes.length - 1];
+        const kind: FlowNodeItem['kind'] =
+          op.uiKind === 'greeting' || op.uiKind === 'handoff' ? op.uiKind : 'flow';
+        const newNode: FlowNodeItem = {
+          id: newId,
+          kind,
+          title: op.title?.trim() || 'Nuevo flujo',
+          subtitle: op.subtitle?.trim() || (kind === 'handoff' ? 'Transferencia' : 'Flujo'),
+          categoryBadge: kind === 'handoff' ? 'Transferencia' : kind === 'greeting' ? 'Entrada' : 'Flujo',
+          iconKind: kind === 'handoff' ? 'handoff' : kind === 'greeting' ? 'flag' : 'sparkle',
+          accessibleFromAnywhere: Boolean(op.accessibleFromAnywhere),
+          prompt: op.promptText?.trim() || '',
+          stepsInstructions: op.stepsInstructions?.trim() || '',
+          additionalInstructions: op.additionalInstructions?.trim() || '',
+          active: op.isActive !== false,
+          x: (anchor?.x ?? 250) + 180,
+          y: (anchor?.y ?? 310) + 210,
+          sendMode: 'texto',
+          messages: Array.isArray(op.messages) ? op.messages.filter(Boolean) : [],
+          dataSlots: [],
+          mediaItems: [],
+        };
+        nodes = [...nodes, newNode];
+        if (anchor) {
+          edges = [
+            ...edges,
+            {
+              id: `edge-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              from: anchor.id,
+              to: newId,
+              condition: op.edgeCondition?.trim() || `Si · El cliente consulta por ${newNode.title}`,
+              conditionType: op.edgeConditionType || 'ai_conversation',
+            },
+          ];
+        }
+        highlightNodeId = newId;
+        summaries.push(`Paso "${newNode.title}" agregado`);
+      } else if (op.action === 'update_node') {
+        const idx = findNodeIndex(op.nodeId, op.targetTitleHint || op.title);
+        if (idx >= 0) {
+          const cur = nodes[idx];
+          const updated: FlowNodeItem = {
+            ...cur,
+            title: op.title?.trim() || cur.title,
+            subtitle: op.subtitle?.trim() || cur.subtitle,
+            prompt: op.promptText !== undefined ? op.promptText : cur.prompt,
+            stepsInstructions:
+              op.stepsInstructions !== undefined ? op.stepsInstructions : cur.stepsInstructions,
+            additionalInstructions:
+              op.additionalInstructions !== undefined
+                ? op.additionalInstructions
+                : cur.additionalInstructions,
+            accessibleFromAnywhere:
+              op.accessibleFromAnywhere !== undefined
+                ? op.accessibleFromAnywhere
+                : cur.accessibleFromAnywhere,
+            active: op.isActive !== undefined ? op.isActive : cur.active,
+            messages:
+              Array.isArray(op.messages) && op.messages.length > 0 ? op.messages : cur.messages,
+          };
+          nodes[idx] = updated;
+          highlightNodeId = updated.id;
+          summaries.push(`Paso "${updated.title}" actualizado`);
+        }
+      } else if (op.action === 'toggle_node') {
+        const idx = findNodeIndex(op.nodeId, op.targetTitleHint);
+        if (idx >= 0 && nodes[idx].kind !== 'start') {
+          const nextActive = op.isActive !== undefined ? op.isActive : !nodes[idx].active;
+          nodes[idx] = { ...nodes[idx], active: nextActive };
+          highlightNodeId = nodes[idx].id;
+          summaries.push(`${nodes[idx].title} ${nextActive ? 'activado' : 'desactivado'}`);
+        }
+      } else if (op.action === 'delete_node') {
+        const idx = findNodeIndex(op.nodeId, op.targetTitleHint);
+        if (idx >= 0 && nodes[idx].kind !== 'start') {
+          const target = nodes[idx];
+          nodes = nodes.filter((n) => n.id !== target.id);
+          edges = edges.filter((e) => e.from !== target.id && e.to !== target.id);
+          summaries.push(`Paso "${target.title}" eliminado`);
+        }
+      } else if (op.action === 'add_edge' && op.edgeFrom && op.edgeTo) {
+        edges = [
+          ...edges,
+          {
+            id: `edge-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            from: op.edgeFrom,
+            to: op.edgeTo,
+            condition: op.edgeCondition || '',
+            conditionType: op.edgeConditionType || 'ai_conversation',
+          },
+        ];
+        summaries.push('Nueva ruta conectada');
+      }
+    }
+
+    return {
+      nextFlows: { ...baseFlows, nodes, edges },
+      summary: summaries.join(' · ') || 'Cambios aplicados al borrador',
+      highlightNodeId,
+    };
+  };
+
+  const handleSendCopilot = async (e: React.FormEvent) => {
     e.preventDefault();
     const prompt = copilotInput.trim();
-    if (!prompt) return;
+    if (!prompt || isCopilotTyping) return;
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const autoApplied = Boolean(config.copilotAutoApply);
     setCopilotInput('');
+    setIsCopilotTyping(true);
 
-    const cmd = interpretCopilotFlowCommand(prompt, config);
-    if (cmd) {
-      if (autoApplied) {
-        updateFlows(cmd.applyToFlows);
-        if (cmd.highlightNodeId) setHighlightedNodeId(cmd.highlightNodeId);
-        setCopilotHistory((prev) => [
-          ...prev,
-          { id: `cu-${Date.now()}`, role: 'user', text: prompt, time: timeStr },
-          {
-            id: `cm-${Date.now() + 1}`,
-            role: 'maya',
-            text: `Listo: ${cmd.replyText}`,
-            time: timeStr,
-            appliedSummary: cmd.appliedSummary,
-          },
-        ]);
-      } else {
-        setCopilotHistory((prev) => [
-          ...prev,
-          { id: `cu-${Date.now()}`, role: 'user', text: prompt, time: timeStr },
-          {
-            id: `cm-${Date.now() + 1}`,
-            role: 'maya',
-            text: `Propuesta lista: ${cmd.replyText} Puedes aplicarla al borrador con un clic.`,
-            time: timeStr,
-            pendingApplyPrompt: prompt,
-          },
-        ]);
-      }
+    const recentForApi = copilotHistory.slice(-6).map((h) => ({
+      role: h.role === 'user' ? 'user' : 'assistant',
+      text: h.text,
+    }));
+
+    setCopilotHistory((prev) => [
+      ...prev,
+      { id: `cu-${Date.now()}`, role: 'user', text: prompt, time: timeStr },
+    ]);
+
+    const bundle = loadWorkspaceConfig(settings.username, {
+      storeName: settings.businessName,
+      email: settings.email,
+      phone: settings.whatsappNumber,
+      country: settings.country,
+    });
+
+    const apiRes = await flowsCopilotApi(
+      {
+        prompt,
+        flows: config,
+        personality: bundle.personality,
+        recentHistory: recentForApi,
+      },
+      settings.username,
+      settings.id
+    );
+
+    setIsCopilotTyping(false);
+
+    if (!apiRes.success) {
+      setCopilotHistory((prev) => [
+        ...prev,
+        {
+          id: `cm-${Date.now() + 1}`,
+          role: 'maya',
+          text:
+            apiRes.error || 'La IA no pudo procesar tu instrucción en este momento.',
+          time: timeStr,
+          isError: true,
+        },
+      ]);
+      return;
+    }
+
+    const ops = Array.isArray(apiRes.operations) ? apiRes.operations : [];
+    const replyText = apiRes.replyText || 'Propuesta generada.';
+
+    if (ops.length > 0 && autoApplied) {
+      let computedSummary = 'Cambios aplicados al borrador';
+      let computedHighlight: string | undefined;
+      updateFlows((prev) => {
+        const res = applyCopilotOperations(ops, prev);
+        computedSummary = res.summary;
+        computedHighlight = res.highlightNodeId;
+        return res.nextFlows;
+      });
+      if (computedHighlight) setHighlightedNodeId(computedHighlight);
+      setCopilotHistory((prev) => [
+        ...prev,
+        {
+          id: `cm-${Date.now() + 1}`,
+          role: 'maya',
+          text: replyText,
+          time: timeStr,
+          appliedSummary: computedSummary,
+        },
+      ]);
       return;
     }
 
     setCopilotHistory((prev) => [
       ...prev,
-      { id: `cu-${Date.now()}`, role: 'user', text: prompt, time: timeStr },
       {
         id: `cm-${Date.now() + 1}`,
         role: 'maya',
-        text: autoApplied
-          ? `Listo: agregué la regla "${prompt}" dentro de Asesoría en el borrador.`
-          : `Revisado: puedo sumar la regla "${prompt}" en Asesoría. Activa "Aplicar cambios automáticamente" o aplícala directo en el paso.`,
+        text: replyText,
         time: timeStr,
+        pendingOperations: ops.length > 0 ? ops : undefined,
       },
     ]);
-    if (autoApplied) {
-      setHighlightedNodeId('asesoria');
-      updateFlows((prev) => ({
-        ...prev,
-        nodes: prev.nodes.map((n) =>
-          n.id === 'asesoria'
-            ? {
-                ...n,
-                additionalInstructions: n.additionalInstructions
-                  ? `${n.additionalInstructions}\n• ${prompt}`
-                  : `• ${prompt}`,
-              }
-            : n
-        ),
-      }));
-    }
   };
 
   const renderConditionTypeLabel = (type?: FlowConditionType) => {
@@ -2621,6 +2805,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-white">
+              {copilotHistory.length === 0 && (
+                <div className="py-10 text-center space-y-2 px-4">
+                  <p className="text-[13px] font-semibold text-slate-800">
+                    Copiloto IA para Flujos y Reglas
+                  </p>
+                  <p className="text-[12px] text-slate-500">
+                    Pídele a la IA agregar pasos, actualizar mensajes o conectar reglas comerciales en tu flujo.
+                  </p>
+                </div>
+              )}
               {copilotHistory.map((item) => (
                 <div
                   key={item.id}
@@ -2630,36 +2824,42 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     className={`max-w-[85%] rounded-2xl px-4 py-2.5 text-[13px] leading-relaxed ${
                       item.role === 'user'
                         ? 'bg-slate-100 text-slate-900'
-                        : 'bg-white text-slate-800 border border-slate-200/80 shadow-2xs'
+                        : item.isError
+                          ? 'bg-red-50 text-red-800 border border-red-200 shadow-2xs'
+                          : 'bg-white text-slate-800 border border-slate-200/80 shadow-2xs'
                     }`}
                   >
-                    <p>{item.text}</p>
+                    <p className="whitespace-pre-line">{item.text}</p>
                     {item.appliedSummary && (
                       <p className="mt-1.5 text-[11.5px] font-semibold text-[#164e43]">
                         ✓ {item.appliedSummary}
                       </p>
                     )}
-                    {item.pendingApplyPrompt && (
+                    {item.pendingOperations && item.pendingOperations.length > 0 && (
                       <button
                         type="button"
                         onClick={() => {
-                          const cmd = interpretCopilotFlowCommand(item.pendingApplyPrompt!, config);
-                          if (cmd) {
-                            updateFlows(cmd.applyToFlows);
-                            if (cmd.highlightNodeId) setHighlightedNodeId(cmd.highlightNodeId);
-                            setCopilotHistory((prev) =>
-                              prev.map((m) =>
-                                m.id === item.id
-                                  ? {
-                                      ...m,
-                                      pendingApplyPrompt: undefined,
-                                      appliedSummary: cmd.appliedSummary || 'Aplicado al borrador',
-                                    }
-                                  : m
-                              )
-                            );
-                            notifyAction('Cambio aplicado al borrador del flujo', 'success');
-                          }
+                          let computedSummary = 'Aplicado al borrador';
+                          let computedHighlight: string | undefined;
+                          updateFlows((prev) => {
+                            const res = applyCopilotOperations(item.pendingOperations!, prev);
+                            computedSummary = res.summary;
+                            computedHighlight = res.highlightNodeId;
+                            return res.nextFlows;
+                          });
+                          if (computedHighlight) setHighlightedNodeId(computedHighlight);
+                          setCopilotHistory((prev) =>
+                            prev.map((m) =>
+                              m.id === item.id
+                                ? {
+                                    ...m,
+                                    pendingOperations: undefined,
+                                    appliedSummary: computedSummary,
+                                  }
+                                : m
+                            )
+                          );
+                          notifyAction('Cambio aplicado al borrador del flujo', 'success');
                         }}
                         className="mt-2 px-3 py-1 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold cursor-pointer"
                       >
@@ -2682,6 +2882,15 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   </div>
                 </div>
               ))}
+              {isCopilotTyping && (
+                <div className="flex justify-start">
+                  <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.15s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.3s]" />
+                  </div>
+                </div>
+              )}
               <div ref={copilotEndRef} />
             </div>
 
@@ -2789,17 +2998,23 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     setHighlightedNodeId('saludo');
                     setActiveFlowLabel('Saludo');
                     setSimConvState({ currentNodeId: 'saludo', turnCount: 0, collectedData: {} });
-                    setSimMessages([
-                      {
-                        id: `reset-${Date.now()}`,
-                        sender: 'bot',
-                        text:
-                          config.nodes.find((n) => n.id === 'saludo')?.messages?.[0] ||
-                          `¡Hola! Soy ${loadWorkspaceConfig(settings.username).personality.sellerName || 'Maya'} de ${settings.businessName || 'la tienda'}. ¿En qué te ayudo?`,
-                        time: '09:50',
-                        stepTitle: 'Saludo',
-                      },
-                    ]);
+                    const configuredGreeting = config.nodes
+                      .find((n) => n.id === 'saludo')
+                      ?.messages?.[0]
+                      ?.trim();
+                    setSimMessages(
+                      configuredGreeting
+                        ? [
+                            {
+                              id: `reset-${Date.now()}`,
+                              sender: 'bot',
+                              text: configuredGreeting,
+                              time: '09:50',
+                              stepTitle: 'Saludo',
+                            },
+                          ]
+                        : []
+                    );
                   }}
                   className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
                 >
@@ -2830,6 +3045,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/40">
+              {simMessages.length === 0 && !isSimTyping && (
+                <div className="py-10 text-center space-y-2 px-4">
+                  <p className="text-[13px] font-semibold text-slate-700">
+                    Simulador en vivo con tu Agente AI
+                  </p>
+                  <p className="text-[12px] text-slate-500">
+                    Escribe como un cliente para probar las respuestas reales según tu Personalidad, Mensajes y Flujos.
+                  </p>
+                </div>
+              )}
               {simMessages.map((msg) => (
                 <div
                   key={msg.id}

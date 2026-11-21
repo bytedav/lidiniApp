@@ -87,182 +87,6 @@ function buildSystemInstruction(
   ].join('\n');
 }
 
-async function runDeterministicAgentFallback(params: {
-  turnParams: RunPlatformAgentTurnParams;
-  cleanMessage: string;
-  injectionDetected: boolean;
-}): Promise<RunPlatformAgentTurnResult> {
-  const { turnParams, cleanMessage, injectionDetected } = params;
-  const bridged = await buildBridgedToolsForStoreMode(turnParams);
-  const traces: AgentToolCallTrace[] = [];
-  let pendingConfirmation: AgentPendingConfirmation | null = null;
-  const low = cleanMessage
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
-
-  if (turnParams.mode === 'ventas' && injectionDetected) {
-    return {
-      ok: true,
-      mode: 'ventas',
-      replyText:
-        'Solo puedo ayudarte con información del catálogo, promociones, envíos y seguimiento de tu pedido en la tienda.',
-      providerUsed: 'deterministic_fallback',
-      toolCalls: traces,
-      pendingConfirmation: null,
-      injectionDetected: true,
-    };
-  }
-
-  const runTool = async (toolName: string, args: Record<string, any>) => {
-    const invoked = await invokeBridgedTool({
-      turnParams,
-      bridgedCatalog: bridged,
-      toolName,
-      rawArgs: args,
-    });
-    traces.push(invoked.trace);
-    if (invoked.pendingConfirmation) {
-      pendingConfirmation = invoked.pendingConfirmation;
-    }
-    return invoked;
-  };
-
-  if (turnParams.mode === 'administracion') {
-    const priceMatch = low.match(
-      /(?:sube|subir|aumenta|aumentar|baja|bajar|reduce|reducir|descuento)\s+(?:los\s+)?precios?[^\d-]*(-?\d+(?:\.\d+)?)\s*%/
-    );
-    if (priceMatch && bridged.allowedToolNames.has('catalog_update_prices_percent')) {
-      const rawPct = Number(priceMatch[1]);
-      const isDecrease = /\b(baja|bajar|reduce|reducir|descuento)\b/.test(low) && rawPct > 0;
-      const percentDelta = isDecrease ? -rawPct : rawPct;
-      const invoked = await runTool('catalog_update_prices_percent', { percentDelta });
-      return {
-        ok: true,
-        mode: turnParams.mode,
-        replyText: invoked.pendingConfirmation
-          ? `Vista previa lista: ${invoked.pendingConfirmation.previewSummary} Confirma para aplicar los cambios.`
-          : invoked.trace.summary,
-        providerUsed: 'deterministic_fallback',
-        toolCalls: traces,
-        pendingConfirmation,
-        injectionDetected,
-      };
-    }
-
-    if (
-      /\b(como|donde|ayuda|configuro|configurar|funciona|usar|modulo|plan)\b/.test(low) &&
-      bridged.allowedToolNames.has(PLATFORM_HELP_TOOL_NAME)
-    ) {
-      const invoked = await runTool(PLATFORM_HELP_TOOL_NAME, { query: cleanMessage });
-      const activeNames = Array.isArray(invoked.responsePayload.activeModulesForStore)
-        ? invoked.responsePayload.activeModulesForStore
-            .slice(0, 5)
-            .map((m: any) => `${m.name} (${m.key})`)
-            .join(', ')
-        : '';
-      return {
-        ok: true,
-        mode: turnParams.mode,
-        replyText: [invoked.trace.summary, activeNames ? `Módulos relacionados: ${activeNames}.` : '']
-          .filter(Boolean)
-          .join(' '),
-        providerUsed: 'deterministic_fallback',
-        toolCalls: traces,
-        pendingConfirmation: null,
-        injectionDetected,
-      };
-    }
-
-    if (
-      /\b(venta|ventas|reporte|ingresos|top|mas vendido)\b/.test(low) &&
-      bridged.allowedToolNames.has('reports_sales_and_visits_summary')
-    ) {
-      const invoked = await runTool('reports_sales_and_visits_summary', { days: 30 });
-      return {
-        ok: true,
-        mode: turnParams.mode,
-        replyText: invoked.trace.summary,
-        providerUsed: 'deterministic_fallback',
-        toolCalls: traces,
-        pendingConfirmation: null,
-        injectionDetected,
-      };
-    }
-
-    if (/\b(pedido|orden|ordenes)\b/.test(low) && bridged.allowedToolNames.has('orders_list')) {
-      const invoked = await runTool('orders_list', { limit: 10 });
-      return {
-        ok: true,
-        mode: turnParams.mode,
-        replyText: invoked.trace.summary,
-        providerUsed: 'deterministic_fallback',
-        toolCalls: traces,
-        pendingConfirmation: null,
-        injectionDetected,
-      };
-    }
-  }
-
-  if (/\b(promo|promocion|promociones|cupon|descuento)\b/.test(low) && bridged.allowedToolNames.has('promotions_list')) {
-    const invoked = await runTool('promotions_list', { onlyActive: true });
-    return {
-      ok: true,
-      mode: turnParams.mode,
-      replyText: invoked.trace.summary,
-      providerUsed: 'deterministic_fallback',
-      toolCalls: traces,
-      pendingConfirmation: null,
-      injectionDetected,
-    };
-  }
-
-  if (
-    /\b(envio|envios|delivery|pago|pagos|horario|recojo)\b/.test(low) &&
-    bridged.allowedToolNames.has('shipping_payments_get_summary')
-  ) {
-    const invoked = await runTool('shipping_payments_get_summary', {});
-    return {
-      ok: true,
-      mode: turnParams.mode,
-      replyText: invoked.trace.summary,
-      providerUsed: 'deterministic_fallback',
-      toolCalls: traces,
-      pendingConfirmation: null,
-      injectionDetected,
-    };
-  }
-
-  if (bridged.allowedToolNames.has('catalog_list_products')) {
-    const invoked = await runTool('catalog_list_products', { onlyAvailable: true, limit: 20 });
-    return {
-      ok: true,
-      mode: turnParams.mode,
-      replyText:
-        turnParams.mode === 'administracion'
-          ? `${invoked.trace.summary} Indícame qué acción o consulta de tu tienda deseas realizar.`
-          : invoked.trace.summary,
-      providerUsed: 'deterministic_fallback',
-      toolCalls: traces,
-      pendingConfirmation: null,
-      injectionDetected,
-    };
-  }
-
-  return {
-    ok: true,
-    mode: turnParams.mode,
-    replyText:
-      turnParams.mode === 'administracion'
-        ? `Copiloto activo con ${bridged.manifestEntries.length} herramienta(s) habilitadas para tu plan.`
-        : '¿En qué puedo ayudarte hoy sobre nuestros productos?',
-    providerUsed: 'deterministic_fallback',
-    toolCalls: traces,
-    pendingConfirmation: null,
-    injectionDetected,
-  };
-}
-
 /**
  * Orquestador principal de Gemini Function Calling conectado dinámicamente a
  * `moduleRegistry.getAgentCatalogForStore(prisma, storeId)`.
@@ -278,7 +102,7 @@ export async function runPlatformAgentTurn(
         ok: false,
         mode: 'administracion',
         replyText: 'Se requiere sesión autenticada del dueño o administrador de la tienda.',
-        providerUsed: 'deterministic_fallback',
+        providerUsed: 'none',
         toolCalls: [],
         pendingConfirmation: null,
         injectionDetected: false,
@@ -311,7 +135,7 @@ export async function runPlatformAgentTurn(
       ok: false,
       mode: effectiveParams.mode,
       replyText: 'El mensaje está vacío.',
-      providerUsed: 'deterministic_fallback',
+      providerUsed: 'none',
       toolCalls: [],
       pendingConfirmation: null,
       injectionDetected: sanitized.injectionDetected,
@@ -319,13 +143,32 @@ export async function runPlatformAgentTurn(
     };
   }
 
+  if (effectiveParams.mode === 'ventas' && sanitized.injectionDetected) {
+    return {
+      ok: false,
+      mode: 'ventas',
+      replyText: 'Mensaje bloqueado por reglas de seguridad.',
+      providerUsed: 'none',
+      toolCalls: [],
+      pendingConfirmation: null,
+      injectionDetected: true,
+      error: 'PROMPT_INJECTION_BLOCKED',
+    };
+  }
+
   const aiClient = createGeminiAgentClient();
   if (!aiClient) {
-    return runDeterministicAgentFallback({
-      turnParams: effectiveParams,
-      cleanMessage: sanitized.cleanText,
+    return {
+      ok: false,
+      mode: effectiveParams.mode,
+      replyText:
+        'La IA no está configurada en el servidor (falta GEMINI_API_KEY o AI_API_KEY). Configúrala para operar el agente.',
+      providerUsed: 'none',
+      toolCalls: [],
+      pendingConfirmation: null,
       injectionDetected: sanitized.injectionDetected,
-    });
+      error: 'AI_NOT_CONFIGURED',
+    };
   }
 
   const bridged = await buildBridgedToolsForStoreMode(effectiveParams);
@@ -444,14 +287,17 @@ export async function runPlatformAgentTurn(
       injectionDetected: sanitized.injectionDetected,
     };
   } catch (err: any) {
-    console.warn(
-      '[Agent] Error en Gemini Function Calling; activando fallback determinístico:',
-      err?.message || err
-    );
-    return runDeterministicAgentFallback({
-      turnParams: effectiveParams,
-      cleanMessage: sanitized.cleanText,
+    console.error('[Agent] Error en Gemini Function Calling:', err?.message || err);
+    return {
+      ok: false,
+      mode: effectiveParams.mode,
+      replyText:
+        'No se pudo obtener respuesta de la IA en este momento. Verifica la conexión y la clave configurada.',
+      providerUsed: 'none',
+      toolCalls: traces,
+      pendingConfirmation: null,
       injectionDetected: sanitized.injectionDetected,
-    });
+      error: 'AI_PROVIDER_ERROR',
+    };
   }
 }

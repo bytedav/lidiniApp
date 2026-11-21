@@ -68,7 +68,7 @@ export interface RunPlatformAgentTurnResult {
   ok: boolean;
   mode: AgentExecutionMode;
   replyText: string;
-  providerUsed: 'gemini' | 'deterministic_fallback';
+  providerUsed: 'gemini' | 'none';
   toolCalls: AgentToolCallTrace[];
   pendingConfirmation: AgentPendingConfirmation | null;
   injectionDetected: boolean;
