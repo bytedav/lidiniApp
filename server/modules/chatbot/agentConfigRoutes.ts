@@ -135,13 +135,35 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       const message = body.message;
       const mode: 'publicado' | 'borrador' = body.mode === 'borrador' ? 'borrador' : 'publicado';
 
-      const [fullStore, storedBundle] = await Promise.all([
+      const [fullStore, storedBundle, sellerCfg] = await Promise.all([
         getCachedFullStoreForChatbot(store.id),
         getAgentConfigForStore(prisma, store.id, store.businessName),
+        getOrCreateChatbotConfig(prisma, store.id),
       ]);
 
       if (!fullStore) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+
+      const isSellerGloballyPaused = !sellerCfg.sellerActive || !sellerCfg.isEnabled;
+      const isWhatsappChannelPaused = !sellerCfg.channels.whatsapp;
+      if (mode === 'publicado' && (isSellerGloballyPaused || isWhatsappChannelPaused)) {
+        return res.json({
+          success: true,
+          mode,
+          sellerPaused: true,
+          sellerActive: sellerCfg.sellerActive,
+          channelWhatsappEnabled: sellerCfg.channels.whatsapp,
+          pausedBlocked: true,
+          replyText: isSellerGloballyPaused
+            ? 'El vendedor IA está pausado globalmente en este momento. Actívalo para que vuelva a responder a tus clientes.'
+            : 'El canal de WhatsApp está pausado en este momento. Actívalo para que tu vendedor vuelva a responder por WhatsApp.',
+          mediaAttachments: [],
+          skippedAsPersonal: false,
+          nextState: body.conversationState || createEmptyCartState(),
+          escalateToPersonal: false,
+          matchedSources: [isSellerGloballyPaused ? 'Estado: Vendedor pausado' : 'Canal WhatsApp pausado'],
+        });
       }
 
       let effectiveBundle = storedBundle;
@@ -193,6 +215,9 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
         return res.json({
           success: true,
           mode,
+          sellerPaused: isSellerGloballyPaused || isWhatsappChannelPaused,
+          sellerActive: sellerCfg.sellerActive,
+          channelWhatsappEnabled: sellerCfg.channels.whatsapp,
           replyText: offlineEval.replyText,
           mediaAttachments: [],
           nextState: body.conversationState || createEmptyCartState(),
@@ -270,6 +295,9 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       return res.json({
         success: true,
         mode,
+        sellerPaused: isSellerGloballyPaused || isWhatsappChannelPaused,
+        sellerActive: sellerCfg.sellerActive,
+        channelWhatsappEnabled: sellerCfg.channels.whatsapp,
         replyText,
         mediaAttachments: turn.outboundMedia || [],
         skippedAsPersonal:
@@ -692,10 +720,13 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
       const { store } = authCtx;
-      const [bundle, conversations] = await Promise.all([
+      const [bundle, conversations, sellerCfg] = await Promise.all([
         getAgentConfigForStore(prisma, store.id, store.businessName),
         listConversationsForStore(prisma, store.id),
+        getOrCreateChatbotConfig(prisma, store.id),
       ]);
+      const sellerPaused =
+        !sellerCfg.isEnabled || !sellerCfg.sellerActive || !sellerCfg.channels.whatsapp;
       const snap = getEffectivePublishedAgentSnapshot(bundle, store.businessName, 'publicado');
       const now = Date.now();
       const activeRules = (snap.reminders.rules || []).filter((r) => r.enabled);
@@ -707,7 +738,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       };
 
       const candidates =
-        !snap.reminders.enabled || activeRules.length === 0
+        sellerPaused || !snap.reminders.enabled || activeRules.length === 0
           ? []
           : conversations
               .filter((c) => c.mode === 'IA' && !c.completed && !c.unsubscribed)
@@ -729,6 +760,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       return res.json({
         success: true,
         enabled: snap.reminders.enabled,
+        sellerPaused,
         activeRulesCount: activeRules.length,
         candidates,
       });

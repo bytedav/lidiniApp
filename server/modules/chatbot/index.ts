@@ -15,7 +15,10 @@ import {
   chatbotSetConversationModeToolArgsSchema,
   chatbotToggleSellerOrBotToolArgsSchema,
 } from './chatbotSchemas';
-import { invalidateAllChatbotRuntimeCaches } from './chatbotRuntime';
+import {
+  cancelAllChatbotDebounceForStore,
+  invalidateAllChatbotRuntimeCaches,
+} from './chatbotRuntime';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import {
   getChatbotModuleSummaryForAgent,
@@ -211,6 +214,9 @@ export const chatbotModule: PlatformModule = {
       invalidateStoreFeatureFlagsCache(payload.storeId);
       invalidateAllChatbotRuntimeCaches(payload.storeId);
       invalidateStoreContextCache(payload.storeId);
+      if (payload.sellerActive === false) {
+        cancelAllChatbotDebounceForStore(payload.storeId);
+      }
     },
     'product.price_changed': async (payload) => {
       invalidateAllChatbotRuntimeCaches(payload.storeId);

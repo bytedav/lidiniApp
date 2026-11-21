@@ -211,6 +211,35 @@ export default function App() {
   const trackOrderIdRef = useRef<string | null>(trackOrderId);
   trackOrderIdRef.current = trackOrderId;
 
+  useEffect(() => {
+    const onTeamModulesEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<Partial<TeamModulesConfig>>)?.detail;
+      if (!detail || typeof detail !== 'object') return;
+      const nextSeller =
+        typeof detail.sellerActive === 'boolean'
+          ? detail.sellerActive
+          : teamModulesRef.current.sellerActive;
+      const nextMiWeb =
+        typeof detail.showMiWebModule === 'boolean'
+          ? detail.showMiWebModule
+          : teamModulesRef.current.showMiWebModule;
+      if (
+        nextSeller === teamModulesRef.current.sellerActive &&
+        nextMiWeb === teamModulesRef.current.showMiWebModule
+      ) {
+        return;
+      }
+      const nextState: TeamModulesConfig = {
+        sellerActive: nextSeller,
+        showMiWebModule: nextMiWeb,
+      };
+      teamModulesRef.current = nextState;
+      setTeamModules(nextState);
+    };
+    window.addEventListener('lidini:team-modules-changed', onTeamModulesEvent);
+    return () => window.removeEventListener('lidini:team-modules-changed', onTeamModulesEvent);
+  }, []);
+
   const getCurrentDashboardState = (): DashboardRouteState => ({
     tab: activeTab,
     subtab:
@@ -439,7 +468,11 @@ export default function App() {
     setSubscription(data.subscription || null);
     void fetchTeamModulesApi(targetSlug).then((tmRes) => {
       if (tmRes.success && tmRes.teamModules) {
+        teamModulesRef.current = tmRes.teamModules;
         setTeamModules(tmRes.teamModules);
+        window.dispatchEvent(
+          new CustomEvent('lidini:team-modules-changed', { detail: tmRes.teamModules })
+        );
       }
     }).catch(() => {});
     void fetchAgentConfigApi(targetSlug, data.settings.id).then((agentRes) => {
@@ -460,6 +493,7 @@ export default function App() {
       ...patch,
     };
     teamModulesRef.current = updatedModules;
+    window.dispatchEvent(new CustomEvent('lidini:team-modules-changed', { detail: updatedModules }));
     if (screenRef.current === 'dashboard' && !isTabAllowedByTeamModules(activeTab, updatedModules)) {
       navigateDashboardRoute(getFallbackDashboardState(), 'replace', { force: true });
     }
@@ -473,11 +507,16 @@ export default function App() {
     if (!res.success) {
       setTeamModules(prevModules);
       teamModulesRef.current = prevModules;
+      window.dispatchEvent(new CustomEvent('lidini:team-modules-changed', { detail: prevModules }));
       notifyAction(res.error || 'No se pudo actualizar Tu equipo.', 'error');
       return;
     }
     if (res.teamModules) {
+      teamModulesRef.current = res.teamModules;
       setTeamModules(res.teamModules);
+      window.dispatchEvent(
+        new CustomEvent('lidini:team-modules-changed', { detail: res.teamModules })
+      );
     }
   };
 
@@ -2148,6 +2187,8 @@ export default function App() {
                 }
                 productsCount={products.length}
                 products={products}
+                sellerActive={teamModules.sellerActive}
+                onToggleSellerActive={(next) => void handleUpdateTeamModules({ sellerActive: next })}
                 onLogout={handleLogout}
                 onOpenWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
               />
@@ -2272,6 +2313,7 @@ export default function App() {
                 products={products}
                 orders={orders}
                 customers={customers}
+                sellerActive={teamModules.sellerActive}
                 onCreateOrder={handleCreateOrder}
                 viewMode={chatbotSubTab}
                 onViewModeChange={(mode) =>
@@ -2567,6 +2609,8 @@ export default function App() {
         <TestSellerMayaWidget
           settings={settings}
           products={products}
+          sellerActive={teamModules.sellerActive}
+          onToggleSellerActive={(next) => void handleUpdateTeamModules({ sellerActive: next })}
           hideMobileLauncher={activeTab === 'configuracion' && settingsSubTab === 'agente-flujos'}
           onPublishSettings={async () => {
             await handleUpdateSettings({ lastPublishedAt: new Date().toISOString() });

@@ -1,5 +1,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
+import { getOrCreateChatbotConfig, updateConversationFields } from '../../chatbot/chatbotStoreRepo';
+import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
+import { cancelAllChatbotDebounceForStore } from '../chatbot/chatbotRuntime';
 import { evaluatePromotionForOrder } from '../promotions';
 import {
   applyOrderPatchTransactionInRepo,
@@ -1493,6 +1496,43 @@ export async function createFullOrder(
         },
       },
   });
+
+  if (validConversationId && resolvedOrigin !== 'Atención de IA') {
+    try {
+      const cfg = await getOrCreateChatbotConfig(prisma, targetStoreId);
+      const shouldPauseOnSale = cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
+      await updateConversationFields(prisma, validConversationId, {
+        isSale: true,
+        ...(shouldPauseOnSale
+          ? {
+              mode: 'PERSONAL',
+              pauseReason: 'sale',
+              autoResumeAt: null,
+            }
+          : {}),
+      });
+      if (shouldPauseOnSale) {
+        cancelAllChatbotDebounceForStore(targetStoreId);
+      }
+      publishStoreEvent({
+        type: 'conversation:updated',
+        storeId: targetStoreId,
+        conversationId: validConversationId,
+        patch: {
+          isSale: true,
+          ...(shouldPauseOnSale
+            ? {
+                mode: 'PERSONAL',
+                pauseReason: 'sale',
+                autoResumeAt: null,
+              }
+            : {}),
+        },
+      });
+    } catch {
+      // non-fatal conversation sale sync
+    }
+  }
 
   if (resolvedCustomerId) {
     void domainEventBus.emit(

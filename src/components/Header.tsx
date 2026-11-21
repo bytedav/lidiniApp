@@ -971,6 +971,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-resumen' }),
         icon: <MenuVendedorIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'configuracion' && isSellerConfigSubTab,
+        rightIcon: !effectiveTeamModules.sellerActive ? (
+          <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200/80 rounded-full leading-none">
+            Pausado
+          </span>
+        ) : undefined,
         onClick: () => navigateTo('configuracion', 'vendedor-resumen'),
         subItems: [
           {
@@ -1728,6 +1733,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 bg-amber-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none pointer-events-none">
               {entry.badge}
             </span>
+          )}
+          {sidebarCollapsed && entry.id === 'vendedor' && !effectiveTeamModules.sellerActive && (
+            <span
+              title="Vendedor IA pausado"
+              className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-[#f8fafc] pointer-events-none"
+            />
           )}
         </div>
 
@@ -2528,14 +2539,24 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             {/* Row 1: Vendedor (IA) */}
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-[#164e43] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                <div
+                  className={`w-9 h-9 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 transition-colors ${
+                    effectiveTeamModules.sellerActive ? 'bg-[#164e43]' : 'bg-amber-600'
+                  }`}
+                >
                   IA
                 </div>
                 <div className="min-w-0">
                   <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
                     Vendedor
                   </div>
-                  <div className="text-[12px] text-slate-500 truncate mt-0.5">
+                  <div
+                    className={`text-[12px] truncate mt-0.5 ${
+                      effectiveTeamModules.sellerActive
+                        ? 'text-slate-500'
+                        : 'text-amber-700 font-semibold'
+                    }`}
+                  >
                     {effectiveTeamModules.sellerActive ? 'Activo' : 'Pausado'}
                   </div>
                 </div>
@@ -4230,12 +4251,24 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                                   <div className="space-y-2.5">
                                     <div className="flex items-center justify-between gap-2.5">
                                       <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="w-8 h-8 rounded-full bg-[#164e43] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                                        <div
+                                          className={`w-8 h-8 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0 transition-colors ${
+                                            effectiveTeamModules.sellerActive
+                                              ? 'bg-[#164e43]'
+                                              : 'bg-amber-600'
+                                          }`}
+                                        >
                                           IA
                                         </div>
                                         <div className="min-w-0">
                                           <div className="text-xs font-bold text-slate-900 truncate">Vendedor</div>
-                                          <div className="text-[11px] text-slate-500">
+                                          <div
+                                            className={`text-[11px] ${
+                                              effectiveTeamModules.sellerActive
+                                                ? 'text-slate-500'
+                                                : 'text-amber-700 font-semibold'
+                                            }`}
+                                          >
                                             {effectiveTeamModules.sellerActive ? 'Activo' : 'Pausado'}
                                           </div>
                                         </div>

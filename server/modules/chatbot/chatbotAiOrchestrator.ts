@@ -38,6 +38,7 @@ import {
   formatChatbotMessagePreview,
   getAgentConfigForStore,
   getConversationById,
+  getConversationMetaById,
   getEffectivePublishedAgentSnapshot,
   getOrCreateChatbotConfig,
   getOrCreateConversation,
@@ -177,15 +178,34 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       convPatch.mode = 'PERSONAL';
       convPatch.autoResumeAt = null;
     } else if (
+      cfg.isEnabled &&
+      cfg.sellerActive &&
+      cfg.channels.whatsapp &&
       !isExcluded &&
       conv.mode === 'PERSONAL' &&
       conv.autoResumeAt &&
       new Date(conv.autoResumeAt).getTime() <= Date.now()
     ) {
       conv.mode = 'IA';
+      conv.pauseReason = null;
       conv.autoResumeAt = null;
       convPatch.mode = 'IA';
+      convPatch.pauseReason = null;
       convPatch.autoResumeAt = null;
+    } else if (
+      isNew &&
+      !isSimulated &&
+      isStaleIncoming &&
+      !isExcluded &&
+      cfg.rules.historyWhenOccurs !== 'No se pausa por este motivo'
+    ) {
+      const historyResumeAt = computeAutoResumeAt(cfg.rules.historyResumeMode);
+      conv.mode = 'PERSONAL';
+      conv.pauseReason = 'history';
+      conv.autoResumeAt = historyResumeAt ? historyResumeAt.toISOString() : null;
+      convPatch.mode = 'PERSONAL';
+      convPatch.pauseReason = 'history';
+      convPatch.autoResumeAt = historyResumeAt;
     }
 
     if (customerName && (!conv.customerName || conv.customerName === 'Cliente de prueba')) {
@@ -208,6 +228,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         realPhone: conv.realPhone,
         customerName: conv.customerName,
         mode: conv.mode,
+        pauseReason: conv.pauseReason,
         completed: conv.completed,
         unreadCount: (conv.unreadCount || 0) + 1,
         leadTemperature: conv.leadTemperature,
@@ -240,6 +261,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     }
 
     const canAutoReply =
+      cfg.isEnabled &&
       cfg.sellerActive &&
       cfg.channels.whatsapp &&
       conv.mode === 'IA' &&
@@ -336,6 +358,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       conv.rateLimitBlockedUntil && new Date(conv.rateLimitBlockedUntil).getTime() > Date.now()
     );
     const canAutoReply =
+      cfg.isEnabled &&
       cfg.sellerActive &&
       cfg.channels.whatsapp &&
       !isExcludedNow &&
@@ -845,6 +868,42 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       return { conversation: conv, botReplied: false };
     }
 
+    const isStillReadyToSend = async (): Promise<boolean> => {
+      try {
+        const [latestCfg, latestConv] = await Promise.all([
+          getOrCreateChatbotConfig(prisma, storeId),
+          getConversationMetaById(prisma, conv.id),
+        ]);
+        if (!latestCfg.isEnabled || !latestCfg.sellerActive || !latestCfg.channels.whatsapp) {
+          return false;
+        }
+        if (!isSimulated && latestCfg.connectionStatus !== 'connected') {
+          return false;
+        }
+        if (!latestConv || latestConv.completed || latestConv.mode !== 'IA') {
+          return false;
+        }
+        if (
+          isPhoneExcludedFromBot(
+            latestCfg.excludedPhones,
+            latestConv.customerPhone,
+            latestConv.realPhone,
+            customerPhone,
+            realPhone
+          )
+        ) {
+          return false;
+        }
+        return true;
+      } catch {
+        return true;
+      }
+    };
+
+    if (!(await isStillReadyToSend())) {
+      return { conversation: conv, botReplied: false };
+    }
+
     if (turn.escalateToPersonal) {
       const shouldPauseOnHandoff =
         publishedAgentSnapshot.messages?.pauseOnTransfer !== undefined
@@ -985,6 +1044,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         conv.isSale = true;
         if (shouldPauseOnSale) {
           conv.pauseReason = 'sale';
+          conv.autoResumeAt = null;
         }
         conv.cartData = saleCartData;
         await updateConversationFields(prisma, conv.id, {
@@ -992,7 +1052,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           mode: nextSaleMode,
           unreadCount: 0,
           isSale: true,
-          ...(shouldPauseOnSale ? { pauseReason: 'sale' as const } : {}),
+          ...(shouldPauseOnSale ? { pauseReason: 'sale' as const, autoResumeAt: null } : {}),
           cartData: saleCartData,
           cartUpdatedAt: null,
         });
@@ -1005,7 +1065,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             mode: nextSaleMode,
             unreadCount: 0,
             isSale: true,
-            ...(shouldPauseOnSale ? { pauseReason: 'sale' } : {}),
+            ...(shouldPauseOnSale ? { pauseReason: 'sale', autoResumeAt: null } : {}),
           },
         });
         await dispatchBotReply(confirmMsg);

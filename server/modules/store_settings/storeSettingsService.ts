@@ -2,6 +2,12 @@ import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus, invalidateStoreFeatureFlagsCache } from '../../core';
 import { getOrCreateChatbotConfig, updateChatbotConfig } from '../../chatbot/chatbotStoreRepo';
+import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
+import { invalidateStoreContextCache } from '../../chatbot/storeContext';
+import {
+  cancelAllChatbotDebounceForStore,
+  invalidateAllChatbotRuntimeCaches,
+} from '../chatbot/chatbotRuntime';
 import { mapDbPromotionRow } from '../promotions';
 import { serializePublicStorefront } from '../mi_web';
 import {
@@ -880,6 +886,19 @@ export async function updateTeamModulesState(
   invalidateStoreFeatureFlagsCache(storeId);
 
   const nextSellerActive = updatedCfg?.sellerActive ?? cfg.sellerActive;
+  if (typeof patch.sellerActive === 'boolean') {
+    invalidateAllChatbotRuntimeCaches(storeId);
+    invalidateStoreContextCache(storeId);
+    if (!nextSellerActive) {
+      cancelAllChatbotDebounceForStore(storeId);
+    }
+    publishStoreEvent({
+      type: 'config:updated',
+      storeId,
+      config: updatedCfg,
+    });
+  }
+
   if (typeof patch.sellerActive === 'boolean' && nextSellerActive !== cfg.sellerActive) {
     await domainEventBus.emit(
       'agent.config_changed',

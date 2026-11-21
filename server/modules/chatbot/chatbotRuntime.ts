@@ -172,6 +172,26 @@ export function invalidateAllChatbotRuntimeCaches(storeId?: string): void {
   }
 }
 
+const activeStoreDebounceCancellers = new Set<(storeId: string) => void>();
+
+export function registerStoreDebounceCanceller(fn: (storeId: string) => void): () => void {
+  activeStoreDebounceCancellers.add(fn);
+  return () => {
+    activeStoreDebounceCancellers.delete(fn);
+  };
+}
+
+export function cancelAllChatbotDebounceForStore(storeId: string): void {
+  if (!storeId) return;
+  for (const fn of activeStoreDebounceCancellers) {
+    try {
+      fn(storeId);
+    } catch {
+      // non-fatal
+    }
+  }
+}
+
 export function inferChatbotMediaExtension(
   mimeType?: string | null,
   mediaType?: ChatbotMediaType | null
@@ -1189,7 +1209,7 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     return { auth, store };
   }
 
-  function cleanupStoreState(storeId: string): void {
+  function cancelPendingDebounceForStore(storeId: string): void {
     if (!storeId) return;
     for (const [bucketKey, bucket] of pendingDebounceByKey.entries()) {
       if (bucket.storeId === storeId) {
@@ -1200,6 +1220,13 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
         pendingDebounceByKey.delete(bucketKey);
       }
     }
+  }
+
+  registerStoreDebounceCanceller(cancelPendingDebounceForStore);
+
+  function cleanupStoreState(storeId: string): void {
+    if (!storeId) return;
+    cancelPendingDebounceForStore(storeId);
     fullStoreCache.delete(storeId);
     lastLiveStatusCheckByStore.delete(storeId);
     clearConnectionTracking(storeId);
@@ -1230,6 +1257,7 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     runChatbotRetentionCleanup,
     isDuplicateWebhookDelivery,
     cancelPendingDebounce,
+    cancelPendingDebounceForStore,
     cancelPendingDebounceForExcludedPhones,
     getStoreLiteBySlugOrId,
     getStoreLiteByOwner,

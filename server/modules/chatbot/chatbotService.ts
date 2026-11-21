@@ -4,6 +4,11 @@ import {
   invalidateStoreFeatureFlagsCache,
 } from '../../core';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
+import { invalidateStoreContextCache } from '../../chatbot/storeContext';
+import {
+  cancelAllChatbotDebounceForStore,
+  invalidateAllChatbotRuntimeCaches,
+} from './chatbotRuntime';
 import {
   type ChatbotPauseReasonType,
   type SellerChannelsState,
@@ -116,6 +121,11 @@ export async function toggleChatbotSellerOrModeForAgent(
   }
 
   invalidateStoreFeatureFlagsCache(params.storeId);
+  invalidateAllChatbotRuntimeCaches(params.storeId);
+  invalidateStoreContextCache(params.storeId);
+  if (!latest.isEnabled || !latest.sellerActive || !latest.channels.whatsapp) {
+    cancelAllChatbotDebounceForStore(params.storeId);
+  }
 
   publishStoreEvent({
     type: 'config:updated',

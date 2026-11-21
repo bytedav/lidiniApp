@@ -1180,8 +1180,13 @@ export function createEvolutionWebhookHandler(
 
             const shouldPauseOnCellReply =
               cfg.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo';
-            const nextCellMode: 'IA' | 'PERSONAL' = shouldPauseOnCellReply ? 'PERSONAL' : conv.mode;
-            const nextCellAutoResumeAt = shouldPauseOnCellReply
+            const hasStricterExistingPause =
+              conv.mode === 'PERSONAL' &&
+              conv.autoResumeAt === null &&
+              (conv.pauseReason === 'manual' || conv.pauseReason === 'sale');
+            const applyCellPause = shouldPauseOnCellReply && !hasStricterExistingPause;
+            const nextCellMode: 'IA' | 'PERSONAL' = applyCellPause ? 'PERSONAL' : conv.mode;
+            const nextCellAutoResumeAt = applyCellPause
               ? computeAutoResumeAt(cfg.rules.cellReplyResumeMode)
               : conv.autoResumeAt
                 ? new Date(conv.autoResumeAt)
@@ -1191,14 +1196,14 @@ export function createEvolutionWebhookHandler(
               conv.mode !== nextCellMode ||
               conv.completed ||
               (conv.unreadCount || 0) > 0 ||
-              shouldPauseOnCellReply
+              applyCellPause
             ) {
               await updateConversationFields(prisma, conv.id, {
                 mode: nextCellMode,
                 completed: false,
                 unreadCount: 0,
                 autoResumeAt: nextCellAutoResumeAt,
-                ...(shouldPauseOnCellReply ? { pauseReason: 'cell_reply' as const } : {}),
+                ...(applyCellPause ? { pauseReason: 'cell_reply' as const } : {}),
               });
             }
 
@@ -1215,7 +1220,7 @@ export function createEvolutionWebhookHandler(
                 completed: false,
                 unreadCount: 0,
                 autoResumeAt: nextCellAutoResumeAt ? nextCellAutoResumeAt.toISOString() : null,
-                ...(shouldPauseOnCellReply ? { pauseReason: 'cell_reply' } : {}),
+                ...(applyCellPause ? { pauseReason: 'cell_reply' } : {}),
                 lastMessageAt: savedStoreMsg.createdAt,
                 lastMessagePreview: formatChatbotMessagePreview(
                   savedStoreMsg.text,

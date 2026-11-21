@@ -39,6 +39,8 @@ import {
 interface TestSellerMayaWidgetProps {
   settings: StoreSettings;
   products: Product[];
+  sellerActive?: boolean;
+  onToggleSellerActive?: (next: boolean) => void;
   onPublishSettings?: () => Promise<void> | void;
   onNavigate?: (tab: MainTab, subTab?: string) => void;
   hideMobileLauncher?: boolean;
@@ -68,6 +70,8 @@ const QUICK_TEST_PROMPTS = [
 export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
   settings,
   products,
+  sellerActive = true,
+  onToggleSellerActive,
   onPublishSettings,
   onNavigate,
   hideMobileLauncher = false,
@@ -221,8 +225,18 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     let attachmentLabel: string | undefined;
 
     if (apiRes.success) {
+      if (typeof apiRes.sellerActive === 'boolean' && apiRes.sellerActive !== sellerActive) {
+        window.dispatchEvent(
+          new CustomEvent('lidini:team-modules-changed', {
+            detail: { sellerActive: apiRes.sellerActive },
+          })
+        );
+      }
       if (apiRes.nextState) setAgentConvState(apiRes.nextState);
-      if (apiRes.replyText) {
+      if (apiRes.pausedBlocked && apiRes.replyText) {
+        replyText = apiRes.replyText;
+        attachmentLabel = 'Vendedor pausado';
+      } else if (apiRes.replyText) {
         replyText = apiRes.replyText;
         if (apiRes.activeNodeTitle) {
           const sourcesText =
@@ -485,8 +499,13 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
             Maya
           </button>
 
-          {/* Green active dot */}
-          <span className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#10b981] border-2 border-slate-900" />
+          {/* Active/Paused status dot */}
+          <span
+            title={sellerActive ? 'Vendedor IA activo' : 'Vendedor IA pausado'}
+            className={`absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-slate-900 ${
+              sellerActive ? 'bg-[#10b981]' : 'bg-amber-400'
+            }`}
+          />
         </div>
       )}
 
@@ -734,6 +753,23 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                   </div>
                 )}
               </div>
+
+              {!sellerActive && (
+                <div className="px-3.5 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 shrink-0">
+                  <span className="text-[11.5px] font-semibold text-amber-900 truncate">
+                    Vendedor IA pausado · No responde en vivo
+                  </span>
+                  {onToggleSellerActive && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleSellerActive(true)}
+                      className="px-2.5 py-1 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[11px] font-semibold shrink-0 cursor-pointer transition-colors"
+                    >
+                      Activar
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Chat Canvas */}
               <div

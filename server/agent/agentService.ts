@@ -4,6 +4,7 @@ import {
   sanitizeUntrustedCustomerInput,
 } from './promptGuard';
 import { buildBridgedToolsForStoreMode, invokeBridgedTool, PLATFORM_HELP_TOOL_NAME } from './toolBridge';
+import { getOrCreateChatbotConfig } from '../chatbot/chatbotStoreRepo';
 import type {
   AgentPendingConfirmation,
   AgentToolCallTrace,
@@ -154,6 +155,25 @@ export async function runPlatformAgentTurn(
       injectionDetected: true,
       error: 'PROMPT_INJECTION_BLOCKED',
     };
+  }
+
+  if (effectiveParams.mode === 'ventas' && effectiveParams.storeId && effectiveParams.prisma) {
+    const sellerCfg = await getOrCreateChatbotConfig(
+      effectiveParams.prisma,
+      effectiveParams.storeId
+    ).catch(() => null);
+    if (sellerCfg && (!sellerCfg.sellerActive || !sellerCfg.isEnabled)) {
+      return {
+        ok: false,
+        mode: 'ventas',
+        replyText: 'El vendedor automático de la tienda está pausado en este momento.',
+        providerUsed: 'none',
+        toolCalls: [],
+        pendingConfirmation: null,
+        injectionDetected: false,
+        error: 'SELLER_PAUSED',
+      };
+    }
   }
 
   const aiClient = createGeminiAgentClient();

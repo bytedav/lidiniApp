@@ -24,6 +24,8 @@ import { formatPublishedLabel } from './SellerPageHeader';
 interface SellerOverviewViewProps {
   settings: StoreSettings;
   productsCount: number;
+  sellerActive?: boolean;
+  onToggleSellerActive?: (next: boolean) => void;
   onNavigateSubTab: (tab: ConfiguracionSubTab) => void;
   onOpenWhatsAppChannel?: () => void;
   onPublishAll?: () => Promise<void> | void;
@@ -31,6 +33,8 @@ interface SellerOverviewViewProps {
 
 export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
   settings,
+  sellerActive = true,
+  onToggleSellerActive,
   onNavigateSubTab,
   onPublishAll,
 }) => {
@@ -120,7 +124,7 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200/85 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
         <div className="space-y-1.5">
           <div className="text-[16px] font-bold text-slate-900">{sellerDisplayName}</div>
-          <div>
+          <div className="flex flex-wrap items-center gap-1.5">
             {hasDraft ? (
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[12px] font-semibold">
                 Cambios sin publicar
@@ -130,20 +134,45 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
                 Publicado
               </span>
             )}
+            {!sellerActive && (
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-100/90 border border-amber-200 text-amber-900 text-[12px] font-semibold">
+                Vendedor pausado
+              </span>
+            )}
           </div>
           <p className="text-[12.5px] text-slate-400">
             Última publicación: {lastPublished}
           </p>
+          {!sellerActive && (
+            <p className="text-[12px] text-amber-800 font-medium">
+              El vendedor IA está pausado globalmente y no responde mensajes automáticamente.
+            </p>
+          )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => void handlePublishSeller()}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs transition-colors cursor-pointer self-start sm:self-center shrink-0"
-        >
-          <IoCloudUploadOutline className="w-4 h-4" />
-          <span>Publicar</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+          {onToggleSellerActive && (
+            <button
+              type="button"
+              onClick={() => onToggleSellerActive(!sellerActive)}
+              className={`inline-flex items-center justify-center px-3.5 py-2 rounded-xl border text-[13px] font-semibold transition-colors cursor-pointer shrink-0 ${
+                sellerActive
+                  ? 'border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-200 text-slate-700 hover:text-amber-800'
+                  : 'border-emerald-200 bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43]'
+              }`}
+            >
+              {sellerActive ? 'Pausar vendedor' : 'Activar vendedor'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handlePublishSeller()}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs transition-colors cursor-pointer shrink-0"
+          >
+            <IoCloudUploadOutline className="w-4 h-4" />
+            <span>Publicar</span>
+          </button>
+        </div>
       </div>
 
       {/* Shortcuts Grid: TU NEGOCIO + AGENTE AI + LO QUE SABE */}

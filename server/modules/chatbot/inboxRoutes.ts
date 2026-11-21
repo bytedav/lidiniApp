@@ -201,7 +201,9 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
         customerName?: string | null;
         leadTemperature?: ChatbotLeadTemperatureType | null;
         isSale?: boolean;
+        mode?: 'IA' | 'PERSONAL';
         pauseReason?: ChatbotPauseReasonType | null;
+        autoResumeAt?: Date | null;
         unsubscribed?: boolean;
         contactEmail?: string | null;
         contactCountry?: string | null;
@@ -234,6 +236,18 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
       if ('isSale' in body) {
         updateData.isSale = Boolean(body.isSale);
         eventPatch.isSale = updateData.isSale;
+        if (updateData.isSale && !conv.completed) {
+          const cfg = await getOrCreateChatbotConfig(prisma, store.id);
+          if (cfg.rules.saleWhenOccurs === 'El vendedor se pausa') {
+            updateData.mode = 'PERSONAL';
+            updateData.pauseReason = 'sale';
+            updateData.autoResumeAt = null;
+            eventPatch.mode = 'PERSONAL';
+            eventPatch.pauseReason = 'sale';
+            eventPatch.autoResumeAt = null;
+            cancelPendingDebounce(store.id, conv.customerPhone, conv.realPhone);
+          }
+        }
       }
 
       if ('pauseReason' in body) {
@@ -360,16 +374,18 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
         listTagsForStore(prisma, authCtx.store.id),
       ]);
       let conversations = rawConversations;
-      const resumedIds = await autoResumeExpiredConversations(
-        prisma,
-        authCtx.store.id,
-        cfg.excludedPhones
-      );
-      if (resumedIds.length > 0) {
-        const resumedSet = new Set(resumedIds);
-        conversations = conversations.map((c) =>
-          resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
+      if (cfg.isEnabled && cfg.sellerActive && cfg.channels.whatsapp) {
+        const resumedIds = await autoResumeExpiredConversations(
+          prisma,
+          authCtx.store.id,
+          cfg.excludedPhones
         );
+        if (resumedIds.length > 0) {
+          const resumedSet = new Set(resumedIds);
+          conversations = conversations.map((c) =>
+            resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
+          );
+        }
       }
       if (cfg.excludedPhones.length > 0) {
         const syncedIds = await syncExcludedConversationsToPersonal(
@@ -738,6 +754,13 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
 
       cancelPendingDebounce(store.id, conv.customerPhone, conv.realPhone);
 
+      const preserveSalePause = conv.mode === 'PERSONAL' && conv.pauseReason === 'sale';
+      const nextPauseReason: ChatbotPauseReasonType = preserveSalePause ? 'sale' : 'manual';
+      const nextAutoResumeAt = preserveSalePause
+        ? null
+        : computeAutoResumeAt(cfg.rules.manualResumeMode);
+      const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
+
       const [savedMsg] = await Promise.all([
         appendChatMessage(prisma, {
           conversationId: conv.id,
@@ -748,6 +771,8 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
         }),
         updateConversationFields(prisma, conv.id, {
           mode: 'PERSONAL',
+          pauseReason: nextPauseReason,
+          autoResumeAt: nextAutoResumeAt,
           unreadCount: 0,
         }),
       ]);
@@ -760,6 +785,8 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
           message: savedMsg,
           conversationPatch: {
             mode: 'PERSONAL',
+            pauseReason: nextPauseReason,
+            autoResumeAt: nextAutoResumeIso,
             unreadCount: 0,
             lastMessageAt: savedMsg.createdAt,
             lastMessagePreview: text.replace(/\n+/g, ' ').slice(0, 140),
@@ -825,6 +852,8 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
         conversationPatch: {
           id: conv.id,
           mode: 'PERSONAL',
+          pauseReason: nextPauseReason,
+          autoResumeAt: nextAutoResumeIso,
           unreadCount: 0,
           lastMessageAt: savedMsg?.createdAt || new Date().toISOString(),
           lastMessagePreview: text.replace(/\n+/g, ' ').slice(0, 140),
@@ -923,6 +952,13 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
           mediaUrl = uploaded?.url || null;
         }
 
+        const preserveSalePause = conv.mode === 'PERSONAL' && conv.pauseReason === 'sale';
+        const nextPauseReason: ChatbotPauseReasonType = preserveSalePause ? 'sale' : 'manual';
+        const nextAutoResumeAt = preserveSalePause
+          ? null
+          : computeAutoResumeAt(cfg.rules.manualResumeMode);
+        const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
+
         const [savedMsg] = await Promise.all([
           appendChatMessage(prisma, {
             conversationId: conv.id,
@@ -937,6 +973,8 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
           }),
           updateConversationFields(prisma, conv.id, {
             mode: 'PERSONAL',
+            pauseReason: nextPauseReason,
+            autoResumeAt: nextAutoResumeAt,
             unreadCount: 0,
           }),
         ]);
@@ -951,6 +989,8 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
             message: savedMsg,
             conversationPatch: {
               mode: 'PERSONAL',
+              pauseReason: nextPauseReason,
+              autoResumeAt: nextAutoResumeIso,
               unreadCount: 0,
               lastMessageAt: savedMsg.createdAt,
               lastMessagePreview: preview,
@@ -1026,6 +1066,8 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
           conversationPatch: {
             id: conv.id,
             mode: 'PERSONAL',
+            pauseReason: nextPauseReason,
+            autoResumeAt: nextAutoResumeIso,
             unreadCount: 0,
             lastMessageAt: savedMsg?.createdAt || new Date().toISOString(),
             lastMessagePreview: preview,

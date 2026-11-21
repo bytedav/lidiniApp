@@ -40,6 +40,8 @@ interface SettingsViewProps {
   onBusinessConfigTabChange?: (tab: BusinessConfigTabId) => void;
   productsCount?: number;
   products?: Product[];
+  sellerActive?: boolean;
+  onToggleSellerActive?: (next: boolean) => void;
   onLogout?: () => Promise<void> | void;
   onOpenWhatsAppChannel?: () => void;
 }
@@ -94,6 +96,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onResetForm,
   productsCount = 0,
   products = [],
+  sellerActive = true,
+  onToggleSellerActive,
   onLogout,
   onOpenWhatsAppChannel,
 }) => {
@@ -565,6 +569,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         <SellerOverviewView
           settings={{ ...settings, shippingZones, paymentConfig, lastPublishedAt }}
           productsCount={productsCount}
+          sellerActive={sellerActive}
+          onToggleSellerActive={onToggleSellerActive}
           onNavigateSubTab={handleSubTabChange}
           onOpenWhatsAppChannel={onOpenWhatsAppChannel}
           onPublishAll={handlePublishSellerSection}

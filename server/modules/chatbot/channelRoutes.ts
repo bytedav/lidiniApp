@@ -12,7 +12,7 @@ import {
 } from '../../chatbot/evolutionClient';
 import type { ChatbotConfigRecord } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent, subscribeStoreEvents } from '../../chatbot/chatbotRealtime';
-import { domainEventBus } from '../../core';
+import { domainEventBus, invalidateStoreFeatureFlagsCache } from '../../core';
 import {
   autoResumeExpiredConversations,
   getAgentConfigForStore,
@@ -35,6 +35,7 @@ import {
   QR_RENEW_COOLDOWN_MS,
   QR_STALE_RENEW_MS,
   buildWebhookUrl,
+  cancelAllChatbotDebounceForStore,
   isSameQrPayload,
   type ChatbotRuntime,
 } from './chatbotRuntime';
@@ -86,16 +87,18 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         listTagsForStore(prisma, store.id),
       ]);
 
-      const autoResumedIds = await autoResumeExpiredConversations(
-        prisma,
-        store.id,
-        cfg.excludedPhones
-      );
-      if (autoResumedIds.length > 0) {
-        const resumedSet = new Set(autoResumedIds);
-        conversations = conversations.map((c) =>
-          resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
+      if (cfg.isEnabled && cfg.sellerActive && cfg.channels.whatsapp) {
+        const autoResumedIds = await autoResumeExpiredConversations(
+          prisma,
+          store.id,
+          cfg.excludedPhones
         );
+        if (autoResumedIds.length > 0) {
+          const resumedSet = new Set(autoResumedIds);
+          conversations = conversations.map((c) =>
+            resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
+          );
+        }
       }
 
       if (cfg.excludedPhones.length > 0) {
@@ -576,6 +579,12 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         }
       }
       invalidateStoreCache(store.id);
+      if (typeof patchInput.sellerActive === 'boolean') {
+        invalidateStoreFeatureFlagsCache(store.id);
+      }
+      if (!nextCfg.isEnabled || !nextCfg.sellerActive || !nextCfg.channels.whatsapp) {
+        cancelAllChatbotDebounceForStore(store.id);
+      }
       publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
 
       void domainEventBus.emit(
@@ -612,6 +621,8 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         nextCfg.excludedPhones
       );
 
+      invalidateStoreCache(store.id);
+      invalidateStoreFeatureFlagsCache(store.id);
       publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
       for (const convId of reactivatedIds) {
         publishStoreEvent({

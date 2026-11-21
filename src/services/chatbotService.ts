@@ -737,6 +737,10 @@ export interface ChatbotSimulationResponse {
   success: boolean;
   code?: string;
   mode?: 'publicado' | 'borrador';
+  sellerPaused?: boolean;
+  sellerActive?: boolean;
+  channelWhatsappEnabled?: boolean;
+  pausedBlocked?: boolean;
   replyText?: string;
   mediaAttachments?: OutboundMediaAttachmentDTO[];
   skippedAsPersonal?: boolean;
@@ -1017,6 +1021,7 @@ export async function fetchRemindersPreviewApi(
 ): Promise<{
   success: boolean;
   enabled?: boolean;
+  sellerPaused?: boolean;
   activeRulesCount?: number;
   candidates?: Array<{
     conversationId: string;

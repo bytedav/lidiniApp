@@ -19,6 +19,7 @@ import {
   findOrderWithStoreForNotificationInRepo,
   getConversationById,
   getOrCreateChatbotConfig,
+  isPhoneExcludedFromBot,
   markChatbotHealthCheckAtInRepo,
   updateChatbotConfig,
   updateConversationFields,
@@ -159,7 +160,12 @@ export function registerChatbotAdminAndMonitor(
       if (!order || !order.store) return;
 
       const cfg = await getOrCreateChatbotConfig(prisma, order.store.id);
-      if (cfg.connectionStatus !== 'connected') {
+      if (
+        !cfg.isEnabled ||
+        !cfg.sellerActive ||
+        !cfg.channels.whatsapp ||
+        cfg.connectionStatus !== 'connected'
+      ) {
         return;
       }
 
@@ -203,6 +209,16 @@ export function registerChatbotAdminAndMonitor(
       }
 
       if (!conv) return;
+      if (
+        isPhoneExcludedFromBot(
+          cfg.excludedPhones,
+          conv.customerPhone,
+          conv.realPhone,
+          order.customerPhone
+        )
+      ) {
+        return;
+      }
 
       const messageText = await generatePersonalizedOrderStatusAlert(prisma, {
         storeId: order.store.id,

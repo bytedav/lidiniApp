@@ -104,6 +104,7 @@ interface ChatbotViewProps {
   products?: Product[];
   orders?: Order[];
   customers?: StoreCustomer[];
+  sellerActive?: boolean;
   onCreateOrder?: (
     order: Order,
     opts?: { silentToast?: boolean }
@@ -408,6 +409,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   products = [],
   orders = [],
   customers = [],
+  sellerActive,
   onCreateOrder,
   onOrderCreated,
   viewMode = 'inbox',
@@ -462,6 +464,42 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   const sellerConfigRef = useRef<SellerConfigState>(sellerConfigState);
   sellerConfigRef.current = sellerConfigState;
+
+  const lastSyncedSellerActiveRef = useRef<boolean | null>(
+    typeof sellerActive === 'boolean' ? sellerActive : null
+  );
+  const notifyGlobalSellerActive = useCallback((nextVal: boolean) => {
+    if (lastSyncedSellerActiveRef.current === nextVal) return;
+    lastSyncedSellerActiveRef.current = nextVal;
+    window.dispatchEvent(
+      new CustomEvent('lidini:team-modules-changed', {
+        detail: { sellerActive: nextVal },
+      })
+    );
+  }, []);
+
+  useEffect(() => {
+    if (typeof sellerActive !== 'boolean') return;
+    lastSyncedSellerActiveRef.current = sellerActive;
+    setConfig((prev) =>
+      prev && prev.sellerActive !== sellerActive ? { ...prev, sellerActive } : prev
+    );
+  }, [sellerActive]);
+
+  useEffect(() => {
+    const onTeamModulesChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ sellerActive?: boolean }>)?.detail;
+      if (typeof detail?.sellerActive !== 'boolean') return;
+      lastSyncedSellerActiveRef.current = detail.sellerActive;
+      setConfig((prev) =>
+        prev && prev.sellerActive !== detail.sellerActive
+          ? { ...prev, sellerActive: detail.sellerActive }
+          : prev
+      );
+    };
+    window.addEventListener('lidini:team-modules-changed', onTeamModulesChanged);
+    return () => window.removeEventListener('lidini:team-modules-changed', onTeamModulesChanged);
+  }, []);
 
   useEffect(() => {
     setLocalInboxFilter(inboxFilter);
@@ -803,11 +841,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             }
             return res.config;
           });
+          if (typeof res.config?.sellerActive === 'boolean') {
+            notifyGlobalSellerActive(res.config.sellerActive);
+          }
         }
       }
       if (!silent) setLoading(false);
     },
-    [storeSlug, storeId]
+    [storeSlug, storeId, notifyGlobalSellerActive]
   );
 
   useEffect(() => {
@@ -909,12 +950,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             }
             return prev ? { ...prev, ...event.config } : event.config;
           });
+          if (typeof event.config?.sellerActive === 'boolean') {
+            notifyGlobalSellerActive(event.config.sellerActive);
+          }
         } else if (event.type === 'tags:updated') {
           setStoreTags(event.tags || []);
         }
       },
     });
-  }, [storeId, storeSlug, appendOrReconcileMessage, applyConversationPatch]);
+  }, [storeId, storeSlug, appendOrReconcileMessage, applyConversationPatch, notifyGlobalSellerActive]);
 
   // Safety background sync fallback (slow when SSE is healthy, quick 4s fallback if SSE drops)
   useLiveSync({
@@ -1905,6 +1949,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           }
         : prev
     );
+    notifyGlobalSellerActive(nextState.sellerActive);
 
     try {
       const res = await updateSellerConfigApi(
@@ -1918,6 +1963,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       );
       if (res.success && res.config) {
         setConfig(res.config);
+        if (typeof res.config.sellerActive === 'boolean') {
+          notifyGlobalSellerActive(res.config.sellerActive);
+        }
       } else if (!res.success) {
         sellerConfigRef.current = prevState;
         setConfig((prev) =>
@@ -1930,6 +1978,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               }
             : prev
         );
+        notifyGlobalSellerActive(prevState.sellerActive);
         showToast(res.error || 'No se pudo guardar la configuración del vendedor', 'error');
       }
     } catch {
@@ -1944,6 +1993,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             }
           : prev
       );
+      notifyGlobalSellerActive(prevState.sellerActive);
       showToast('No se pudo guardar la configuración del vendedor', 'error');
     }
   };
@@ -2123,6 +2173,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     const pausedIds = pausedConversations.map((c) => c.id);
     setReactivatingPausedAll(true);
     setConfig((prev) => (prev ? { ...prev, sellerActive: true } : prev));
+    notifyGlobalSellerActive(true);
     if (pausedIds.length > 0) {
       setConversations((prev) =>
         prev.map((c) =>
@@ -2133,7 +2184,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     try {
       const res = await reactivatePausedConversationsApi(storeSlug, storeId);
       if (res.success) {
-        if (res.config) setConfig(res.config);
+        if (res.config) {
+          setConfig(res.config);
+          if (typeof res.config.sellerActive === 'boolean') {
+            notifyGlobalSellerActive(res.config.sellerActive);
+          }
+        }
         const count = res.reactivatedIds?.length ?? 0;
         showToast(
           count > 0
@@ -2141,12 +2197,22 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             : 'Vendedor activado'
         );
       } else {
-        if (prevConfig) setConfig(prevConfig);
+        if (prevConfig) {
+          setConfig(prevConfig);
+          if (typeof prevConfig.sellerActive === 'boolean') {
+            notifyGlobalSellerActive(prevConfig.sellerActive);
+          }
+        }
         void loadStatus(true);
         showToast(res.error || 'No se pudieron reactivar las conversaciones', 'error');
       }
     } catch {
-      if (prevConfig) setConfig(prevConfig);
+      if (prevConfig) {
+        setConfig(prevConfig);
+        if (typeof prevConfig.sellerActive === 'boolean') {
+          notifyGlobalSellerActive(prevConfig.sellerActive);
+        }
+      }
       void loadStatus(true);
       showToast('No se pudieron reactivar las conversaciones', 'error');
     } finally {
@@ -2354,6 +2420,34 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 className="text-[11px] font-semibold text-[#164e43] hover:underline cursor-pointer"
               >
                 Ver todas
+              </button>
+            </div>
+          )}
+
+          {(!sellerConfigState.sellerActive || !sellerConfigState.channels.whatsapp) && (
+            <div className="px-3.5 py-2 bg-amber-50 border-b border-amber-200/80 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <p className="text-[11.5px] font-semibold text-amber-900 truncate">
+                  {!sellerConfigState.sellerActive
+                    ? 'Vendedor IA pausado globalmente'
+                    : 'Canal WhatsApp pausado'}
+                </p>
+                <p className="text-[10.5px] text-amber-700 truncate">
+                  No enviará respuestas automáticas hasta reactivarlo.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void handleUpdateSellerConfig((prev) =>
+                    !prev.sellerActive
+                      ? { ...prev, sellerActive: true }
+                      : { ...prev, channels: { ...prev.channels, whatsapp: true } }
+                  )
+                }
+                className="px-2.5 py-1 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11px] font-semibold shrink-0 cursor-pointer transition-colors"
+              >
+                Activar
               </button>
             </div>
           )}
@@ -2611,7 +2705,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               const subtitleHandle = selectedConversation.customerName
                 ? `@${selectedConversation.customerName.toLowerCase().replace(/\s+/g, '')}...`
                 : formatCustomerSubtitle(selectedConversation);
-              const isAiActive = !selectedConversation.completed && selectedConversation.mode === 'IA';
+              const isGlobalSellerPaused = !sellerConfigState.sellerActive;
+              const isWhatsappPaused = !sellerConfigState.channels.whatsapp;
+              const isGloballyPaused = isGlobalSellerPaused || isWhatsappPaused;
+              const isChatAiMode = !selectedConversation.completed && selectedConversation.mode === 'IA';
+              const isAiActive = isChatAiMode && !isGloballyPaused;
               const isPaused = !selectedConversation.completed && selectedConversation.mode === 'PERSONAL';
               const isSaleActive = isConvSale(selectedConversation);
               const matchedOrdersCount = orders.filter((o) => {
@@ -2703,9 +2801,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           <span className={isAiActive ? 'text-[#164e43]' : 'text-amber-700'}>
                             {selectedConversation.completed
                               ? 'Completado'
-                              : isAiActive
-                                ? 'Vendedor IA activo'
-                                : 'Vendedor IA pausado'}
+                              : isGlobalSellerPaused && isChatAiMode
+                                ? 'Pausado globalmente'
+                                : isWhatsappPaused && isChatAiMode
+                                  ? 'WhatsApp pausado'
+                                  : isChatAiMode
+                                    ? 'Vendedor IA activo'
+                                    : 'Vendedor IA pausado'}
                           </span>
                         </button>
                       </div>
@@ -2735,16 +2837,20 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         <button
                           type="button"
                           role="switch"
-                          aria-checked={isAiActive}
-                          aria-label={isAiActive ? 'Pausar vendedor IA' : 'Activar vendedor IA'}
+                          aria-checked={isChatAiMode}
+                          aria-label={isChatAiMode ? 'Pausar vendedor IA' : 'Activar vendedor IA'}
                           onClick={() =>
                             void handleSwitchMode(
                               selectedConversation,
-                              isAiActive ? 'PERSONAL' : 'IA'
+                              isChatAiMode ? 'PERSONAL' : 'IA'
                             )
                           }
                           className={`w-10 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 flex items-center ${
-                            isAiActive ? 'bg-[#164e43] justify-end' : 'bg-slate-200 justify-start'
+                            isAiActive
+                              ? 'bg-[#164e43] justify-end'
+                              : isChatAiMode
+                                ? 'bg-amber-400 justify-end'
+                                : 'bg-slate-200 justify-start'
                           }`}
                         >
                           <span className="w-5 h-5 rounded-full bg-white shadow-2xs block" />
@@ -2859,7 +2965,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           onClick={() =>
                             void handleSwitchMode(
                               selectedConversation,
-                              isAiActive ? 'PERSONAL' : 'IA'
+                              isChatAiMode ? 'PERSONAL' : 'IA'
                             )
                           }
                           className={`h-8 pl-2.5 pr-2 rounded-lg border inline-flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
@@ -2868,10 +2974,22 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                               : 'bg-amber-50/70 border-amber-200 text-amber-800'
                           }`}
                         >
-                          <span>{isAiActive ? 'Vendedor IA activo' : 'Vendedor IA pausado'}</span>
+                          <span>
+                            {isGlobalSellerPaused && isChatAiMode
+                              ? 'Pausado globalmente'
+                              : isWhatsappPaused && isChatAiMode
+                                ? 'WhatsApp pausado'
+                                : isChatAiMode
+                                  ? 'Vendedor IA activo'
+                                  : 'Vendedor IA pausado'}
+                          </span>
                           <span
                             className={`w-8 h-[18px] rounded-full p-0.5 flex items-center transition-colors ${
-                              isAiActive ? 'bg-[#164e43] justify-end' : 'bg-slate-300 justify-start'
+                              isAiActive
+                                ? 'bg-[#164e43] justify-end'
+                                : isChatAiMode
+                                  ? 'bg-amber-400 justify-end'
+                                  : 'bg-slate-300 justify-start'
                             }`}
                           >
                             <span className="w-3.5 h-3.5 rounded-full bg-white block shadow-2xs" />
