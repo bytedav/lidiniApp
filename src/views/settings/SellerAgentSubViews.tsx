@@ -132,6 +132,8 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
         country: settings.country,
       }).personality
   );
+  const configRef = useRef(config);
+  configRef.current = config;
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [toneInfoOpen, setToneInfoOpen] = useState(false);
@@ -161,11 +163,12 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
 
   const patchConfig = (patch: Partial<SellerPersonalityConfig>) => {
-    setConfig((prev) => {
-      const next = { ...prev, ...patch };
+    {
+      const next = { ...configRef.current, ...patch };
+      configRef.current = next;
+      setConfig(next);
       saveWorkspaceConfigSection(settings.username, 'personality', next);
-      return next;
-    });
+    }
     markSellerDraftDirty(settings.username, true);
     setHasPendingChanges(true);
     setSaveStatus('unsaved');
@@ -174,11 +177,12 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   const handlePublish = async () => {
     setSaveStatus('saving');
     const stamp = new Date().toISOString();
-    setConfig((prev) => {
-      const next = { ...prev, lastPublishedAt: stamp };
+    {
+      const next = { ...configRef.current, lastPublishedAt: stamp };
+      configRef.current = next;
+      setConfig(next);
       saveWorkspaceConfigSection(settings.username, 'personality', next);
-      return next;
-    });
+    }
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
     if (!ok) {
       setHasPendingChanges(true);
@@ -698,6 +702,8 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
         country: settings.country,
       }).messages
   );
+  const configRef = useRef(config);
+  configRef.current = config;
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [customSituationInput, setCustomSituationInput] = useState('');
@@ -723,11 +729,12 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
 
   const patchConfig = (patch: Partial<SellerMessagesConfig>) => {
-    setConfig((prev) => {
-      const next = { ...prev, ...patch };
+    {
+      const next = { ...configRef.current, ...patch };
+      configRef.current = next;
+      setConfig(next);
       saveWorkspaceConfigSection(settings.username, 'messages', next);
-      return next;
-    });
+    }
     markSellerDraftDirty(settings.username, true);
     setHasPendingChanges(true);
     setSaveStatus('unsaved');
@@ -736,11 +743,12 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   const handlePublish = async () => {
     setSaveStatus('saving');
     const stamp = new Date().toISOString();
-    setConfig((prev) => {
-      const next = { ...prev, lastPublishedAt: stamp };
+    {
+      const next = { ...configRef.current, lastPublishedAt: stamp };
+      configRef.current = next;
+      setConfig(next);
       saveWorkspaceConfigSection(settings.username, 'messages', next);
-      return next;
-    });
+    }
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
     if (!ok) {
       setHasPendingChanges(true);
@@ -1764,15 +1772,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     if (config.copilotAutoApply && config.copilotAutoApplyExpiresAt) {
       const expMs = new Date(config.copilotAutoApplyExpiresAt).getTime();
       if (Number.isFinite(expMs) && expMs <= Date.now()) {
-        setConfig((prev) => {
+        {
           const next = {
-            ...prev,
+            ...configRef.current,
             copilotAutoApply: false,
             copilotAutoApplyExpiresAt: null,
           };
+          configRef.current = next;
+          setConfig(next);
           saveWorkspaceConfigSection(settings.username, 'flows', next);
-          return next;
-        });
+        }
       }
     }
     let cancelled = false;

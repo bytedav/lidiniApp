@@ -58,6 +58,7 @@ import {
 } from './services/workspaceConfigService';
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
+import { isDraftOnlyField } from './utils/dirtyIgnore';
 import { DashboardLayout } from './components/Header';
 import { ActionToastHost, notifyAction } from './components/ActionToast';
 import {
@@ -998,17 +999,32 @@ export default function App() {
   const activeTabRef = useRef<MainTab>('inicio');
   activeTabRef.current = activeTab;
 
+  // Contador de ediciones en Configuración: permite saber si el usuario siguió editando mientras
+  // un guardado estaba en vuelo (en ese caso no se limpia la marca de "formulario sucio").
+  const settingsEditRevisionRef = useRef(0);
+
   useEffect(() => {
     const markDirty = (e: Event) => {
       if (activeTabRef.current !== 'configuracion') return;
       const t = e.target as HTMLElement | null;
-      if (t && ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) settingsDirtyRef.current = true;
+      if (!t || !['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) return;
+      if (isDraftOnlyField(t)) return;
+      settingsDirtyRef.current = true;
+      settingsEditRevisionRef.current += 1;
+    };
+    // Ediciones que no son eventos de input (clics en chips, interruptores, menús, etc.)
+    const markEdited = () => {
+      if (activeTabRef.current !== 'configuracion') return;
+      settingsDirtyRef.current = true;
+      settingsEditRevisionRef.current += 1;
     };
     document.addEventListener('input', markDirty, true);
     document.addEventListener('change', markDirty, true);
+    window.addEventListener('lidini:settings-edited', markEdited);
     return () => {
       document.removeEventListener('input', markDirty, true);
       document.removeEventListener('change', markDirty, true);
+      window.removeEventListener('lidini:settings-edited', markEdited);
     };
   }, []);
 
@@ -1324,11 +1340,15 @@ export default function App() {
   const handleUpdateSettings = async (
     newSettings: Partial<StoreSettings>
   ): Promise<{ success: boolean; error?: string; newUsername?: string }> => {
+    const editRevisionAtStart = settingsEditRevisionRef.current;
     const res = await trackWrite(() => syncStoreSettingsToSupabase(settings.username, newSettings));
     if (!res.success) {
       return res;
     }
-    settingsDirtyRef.current = false;
+    // Solo se limpia la marca si el usuario NO siguió editando mientras se guardaba.
+    if (settingsEditRevisionRef.current === editRevisionAtStart) {
+      settingsDirtyRef.current = false;
+    }
     const finalUsername = res.newUsername || newSettings.username || settings.username;
     setSettings((prev) => ({
       ...prev,

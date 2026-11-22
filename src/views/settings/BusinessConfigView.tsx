@@ -515,6 +515,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               <input
                 type="email"
                 value={inviteEmail}
+                data-dirty-ignore
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="nuevousuario@email.com"
                 className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:bg-white focus:border-[#164e43] outline-none text-[13px]"
@@ -1245,6 +1246,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               <input
                 type="text"
                 value={deleteConfirmText}
+                data-dirty-ignore
                 onChange={(e) => setDeleteConfirmText(e.target.value)}
                 placeholder="ELIMINAR"
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-200 outline-none text-[13px]"

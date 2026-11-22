@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ConfiguracionSubTab, StoreSettings } from '../../types';
 import {
@@ -82,6 +82,8 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
         country: settings.country,
       }).personality.sellerName || 'Maya'
   );
+  const configRef = useRef(config);
+  configRef.current = config;
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [remindersPreview, setRemindersPreview] = useState<{
@@ -97,7 +99,9 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   } | null>(null);
 
   useEffect(() => {
-    const sync = () => {
+    const sync = (evt?: Event) => {
+      const detail = (evt as CustomEvent<{ section?: string }> | undefined)?.detail;
+      if (detail?.section === 'reminders') return;
       const ws = loadWorkspaceConfig(settings.username, {
         storeName: settings.businessName,
         email: settings.email,
@@ -265,11 +269,12 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   const handlePublish = async () => {
     setSaveStatus('saving');
     const stamp = new Date().toISOString();
-    setConfig((prev) => {
-      const next = { ...prev, lastPublishedAt: stamp };
+    {
+      const next = { ...configRef.current, lastPublishedAt: stamp };
+      configRef.current = next;
+      setConfig(next);
       saveWorkspaceConfigSection(settings.username, 'reminders', next);
-      return next;
-    });
+    }
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
     if (!ok) {
       setHasPendingChanges(true);
@@ -685,11 +690,12 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
               key={id}
               type="button"
               onClick={() =>
-                setConfig((prev) => {
-                  const next = { ...prev, activeTemp: id };
+                {
+                  const next = { ...configRef.current, activeTemp: id };
+                  configRef.current = next;
+                  setConfig(next);
                   saveWorkspaceConfigSection(settings.username, 'reminders', next);
-                  return next;
-                })
+                }
               }
               className={`py-3 text-[13.5px] font-semibold border-b-2 transition-colors cursor-pointer ${
                 active

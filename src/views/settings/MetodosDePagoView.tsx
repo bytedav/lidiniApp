@@ -994,6 +994,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
               <input
                 type="text"
                 value={mpAccountInput}
+                data-dirty-ignore
                 onChange={(e) => setMpAccountInput(e.target.value)}
                 placeholder="Ej: pagos@mitienda.com"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"

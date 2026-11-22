@@ -31,6 +31,7 @@ import { translateAuthError } from '../services/storeService';
 import { supabase } from '../utils/supabase';
 import { authRedirectUrl } from '../services/authRedirect';
 import { IoCloseOutline } from '../components/Icons';
+import { isDraftOnlyField } from '../utils/dirtyIgnore';
 
 interface SettingsViewProps {
   settings: StoreSettings;
@@ -192,10 +193,25 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       settings.paymentConfig || createDefaultPaymentPageConfig()
     ),
   });
-  const markFormDirty = () => {
+  // Contador de ediciones del usuario. Permite saber si el usuario siguió editando mientras un
+  // guardado estaba en vuelo (en ese caso NO se debe marcar el formulario como "limpio" ni
+  // sobrescribir sus campos con la respuesta del servidor).
+  const editRevisionRef = useRef(0);
+  const activeSubTabRef = useRef<string>('');
+  activeSubTabRef.current = activeSubTab;
+  const noteUserEdit = () => {
+    editRevisionRef.current += 1;
     dirtyRef.current = true;
     setHasUnsavedFieldChanges(true);
     setSaveSyncStatus('unsaved');
+    try {
+      window.dispatchEvent(new Event('lidini:settings-edited'));
+    } catch {
+      // ignore
+    }
+  };
+  const markFormDirty = () => {
+    noteUserEdit();
   };
 
   // Sincronizar estados locales cuando settings se cargan desde Supabase/BD
@@ -368,6 +384,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       savingRef.current = buttonId;
       setSavingButtonId(buttonId);
       setSaveSyncStatus('saving');
+      const revisionAtStart = editRevisionRef.current;
       try {
         const scheduleJson = JSON.stringify(businessHoursSchedule);
         const shippingZonesJson = JSON.stringify(shippingZones);
@@ -445,13 +462,21 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           shippingZones: shippingZonesJson,
           paymentConfig: paymentConfigJson,
         };
-        dirtyRef.current = false;
-        setHasUnsavedFieldChanges(false);
-        setSaveSyncStatus('saved-now');
-        if (savedNowTimerRef.current !== null) window.clearTimeout(savedNowTimerRef.current);
-        savedNowTimerRef.current = window.setTimeout(() => {
-          setSaveSyncStatus('synced');
-        }, 3500);
+        if (editRevisionRef.current === revisionAtStart) {
+          dirtyRef.current = false;
+          setHasUnsavedFieldChanges(false);
+          setSaveSyncStatus('saved-now');
+          if (savedNowTimerRef.current !== null) window.clearTimeout(savedNowTimerRef.current);
+          savedNowTimerRef.current = window.setTimeout(() => {
+            setSaveSyncStatus('synced');
+          }, 3500);
+        } else {
+          // El usuario siguió editando mientras se guardaba: se conserva el estado "sin guardar"
+          // y el autoguardado se reprograma al terminar este guardado.
+          dirtyRef.current = true;
+          setHasUnsavedFieldChanges(true);
+          setSaveSyncStatus('unsaved');
+        }
         if (!options?.silent) {
           notifyAction(
             options?.publishTimestamp ? 'Cambios publicados correctamente' : 'Cambios guardados con éxito',
@@ -476,6 +501,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     }
   };
 
+  // Siempre apunta a la versión más reciente de triggerSaveNotification (evita closures viejos en el timer).
+  const triggerSaveRef = useRef(triggerSaveNotification);
+  triggerSaveRef.current = triggerSaveNotification;
+
   // Auto-guardado suave en Mi negocio, Envíos y plazos y Métodos de pago
   useEffect(() => {
     if (
@@ -497,10 +526,14 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       }
     }
 
+    // Mientras hay un guardado en curso no se programa otro: al terminar (savingButtonId vuelve a
+    // null) este efecto se ejecuta de nuevo y guarda lo que el usuario escribió entretanto.
+    if (savingButtonId !== null) return;
+
     if (autoSaveTimerRef.current !== null) window.clearTimeout(autoSaveTimerRef.current);
     autoSaveTimerRef.current = window.setTimeout(() => {
-      void triggerSaveNotification('auto-save', { silent: true });
-    }, 900);
+      void triggerSaveRef.current('auto-save', { silent: true });
+    }, 1200);
 
     return () => {
       if (autoSaveTimerRef.current !== null) {
@@ -511,6 +544,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   }, [
     activeSubTab,
     hasUnsavedFieldChanges,
+    savingButtonId,
     businessName,
     description,
     targetAudience,
@@ -542,11 +576,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     const markDirty = (e: Event) => {
       const t = e.target as HTMLElement | null;
       if (!t || !rootRef.current?.contains(t)) return;
-      if (t.closest('[data-dirty-ignore]')) return;
+      if (isDraftOnlyField(t)) return;
+      // Las pantallas del vendedor (personalidad, mensajes, flujos, recordatorios, FAQ) guardan por su
+      // cuenta en cada cambio: no usan el formulario compartido ni su autoguardado.
+      const tab = activeSubTabRef.current;
+      if (tab.startsWith('agente-') || tab.startsWith('vendedor-')) return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) {
-        dirtyRef.current = true;
-        setHasUnsavedFieldChanges(true);
-        setSaveSyncStatus('unsaved');
+        noteUserEdit();
       }
     };
     document.addEventListener('input', markDirty, true);
@@ -809,6 +845,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     <input
                       type="email"
                       value={emailChangeNew}
+                      data-dirty-ignore
                       onChange={(e) => setEmailChangeNew(e.target.value)}
                       className="w-full px-3 py-2 bg-[#edf2f7] rounded md:text-xs outline-none text-slate-800 border border-transparent focus:border-slate-300 focus:bg-white"
                       required
@@ -822,6 +859,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                     <input
                       type="password"
                       value={emailChangePassword}
+                      data-dirty-ignore
                       onChange={(e) => setEmailChangePassword(e.target.value)}
                       placeholder="••••••••••••••"
                       className="w-full px-3 py-2 bg-[#edf2f7] rounded md:text-xs outline-none text-slate-800 border border-transparent focus:border-slate-300 focus:bg-white"

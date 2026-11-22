@@ -1421,6 +1421,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
             <input
               type="text"
               value={regionInput}
+              data-dirty-ignore
               onChange={(e) => setRegionInput(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ',') {
@@ -1519,6 +1520,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                   <input
                     type="text"
                     value={deptSearch}
+                    data-dirty-ignore
                     onChange={(e) => setDeptSearch(e.target.value)}
                     placeholder="Buscar departamento"
                     autoFocus
