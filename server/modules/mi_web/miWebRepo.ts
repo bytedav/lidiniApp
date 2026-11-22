@@ -68,6 +68,8 @@ export async function findStoreBasicForLiveContext(prisma: PrismaClient, storeId
       whatsappNumber: true,
       instagramUser: true,
       tiktokUser: true,
+      facebookPage: true,
+      twitterUser: true,
     },
   });
 }

@@ -2465,8 +2465,6 @@ export default function App() {
               {activeTab === 'mi-web' && (
                 <MiWebView
                   settings={settings}
-                  products={products}
-                  categories={categories}
                   activeRail={miWebRail}
                   drill={miWebDrill}
                   onRouteChange={(rail, drill) =>
@@ -2477,6 +2475,10 @@ export default function App() {
                     if (nextSettings.categoriesFull) {
                       setCategories(nextSettings.categoriesFull.map((c) => c.name));
                     }
+                  }}
+                  onSavePaymentConfig={async (nextPaymentConfig) => {
+                    const res = await handleUpdateSettings({ paymentConfig: nextPaymentConfig });
+                    return Boolean(res?.success);
                   }}
                   onBackToHome={() => handleNavigateToTab('inicio')}
                   onNavigateToSettings={(subTab) => handleNavigateToTab('configuracion', subTab)}

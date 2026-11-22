@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { getAiProvider, getAiRequestOptions } from '../../chatbot/aiProvider';
 import { extractFirstJsonObject } from '../../chatbot/aiEngine';
+import { saveStoreBusinessHoursSchedule } from '../shipping_payments/shippingPaymentsService';
 import {
   fetchMiWebLiveContextSnapshot,
   findCategoriesOrderedByStoreId,
@@ -55,6 +56,8 @@ export function stripLegacyMiWebConfig(rawConfig: any): any {
   }
   const cloned: Record<string, any> = { ...rawConfig };
   delete cloned.sectionOrder;
+  delete cloned.customDomain;
+  delete cloned.changeHistory;
 
   const legacyCoverDesktop =
     typeof cloned.sections?.cover?.desktopBannerUrl === 'string'
@@ -88,6 +91,19 @@ export function stripLegacyMiWebConfig(rawConfig: any): any {
   }
 
   if (
+    cloned.checkout &&
+    typeof cloned.checkout === 'object' &&
+    !Array.isArray(cloned.checkout)
+  ) {
+    const {
+      enabled: _removedCheckoutEnabled,
+      coordinatePayment: _removedCoordinatePayment,
+      ...restCheckout
+    } = cloned.checkout;
+    cloned.checkout = restCheckout;
+  }
+
+  if (
     cloned.storefrontFields &&
     typeof cloned.storefrontFields === 'object' &&
     !Array.isArray(cloned.storefrontFields) &&
@@ -109,17 +125,8 @@ export function stripLegacyMiWebConfig(rawConfig: any): any {
       });
   }
 
-  if (Array.isArray(cloned.savedTemplates)) {
-    cloned.savedTemplates = cloned.savedTemplates.map((tpl: any) => {
-      if (tpl?.configSnapshot && typeof tpl.configSnapshot === 'object') {
-        return {
-          ...tpl,
-          configSnapshot: stripLegacyMiWebConfig(tpl.configSnapshot),
-        };
-      }
-      return tpl;
-    });
-  }
+  delete cloned.savedTemplates;
+  delete cloned.activeTemplateId;
 
   return cloned;
 }
@@ -243,6 +250,19 @@ export async function publishMiWebStorefront(
   if (storePatch?.tiktokUser !== undefined) {
     storeUpdate.tiktokUser = String(storePatch.tiktokUser || '').trim();
   }
+  if (storePatch?.facebookPage !== undefined) {
+    storeUpdate.facebookPage = String(storePatch.facebookPage || '').trim();
+  }
+  if (storePatch?.twitterUser !== undefined) {
+    storeUpdate.twitterUser = String(storePatch.twitterUser || '').trim();
+  }
+  if (storePatch?.hasBusinessHours !== undefined) {
+    storeUpdate.hasBusinessHours = Boolean(storePatch.hasBusinessHours);
+  }
+  if (storePatch?.businessHoursTimezone !== undefined) {
+    storeUpdate.businessHoursTimezone =
+      String(storePatch.businessHoursTimezone || 'America/Lima').trim() || 'America/Lima';
+  }
   if (storePatch?.primaryColor !== undefined) {
     storeUpdate.primaryColor = String(storePatch.primaryColor || '#164e43').trim();
   }
@@ -320,6 +340,10 @@ export async function publishMiWebStorefront(
     if (validUpdates.length > 0) {
       await updateCategoriesBatchForMiWeb(prisma, store.id, validUpdates, false);
     }
+  }
+
+  if (Array.isArray(storePatch?.businessHoursSchedule) && Boolean(process.env.DATABASE_URL)) {
+    await saveStoreBusinessHoursSchedule(prisma, store.id, storePatch.businessHoursSchedule);
   }
 
   invalidateStoreLookupCache(cleanSlug);
@@ -459,6 +483,8 @@ export async function getMiWebLiveContext(prisma: PrismaClient, storeId: string)
       hasWhatsapp: Boolean((store.whatsappNumber || '').trim()),
       hasInstagram: Boolean((store.instagramUser || '').trim()),
       hasTiktok: Boolean((store.tiktokUser || '').trim()),
+      hasFacebook: Boolean((store.facebookPage || '').trim()),
+      hasTwitter: Boolean((store.twitterUser || '').trim()),
     },
   };
 }

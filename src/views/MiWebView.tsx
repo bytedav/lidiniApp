@@ -1,34 +1,31 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ConfiguracionSubTab,
+  DaySchedule,
+  DayScheduleMode,
   GroupingMode,
   LayoutBlock,
+  MiWebAdditionalCheckoutField,
   MiWebConfig,
-  MiWebLiveDbContext,
   MiWebProductSort,
-  MiWebStorefrontFields,
-  MiWebTemplate,
-  Product,
-  StoreCategoryItem,
+  PaymentPageConfig,
   StoreSettings,
 } from '../types';
 import {
-  applyTemplateToConfig,
+  cloneDefaultAdditionalCheckoutFields,
   countMiWebPendingChanges,
-  createDefaultBlocks,
   createDefaultMiWebConfig,
   DEFAULT_STOREFRONT_FIELDS,
 } from './miweb/miWebUtils';
-import { colorPalette } from '../mockData';
-import { TemplateDeckModal } from './miweb/TemplateDeckModal';
+import { colorPalette, normalizeBusinessHoursSchedule } from '../mockData';
 import {
-  fetchMiWebLiveContextApi,
   generateMiWebAiFillApi,
   publishMiWebApi,
 } from '../services/miWebService';
 import { uploadImageToR2 } from '../services/r2Service';
 import { notifyAction } from '../components/ActionToast';
 import {
+  IoAddOutline,
   IoCheckmarkOutline,
   IoChevronBackOutline,
   IoChevronForwardOutline,
@@ -37,12 +34,18 @@ import {
   IoCopyOutline,
   IoImageOutline,
   IoLockClosedOutline,
+  IoLogoFacebook,
+  IoLogoInstagram,
+  IoLogoTiktok,
+  IoLogoTwitter,
   IoLogoWhatsapp,
   IoOpenOutline,
   IoPhonePortraitOutline,
   IoRefreshOutline,
   IoSettingsOutline,
   IoSparklesOutline,
+  IoTimeOutline,
+  IoTrashOutline,
 } from '../components/Icons';
 
 import {
@@ -56,21 +59,21 @@ type RailTab = MiWebRail;
 
 type InspectorDrill = MiWebDrill | null;
 
-interface ChangeLogEntry {
-  id: string;
-  timeLabel: string;
-  fieldKey: string;
-  label: string;
-  oldValueLabel: string;
-  newValueLabel: string;
-  revert: () => void;
-}
+const BUSINESS_HOURS_TIMEZONES = [
+  { value: 'America/Lima', label: 'Perú (America/Lima)' },
+  { value: 'America/Mexico_City', label: 'México (America/Mexico_City)' },
+  { value: 'America/Bogota', label: 'Colombia (America/Bogota)' },
+  { value: 'America/Santiago', label: 'Chile (America/Santiago)' },
+  { value: 'America/Argentina/Buenos_Aires', label: 'Argentina (Buenos Aires)' },
+  { value: 'America/Guayaquil', label: 'Ecuador (America/Guayaquil)' },
+  { value: 'Europe/Madrid', label: 'España (Europe/Madrid)' },
+  { value: 'America/New_York', label: 'EE.UU. Este (New York)' },
+];
 
 interface MiWebViewProps {
   settings: StoreSettings;
-  products: Product[];
-  categories: string[];
   onUpdateSettings: (newSettings: StoreSettings) => void | Promise<boolean | void>;
+  onSavePaymentConfig?: (nextPaymentConfig: PaymentPageConfig) => Promise<boolean>;
   onBackToHome: () => void;
   onNavigateToSettings: (subTab: ConfiguracionSubTab) => void;
   onOpenHelp?: () => void;
@@ -133,18 +136,10 @@ const PRODUCT_SORT_OPTIONS: Array<{ id: MiWebProductSort; label: string }> = [
   { id: 'nombre', label: 'Por nombre (A-Z)' },
 ];
 
-function formatTimeNow(): string {
-  const now = new Date();
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  return `hoy ${hh}:${mm}`;
-}
-
 export const MiWebView: React.FC<MiWebViewProps> = ({
   settings,
-  products,
-  categories,
   onUpdateSettings,
+  onSavePaymentConfig,
   onBackToHome,
   onNavigateToSettings,
   activeRail: controlledRail,
@@ -158,29 +153,29 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [draftCountry, setDraftCountry] = useState<string>(settings.country || 'Perú');
   const [draftInstagram, setDraftInstagram] = useState<string>(settings.instagramUser || '');
   const [draftTiktok, setDraftTiktok] = useState<string>(settings.tiktokUser || '');
+  const [draftFacebook, setDraftFacebook] = useState<string>(settings.facebookPage || '');
+  const [draftTwitter, setDraftTwitter] = useState<string>(settings.twitterUser || '');
+  const [draftHasBusinessHours, setDraftHasBusinessHours] = useState<boolean>(
+    Boolean(settings.hasBusinessHours)
+  );
+  const [draftBusinessHoursTimezone, setDraftBusinessHoursTimezone] = useState<string>(
+    settings.businessHoursTimezone || 'America/Lima'
+  );
+  const [draftBusinessHoursSchedule, setDraftBusinessHoursSchedule] = useState<DaySchedule[]>(() =>
+    normalizeBusinessHoursSchedule(settings.businessHoursSchedule)
+  );
   const [draftIsDisabled, setDraftIsDisabled] = useState<boolean>(Boolean(settings.isDisabled));
   const [draftDisabledReason, setDraftDisabledReason] = useState<string>(
     settings.disabledReason || ''
   );
 
-  const resolvedCategoriesFull = useMemo<StoreCategoryItem[]>(() => {
-    if (settings.categoriesFull && settings.categoriesFull.length > 0) {
-      return settings.categoriesFull;
-    }
-    return categories.map((name, idx) => ({
-      id: `cat-${idx}-${name}`,
-      name,
-      sortOrder: idx,
-      isVisible: true,
-      imageUrl: null,
-    }));
-  }, [settings.categoriesFull, categories]);
-
   // Sync if active store changes
   const storeIdRef = useRef<string | undefined>(settings.id);
+  const prevSettingsRef = useRef<StoreSettings>(settings);
   useEffect(() => {
     if (storeIdRef.current !== settings.id) {
       storeIdRef.current = settings.id;
+      prevSettingsRef.current = settings;
       setDraft(createDefaultMiWebConfig(settings));
       setDraftSlug(settings.username || '');
       setDraftBusinessName(settings.businessName || '');
@@ -188,11 +183,15 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftCountry(settings.country || 'Perú');
       setDraftInstagram(settings.instagramUser || '');
       setDraftTiktok(settings.tiktokUser || '');
+      setDraftFacebook(settings.facebookPage || '');
+      setDraftTwitter(settings.twitterUser || '');
+      setDraftHasBusinessHours(Boolean(settings.hasBusinessHours));
+      setDraftBusinessHoursTimezone(settings.businessHoursTimezone || 'America/Lima');
+      setDraftBusinessHoursSchedule(normalizeBusinessHoursSchedule(settings.businessHoursSchedule));
       setDraftIsDisabled(Boolean(settings.isDisabled));
       setDraftDisabledReason(settings.disabledReason || '');
-      setChangeHistory([]);
     }
-  }, [settings.id]);
+  }, [settings]);
 
   // Navigation & Editor states
   const [viewport, setViewport] = useState<'mobile' | 'desktop'>('desktop');
@@ -228,155 +227,122 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
   // Sub-panel local editing states
   const [slugInput, setSlugInput] = useState<string>(settings.username || '');
-  const [newChannelType, setNewChannelType] = useState<'instagram' | 'tiktok' | 'whatsapp'>('instagram');
+  const [newChannelType, setNewChannelType] = useState<
+    'instagram' | 'tiktok' | 'facebook' | 'twitter' | 'whatsapp'
+  >('facebook');
   const [newChannelHandle, setNewChannelHandle] = useState<string>('');
 
-  // Change history for "Lo que cambió"
-  const [changeHistory, setChangeHistory] = useState<ChangeLogEntry[]>([]);
+  // Additional checkout fields creator state (Ajustes -> Pago)
+  const [isCreatingField, setIsCreatingField] = useState<boolean>(false);
+  const [newFieldLabel, setNewFieldLabel] = useState<string>('');
+  const [newFieldType, setNewFieldType] = useState<'text' | 'textarea' | 'select'>('text');
+  const [newFieldPlaceholder, setNewFieldPlaceholder] = useState<string>('');
+  const [newFieldOptionsText, setNewFieldOptionsText] = useState<string>('');
+  const [newFieldRequired, setNewFieldRequired] = useState<boolean>(false);
 
-  // Modals & advanced editor access
-  const [templateDeckOpen, setTemplateDeckOpen] = useState<boolean>(false);
-  const [liveDbContext, setLiveDbContext] = useState<MiWebLiveDbContext | null>(null);
+  // Publishing & asset upload state
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
+  const [isSavingPaymentConfig, setIsSavingPaymentConfig] = useState<boolean>(false);
   const [isAiFilling, setIsAiFilling] = useState<boolean>(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [previewRefreshKey, setPreviewRefreshKey] = useState<number>(0);
-  const [isPreviewLoading, setIsPreviewLoading] = useState<boolean>(true);
 
-  // Keep external updates in sync (e.g. changes from TuNegocioView or LiveSync) when no local edits are pending
+  // Keep external updates in sync (e.g. changes from TuNegocioView or LiveSync) when that field has not been edited locally
   useEffect(() => {
     if (storeIdRef.current !== settings.id || isPublishing) return;
-    if (changeHistory.length === 0) {
-      setDraftSlug(settings.username || '');
-      setDraftBusinessName(settings.businessName || '');
-      setDraftWhatsapp(settings.whatsappNumber || '');
-      setDraftCountry(settings.country || 'Perú');
-      setDraftInstagram(settings.instagramUser || '');
-      setDraftTiktok(settings.tiktokUser || '');
-      setDraftIsDisabled(Boolean(settings.isDisabled));
-      setDraftDisabledReason(settings.disabledReason || '');
+    const prev = prevSettingsRef.current;
+    if (prev === settings) return;
+
+    const prevSlug = prev.username || '';
+    const nextSlug = settings.username || '';
+    if (prevSlug !== nextSlug) {
+      setDraftSlug((cur) => (cur === prevSlug ? nextSlug : cur));
     }
-  }, [
-    settings.username,
-    settings.businessName,
-    settings.whatsappNumber,
-    settings.country,
-    settings.instagramUser,
-    settings.tiktokUser,
-    settings.isDisabled,
-    settings.disabledReason,
-    changeHistory.length,
-    isPublishing,
-  ]);
+
+    const prevBusinessName = prev.businessName || '';
+    const nextBusinessName = settings.businessName || '';
+    if (prevBusinessName !== nextBusinessName) {
+      setDraftBusinessName((cur) => (cur === prevBusinessName ? nextBusinessName : cur));
+    }
+
+    const prevWhatsapp = prev.whatsappNumber || '';
+    const nextWhatsapp = settings.whatsappNumber || '';
+    if (prevWhatsapp !== nextWhatsapp) {
+      setDraftWhatsapp((cur) => (cur === prevWhatsapp ? nextWhatsapp : cur));
+    }
+
+    const prevCountry = prev.country || 'Perú';
+    const nextCountry = settings.country || 'Perú';
+    if (prevCountry !== nextCountry) {
+      setDraftCountry((cur) => (cur === prevCountry ? nextCountry : cur));
+    }
+
+    const prevInstagram = prev.instagramUser || '';
+    const nextInstagram = settings.instagramUser || '';
+    if (prevInstagram !== nextInstagram) {
+      setDraftInstagram((cur) => (cur === prevInstagram ? nextInstagram : cur));
+    }
+
+    const prevTiktok = prev.tiktokUser || '';
+    const nextTiktok = settings.tiktokUser || '';
+    if (prevTiktok !== nextTiktok) {
+      setDraftTiktok((cur) => (cur === prevTiktok ? nextTiktok : cur));
+    }
+
+    const prevFacebook = prev.facebookPage || '';
+    const nextFacebook = settings.facebookPage || '';
+    if (prevFacebook !== nextFacebook) {
+      setDraftFacebook((cur) => (cur === prevFacebook ? nextFacebook : cur));
+    }
+
+    const prevTwitter = prev.twitterUser || '';
+    const nextTwitter = settings.twitterUser || '';
+    if (prevTwitter !== nextTwitter) {
+      setDraftTwitter((cur) => (cur === prevTwitter ? nextTwitter : cur));
+    }
+
+    const prevHasHours = Boolean(prev.hasBusinessHours);
+    const nextHasHours = Boolean(settings.hasBusinessHours);
+    if (prevHasHours !== nextHasHours) {
+      setDraftHasBusinessHours((cur) => (cur === prevHasHours ? nextHasHours : cur));
+    }
+
+    const prevTz = prev.businessHoursTimezone || 'America/Lima';
+    const nextTz = settings.businessHoursTimezone || 'America/Lima';
+    if (prevTz !== nextTz) {
+      setDraftBusinessHoursTimezone((cur) => (cur === prevTz ? nextTz : cur));
+    }
+
+    const prevScheduleStr = JSON.stringify(
+      normalizeBusinessHoursSchedule(prev.businessHoursSchedule)
+    );
+    const nextSchedule = normalizeBusinessHoursSchedule(settings.businessHoursSchedule);
+    const nextScheduleStr = JSON.stringify(nextSchedule);
+    if (prevScheduleStr !== nextScheduleStr) {
+      setDraftBusinessHoursSchedule((cur) => {
+        const curStr = JSON.stringify(cur);
+        if (curStr === nextScheduleStr) return cur;
+        return curStr === prevScheduleStr ? nextSchedule : cur;
+      });
+    }
+
+    const prevDisabled = Boolean(prev.isDisabled);
+    const nextDisabled = Boolean(settings.isDisabled);
+    if (prevDisabled !== nextDisabled) {
+      setDraftIsDisabled((cur) => (cur === prevDisabled ? nextDisabled : cur));
+    }
+
+    const prevDisabledReason = prev.disabledReason || '';
+    const nextDisabledReason = settings.disabledReason || '';
+    if (prevDisabledReason !== nextDisabledReason) {
+      setDraftDisabledReason((cur) => (cur === prevDisabledReason ? nextDisabledReason : cur));
+    }
+
+    prevSettingsRef.current = settings;
+  }, [settings, isPublishing]);
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const recordChange = useCallback(
-    (
-      fieldKey: string,
-      label: string,
-      oldValueLabel: string,
-      newValueLabel: string,
-      revert: () => void
-    ) => {
-      if (oldValueLabel === newValueLabel) return;
-      const entry: ChangeLogEntry = {
-        id: `chg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        timeLabel: formatTimeNow(),
-        fieldKey,
-        label,
-        oldValueLabel,
-        newValueLabel,
-        revert,
-      };
-      setChangeHistory((prev) => [entry, ...prev].slice(0, 40));
-    },
-    []
-  );
-
-  const refreshLiveDbContext = useCallback(async () => {
-    const slug = settings.username;
-    if (!slug) return;
-    try {
-      const res = await fetchMiWebLiveContextApi(slug);
-      if (res.success && res.context) {
-        setLiveDbContext(res.context);
-      }
-    } catch {
-      // ignore transient telemetry error
-    }
-  }, [settings.username]);
-
-  useEffect(() => {
-    refreshLiveDbContext();
-  }, [refreshLiveDbContext]);
-
-  const activeBlocks = useMemo(
-    () => (draft.blocks && draft.blocks.length > 0 ? draft.blocks : createDefaultBlocks(settings)),
-    [draft.blocks, settings]
-  );
-
-  const currentStorefrontFields: MiWebStorefrontFields = useMemo(
-    () => ({
-      ...DEFAULT_STOREFRONT_FIELDS,
-      ...(draft.storefrontFields || {}),
-    }),
-    [draft.storefrontFields]
-  );
-
-  const handleApplyTemplate = (tpl: MiWebTemplate) => {
-    const prevSnapshot = draft;
-    setDraft((prev) => applyTemplateToConfig(prev, tpl));
-    recordChange('template', 'Tema', prevSnapshot.activeTemplateId || 'Actual', tpl.name, () => {
-      setDraft(prevSnapshot);
-    });
-    notifyAction(`Plantilla "${tpl.name}" aplicada`);
-  };
-
-  const handleSaveCustomTemplate = (customName?: string, customDesc?: string) => {
-    const cleanName = (customName ?? '').trim();
-    if (!cleanName) {
-      notifyAction('Escribe un nombre para tu plantilla', 'error');
-      return;
-    }
-    const resolvedDesc = (customDesc ?? '').trim();
-    const enabledCount = activeBlocks.filter((b) => b.enabled).length;
-    const newTpl: MiWebTemplate = {
-      id: `tpl-custom-${Date.now()}`,
-      name: cleanName,
-      category: 'Personalizada',
-      description:
-        resolvedDesc ||
-        `${enabledCount} bloques · ${
-          draft.display.layoutBlock === 'vertical' ? 'Vertical' : 'Horizontal'
-        }`,
-      accentColor: draft.design.primaryColor,
-      surfaceTone: draft.design.colorMode === 'oscuro' ? 'dark' : 'light',
-      isBuiltIn: false,
-      createdAt: new Date().toISOString(),
-      configSnapshot: {
-        blocks: JSON.parse(JSON.stringify(activeBlocks)),
-        design: { ...draft.design },
-        display: { ...draft.display },
-        storefrontFields: { ...currentStorefrontFields },
-      },
-    };
-    setDraft((prev) => ({
-      ...prev,
-      activeTemplateId: newTpl.id,
-      savedTemplates: [newTpl, ...(prev.savedTemplates || [])],
-    }));
-    notifyAction(`Plantilla "${cleanName}" guardada`);
-  };
-
-  const handleDeleteCustomTemplate = (templateId: string) => {
-    setDraft((prev) => ({
-      ...prev,
-      savedTemplates: (prev.savedTemplates || []).filter((t) => t.id !== templateId),
-    }));
-    notifyAction('Plantilla eliminada');
-  };
 
   const pendingChangesCount = useMemo(() => {
     const baseDiff = countMiWebPendingChanges(
@@ -396,6 +362,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     const extraDirty =
       draftInstagram !== (settings.instagramUser || '') ||
       draftTiktok !== (settings.tiktokUser || '') ||
+      draftFacebook !== (settings.facebookPage || '') ||
+      draftTwitter !== (settings.twitterUser || '') ||
+      draftHasBusinessHours !== Boolean(settings.hasBusinessHours) ||
+      draftBusinessHoursTimezone !== (settings.businessHoursTimezone || 'America/Lima') ||
+      JSON.stringify(draftBusinessHoursSchedule) !==
+        JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)) ||
       draftCountry !== (settings.country || 'Perú') ||
       draftIsDisabled !== Boolean(settings.isDisabled);
     return baseDiff + (extraDirty ? 1 : 0);
@@ -407,6 +379,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     draftWhatsapp,
     draftInstagram,
     draftTiktok,
+    draftFacebook,
+    draftTwitter,
+    draftHasBusinessHours,
+    draftBusinessHoursTimezone,
+    draftBusinessHoursSchedule,
     draftCountry,
     draftIsDisabled,
   ]);
@@ -416,11 +393,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const fullPublicUrl = `https://lidini.com/${encodeURIComponent(activeSlug)}`;
   const publishedSlug = (settings.username || activeSlug).trim().toLowerCase();
   const publishedDomainUrl = `lidini.com/${publishedSlug}`;
-  const livePreviewUrl = `https://lidini.com/${encodeURIComponent(publishedSlug)}`;
-
-  useEffect(() => {
-    setIsPreviewLoading(true);
-  }, [livePreviewUrl, previewRefreshKey, viewport]);
+  const livePreviewUrl = fullPublicUrl;
 
   const handleCopyUrl = async () => {
     try {
@@ -507,6 +480,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           country: draftCountry,
           instagramUser: draftInstagram.trim(),
           tiktokUser: draftTiktok.trim(),
+          facebookPage: draftFacebook.trim(),
+          twitterUser: draftTwitter.trim(),
+          hasBusinessHours: draftHasBusinessHours,
+          businessHoursTimezone: draftBusinessHoursTimezone,
+          businessHoursSchedule: draftBusinessHoursSchedule,
           primaryColor: draft.design.primaryColor,
           isDarkMode: draft.design.colorMode === 'oscuro',
           hideDecimals: draft.design.hideDecimals,
@@ -551,6 +529,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         country: draftCountry,
         instagramUser: draftInstagram.trim(),
         tiktokUser: draftTiktok.trim(),
+        facebookPage: draftFacebook.trim(),
+        twitterUser: draftTwitter.trim(),
+        hasBusinessHours: draftHasBusinessHours,
+        businessHoursTimezone: draftBusinessHoursTimezone,
+        businessHoursSchedule: draftBusinessHoursSchedule,
         primaryColor: draft.design.primaryColor,
         isDarkMode: draft.design.colorMode === 'oscuro',
         hideDecimals: draft.design.hideDecimals,
@@ -574,12 +557,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         webBuilderDraft: res.webBuilderDraft || draft,
         webBuilderPublished: publishedConfig,
       };
+      prevSettingsRef.current = nextSettings;
       await onUpdateSettings(nextSettings);
       if (res.newUsername) {
         setDraftSlug(res.newUsername);
         setSlugInput(res.newUsername);
       }
-      setChangeHistory([]);
       setPreviewRefreshKey((k) => k + 1);
       notifyAction('Tu tienda se publicó en línea correctamente.');
     } catch {
@@ -597,29 +580,33 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
   const paymentSummary = useMemo(() => {
     const parts: string[] = [];
-    if (draft.checkout.enabled) parts.push('Compra en la tienda');
-    if (draft.checkout.coordinatePayment) parts.push('Coordinar con la tienda');
-    if (settings.paymentConfig?.onlinePaymentEnabled) parts.push('Mercado Pago');
-    return parts.length > 0 ? parts.join(' · ') : 'Sin configurar';
-  }, [draft.checkout.enabled, draft.checkout.coordinatePayment, settings.paymentConfig?.onlinePaymentEnabled]);
+    const pc = settings.paymentConfig;
+    if (pc?.onlinePaymentEnabled && pc?.mercadoPagoConnected) parts.push('Mercado Pago');
+    const activeManual = (pc?.manualMethods || []).filter((m) => m && m.isActive !== false && m.name?.trim());
+    for (const m of activeManual.slice(0, 3)) {
+      parts.push(m.name.trim());
+    }
+    if (activeManual.length > 3) {
+      parts.push(`+${activeManual.length - 3} más`);
+    }
+    const activeExtra = (draft.checkout.additionalFields || []).filter((f) => f.isActive).length;
+    if (activeExtra > 0) parts.push(`${activeExtra} campo(s)`);
+    return parts.length > 0 ? parts.join(' · ') : 'Sin métodos activos';
+  }, [settings.paymentConfig, draft.checkout.additionalFields]);
 
   const activeChannelsSummary = useMemo(() => {
     const parts: string[] = [];
     if (draft.channels.whatsapp) parts.push('WhatsApp');
+    if (draft.channels.facebook && draftFacebook) parts.push('Facebook');
     if (draft.channels.instagram && draftInstagram) parts.push('Instagram');
+    if (draft.channels.twitter && draftTwitter) parts.push('Twitter');
     if (draft.channels.tiktok && draftTiktok) parts.push('TikTok');
     return parts.length > 0 ? parts.join(' · ') : 'Ninguno activo';
-  }, [draft.channels, draftInstagram, draftTiktok]);
+  }, [draft.channels, draftFacebook, draftInstagram, draftTwitter, draftTiktok]);
 
-  const applyBrandColorHex = (hex: string, labelName?: string) => {
+  const applyBrandColorHex = (hex: string) => {
     const clean = hex.trim().startsWith('#') ? hex.trim() : `#${hex.trim()}`;
     if (!/^#[0-9a-fA-F]{6}$/.test(clean)) return;
-    const prevColor = draft.design.primaryColor;
-    const oldLabel =
-      colorPalette.find((c) => c.hex.toLowerCase() === (prevColor || '').toLowerCase())?.name ||
-      prevColor ||
-      '#164e43';
-
     setDraft((prev) => ({
       ...prev,
       design: {
@@ -627,27 +614,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         primaryColor: clean,
       },
     }));
-    recordChange(
-      'color',
-      'Color principal',
-      oldLabel,
-      labelName || clean.toUpperCase(),
-      () => {
-        setDraft((prev) => ({
-          ...prev,
-          design: {
-            ...prev.design,
-            primaryColor: prevColor,
-          },
-        }));
-      }
-    );
   };
 
   const setGroupingMode = (nextMode: 'fluida' | 'colapsada') => {
-    const prevMode = currentGroupingMode;
-    const prevGroupBySubcategory = draft.display.groupBySubcategory;
-    if (prevMode === nextMode) return;
+    if (currentGroupingMode === nextMode) return;
     setDraft((prev) => ({
       ...prev,
       display: {
@@ -656,30 +626,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         groupBySubcategory: nextMode === 'colapsada',
       },
     }));
-    recordChange(
-      'groupingMode',
-      'Agrupación',
-      prevMode === 'colapsada' ? 'Colapsada' : 'Fluida',
-      nextMode === 'colapsada' ? 'Colapsada' : 'Fluida',
-      () => {
-        setDraft((prev) => ({
-          ...prev,
-          display: {
-            ...prev.display,
-            groupingMode: prevMode,
-            groupBySubcategory: prevGroupBySubcategory,
-          },
-        }));
-      }
-    );
   };
 
   const setLayoutBlock = (nextBlock: 'vertical' | 'horizontal') => {
-    const prevBlock = currentLayoutBlock;
-    const prevCardSize = draft.display.cardSize;
-    const prevDesktopCols = draft.storefrontFields?.desktopColumns;
     const nextCardSize = nextBlock === 'vertical' ? 'grande' : 'estandar';
-    if (prevBlock === nextBlock && prevCardSize === nextCardSize) return;
+    if (currentLayoutBlock === nextBlock && draft.display.cardSize === nextCardSize) return;
     const nextDesktopCols = nextBlock === 'vertical' ? 4 : 2;
     setDraft((prev) => ({
       ...prev,
@@ -694,27 +645,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         desktopColumns: nextDesktopCols,
       },
     }));
-    recordChange(
-      'layoutBlock',
-      'Bloque',
-      prevBlock === 'vertical' ? 'Vertical' : 'Horizontal',
-      nextBlock === 'vertical' ? 'Vertical' : 'Horizontal',
-      () => {
-        setDraft((prev) => ({
-          ...prev,
-          display: {
-            ...prev.display,
-            layoutBlock: prevBlock,
-            cardSize: prevCardSize,
-          },
-          storefrontFields: {
-            ...DEFAULT_STOREFRONT_FIELDS,
-            ...(prev.storefrontFields || {}),
-            desktopColumns: prevDesktopCols ?? (prevBlock === 'vertical' ? 4 : 2),
-          },
-        }));
-      }
-    );
   };
 
   const handleRailSwitch = (tab: RailTab) => {
@@ -761,7 +691,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   <button
                     key={col.hex}
                     type="button"
-                    onClick={() => applyBrandColorHex(col.hex, col.name)}
+                    onClick={() => applyBrandColorHex(col.hex)}
                     style={{ backgroundColor: col.hex }}
                     className={`w-9 h-9 rounded-full transition-all cursor-pointer relative ${
                       isSelected
@@ -1005,12 +935,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   notifyAction('Escribe un enlace válido', 'error');
                   return;
                 }
-                const prevSlug = draftSlug;
                 setDraftSlug(clean);
-                recordChange('slug', 'Enlace de tienda', prevSlug, clean, () => {
-                  setDraftSlug(prevSlug);
-                  setSlugInput(prevSlug);
-                });
                 setDrill(null);
                 notifyAction('Enlace actualizado. Pulsa Publicar para aplicarlo.');
               }}
@@ -1110,111 +1035,395 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     }
 
     if (drill === 'aj-pago') {
+      const additionalFields =
+        draft.checkout.additionalFields && draft.checkout.additionalFields.length > 0
+          ? draft.checkout.additionalFields
+          : cloneDefaultAdditionalCheckoutFields();
+
+      const updateAdditionalFields = (
+        updater: (current: MiWebAdditionalCheckoutField[]) => MiWebAdditionalCheckoutField[]
+      ) => {
+        setDraft((prev) => {
+          const current =
+            prev.checkout.additionalFields && prev.checkout.additionalFields.length > 0
+              ? prev.checkout.additionalFields
+              : cloneDefaultAdditionalCheckoutFields();
+          return {
+            ...prev,
+            checkout: {
+              ...prev.checkout,
+              additionalFields: updater(current),
+            },
+          };
+        });
+      };
+
+      const handleCreateAdditionalField = () => {
+        const cleanLabel = newFieldLabel.trim();
+        if (!cleanLabel) {
+          notifyAction('Escribe un nombre para el campo adicional', 'error');
+          return;
+        }
+        const parsedOptions =
+          newFieldType === 'select'
+            ? newFieldOptionsText
+                .split(',')
+                .map((opt) => opt.trim())
+                .filter(Boolean)
+            : undefined;
+        if (newFieldType === 'select' && (!parsedOptions || parsedOptions.length === 0)) {
+          notifyAction('Agrega al menos una opción separada por coma', 'error');
+          return;
+        }
+        const newField: MiWebAdditionalCheckoutField = {
+          id: `cf-custom-${Date.now()}`,
+          label: cleanLabel,
+          type: newFieldType,
+          placeholder: newFieldPlaceholder.trim() || undefined,
+          options: parsedOptions,
+          required: newFieldRequired,
+          isActive: true,
+        };
+        updateAdditionalFields((curr) => [...curr, newField]);
+        setNewFieldLabel('');
+        setNewFieldType('text');
+        setNewFieldPlaceholder('');
+        setNewFieldOptionsText('');
+        setNewFieldRequired(false);
+        setIsCreatingField(false);
+        notifyAction('Campo adicional creado. Pulsa Publicar para aplicarlo.');
+      };
+
+      const pc = settings.paymentConfig;
+      const manualMethods = pc?.manualMethods || [];
+      const isMpConnected = Boolean(pc?.mercadoPagoConnected);
+      const isMpEnabled = Boolean(pc?.onlinePaymentEnabled && isMpConnected);
+
+      const persistPaymentConfigPatch = async (
+        nextPc: PaymentPageConfig,
+        successMsg: string
+      ) => {
+        if (!onSavePaymentConfig) {
+          onNavigateToSettings('metodos-pago');
+          return;
+        }
+        setIsSavingPaymentConfig(true);
+        try {
+          const ok = await onSavePaymentConfig(nextPc);
+          if (ok) {
+            notifyAction(successMsg);
+          } else {
+            notifyAction('No se pudo actualizar los métodos de pago.', 'error');
+          }
+        } finally {
+          setIsSavingPaymentConfig(false);
+        }
+      };
+
+      const handleToggleOnlinePayment = (nextEnabled: boolean) => {
+        if (!pc || !isMpConnected) {
+          onNavigateToSettings('metodos-pago');
+          return;
+        }
+        void persistPaymentConfigPatch(
+          { ...pc, onlinePaymentEnabled: nextEnabled },
+          nextEnabled ? 'Pago en línea activado.' : 'Pago en línea desactivado.'
+        );
+      };
+
+      const handleToggleManualMethod = (methodId: string, nextActive: boolean) => {
+        if (!pc) {
+          onNavigateToSettings('metodos-pago');
+          return;
+        }
+        const nextMethods = manualMethods.map((m) =>
+          m.id === methodId ? { ...m, isActive: nextActive } : m
+        );
+        void persistPaymentConfigPatch(
+          { ...pc, manualMethods: nextMethods },
+          nextActive ? 'Método de pago activado.' : 'Método de pago desactivado.'
+        );
+      };
+
       return (
         <div>
           {renderBackHeader(
             'Pago',
-            'Con la compra en la tienda, la clienta cierra el pedido sin salir de ella.'
+            'Sincronizado con tus Métodos de pago (fuente única) y campos adicionales del pedido.'
           )}
+
+          {/* Pago en línea (Mercado Pago) desde store_payment_configs */}
           <div className="divide-y divide-slate-100">
             <div className="px-5 py-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[14.5px] font-semibold text-slate-900">Compra en la tienda</p>
-                <p className="text-[12.5px] text-slate-500 mt-0.5">
-                  la clienta cierra el pedido en la propia tienda
+              <div className="min-w-0">
+                <p className="text-[14.5px] font-semibold text-slate-900">Pago en línea</p>
+                <p className="text-[12.5px] text-slate-500 mt-0.5 truncate">
+                  {isMpConnected
+                    ? `Mercado Pago · ${pc?.mercadoPagoAccountLabel || 'Conectado'}`
+                    : 'Conecta Mercado Pago para cobrar al instante'}
                 </p>
               </div>
               <EmeraldSwitch
-                checked={draft.checkout.enabled}
-                onChange={(v) => {
-                  const old = draft.checkout.enabled;
-                  setDraft((prev) => ({
-                    ...prev,
-                    checkout: { ...prev.checkout, enabled: v },
-                  }));
-                  recordChange(
-                    'checkoutEnabled',
-                    'Compra en la tienda',
-                    old ? 'Sí' : 'No',
-                    v ? 'Sí' : 'No',
-                    () =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        checkout: { ...prev.checkout, enabled: old },
-                      }))
-                  );
-                }}
-                label="Compra en la tienda"
+                checked={isMpEnabled}
+                disabled={isSavingPaymentConfig}
+                onChange={handleToggleOnlinePayment}
+                label="Pago en línea"
               />
             </div>
 
-            <div className="px-5 py-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[14.5px] font-semibold text-slate-900">
-                  Coordinar con la tienda
-                </p>
-                <p className="text-[12.5px] text-slate-500 mt-0.5">
-                  Tú coordinas el pago y la entrega después
-                </p>
+            {/* Métodos manuales desde store_manual_payment_methods */}
+            {manualMethods.length > 0 ? (
+              manualMethods.map((method) => (
+                <div
+                  key={method.id}
+                  className="px-5 py-3.5 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold text-slate-900 truncate">
+                      {method.name}
+                    </p>
+                    <p className="text-[12px] text-slate-500 mt-0.5 truncate">
+                      {method.instructions?.trim() || method.category || 'Pago manual'}
+                    </p>
+                  </div>
+                  <EmeraldSwitch
+                    checked={method.isActive !== false}
+                    disabled={isSavingPaymentConfig}
+                    onChange={(next) => handleToggleManualMethod(method.id, next)}
+                    label={method.name}
+                  />
+                </div>
+              ))
+            ) : (
+              <div className="px-5 py-4 text-[12.5px] text-slate-500">
+                Aún no tienes métodos manuales configurados en Métodos de pago.
               </div>
-              <EmeraldSwitch
-                checked={draft.checkout.coordinatePayment}
-                onChange={(v) => {
-                  const old = draft.checkout.coordinatePayment;
-                  setDraft((prev) => ({
-                    ...prev,
-                    checkout: { ...prev.checkout, coordinatePayment: v },
-                  }));
-                  recordChange(
-                    'coordinatePayment',
-                    'Coordinar con la tienda',
-                    old ? 'Sí' : 'No',
-                    v ? 'Sí' : 'No',
-                    () =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        checkout: { ...prev.checkout, coordinatePayment: old },
-                      }))
-                  );
-                }}
-                label="Coordinar con la tienda"
-              />
-            </div>
-
-            <div className="px-5 py-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[14.5px] font-semibold text-slate-900">Mercado Pago</p>
-                <p className="text-[12.5px] text-slate-500 mt-0.5">
-                  La clienta paga al momento, con Mercado Pago
-                </p>
-              </div>
-              <EmeraldSwitch
-                checked={Boolean(settings.paymentConfig?.onlinePaymentEnabled && settings.paymentConfig?.mercadoPagoConnected)}
-                onChange={() => onNavigateToSettings('metodos-pago')}
-                label="Mercado Pago"
-              />
-            </div>
+            )}
           </div>
 
-          <div className="p-5">
+          <div className="px-5 pt-4 pb-5">
             <button
               type="button"
               onClick={() => onNavigateToSettings('metodos-pago')}
               className="w-full py-3 rounded-full border border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-[13.5px] font-semibold text-slate-900 hover:text-[#164e43] shadow-2xs transition-colors cursor-pointer"
             >
-              Conectar Mercado Pago
+              Gestionar en Métodos de pago
             </button>
+          </div>
+
+          {/* Campos adicionales */}
+          <div className="border-t border-slate-100 px-5 py-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[14.5px] font-bold text-slate-900">Campos adicionales</p>
+                <p className="text-[12px] text-slate-500 mt-0.5 leading-snug">
+                  Activa, desactiva o crea campos extra para el formulario de compra.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsCreatingField((v) => !v)}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#ecfdf5] text-[#164e43] hover:bg-[#d1fae5] text-[12px] font-semibold shrink-0 cursor-pointer transition-colors"
+              >
+                <IoAddOutline className="w-3.5 h-3.5" />
+                <span>{isCreatingField ? 'Cerrar' : 'Crear nuevo'}</span>
+              </button>
+            </div>
+
+            {isCreatingField && (
+              <div className="p-3.5 rounded-2xl border border-[#164e43]/25 bg-[#ecfdf5]/30 space-y-3">
+                <div>
+                  <label className="block text-[12px] font-bold text-slate-800 mb-1">
+                    Nombre del campo <span className="text-[#164e43]">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={newFieldLabel}
+                    onChange={(e) => setNewFieldLabel(e.target.value)}
+                    placeholder="Ej: RUC / Razón social"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-bold text-slate-800 mb-1">
+                    Tipo de campo
+                  </label>
+                  <select
+                    value={newFieldType}
+                    onChange={(e) =>
+                      setNewFieldType(e.target.value as 'text' | 'textarea' | 'select')
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+                  >
+                    <option value="text">Texto corto</option>
+                    <option value="textarea">Texto largo</option>
+                    <option value="select">Lista desplegable</option>
+                  </select>
+                </div>
+
+                {newFieldType === 'select' ? (
+                  <div>
+                    <label className="block text-[12px] font-bold text-slate-800 mb-1">
+                      Opciones (separadas por coma)
+                    </label>
+                    <input
+                      type="text"
+                      value={newFieldOptionsText}
+                      onChange={(e) => setNewFieldOptionsText(e.target.value)}
+                      placeholder="Ej: Boleta, Factura"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-[12px] font-bold text-slate-800 mb-1">
+                      Texto de ejemplo (opcional)
+                    </label>
+                    <input
+                      type="text"
+                      value={newFieldPlaceholder}
+                      onChange={(e) => setNewFieldPlaceholder(e.target.value)}
+                      placeholder="Ej: Ingresa tu número de RUC"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+                    />
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between pt-0.5">
+                  <span className="text-[12.5px] font-medium text-slate-700">
+                    Campo obligatorio
+                  </span>
+                  <EmeraldSwitch
+                    checked={newFieldRequired}
+                    onChange={setNewFieldRequired}
+                    label="Campo obligatorio"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleCreateAdditionalField}
+                    className="flex-1 py-2 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
+                  >
+                    Guardar campo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCreatingField(false)}
+                    className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[12.5px] font-medium cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white overflow-hidden">
+              {additionalFields.map((field) => {
+                const typeLabel =
+                  field.type === 'textarea'
+                    ? 'Texto largo'
+                    : field.type === 'select'
+                      ? `Lista (${field.options?.length || 0})`
+                      : 'Texto corto';
+                return (
+                  <div
+                    key={field.id}
+                    className="px-3.5 py-3 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[13.5px] font-semibold text-slate-900 truncate">
+                        {field.label}
+                      </p>
+                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                        <span className="text-[11.5px] text-slate-500">{typeLabel}</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateAdditionalFields((curr) =>
+                              curr.map((f) =>
+                                f.id === field.id ? { ...f, required: !f.required } : f
+                              )
+                            )
+                          }
+                          className={`text-[11px] font-medium px-1.5 py-0.5 rounded border cursor-pointer transition-colors ${
+                            field.required
+                              ? 'bg-[#ecfdf5] border-[#164e43]/30 text-[#164e43]'
+                              : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-700'
+                          }`}
+                        >
+                          {field.required ? 'Obligatorio' : 'Opcional'}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {!field.systemKey && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateAdditionalFields((curr) =>
+                              curr.filter((f) => f.id !== field.id)
+                            );
+                            notifyAction('Campo eliminado del borrador');
+                          }}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
+                          aria-label={`Eliminar ${field.label}`}
+                        >
+                          <IoTrashOutline className="w-4 h-4" />
+                        </button>
+                      )}
+                      <EmeraldSwitch
+                        checked={field.isActive}
+                        onChange={(nextVal) =>
+                          updateAdditionalFields((curr) =>
+                            curr.map((f) =>
+                              f.id === field.id ? { ...f, isActive: nextVal } : f
+                            )
+                          )
+                        }
+                        label={`Activar ${field.label}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       );
     }
 
     if (drill === 'aj-canales') {
+      const formatSocialHandle = (raw: string, type: 'facebook' | 'instagram' | 'twitter' | 'tiktok') => {
+        const trimmed = raw.trim();
+        if (!trimmed) return '';
+        if (type === 'facebook') {
+          return trimmed
+            .replace(/^https?:\/\/(www\.)?(facebook|fb)\.com\//i, '')
+            .replace(/^\/+|\/+$/g, '')
+            .replace(/^@/, '');
+        }
+        const domainRegex =
+          type === 'instagram'
+            ? /^https?:\/\/(www\.)?instagram\.com\//i
+            : type === 'tiktok'
+              ? /^https?:\/\/(www\.)?tiktok\.com\//i
+              : /^https?:\/\/(www\.)?(twitter|x)\.com\//i;
+        return trimmed
+          .replace(domainRegex, '')
+          .replace(/^\/+|\/+$/g, '')
+          .replace(/^@/, '');
+      };
+
       const channelList: Array<{
-        id: 'whatsapp' | 'instagram' | 'tiktok';
+        id: 'whatsapp' | 'facebook' | 'instagram' | 'twitter' | 'tiktok';
         label: string;
         value: string;
         isPrincipal?: boolean;
+        icon: React.ReactNode;
         onRemove: () => void;
       }> = [];
 
@@ -1224,18 +1433,44 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           label: 'WhatsApp',
           value: draftWhatsapp || settings.whatsappNumber || 'Sin número configurado',
           isPrincipal: true,
+          icon: <IoLogoWhatsapp className="w-4 h-4 text-[#25D366] shrink-0" />,
           onRemove: () =>
             setDraft((prev) => ({ ...prev, channels: { ...prev.channels, whatsapp: false } })),
+        });
+      }
+      if (draft.channels.facebook && draftFacebook) {
+        channelList.push({
+          id: 'facebook',
+          label: 'Facebook',
+          value: `facebook.com/${formatSocialHandle(draftFacebook, 'facebook')}`,
+          icon: <IoLogoFacebook className="w-4 h-4 text-[#1877F2] shrink-0" />,
+          onRemove: () => {
+            setDraftFacebook('');
+            setDraft((prev) => ({ ...prev, channels: { ...prev.channels, facebook: false } }));
+          },
         });
       }
       if (draft.channels.instagram && draftInstagram) {
         channelList.push({
           id: 'instagram',
           label: 'Instagram',
-          value: `@${draftInstagram.replace(/^@/, '')}`,
+          value: `@${formatSocialHandle(draftInstagram, 'instagram')}`,
+          icon: <IoLogoInstagram className="w-4 h-4 text-rose-500 shrink-0" />,
           onRemove: () => {
             setDraftInstagram('');
             setDraft((prev) => ({ ...prev, channels: { ...prev.channels, instagram: false } }));
+          },
+        });
+      }
+      if (draft.channels.twitter && draftTwitter) {
+        channelList.push({
+          id: 'twitter',
+          label: 'Twitter',
+          value: `@${formatSocialHandle(draftTwitter, 'twitter')}`,
+          icon: <IoLogoTwitter className="w-4 h-4 text-sky-500 shrink-0" />,
+          onRemove: () => {
+            setDraftTwitter('');
+            setDraft((prev) => ({ ...prev, channels: { ...prev.channels, twitter: false } }));
           },
         });
       }
@@ -1243,7 +1478,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         channelList.push({
           id: 'tiktok',
           label: 'TikTok',
-          value: `@${draftTiktok.replace(/^@/, '')}`,
+          value: `@${formatSocialHandle(draftTiktok, 'tiktok')}`,
+          icon: <IoLogoTiktok className="w-4 h-4 text-slate-800 shrink-0" />,
           onRemove: () => {
             setDraftTiktok('');
             setDraft((prev) => ({ ...prev, channels: { ...prev.channels, tiktok: false } }));
@@ -1251,20 +1487,31 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         });
       }
 
+      const placeholderByChannel: Record<typeof newChannelType, string> = {
+        facebook: 'Página o enlace de Facebook',
+        instagram: '@usuario de Instagram',
+        twitter: '@usuario de Twitter',
+        tiktok: '@usuario de TikTok',
+        whatsapp: 'Número de WhatsApp',
+      };
+
       return (
         <div>
           {renderBackHeader('Canales', 'El principal recibe los pedidos; los otros van al pie.')}
           <div className="divide-y divide-slate-100">
             {channelList.map((ch) => (
               <div key={ch.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[14px] font-semibold text-slate-900 flex items-center gap-2">
-                    <span>{ch.label}</span>
-                    {ch.isPrincipal && (
-                      <span className="text-[12px] font-normal text-slate-400">principal</span>
-                    )}
-                  </p>
-                  <p className="text-[13px] text-slate-500 truncate mt-0.5">{ch.value}</p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {ch.icon}
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-semibold text-slate-900 flex items-center gap-2">
+                      <span>{ch.label}</span>
+                      {ch.isPrincipal && (
+                        <span className="text-[12px] font-normal text-slate-400">principal</span>
+                      )}
+                    </p>
+                    <p className="text-[13px] text-slate-500 truncate mt-0.5">{ch.value}</p>
+                  </div>
                 </div>
                 <button
                   type="button"
@@ -1286,7 +1533,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 onChange={(e) => setNewChannelType(e.target.value as any)}
                 className="px-3 py-2.5 rounded-2xl border border-slate-200 bg-white text-[13px] font-medium text-slate-800 outline-none focus:border-[#164e43]"
               >
+                <option value="facebook">Facebook</option>
                 <option value="instagram">Instagram</option>
+                <option value="twitter">Twitter</option>
                 <option value="tiktok">TikTok</option>
                 <option value="whatsapp">WhatsApp</option>
               </select>
@@ -1294,28 +1543,45 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 type="text"
                 value={newChannelHandle}
                 onChange={(e) => setNewChannelHandle(e.target.value)}
-                placeholder="Número o @usuario"
+                placeholder={placeholderByChannel[newChannelType]}
                 className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
               />
             </div>
             <button
               type="button"
               onClick={() => {
-                const val = newChannelHandle.trim();
-                if (newChannelType === 'instagram') {
-                  setDraftInstagram(val.replace(/^@/, ''));
+                const rawVal = newChannelHandle.trim();
+                if (!rawVal && newChannelType !== 'whatsapp') {
+                  notifyAction('Ingresa el usuario o enlace de la red social', 'error');
+                  return;
+                }
+                if (newChannelType === 'facebook') {
+                  const cleanFb = formatSocialHandle(rawVal, 'facebook');
+                  setDraftFacebook(cleanFb);
+                  setDraft((prev) => ({
+                    ...prev,
+                    channels: { ...prev.channels, facebook: true },
+                  }));
+                } else if (newChannelType === 'instagram') {
+                  setDraftInstagram(formatSocialHandle(rawVal, 'instagram'));
                   setDraft((prev) => ({
                     ...prev,
                     channels: { ...prev.channels, instagram: true },
                   }));
+                } else if (newChannelType === 'twitter') {
+                  setDraftTwitter(formatSocialHandle(rawVal, 'twitter'));
+                  setDraft((prev) => ({
+                    ...prev,
+                    channels: { ...prev.channels, twitter: true },
+                  }));
                 } else if (newChannelType === 'tiktok') {
-                  setDraftTiktok(val.replace(/^@/, ''));
+                  setDraftTiktok(formatSocialHandle(rawVal, 'tiktok'));
                   setDraft((prev) => ({
                     ...prev,
                     channels: { ...prev.channels, tiktok: true },
                   }));
                 } else if (newChannelType === 'whatsapp') {
-                  if (val) setDraftWhatsapp(val);
+                  if (rawVal) setDraftWhatsapp(rawVal);
                   setDraft((prev) => ({
                     ...prev,
                     channels: { ...prev.channels, whatsapp: true },
@@ -1333,95 +1599,204 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       );
     }
 
-    if (drill === 'aj-dominio') {
-      return (
-        <div>
-          {renderBackHeader('Dominio propio', 'Conecta tu propia dirección en internet.')}
-          <div className="p-5 space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-bold text-slate-900">Dominio</label>
-              <input
-                type="text"
-                value={draft.customDomain}
-                onChange={(e) =>
-                  setDraft((prev) => ({ ...prev, customDomain: e.target.value }))
-                }
-                placeholder="www.tutienda.com"
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
-              />
-              <p className="text-[12px] text-slate-500">
-                Apunta un registro CNAME hacia <span className="font-mono">lidini.com</span> desde tu proveedor DNS.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setDrill(null);
-                notifyAction('Dominio guardado en el borrador');
-              }}
-              className="w-full py-3 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold cursor-pointer"
-            >
-              Guardar
-            </button>
-          </div>
-        </div>
-      );
-    }
+    if (drill === 'aj-horarios') {
+      const updateDaySchedule = (dayName: DaySchedule['day'], updater: (d: DaySchedule) => DaySchedule) => {
+        setDraftBusinessHoursSchedule((prev) =>
+          prev.map((item) => (item.day === dayName ? updater(item) : item))
+        );
+      };
 
-    if (drill === 'aj-cambios') {
+      const copyMondayToWeekdays = () => {
+        const monday = draftBusinessHoursSchedule.find((d) => d.day === 'Lunes');
+        if (!monday) return;
+        const targetDays = new Set(['Martes', 'Miércoles', 'Jueves', 'Viernes']);
+        setDraftBusinessHoursSchedule((prev) =>
+          prev.map((d) =>
+            targetDays.has(d.day)
+              ? {
+                  ...d,
+                  mode: monday.mode,
+                  ranges: monday.ranges.map((r, idx) => ({
+                    id: `r-${d.day.toLowerCase()}-${Date.now()}-${idx}`,
+                    open: r.open,
+                    close: r.close,
+                  })),
+                }
+              : d
+          )
+        );
+        notifyAction('Horario del lunes copiado de martes a viernes');
+      };
+
       return (
         <div>
-          {renderBackHeader('Lo que cambió', 'Cada cambio vuelve solo, sin tocar los otros.')}
-          {changeHistory.length === 0 ? (
-            <div className="p-5">
-              <p className="text-[13.5px] text-slate-500">
-                Todavía no hay cambios pendientes en esta sesión.
-              </p>
+          {renderBackHeader(
+            'Horario de atención',
+            'Activa los horarios para definir cuándo tu tienda atiende pedidos.'
+          )}
+          <div className="p-5 space-y-4">
+            <div className="p-4 rounded-2xl border border-slate-200/90 bg-white shadow-2xs flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <IoTimeOutline className="w-5 h-5 text-[#164e43] shrink-0" />
+                <p className="text-[14.5px] font-bold text-slate-900">
+                  Mi tienda tiene horario de atención
+                </p>
+              </div>
+              <EmeraldSwitch
+                checked={draftHasBusinessHours}
+                onChange={(next) => setDraftHasBusinessHours(next)}
+                label="Mi tienda tiene horario de atención"
+              />
             </div>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {changeHistory.map((item, idx) => {
-                const isSuperseded = changeHistory
-                  .slice(0, idx)
-                  .some((newer) => newer.fieldKey === item.fieldKey);
-                return (
-                  <div
-                    key={item.id}
-                    className="px-5 py-4 flex items-start justify-between gap-3"
+
+            {!draftHasBusinessHours ? (
+              <p className="text-[13px] text-slate-500 leading-relaxed px-1">
+                Tu tienda se muestra abierta las 24 horas todos los días. Activa el interruptor para configurar horarios específicos por día.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-[12.5px] font-bold text-slate-800 mb-1.5">
+                    Zona horaria
+                  </label>
+                  <select
+                    value={draftBusinessHoursTimezone}
+                    onChange={(e) => setDraftBusinessHoursTimezone(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
                   >
-                    <div className="min-w-0 space-y-1">
-                      <p className="text-[12.5px] text-slate-400">{item.timeLabel}</p>
-                      <p className="text-[13.5px] text-slate-900 leading-snug">
-                        <span className="text-slate-600">{item.label}: </span>
-                        <span className="line-through text-slate-400">{item.oldValueLabel}</span>
-                        <span className="mx-1.5 text-slate-400">→</span>
-                        <span className="font-semibold text-slate-900">{item.newValueLabel}</span>
-                      </p>
-                      <p className="text-[13px] text-slate-600">
-                        Cómo queda: <strong className="font-semibold text-slate-900">Tu tienda con el cambio</strong>
-                      </p>
-                      {isSuperseded && (
-                        <p className="text-[12px] text-slate-400">cambió de nuevo después</p>
+                    {BUSINESS_HOURS_TIMEZONES.map((tz) => (
+                      <option key={tz.value} value={tz.value}>
+                        {tz.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[13px] font-bold text-slate-900">Horarios por día</p>
+                  <button
+                    type="button"
+                    onClick={copyMondayToWeekdays}
+                    className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                  >
+                    Copiar lunes a Lun-Vie
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {draftBusinessHoursSchedule.map((dayRow) => (
+                    <div
+                      key={dayRow.day}
+                      className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13.5px] font-bold text-slate-900">
+                          {dayRow.day}
+                        </span>
+                        <select
+                          value={dayRow.mode}
+                          onChange={(e) => {
+                            const nextMode = e.target.value as DayScheduleMode;
+                            updateDaySchedule(dayRow.day, (curr) => ({
+                              ...curr,
+                              mode: nextMode,
+                              ranges:
+                                nextMode === 'con-horarios' && curr.ranges.length === 0
+                                  ? [
+                                      {
+                                        id: `r-${dayRow.day.toLowerCase()}-${Date.now()}`,
+                                        open: '09:00',
+                                        close: '18:00',
+                                      },
+                                    ]
+                                  : curr.ranges,
+                            }));
+                          }}
+                          className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[12px] font-semibold text-slate-700 outline-none focus:border-[#164e43]"
+                        >
+                          <option value="con-horarios">Con horarios</option>
+                          <option value="abierto-24h">Abierto 24h</option>
+                          <option value="cerrado">Cerrado</option>
+                        </select>
+                      </div>
+
+                      {dayRow.mode === 'con-horarios' && (
+                        <div className="space-y-2">
+                          {dayRow.ranges.map((range) => (
+                            <div key={range.id} className="flex items-center gap-2">
+                              <input
+                                type="time"
+                                value={range.open}
+                                onChange={(e) =>
+                                  updateDaySchedule(dayRow.day, (curr) => ({
+                                    ...curr,
+                                    ranges: curr.ranges.map((r) =>
+                                      r.id === range.id ? { ...r, open: e.target.value } : r
+                                    ),
+                                  }))
+                                }
+                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                              />
+                              <span className="text-[12px] text-slate-400">a</span>
+                              <input
+                                type="time"
+                                value={range.close}
+                                onChange={(e) =>
+                                  updateDaySchedule(dayRow.day, (curr) => ({
+                                    ...curr,
+                                    ranges: curr.ranges.map((r) =>
+                                      r.id === range.id ? { ...r, close: e.target.value } : r
+                                    ),
+                                  }))
+                                }
+                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                              />
+                              {dayRow.ranges.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    updateDaySchedule(dayRow.day, (curr) => ({
+                                      ...curr,
+                                      ranges: curr.ranges.filter((r) => r.id !== range.id),
+                                    }))
+                                  }
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                                  aria-label="Quitar franja horaria"
+                                >
+                                  <IoTrashOutline className="w-4 h-4" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateDaySchedule(dayRow.day, (curr) => ({
+                                ...curr,
+                                ranges: [
+                                  ...curr.ranges,
+                                  {
+                                    id: `r-${dayRow.day.toLowerCase()}-${Date.now()}`,
+                                    open: '14:00',
+                                    close: '20:00',
+                                  },
+                                ],
+                              }))
+                            }
+                            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                          >
+                            <IoAddOutline className="w-3.5 h-3.5" />
+                            <span>Agregar franja</span>
+                          </button>
+                        </div>
                       )}
                     </div>
-                    {!isSuperseded && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          item.revert();
-                          setChangeHistory((prev) => prev.filter((c) => c.id !== item.id));
-                          notifyAction(`Se revirtió: ${item.label}`);
-                        }}
-                        className="text-[13.5px] font-semibold text-[#164e43] underline underline-offset-4 hover:text-[#123e35] shrink-0 cursor-pointer"
-                      >
-                        Volver
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       );
     }
@@ -1536,7 +1911,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               )}
             </div>
 
-            <div className="pt-3 border-t border-slate-100 space-y-2">
+            <div className="pt-3 border-t border-slate-100">
               <button
                 type="button"
                 disabled={isAiFilling}
@@ -1545,13 +1920,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               >
                 <IoSparklesOutline className="w-4 h-4" />
                 <span>{isAiFilling ? 'Generando textos...' : 'Completar textos con IA'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setTemplateDeckOpen(true)}
-                className="w-full py-2.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-700 cursor-pointer"
-              >
-                Explorar temas prearmados
               </button>
             </div>
           </div>
@@ -1609,6 +1977,28 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               </div>
               <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
             </button>
+
+            <div className="px-5 py-4 flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-slate-900">Modo oscuro</p>
+                <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
+                  aplica fondo oscuro en tu tienda
+                </p>
+              </div>
+              <EmeraldSwitch
+                checked={draft.design.colorMode === 'oscuro'}
+                onChange={(checked) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    design: {
+                      ...prev.design,
+                      colorMode: checked ? 'oscuro' : 'claro',
+                    },
+                  }))
+                }
+                label="Modo oscuro"
+              />
+            </div>
           </div>
         </div>
       );
@@ -1644,8 +2034,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        const prevDesk = draft.design.bannerUrl;
-                        const prevMob = draft.design.mobileBannerUrl;
                         setDraft((prev) => ({
                           ...prev,
                           design: {
@@ -1654,16 +2042,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                             mobileBannerUrl: '',
                           },
                         }));
-                        recordChange('coverBanner', 'Portada', 'Con imagen', 'Sin imagen', () => {
-                          setDraft((prev) => ({
-                            ...prev,
-                            design: {
-                              ...prev.design,
-                              bannerUrl: prevDesk,
-                              mobileBannerUrl: prevMob,
-                            },
-                          }));
-                        });
                       }}
                       className="absolute top-2 right-2 px-2.5 py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer font-medium"
                     >
@@ -1695,17 +2073,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const prevUrl = headerLogoUrl;
                           setDraft((prev) => ({
                             ...prev,
                             design: { ...prev.design, logoUrl: '' },
                           }));
-                          recordChange('logo', 'Logo', 'Con logo', 'Sin logo', () => {
-                            setDraft((prev) => ({
-                              ...prev,
-                              design: { ...prev.design, logoUrl: prevUrl },
-                            }));
-                          });
                         }}
                         className="absolute inset-0 bg-black/55 text-white text-[11px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
                       >
@@ -1816,46 +2187,20 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </div>
             <EmeraldSwitch
               checked={draft.marketplaceEnabled}
-              onChange={(v) => {
-                const oldVal = draft.marketplaceEnabled;
-                setDraft((prev) => ({ ...prev, marketplaceEnabled: v }));
-                recordChange(
-                  'marketplaceEnabled',
-                  'Tienda en el marketplace',
-                  oldVal ? 'Sí' : 'No',
-                  v ? 'Sí' : 'No',
-                  () => setDraft((prev) => ({ ...prev, marketplaceEnabled: oldVal }))
-                );
-              }}
+              onChange={(v) => setDraft((prev) => ({ ...prev, marketplaceEnabled: v }))}
               label="Tienda en el marketplace"
             />
           </div>
 
           <button
             type="button"
-            onClick={() => setDrill('aj-dominio')}
+            onClick={() => setDrill('aj-horarios')}
             className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
           >
             <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-slate-900">Dominio propio</p>
+              <p className="text-[15px] font-semibold text-slate-900">Horario de atención</p>
               <p className="text-[13px] text-slate-500 truncate mt-0.5">
-                {draft.customDomain || 'tu dirección en internet'}
-              </p>
-            </div>
-            <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDrill('aj-cambios')}
-            className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-          >
-            <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-slate-900">Lo que cambió</p>
-              <p className="text-[13px] text-slate-500 truncate mt-0.5">
-                {changeHistory.length > 0
-                  ? `${changeHistory.length} cambio(s) en esta sesión`
-                  : 'cada cambio vuelve solo'}
+                {draftHasBusinessHours ? 'Horarios configurados' : 'Abierto las 24 horas'}
               </p>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
@@ -1869,7 +2214,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-slate-900">Textos guardados</p>
               <p className="text-[13px] text-slate-500 truncate mt-0.5">
-                aviso, orden, IA y temas
+                aviso, orden e IA
               </p>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
@@ -1911,15 +2256,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   bannerUrl: url,
                 },
               }));
-              recordChange('coverBanner', 'Portada', prevDesk ? 'Anterior' : 'Sin imagen', 'Nueva portada', () => {
-                setDraft((prev) => ({
-                  ...prev,
-                  design: {
-                    ...prev.design,
-                    bannerUrl: prevDesk,
-                  },
-                }));
-              });
             });
           }
           e.target.value = '';
@@ -1936,9 +2272,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             const prevUrl = draft.design.logoUrl;
             handleUploadAsset(file, 'logo', prevUrl, (url) => {
               setDraft((prev) => ({ ...prev, design: { ...prev.design, logoUrl: url } }));
-              recordChange('logo', 'Logo', prevUrl ? 'Anterior' : 'Sin logo', 'Nuevo logo', () => {
-                setDraft((prev) => ({ ...prev, design: { ...prev.design, logoUrl: prevUrl } }));
-              });
             });
           }
           e.target.value = '';
@@ -2088,7 +2421,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     title="Recargar vista previa"
                     className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
                   >
-                    <IoRefreshOutline className={`w-3.5 h-3.5 ${isPreviewLoading ? 'animate-spin' : ''}`} />
+                    <IoRefreshOutline className="w-3.5 h-3.5" />
                   </button>
                   <a
                     href={livePreviewUrl}
@@ -2102,22 +2435,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   </a>
                 </div>
               </div>
-              <div className="relative h-[calc(100dvh-230px)] min-h-[540px] w-full bg-white">
-                {isPreviewLoading && (
-                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/85 pointer-events-none">
-                    <div className="w-7 h-7 rounded-full border-3 border-[#164e43]/20 border-t-[#164e43] animate-spin" />
-                    <span className="text-[12px] font-medium text-slate-500">
-                      Cargando {publishedDomainUrl}...
-                    </span>
-                  </div>
-                )}
+              <div className="relative h-[calc(100dvh-230px)] min-h-[540px] w-full bg-white overflow-hidden">
                 <iframe
-                  key={`mobile-${livePreviewUrl}-${previewRefreshKey}`}
+                  key={`mobile-${previewRefreshKey}-${publishedSlug}`}
                   src={livePreviewUrl}
-                  title={`Vista previa web de ${publishedDomainUrl} (Celular)`}
-                  onLoad={() => setIsPreviewLoading(false)}
-                  className="w-full h-full border-0 bg-white block"
-                  loading="eager"
+                  title={`Vista móvil de ${publishedDomainUrl}`}
+                  className="w-full h-full border-0 bg-white"
+                  loading="lazy"
                 />
               </div>
             </div>
@@ -2136,7 +2460,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     title="Recargar vista previa"
                     className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
                   >
-                    <IoRefreshOutline className={`w-3.5 h-3.5 ${isPreviewLoading ? 'animate-spin' : ''}`} />
+                    <IoRefreshOutline className="w-3.5 h-3.5" />
                   </button>
                   <a
                     href={livePreviewUrl}
@@ -2150,22 +2474,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   </a>
                 </div>
               </div>
-              <div className="relative h-[calc(100dvh-230px)] min-h-[560px] w-full bg-white">
-                {isPreviewLoading && (
-                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/85 pointer-events-none">
-                    <div className="w-7 h-7 rounded-full border-3 border-[#164e43]/20 border-t-[#164e43] animate-spin" />
-                    <span className="text-[12px] font-medium text-slate-500">
-                      Cargando {publishedDomainUrl}...
-                    </span>
-                  </div>
-                )}
+              <div className="relative h-[calc(100dvh-230px)] min-h-[560px] w-full bg-white overflow-hidden">
                 <iframe
-                  key={`desktop-${livePreviewUrl}-${previewRefreshKey}`}
+                  key={`desktop-${previewRefreshKey}-${publishedSlug}`}
                   src={livePreviewUrl}
-                  title={`Vista previa web de ${publishedDomainUrl} (Computador)`}
-                  onLoad={() => setIsPreviewLoading(false)}
-                  className="w-full h-full border-0 bg-white block"
-                  loading="eager"
+                  title={`Vista escritorio de ${publishedDomainUrl}`}
+                  className="w-full h-full border-0 bg-white"
+                  loading="lazy"
                 />
               </div>
             </div>
@@ -2209,21 +2524,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         </header>
 
         <div className="flex-1 relative overflow-hidden bg-[#f8fafc]">
-          {isPreviewLoading && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/85 pointer-events-none">
-              <div className="w-7 h-7 rounded-full border-3 border-[#164e43]/20 border-t-[#164e43] animate-spin" />
-              <span className="text-[12px] font-medium text-slate-500">
-                Cargando {publishedDomainUrl}...
-              </span>
-            </div>
-          )}
           <iframe
-            key={`studio-mobile-${livePreviewUrl}-${previewRefreshKey}`}
+            key={`studio-mobile-${previewRefreshKey}-${publishedSlug}`}
             src={livePreviewUrl}
-            title={`Vista previa web de ${publishedDomainUrl}`}
-            onLoad={() => setIsPreviewLoading(false)}
-            className="w-full h-full border-0 bg-white block"
-            loading="eager"
+            title={`Vista previa móvil de ${publishedDomainUrl}`}
+            className="w-full h-full border-0 bg-white"
+            loading="lazy"
           />
         </div>
 
@@ -2291,22 +2597,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           </button>
         </nav>
       </div>
-
-      {/* ===================================================================
-          THEME DECK MODAL
-          =================================================================== */}
-      <TemplateDeckModal
-        open={templateDeckOpen}
-        onClose={() => setTemplateDeckOpen(false)}
-        settings={settings}
-        products={products}
-        config={draft}
-        categoriesFull={resolvedCategoriesFull}
-        dbContext={liveDbContext}
-        onApplyTemplate={handleApplyTemplate}
-        onSaveCustomTemplate={(name, desc) => handleSaveCustomTemplate(name, desc)}
-        onDeleteCustomTemplate={handleDeleteCustomTemplate}
-      />
     </div>
   );
 };

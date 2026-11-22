@@ -353,32 +353,6 @@ export interface MiWebBlock {
   props?: MiWebBlockProps;
 }
 
-export interface MiWebTemplate {
-  id: string;
-  name: string;
-  description: string;
-  category?:
-    | 'Clásico'
-    | 'Visual y Galería'
-    | 'Multi-sección'
-    | 'Ofertas y Promos'
-    | 'Oscuro'
-    | 'Catálogo Rápido'
-    | 'Personalizada';
-  tagline?: string;
-  accentColor?: string;
-  surfaceTone?: 'light' | 'dark' | 'warm' | 'slate';
-  structureSummary?: string[];
-  isBuiltIn?: boolean;
-  createdAt?: string;
-  configSnapshot: {
-    blocks: MiWebBlock[];
-    design?: Partial<MiWebConfig['design']>;
-    display?: Partial<MiWebConfig['display']>;
-    storefrontFields?: Partial<MiWebStorefrontFields>;
-  };
-}
-
 export interface MiWebStorefrontFields {
   showStatusBadge: boolean;
   showDescription: boolean;
@@ -433,7 +407,20 @@ export interface MiWebLiveDbContext {
     hasWhatsapp: boolean;
     hasInstagram: boolean;
     hasTiktok: boolean;
+    hasFacebook: boolean;
+    hasTwitter: boolean;
   };
+}
+
+export interface MiWebAdditionalCheckoutField {
+  id: string;
+  label: string;
+  type: 'text' | 'textarea' | 'select';
+  placeholder?: string;
+  options?: string[];
+  required: boolean;
+  isActive: boolean;
+  systemKey?: string;
 }
 
 export interface MiWebConfig {
@@ -460,13 +447,14 @@ export interface MiWebConfig {
     whatsapp: boolean;
     instagram: boolean;
     tiktok: boolean;
+    facebook: boolean;
+    twitter: boolean;
   };
   checkout: {
-    enabled: boolean;
-    coordinatePayment: boolean;
     askDeliveryInStore: boolean;
     minShippingOrderEnabled: boolean;
     minShippingAmount: number | null;
+    additionalFields?: MiWebAdditionalCheckoutField[];
   };
   display: {
     productSort: MiWebProductSort;
@@ -480,10 +468,7 @@ export interface MiWebConfig {
     layoutBlock?: LayoutBlock;
   };
   blocks?: MiWebBlock[];
-  savedTemplates?: MiWebTemplate[];
-  activeTemplateId?: string;
   storefrontFields?: MiWebStorefrontFields;
-  customDomain: string;
   marketplaceEnabled: boolean;
 }
 

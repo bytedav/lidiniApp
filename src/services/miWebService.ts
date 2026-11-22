@@ -1,4 +1,4 @@
-import { MiWebConfig, MiWebLiveDbContext, StoreCategoryItem } from '../types';
+import { DaySchedule, MiWebConfig, MiWebLiveDbContext, StoreCategoryItem } from '../types';
 import { fetchWithAuthRetry } from './storeService';
 
 export interface PublishMiWebPayload {
@@ -11,6 +11,11 @@ export interface PublishMiWebPayload {
     country?: string;
     instagramUser?: string;
     tiktokUser?: string;
+    facebookPage?: string;
+    twitterUser?: string;
+    hasBusinessHours?: boolean;
+    businessHoursTimezone?: string;
+    businessHoursSchedule?: DaySchedule[];
     primaryColor?: string;
     isDarkMode?: boolean;
     hideDecimals?: boolean;

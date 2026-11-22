@@ -32,8 +32,7 @@ export type MiWebDrill =
   | 'aj-entregas'
   | 'aj-pago'
   | 'aj-canales'
-  | 'aj-dominio'
-  | 'aj-cambios'
+  | 'aj-horarios'
   | 'aj-textos';
 
 export type AdminTabId =
@@ -181,8 +180,7 @@ const MI_WEB_DRILL_TO_SEGMENTS: Record<MiWebDrill, [MiWebRail, string]> = {
   'aj-entregas': ['ajustes', 'entregas'],
   'aj-pago': ['ajustes', 'pago'],
   'aj-canales': ['ajustes', 'canales'],
-  'aj-dominio': ['ajustes', 'dominio'],
-  'aj-cambios': ['ajustes', 'cambios'],
+  'aj-horarios': ['ajustes', 'horarios'],
   'aj-textos': ['ajustes', 'textos'],
 };
 
@@ -193,8 +191,7 @@ const MI_WEB_SEGMENTS_TO_DRILL: Record<string, MiWebDrill> = {
   'ajustes/entregas': 'aj-entregas',
   'ajustes/pago': 'aj-pago',
   'ajustes/canales': 'aj-canales',
-  'ajustes/dominio': 'aj-dominio',
-  'ajustes/cambios': 'aj-cambios',
+  'ajustes/horarios': 'aj-horarios',
   'ajustes/textos': 'aj-textos',
 };
 
