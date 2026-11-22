@@ -77,6 +77,13 @@ export type ChatbotRealtimeEvent =
       type: 'tags:updated';
       storeId: string;
       tags: Array<{ id: string; storeId: string; name: string; color: string }>;
+    }
+  | {
+      type: 'conversation:typing';
+      storeId: string;
+      conversationId: string;
+      sender: 'bot';
+      isTyping: boolean;
     };
 
 type Subscriber = {

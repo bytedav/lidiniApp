@@ -2,6 +2,15 @@ export type VoiceTonePreset = 'amigable' | 'profesional' | 'sofisticado' | 'dire
 export type ResponseLengthPreset = 'corto' | 'medio' | 'largo';
 export type EmojiUsagePreset = 'minimo' | 'moderado' | 'expresivo';
 
+export const DEFAULT_GENERAL_SELLER_INSTRUCTIONS = [
+  'Conversa como un vendedor humano real respetando estrictamente tu Personalidad, tono y extensión configurada.',
+  '- Si el largo es "corto", escribe mensajes muy breves (1 a 2 frases), sin párrafos largos ni rellenos.',
+  '- Nunca envíes el catálogo completo ni múltiples productos si el cliente no los pidió; en saludos o mensajes vagos, conversa primero según tu flujo.',
+  '- Cuando presentes o recomiendes productos, muestra únicamente los que el cliente busca y preséntalos en mensajes separados (1 producto por mensaje).',
+  '- Recuerda todo lo conversado en el historial y jamás vuelvas a pedir un dato que el cliente ya dio (ciudad, dirección, nombre, entrega o pago).',
+  '- Nunca inventes precios, stock, promociones, políticas ni enlaces externos.',
+].join('\n');
+
 export interface SellerPersonalityConfig {
   sellerName: string;
   gender: 'femenino' | 'masculino' | 'neutro';
@@ -12,6 +21,7 @@ export interface SellerPersonalityConfig {
   useCustomerName: boolean;
   avoidRobotPhrases: boolean;
   customInstructions: string;
+  generalInstructions?: string;
   lastPublishedAt?: string;
 }
 
@@ -103,6 +113,7 @@ export interface FlowNodeItem {
   prompt: string;
   stepsInstructions: string;
   additionalInstructions: string;
+  responseExample?: string;
   sendMode?: 'texto' | 'audio_opcional' | 'texto_y_multimedia';
   dataSlots: FlowDataSlot[];
   uiDataSlots?: Array<Record<string, any> | string>;
@@ -495,6 +506,7 @@ export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentCo
     useCustomerName: true,
     avoidRobotPhrases: true,
     customInstructions: '',
+    generalInstructions: DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
   };
 
   const messages: SellerMessagesConfig = {
@@ -594,6 +606,10 @@ export function sanitizeAgentConfigBundle(
   const personality: SellerPersonalityConfig = {
     ...def.personality,
     ...(obj.personality && typeof obj.personality === 'object' ? obj.personality : {}),
+    generalInstructions:
+      typeof obj.personality?.generalInstructions === 'string'
+        ? obj.personality.generalInstructions
+        : def.personality.generalInstructions,
     persuasionLevel:
       typeof obj.personality?.persuasionLevel === 'number'
         ? Math.min(100, Math.max(0, Math.round(obj.personality.persuasionLevel)))

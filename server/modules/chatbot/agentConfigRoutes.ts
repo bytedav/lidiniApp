@@ -269,11 +269,25 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       }
 
       let replyText = turn.replyText;
+      let replyMessages = turn.replyMessages ? [...turn.replyMessages] : replyText.trim() ? [replyText.trim()] : [];
+      let outboundMessages = turn.outboundMessages ? [...turn.outboundMessages] : [];
       if (turn.createOrderPayload) {
         const fakeCode = generateOrderCode(ctx.businessName);
         const aiIntro = replyText?.trim();
         const simSuffix = `📋 *(Simulación — pedido de ejemplo #${fakeCode} por ${ctx.currencySymbol}${turn.createOrderPayload.amount})*`;
         replyText = aiIntro ? `${aiIntro}\n\n${simSuffix}` : simSuffix;
+        replyMessages = [replyText];
+        if (outboundMessages.length > 0) {
+          const lastIdx = outboundMessages.length - 1;
+          outboundMessages[lastIdx] = {
+            ...outboundMessages[lastIdx],
+            text: outboundMessages[lastIdx].text
+              ? `${outboundMessages[lastIdx].text}\n\n${simSuffix}`
+              : simSuffix,
+          };
+        } else {
+          outboundMessages = [{ text: replyText }];
+        }
       } else if (!replyText.trim() && turn.escalateToPersonal) {
         const rawTransfer = snapshot.messages.transferMessage?.trim();
         replyText = rawTransfer
@@ -284,6 +298,8 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
               useCustomerName: snapshot.personality?.useCustomerName,
             })
           : '(La conversación se derivaría a un asesor humano en tu bandeja).';
+        replyMessages = [replyText];
+        outboundMessages = [{ text: replyText }];
       }
 
       const activeFlowNodes = (snapshot.flows?.nodes || []).filter(
@@ -292,6 +308,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       const fallbackNode = activeFlowNodes[0];
 
       const hasOutboundMedia = Boolean(turn.outboundMedia && turn.outboundMedia.length > 0);
+      const hasOutboundMessages = outboundMessages.length > 0;
       return res.json({
         success: true,
         mode,
@@ -299,10 +316,13 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
         sellerActive: sellerCfg.sellerActive,
         channelWhatsappEnabled: sellerCfg.channels.whatsapp,
         replyText,
+        replyMessages,
+        outboundMessages,
         mediaAttachments: turn.outboundMedia || [],
         skippedAsPersonal:
           !replyText.trim() &&
           !hasOutboundMedia &&
+          !hasOutboundMessages &&
           !turn.createOrderPayload &&
           !turn.escalateToPersonal,
         nextState: turn.nextState,

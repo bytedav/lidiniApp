@@ -454,6 +454,7 @@ export interface DebouncedIncomingItem {
 
 export interface PendingDebounceBucket {
   storeId: string;
+  conversationId?: string;
   customerPhone: string;
   realPhone?: string | null;
   baseUrl?: string;
@@ -647,6 +648,15 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
           bucket.timer = null;
         }
         pendingDebounceByKey.delete(bucketKey);
+        if (bucket.conversationId) {
+          publishStoreEvent({
+            type: 'conversation:typing',
+            storeId: bucket.storeId,
+            conversationId: bucket.conversationId,
+            sender: 'bot',
+            isTyping: false,
+          });
+        }
       }
     }
   }
@@ -664,6 +674,15 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
           bucket.timer = null;
         }
         pendingDebounceByKey.delete(bucketKey);
+        if (bucket.conversationId) {
+          publishStoreEvent({
+            type: 'conversation:typing',
+            storeId: bucket.storeId,
+            conversationId: bucket.conversationId,
+            sender: 'bot',
+            isTyping: false,
+          });
+        }
       }
     }
   }
@@ -1218,6 +1237,15 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
           bucket.timer = null;
         }
         pendingDebounceByKey.delete(bucketKey);
+        if (bucket.conversationId) {
+          publishStoreEvent({
+            type: 'conversation:typing',
+            storeId: bucket.storeId,
+            conversationId: bucket.conversationId,
+            sender: 'bot',
+            isTyping: false,
+          });
+        }
       }
     }
   }

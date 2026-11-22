@@ -365,6 +365,13 @@ export type ChatbotRealtimeEvent =
       type: 'tags:updated';
       storeId: string;
       tags: ChatbotTagDTO[];
+    }
+  | {
+      type: 'conversation:typing';
+      storeId: string;
+      conversationId: string;
+      sender: 'bot';
+      isTyping: boolean;
     };
 
 export function subscribeChatbotEvents(params: {
@@ -733,6 +740,11 @@ export interface OutboundMediaAttachmentDTO {
   source?: string;
 }
 
+export interface OutboundTurnMessageDTO {
+  text?: string;
+  media?: OutboundMediaAttachmentDTO;
+}
+
 export interface ChatbotSimulationResponse {
   success: boolean;
   code?: string;
@@ -742,6 +754,8 @@ export interface ChatbotSimulationResponse {
   channelWhatsappEnabled?: boolean;
   pausedBlocked?: boolean;
   replyText?: string;
+  replyMessages?: string[];
+  outboundMessages?: OutboundTurnMessageDTO[];
   mediaAttachments?: OutboundMediaAttachmentDTO[];
   skippedAsPersonal?: boolean;
   nextState?: any;

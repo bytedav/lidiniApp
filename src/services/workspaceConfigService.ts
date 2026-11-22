@@ -10,6 +10,15 @@ export type VoiceTonePreset = 'amigable' | 'profesional' | 'sofisticado' | 'dire
 export type ResponseLengthPreset = 'corto' | 'medio' | 'largo';
 export type EmojiUsagePreset = 'moderado' | 'minimo' | 'expresivo';
 
+export const DEFAULT_GENERAL_SELLER_INSTRUCTIONS = [
+  'Conversa como un vendedor humano real respetando estrictamente tu Personalidad, tono y extensión configurada.',
+  '- Si el largo es "corto", escribe mensajes muy breves (1 a 2 frases), sin párrafos largos ni rellenos.',
+  '- Nunca envíes el catálogo completo ni múltiples productos si el cliente no los pidió; en saludos o mensajes vagos, conversa primero según tu flujo.',
+  '- Cuando presentes o recomiendes productos, muestra únicamente los que el cliente busca y preséntalos en mensajes separados (1 producto por mensaje).',
+  '- Recuerda todo lo conversado en el historial y jamás vuelvas a pedir un dato que el cliente ya dio (ciudad, dirección, nombre, entrega o pago).',
+  '- Nunca inventes precios, stock, promociones, políticas ni enlaces externos.',
+].join('\n');
+
 export interface SellerPersonalityConfig {
   sellerName: string;
   gender: 'Femenino' | 'Masculino' | 'Neutro';
@@ -20,6 +29,7 @@ export interface SellerPersonalityConfig {
   useCustomerName: boolean;
   avoidRobotPhrases: boolean;
   customInstructions: string;
+  generalInstructions?: string;
   lastPublishedAt?: string;
 }
 
@@ -147,6 +157,7 @@ export interface FlowNodeItem {
   prompt: string;
   stepsInstructions?: string;
   additionalInstructions?: string;
+  responseExample?: string;
   active: boolean;
   x: number;
   y: number;
@@ -764,6 +775,7 @@ export function buildDefaultWorkspaceConfig(
       useCustomerName: true,
       avoidRobotPhrases: true,
       customInstructions: '',
+      generalInstructions: DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
       lastPublishedAt: undefined,
     },
     messages: {
@@ -1380,6 +1392,10 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
       useCustomerName: ws.personality.useCustomerName,
       avoidRobotPhrases: ws.personality.avoidRobotPhrases,
       customInstructions: ws.personality.customInstructions,
+      generalInstructions:
+        typeof ws.personality.generalInstructions === 'string'
+          ? ws.personality.generalInstructions
+          : DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
       lastPublishedAt: ws.personality.lastPublishedAt,
     },
     messages: {
@@ -1647,6 +1663,7 @@ export function hydrateWorkspaceConfigFromServer(
           prompt: String(n.prompt || ''),
           stepsInstructions: n.stepsInstructions ? String(n.stepsInstructions) : '',
           additionalInstructions: n.additionalInstructions ? String(n.additionalInstructions) : '',
+          ...(typeof n.responseExample === 'string' && n.responseExample ? { responseExample: n.responseExample } : {}),
           active: n.active !== undefined ? Boolean(n.active) : n.isActive !== undefined ? Boolean(n.isActive) : true,
           x: typeof n.x === 'number' ? n.x : typeof n.position?.x === 'number' ? n.position.x : 260,
           y: typeof n.y === 'number' ? n.y : typeof n.position?.y === 'number' ? n.position.y : 160 + idx * 140,
@@ -1773,6 +1790,10 @@ export function hydrateWorkspaceConfigFromServer(
       typeof bPers.avoidRobotPhrases === 'boolean' ? bPers.avoidRobotPhrases : current.personality.avoidRobotPhrases,
     customInstructions:
       typeof bPers.customInstructions === 'string' ? bPers.customInstructions : current.personality.customInstructions,
+    generalInstructions:
+      typeof bPers.generalInstructions === 'string'
+        ? bPers.generalInstructions
+        : current.personality.generalInstructions ?? DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
     lastPublishedAt: bPers.lastPublishedAt || current.personality.lastPublishedAt,
   };
 

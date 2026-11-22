@@ -19,6 +19,7 @@ import { ConfiguracionSubTab, Product, StoreSettings } from '../../types';
 import {
   DEFAULT_FLOW_EDGES,
   DEFAULT_FLOW_NODES,
+  DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
   FlowCanvasMode,
   FlowEdgeItem,
   FlowNodeItem,
@@ -39,6 +40,7 @@ import {
 import {
   AgentConversationState,
   FlowCopilotOperation,
+  OutboundMediaAttachmentDTO,
   createCopilotSessionApi,
   fetchCopilotSessionsApi,
   flowsCopilotApi,
@@ -48,6 +50,7 @@ import {
 } from '../../services/chatbotService';
 import { SellerPageHeader, SaveSyncStatus } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
+import { TypingDotsBubble } from '../../components/TypingDotsBubble';
 import {
   CustomDashedConnectionLine,
   FLOW_EDGE_TYPES,
@@ -132,6 +135,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [toneInfoOpen, setToneInfoOpen] = useState(false);
   const [previewReply, setPreviewReply] = useState<string | null>(null);
+  const [previewBubbles, setPreviewBubbles] = useState<string[]>([]);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isTestingPreview, setIsTestingPreview] = useState(false);
 
@@ -478,6 +482,33 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
           </div>
 
           <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="block text-[12.5px] font-medium text-slate-700">
+                Reglas generales de conversación
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  patchConfig({ generalInstructions: DEFAULT_GENERAL_SELLER_INSTRUCTIONS })
+                }
+                className="text-[11.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+              >
+                Restaurar predeterminadas
+              </button>
+            </div>
+            <p className="text-[12px] text-slate-500 mb-2">
+              Indicaciones globales para toda conversación (cómo presentar productos, no repetir preguntas ni enviar todo el catálogo de golpe). Puedes editarlas libremente o borrarlas.
+            </p>
+            <textarea
+              rows={5}
+              value={config.generalInstructions ?? DEFAULT_GENERAL_SELLER_INSTRUCTIONS}
+              onChange={(e) => patchConfig({ generalInstructions: e.target.value })}
+              placeholder="Ej: Habla natural, no envíes todo el catálogo si el cliente no lo pidió, muestra un producto por mensaje y no vuelvas a preguntar datos que ya dio."
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 resize-y"
+            />
+          </div>
+
+          <div>
             <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
               Indicaciones adicionales del estilo de habla (opcional)
             </label>
@@ -492,12 +523,23 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
 
           {/* Real AI Tone Preview */}
           <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1 min-w-0">
+            <div className="space-y-1.5 min-w-0 flex-1">
               <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#164e43]">
                 Prueba con IA real ({config.sellerName || 'Maya'} · {config.tone})
               </p>
               {previewError ? (
                 <p className="text-[12.5px] text-red-700 leading-relaxed">{previewError}</p>
+              ) : previewBubbles.length > 0 ? (
+                <div className="space-y-1.5">
+                  {previewBubbles.map((bubble, bIdx) => (
+                    <div
+                      key={bIdx}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-700 leading-relaxed whitespace-pre-line"
+                    >
+                      {bubble}
+                    </div>
+                  ))}
+                </div>
               ) : previewReply ? (
                 <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
                   {previewReply}
@@ -532,9 +574,17 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                     settings.username,
                     settings.id
                   );
-                  if (res.success && res.replyText) {
-                    setPreviewReply(res.replyText);
+                  if (res.success && (res.replyMessages?.length || res.replyText)) {
+                    setPreviewBubbles(
+                      res.replyMessages && res.replyMessages.length > 0
+                        ? res.replyMessages
+                        : res.replyText
+                          ? [res.replyText]
+                          : []
+                    );
+                    setPreviewReply(res.replyText || null);
                   } else {
+                    setPreviewBubbles([]);
                     setPreviewReply(null);
                     setPreviewError(
                       res.error || 'No se pudo obtener respuesta de la IA en este momento.'
@@ -1629,6 +1679,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       stepTitle?: string;
       sources?: string[];
       suggestedProducts?: Product[];
+      mediaAttachments?: OutboundMediaAttachmentDTO[];
     }>
   >(() =>
     initialGreetingMsg
@@ -2157,6 +2208,41 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       if (nextNodeId) setHighlightedNodeId(nextNodeId);
       if (nextStepTitle) setActiveFlowLabel(nextStepTitle);
 
+      const baseTs = Date.now();
+      if (apiRes.outboundMessages && apiRes.outboundMessages.length > 0) {
+        const total = apiRes.outboundMessages.length;
+        const nextBubbles = apiRes.outboundMessages.map((om, idx) => ({
+          id: `b-${baseTs}-${idx + 1}`,
+          sender: 'bot' as const,
+          text: (om.text || '').trim() || om.media?.title || '',
+          time: timeStr,
+          stepTitle: idx === total - 1 ? nextStepTitle : undefined,
+          sources: idx === total - 1 ? apiRes.matchedSources : undefined,
+          ...(om.media ? { mediaAttachments: [om.media] } : {}),
+        }));
+        setSimMessages((prev) => [...prev, ...nextBubbles]);
+        setIsSimTyping(false);
+        return;
+      }
+
+      if (apiRes.replyMessages && apiRes.replyMessages.length > 0) {
+        const total = apiRes.replyMessages.length;
+        const nextBubbles = apiRes.replyMessages.map((msgText, idx) => ({
+          id: `b-${baseTs}-${idx + 1}`,
+          sender: 'bot' as const,
+          text: msgText,
+          time: timeStr,
+          stepTitle: idx === total - 1 ? nextStepTitle : undefined,
+          sources: idx === total - 1 ? apiRes.matchedSources : undefined,
+          ...(idx === total - 1 && apiRes.mediaAttachments?.length
+            ? { mediaAttachments: apiRes.mediaAttachments }
+            : {}),
+        }));
+        setSimMessages((prev) => [...prev, ...nextBubbles]);
+        setIsSimTyping(false);
+        return;
+      }
+
       const botText = apiRes.replyText?.trim()
         ? apiRes.replyText
         : apiRes.skippedAsPersonal
@@ -2166,13 +2252,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       setSimMessages((prev) => [
         ...prev,
         {
-          id: `b-${Date.now() + 1}`,
+          id: `b-${baseTs + 1}`,
           sender: 'bot',
           text: botText,
           time: timeStr,
           stepTitle: apiRes.skippedAsPersonal ? 'Filtro anti-spam' : nextStepTitle,
           sources: apiRes.matchedSources,
           suggestedProducts: findMatchedProductsInText(botText),
+          ...(apiRes.mediaAttachments?.length
+            ? { mediaAttachments: apiRes.mediaAttachments }
+            : {}),
         },
       ]);
       setIsSimTyping(false);
@@ -3096,11 +3185,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               ))}
               {isCopilotTyping && (
                 <div className="flex justify-start">
-                  <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.15s]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.3s]" />
-                  </div>
+                  <TypingDotsBubble variant="pill" ariaLabel="Maya está escribiendo" />
                 </div>
               )}
               <div ref={copilotEndRef} />
@@ -3346,6 +3431,81 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   >
                     <p className="leading-snug">{msg.text}</p>
                     {msg.sender === 'bot' &&
+                      msg.mediaAttachments &&
+                      msg.mediaAttachments.length > 0 && (
+                        <div className="mt-2 space-y-1.5">
+                          {msg.mediaAttachments.map((media, mIdx) => {
+                            if (media.type === 'image') {
+                              return (
+                                <a
+                                  key={`${media.url}-${mIdx}`}
+                                  href={media.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="block rounded-xl overflow-hidden border border-slate-200 bg-slate-50"
+                                >
+                                  <img
+                                    src={media.url}
+                                    alt={media.title}
+                                    className="w-full max-h-44 object-cover"
+                                  />
+                                  <div className="px-2.5 py-1 text-[11px] font-medium text-slate-700 truncate">
+                                    {media.title}
+                                  </div>
+                                </a>
+                              );
+                            }
+                            if (media.type === 'audio') {
+                              return (
+                                <div
+                                  key={`${media.url}-${mIdx}`}
+                                  className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2 space-y-1.5"
+                                >
+                                  <div className="text-[11px] font-semibold text-[#164e43] truncate">
+                                    {media.title || 'Audio'}
+                                  </div>
+                                  <audio controls src={media.url} className="w-full h-8" />
+                                </div>
+                              );
+                            }
+                            if (media.type === 'video') {
+                              return (
+                                <div
+                                  key={`${media.url}-${mIdx}`}
+                                  className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50"
+                                >
+                                  <video
+                                    controls
+                                    src={media.url}
+                                    className="w-full max-h-44 bg-black"
+                                  />
+                                  <div className="px-2.5 py-1 text-[11px] font-medium text-slate-700 truncate">
+                                    {media.title || 'Video'}
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return (
+                              <a
+                                key={`${media.url}-${mIdx}`}
+                                href={media.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-[11.5px] font-semibold text-[#164e43] hover:bg-emerald-50 transition-colors"
+                              >
+                                <span className="truncate">
+                                  {media.type === 'pdf' ? '📄 ' : '🔗 '}
+                                  {media.title}
+                                </span>
+                                <span className="text-[10px] uppercase tracking-wide shrink-0 opacity-75">
+                                  {media.type === 'pdf' ? 'PDF' : 'Abrir'}
+                                </span>
+                              </a>
+                            );
+                          })}
+                        </div>
+                      )}
+                    {msg.sender === 'bot' &&
                       msg.suggestedProducts &&
                       msg.suggestedProducts.length > 0 && (
                         <div className="mt-2.5 rounded-2xl border border-slate-200/80 bg-white p-2.5 space-y-2">
@@ -3405,11 +3565,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               ))}
               {isSimTyping && (
                 <div className="flex justify-start">
-                  <div className="px-4 py-2.5 rounded-2xl bg-white border border-slate-200/80 shadow-2xs flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.15s]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.3s]" />
-                  </div>
+                  <TypingDotsBubble variant="pill" ariaLabel="El vendedor está escribiendo" />
                 </div>
               )}
               <div ref={chatEndRef} />

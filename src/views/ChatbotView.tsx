@@ -35,6 +35,7 @@ import { Order, Product, StoreCustomer, StoreSettings } from '../types';
 import { notifyAction } from '../components/ActionToast';
 import { AnchoredPopover } from '../components/AnchoredPopover';
 import { ChatbotSplitSkeleton, Skeleton } from '../components/Skeleton';
+import { TypingDotsBubble } from '../components/TypingDotsBubble';
 import { useLiveSync } from '../hooks/useLiveSync';
 import {
   analyzeConversationApi,
@@ -633,6 +634,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [selectedConvId, setSelectedConvId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState('');
   const [sseConnected, setSseConnected] = useState(false);
+  const [typingByConvId, setTypingByConvId] = useState<Record<string, number>>({});
 
   const [qrImageUrl, setQrImageUrl] = useState<string>('');
   const [connectingNow, setConnectingNow] = useState(false);
@@ -898,13 +900,37 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   // Global click-outside dismissal handled by AnchoredPopover for inline composer / header / row popovers
 
+  // Clear stale typing indicators if SSE drops or after safety TTL
+  useEffect(() => {
+    const keys = Object.keys(typingByConvId);
+    if (keys.length === 0) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setTypingByConvId((prev) => {
+        let changed = false;
+        const next: Record<string, number> = {};
+        for (const [k, exp] of Object.entries(prev)) {
+          if (exp > now) next[k] = exp;
+          else changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [typingByConvId]);
+
   // Real-time Server-Sent Events stream for instant incoming/outgoing messages (<10ms)
   useEffect(() => {
     if (!storeId && !storeSlug) return;
     return subscribeChatbotEvents({
       storeSlug,
       storeId,
-      onConnectionChange: setSseConnected,
+      onConnectionChange: (connected) => {
+        setSseConnected(connected);
+        if (!connected) {
+          setTypingByConvId({});
+        }
+      },
       onEvent: (event: ChatbotRealtimeEvent) => {
         if (event.type === 'message:created') {
           const isCurrentlyViewing = selectedConvIdRef.current === event.conversationId;
@@ -939,6 +965,24 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           );
         } else if (event.type === 'conversation:updated') {
           applyConversationPatch(event.conversationId, event.patch);
+          if (event.patch.mode === 'PERSONAL' || event.patch.completed) {
+            setTypingByConvId((prev) => {
+              if (!prev[event.conversationId]) return prev;
+              const next = { ...prev };
+              delete next[event.conversationId];
+              return next;
+            });
+          }
+        } else if (event.type === 'conversation:typing') {
+          setTypingByConvId((prev) => {
+            if (event.isTyping) {
+              return { ...prev, [event.conversationId]: Date.now() + 35_000 };
+            }
+            if (!prev[event.conversationId]) return prev;
+            const next = { ...prev };
+            delete next[event.conversationId];
+            return next;
+          });
         } else if (event.type === 'config:updated') {
           statusSyncSeqRef.current += 1;
           if (event.config?.connectionStatus === 'connected') {
@@ -952,6 +996,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           });
           if (typeof event.config?.sellerActive === 'boolean') {
             notifyGlobalSellerActive(event.config.sellerActive);
+            if (!event.config.sellerActive) {
+              setTypingByConvId({});
+            }
           }
         } else if (event.type === 'tags:updated') {
           setStoreTags(event.tags || []);
@@ -1118,6 +1165,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   );
 
   const selectedConvIdCurrent = selectedConversation?.id || null;
+  const isSelectedBotTyping = Boolean(
+    selectedConversation &&
+      !selectedConversation.completed &&
+      selectedConversation.mode === 'IA' &&
+      sellerConfigState.sellerActive &&
+      sellerConfigState.channels.whatsapp &&
+      typingByConvId[selectedConversation.id] &&
+      typingByConvId[selectedConversation.id] > Date.now()
+  );
   const selectedMsgCount = selectedConversation?.messages.length || 0;
   const lastConvMessage = selectedMsgCount > 0 ? selectedConversation!.messages[selectedMsgCount - 1] : null;
   const lastConvMessageKey = lastConvMessage ? `${lastConvMessage.id}:${lastConvMessage.createdAt}` : '';
@@ -1173,15 +1229,21 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
 
     const isOwnOutgoing = lastConvMessage?.sender === 'store';
-    if (isOwnOutgoing || isPinnedToBottomRef.current || Date.now() < initialPinUntilRef.current) {
-      isPinnedToBottomRef.current = true;
-      scrollContainerToBottom(isOwnOutgoing || Date.now() >= initialPinUntilRef.current);
+    if (
+      isOwnOutgoing ||
+      isSelectedBotTyping ||
+      isPinnedToBottomRef.current ||
+      Date.now() < initialPinUntilRef.current
+    ) {
+      if (isOwnOutgoing) isPinnedToBottomRef.current = true;
+      scrollContainerToBottom(isOwnOutgoing || isSelectedBotTyping || Date.now() >= initialPinUntilRef.current);
     }
   }, [
     selectedConvIdCurrent,
     selectedMsgCount,
     lastConvMessageKey,
     lastConvMessage?.sender,
+    isSelectedBotTyping,
     scrollContainerToBottom,
   ]);
 
@@ -2509,6 +2571,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 const isSelected = selectedConversation?.id === conv.id;
                 const unreadCount = !conv.completed ? conv.unreadCount || 0 : 0;
                 const isPaused = !conv.completed && conv.mode === 'PERSONAL';
+                const isRowBotTyping = Boolean(
+                  !conv.completed &&
+                    conv.mode === 'IA' &&
+                    sellerConfigState.sellerActive &&
+                    sellerConfigState.channels.whatsapp &&
+                    typingByConvId[conv.id] &&
+                    typingByConvId[conv.id] > Date.now()
+                );
                 const assignedTags = (conv.tagIds || [])
                   .map((tid) => inboxTags.find((t) => t.id === tid))
                   .filter((t): t is InboxTagItem => Boolean(t));
@@ -2553,8 +2623,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         </div>
 
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs text-slate-500 truncate flex-1">
-                            {conv.lastMessagePreview || 'Sin mensajes'}
+                          <span className="text-xs truncate flex-1">
+                            {isRowBotTyping ? (
+                              <span className="text-[#164e43] font-semibold">
+                                Escribiendo...
+                              </span>
+                            ) : (
+                              <span className="text-slate-500">
+                                {conv.lastMessagePreview || 'Sin mensajes'}
+                              </span>
+                            )}
                           </span>
                           <div className="flex items-center gap-1.5 shrink-0">
                             {unreadCount > 0 && (
@@ -2801,13 +2879,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           <span className={isAiActive ? 'text-[#164e43]' : 'text-amber-700'}>
                             {selectedConversation.completed
                               ? 'Completado'
-                              : isGlobalSellerPaused && isChatAiMode
-                                ? 'Pausado globalmente'
-                                : isWhatsappPaused && isChatAiMode
-                                  ? 'WhatsApp pausado'
-                                  : isChatAiMode
-                                    ? 'Vendedor IA activo'
-                                    : 'Vendedor IA pausado'}
+                              : isSelectedBotTyping
+                                ? 'Escribiendo...'
+                                : isGlobalSellerPaused && isChatAiMode
+                                  ? 'Pausado globalmente'
+                                  : isWhatsappPaused && isChatAiMode
+                                    ? 'WhatsApp pausado'
+                                    : isChatAiMode
+                                      ? 'Vendedor IA activo'
+                                      : 'Vendedor IA pausado'}
                           </span>
                         </button>
                       </div>
@@ -2903,7 +2983,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           )}
                         </div>
                         <p className="text-[11.5px] text-slate-400 truncate tabular-nums">
-                          {subtitleHandle}
+                          {isSelectedBotTyping ? (
+                            <span className="text-[#164e43] font-semibold">Escribiendo...</span>
+                          ) : (
+                            subtitleHandle
+                          )}
                         </p>
                       </div>
                     </div>
@@ -3123,6 +3207,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           </React.Fragment>
                         );
                       })}
+                      {isSelectedBotTyping && (
+                        <div className="flex flex-col items-end">
+                          <div className="text-[11px] font-medium text-slate-500 flex items-center gap-1 mb-0.5 px-1">
+                            <span aria-hidden="true">🤖</span>
+                            <span>Bot</span>
+                          </div>
+                          <TypingDotsBubble
+                            variant="pill"
+                            ariaLabel="El vendedor IA está escribiendo"
+                          />
+                        </div>
+                      )}
                       <div ref={messagesEndRef} />
                     </div>
 

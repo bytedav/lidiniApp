@@ -18,6 +18,7 @@ import {
   IoTimeOutline,
 } from './Icons';
 import { notifyAction } from './ActionToast';
+import { TypingDotsBubble } from './TypingDotsBubble';
 import {
   loadWorkspaceConfig,
   MayaAssistantMessage,
@@ -224,6 +225,10 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     let replyText: string;
     let attachmentLabel: string | undefined;
 
+    let sellerBubbles: SimulatorChatMessage[] = [];
+    const baseTs = Date.now();
+    const nowTime = nowHHMM();
+
     if (apiRes.success) {
       if (typeof apiRes.sellerActive === 'boolean' && apiRes.sellerActive !== sellerActive) {
         window.dispatchEvent(
@@ -234,8 +239,50 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
       }
       if (apiRes.nextState) setAgentConvState(apiRes.nextState);
       if (apiRes.pausedBlocked && apiRes.replyText) {
-        replyText = apiRes.replyText;
         attachmentLabel = 'Vendedor pausado';
+        sellerBubbles = [
+          {
+            id: `sim-s-${baseTs}`,
+            sender: 'seller',
+            text: apiRes.replyText,
+            time: nowTime,
+            attachmentLabel,
+          },
+        ];
+      } else if (apiRes.outboundMessages && apiRes.outboundMessages.length > 0) {
+        if (apiRes.activeNodeTitle) {
+          const sourcesText =
+            apiRes.matchedSources && apiRes.matchedSources.length > 0
+              ? ` · ${apiRes.matchedSources.join(', ')}`
+              : '';
+          attachmentLabel = `${apiRes.activeNodeTitle}${sourcesText}`;
+        }
+        sellerBubbles = apiRes.outboundMessages.map((om, idx) => ({
+          id: `sim-s-${baseTs}-${idx}`,
+          sender: 'seller',
+          text: (om.text || '').trim() || om.media?.title || '',
+          time: nowTime,
+          attachmentLabel: idx === apiRes.outboundMessages!.length - 1 ? attachmentLabel : undefined,
+          ...(om.media ? { mediaAttachments: [om.media] } : {}),
+        }));
+      } else if (apiRes.replyMessages && apiRes.replyMessages.length > 0) {
+        if (apiRes.activeNodeTitle) {
+          const sourcesText =
+            apiRes.matchedSources && apiRes.matchedSources.length > 0
+              ? ` · ${apiRes.matchedSources.join(', ')}`
+              : '';
+          attachmentLabel = `${apiRes.activeNodeTitle}${sourcesText}`;
+        }
+        sellerBubbles = apiRes.replyMessages.map((msgText, idx) => ({
+          id: `sim-s-${baseTs}-${idx}`,
+          sender: 'seller',
+          text: msgText,
+          time: nowTime,
+          attachmentLabel: idx === apiRes.replyMessages!.length - 1 ? attachmentLabel : undefined,
+          ...(idx === apiRes.replyMessages!.length - 1 && apiRes.mediaAttachments?.length
+            ? { mediaAttachments: apiRes.mediaAttachments }
+            : {}),
+        }));
       } else if (apiRes.replyText) {
         replyText = apiRes.replyText;
         if (apiRes.activeNodeTitle) {
@@ -245,32 +292,61 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               : '';
           attachmentLabel = `${apiRes.activeNodeTitle}${sourcesText}`;
         }
+        sellerBubbles = [
+          {
+            id: `sim-s-${baseTs}`,
+            sender: 'seller',
+            text: replyText,
+            time: nowTime,
+            attachmentLabel,
+            ...(apiRes.mediaAttachments?.length
+              ? { mediaAttachments: apiRes.mediaAttachments }
+              : {}),
+          },
+        ];
       } else if (apiRes.skippedAsPersonal) {
         replyText = '(Sin respuesta automática: el mensaje parece conversación personal, no de compra.)';
         attachmentLabel = 'Filtro anti-spam';
+        sellerBubbles = [
+          {
+            id: `sim-s-${baseTs}`,
+            sender: 'seller',
+            text: replyText,
+            time: nowTime,
+            attachmentLabel,
+          },
+        ];
       } else {
         replyText = 'No se generó respuesta para este turno.';
+        sellerBubbles = [
+          {
+            id: `sim-s-${baseTs}`,
+            sender: 'seller',
+            text: replyText,
+            time: nowTime,
+            attachmentLabel,
+          },
+        ];
       }
     } else {
       replyText = `⚠️ ${apiRes.error || 'No se pudo obtener respuesta de la IA en este momento.'}`;
       attachmentLabel = 'Error de IA';
       notifyAction(apiRes.error || 'IA no disponible en el servidor', 'info');
+      sellerBubbles = [
+        {
+          id: `sim-s-${baseTs}`,
+          sender: 'seller',
+          text: replyText,
+          time: nowTime,
+          attachmentLabel,
+        },
+      ];
     }
 
-    const sellerMsg: SimulatorChatMessage = {
-      id: `sim-s-${Date.now()}`,
-      sender: 'seller',
-      text: replyText,
-      time: nowHHMM(),
-      attachmentLabel,
-      ...(apiRes.success && apiRes.mediaAttachments?.length
-        ? { mediaAttachments: apiRes.mediaAttachments }
-        : {}),
-    };
     const cur = loadWorkspaceConfig(slug).simulator;
     const afterSessions = cur.testSessions.map((s) =>
       s.id === cur.activeTestSessionId
-        ? { ...s, updatedAt: 'Ahora', messages: [...s.messages, sellerMsg] }
+        ? { ...s, updatedAt: 'Ahora', messages: [...s.messages, ...sellerBubbles] }
         : s
     );
     updateSimulator({ ...cur, testSessions: afterSessions });
@@ -907,11 +983,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                     ))}
                     {isTestTyping && (
                       <div className="flex justify-start">
-                        <div className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200/70 rounded-tl-sm shadow-2xs flex items-center gap-1">
-                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.15s]" />
-                          <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.3s]" />
-                        </div>
+                        <TypingDotsBubble variant="left-tail" ariaLabel="El vendedor está escribiendo" />
                       </div>
                     )}
                   </>
@@ -1128,11 +1200,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
 
                 {isMayaTyping && (
                   <div className="flex justify-start">
-                    <div className="px-3.5 py-2.5 rounded-2xl bg-white border border-slate-200/80 rounded-tl-sm flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce" />
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.15s]" />
-                      <span className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:0.3s]" />
-                    </div>
+                    <TypingDotsBubble variant="left-tail" ariaLabel="Maya está escribiendo" />
                   </div>
                 )}
               </div>

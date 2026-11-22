@@ -2495,6 +2495,49 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
               />
             </div>
 
+            {/* 4b. Ejemplo de respuesta */}
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <div className="flex items-center gap-1.5">
+                  <label className="text-[12.5px] font-semibold text-slate-700">
+                    Ejemplo de respuesta
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenHelpTooltip((v) =>
+                        v === 'ejemplo_respuesta' ? null : 'ejemplo_respuesta'
+                      )
+                    }
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
+                </div>
+                <span className="text-[11px] font-medium text-slate-400">
+                  {(node.responseExample || '').length}/1000
+                </span>
+              </div>
+              {openHelpTooltip === 'ejemplo_respuesta' && (
+                <div className="mb-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11.5px] text-slate-600">
+                  Ejemplo o guía concreta de cómo redactar y estructurar las respuestas en este paso (respetando tu tono y personalidad).
+                </div>
+              )}
+              <textarea
+                rows={3}
+                maxLength={1000}
+                value={node.responseExample || ''}
+                onChange={(e) =>
+                  onUpdateNode(node.id, (n) => ({
+                    ...n,
+                    responseExample: e.target.value,
+                  }))
+                }
+                placeholder={'Ej:\n1. Saluda corto y directo según la personalidad.\n2. Pregunta qué producto busca sin soltar todo el catálogo.'}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/40 text-[12.5px] text-slate-800 leading-relaxed outline-none focus:border-[#164e43] focus:bg-white resize-y"
+              />
+            </div>
+
             {/* 5. Productos (Catalog node) */}
             {catalogMode && (
               <div className="pt-3 border-t border-slate-100 space-y-3">
