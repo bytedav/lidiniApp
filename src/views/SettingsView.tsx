@@ -197,6 +197,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   // guardado estaba en vuelo (en ese caso NO se debe marcar el formulario como "limpio" ni
   // sobrescribir sus campos con la respuesta del servidor).
   const editRevisionRef = useRef(0);
+  const lastSaveDoneAtRef = useRef(0);
   const activeSubTabRef = useRef<string>('');
   activeSubTabRef.current = activeSubTab;
   const noteUserEdit = () => {
@@ -220,6 +221,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     const isSameStore = storeIdentity === lastStoreIdentityRef.current;
     lastStoreIdentityRef.current = storeIdentity;
     if (isSameStore && (dirtyRef.current || savingRef.current !== null)) {
+      return;
+    }
+    // Justo después de guardar, una recarga del servidor puede traer datos todavía incompletos
+    // o anteriores: no se pisa lo que el usuario acaba de configurar.
+    if (isSameStore && Date.now() - lastSaveDoneAtRef.current < 4000) {
       return;
     }
     setBusinessName(settings.businessName || '');
@@ -485,6 +491,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         }
         return true;
       } finally {
+        lastSaveDoneAtRef.current = Date.now();
         savingRef.current = null;
         setSavingButtonId(null);
       }
@@ -501,67 +508,21 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     }
   };
 
-  // Siempre apunta a la versión más reciente de triggerSaveNotification (evita closures viejos en el timer).
-  const triggerSaveRef = useRef(triggerSaveNotification);
-  triggerSaveRef.current = triggerSaveNotification;
-
-  // Auto-guardado suave en Mi negocio, Envíos y plazos y Métodos de pago
-  useEffect(() => {
-    if (
-      activeSubTab !== 'informacion-general' &&
-      activeSubTab !== 'envios-plazos' &&
-      activeSubTab !== 'metodos-pago'
-    ) {
-      return;
-    }
-    if (!hasUnsavedFieldChanges) return;
-
-    if (activeSubTab === 'envios-plazos') {
-      const hasInvalidZoneName = shippingZones.some((z) => !z.name.trim());
-      const hasMissingPickupAddress = shippingZones.some((z) =>
-        z.deliveryTypes.some((d) => d.template === 'recojo_tienda' && !d.pickupAddress?.trim())
-      );
-      if (hasInvalidZoneName || hasMissingPickupAddress) {
-        return;
-      }
-    }
-
-    // Mientras hay un guardado en curso no se programa otro: al terminar (savingButtonId vuelve a
-    // null) este efecto se ejecuta de nuevo y guarda lo que el usuario escribió entretanto.
-    if (savingButtonId !== null) return;
-
-    if (autoSaveTimerRef.current !== null) window.clearTimeout(autoSaveTimerRef.current);
-    autoSaveTimerRef.current = window.setTimeout(() => {
-      void triggerSaveRef.current('auto-save', { silent: true });
-    }, 1200);
-
-    return () => {
-      if (autoSaveTimerRef.current !== null) {
-        window.clearTimeout(autoSaveTimerRef.current);
-        autoSaveTimerRef.current = null;
-      }
-    };
-  }, [
-    activeSubTab,
-    hasUnsavedFieldChanges,
-    savingButtonId,
-    businessName,
-    description,
-    targetAudience,
-    websiteUrl,
-    instagramUser,
-    tiktokUser,
-    facebookPage,
-    shippingZones,
-    minOrder,
-    paymentConfig,
-  ]);
+  // Sin autoguardado: los cambios de Tu negocio, Envíos y plazos y Métodos de pago se guardan
+  // solo al pulsar "Publicar" (o al elegir "Guardar" en el aviso de cambios sin guardar).
 
   const handlePublishSellerSection = async () => {
     if (activeSubTab === 'envios-plazos') {
       const invalidZone = shippingZones.find((z) => !z.name.trim());
       if (invalidZone) {
         notifyAction('El nombre de la zona es obligatorio.', 'error');
+        return;
+      }
+      const missingPickup = shippingZones.some((z) =>
+        z.deliveryTypes.some((d) => d.template === 'recojo_tienda' && !d.pickupAddress?.trim())
+      );
+      if (missingPickup) {
+        notifyAction('La dirección del punto de recojo es obligatoria.', 'error');
         return;
       }
     }

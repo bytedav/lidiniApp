@@ -1974,7 +1974,14 @@ export async function syncStoreSettingsToSupabase(
                 .map((dt: any) => dt.id)
             );
 
-            await supabase.from('shipping_zones').delete().eq('storeId', storeId);
+            // Se construyen TODAS las filas primero y se insertan en lote (pocas llamadas) para que
+            // la ventana entre borrar e insertar sea mínima, y se verifican los errores: antes un
+            // insert fallido se ignoraba en silencio y la pantalla recargaba datos incompletos
+            // (por eso a veces la opción elegida "no se tomaba").
+            const zoneRows: any[] = [];
+            const dtRows: any[] = [];
+            const spRows: any[] = [];
+            const phRows: Array<{ dtId: string; day: string; isOpen: boolean; sortOrder: number; slots: any[] }> = [];
 
             for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
               const z = rawZones[zIdx];
@@ -1985,7 +1992,7 @@ export async function syncStoreSettingsToSupabase(
                   ? rawZoneId
                   : `${storeId}_${rawZoneId || globalThis.crypto.randomUUID()}`;
 
-              await supabase.from('shipping_zones').insert({
+              zoneRows.push({
                 id: zoneId,
                 storeId,
                 name: String(z.name || 'Zona').trim() || 'Zona',
@@ -2006,7 +2013,7 @@ export async function syncStoreSettingsToSupabase(
                 const template = validTemplates.has(String(dt.template || '')) ? String(dt.template) : 'personalizado';
                 const costMode = validCostModes.has(String(dt.costMode || '')) ? String(dt.costMode) : 'fijo';
 
-                await supabase.from('shipping_delivery_types').insert({
+                dtRows.push({
                   id: dtId,
                   zoneId,
                   template,
@@ -2040,45 +2047,79 @@ export async function syncStoreSettingsToSupabase(
                 });
 
                 const schedules = Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : [];
-                if (schedules.length > 0) {
-                  await supabase.from('shipping_schedule_promises').insert(
-                    schedules.map((sp: any, spIdx: number) => ({
-                      id: `${dtId}_sp_${spIdx}_${Date.now()}`,
-                      deliveryTypeId: dtId,
-                      from: String(sp?.from || '00:00'),
-                      to: String(sp?.to || '00:00'),
-                      promise: String(sp?.promise || ''),
-                      sortOrder: spIdx,
-                    }))
-                  );
-                }
+                schedules.forEach((sp: any, spIdx: number) => {
+                  spRows.push({
+                    id: `${dtId}_sp_${spIdx}_${Date.now()}`,
+                    deliveryTypeId: dtId,
+                    from: String(sp?.from || '00:00'),
+                    to: String(sp?.to || '00:00'),
+                    promise: String(sp?.promise || ''),
+                    sortOrder: spIdx,
+                  });
+                });
 
                 const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
-                for (let phIdx = 0; phIdx < pickupHours.length; phIdx++) {
-                  const ph = pickupHours[phIdx];
-                  if (!ph?.day) continue;
-                  const { data: phRow } = await supabase
-                    .from('shipping_pickup_day_schedules')
-                    .insert({
-                      deliveryTypeId: dtId,
-                      day: String(ph.day),
-                      isOpen: ph.isOpen !== false,
-                      sortOrder: phIdx,
-                    })
-                    .select('id')
-                    .maybeSingle();
-                  const slots = Array.isArray(ph.slots) ? ph.slots : [];
-                  if (phRow?.id && slots.length > 0) {
-                    await supabase.from('shipping_pickup_time_slots').insert(
-                      slots.map((sl: any, sIdx: number) => ({
-                        pickupDayId: phRow.id,
-                        open: String(sl?.open || '09:00'),
-                        close: String(sl?.close || '18:00'),
-                        sortOrder: sIdx,
-                      }))
-                    );
-                  }
-                }
+                pickupHours.forEach((ph: any, phIdx: number) => {
+                  if (!ph?.day) return;
+                  phRows.push({
+                    dtId,
+                    day: String(ph.day),
+                    isOpen: ph.isOpen !== false,
+                    sortOrder: phIdx,
+                    slots: Array.isArray(ph.slots) ? ph.slots : [],
+                  });
+                });
+              }
+            }
+
+            const failIfError = (label: string, error: any) => {
+              if (error) {
+                console.warn(`Error guardando ${label}:`, error);
+                throw new Error(`No se pudieron guardar las zonas de envío (${label}). ${error?.message || ''}`.trim());
+              }
+            };
+
+            const { error: delZonesErr } = await supabase.from('shipping_zones').delete().eq('storeId', storeId);
+            failIfError('limpieza', delZonesErr);
+
+            if (zoneRows.length > 0) {
+              const { error } = await supabase.from('shipping_zones').insert(zoneRows);
+              failIfError('zonas', error);
+            }
+            if (dtRows.length > 0) {
+              const { error } = await supabase.from('shipping_delivery_types').insert(dtRows);
+              failIfError('tipos de entrega', error);
+            }
+            if (spRows.length > 0) {
+              const { error } = await supabase.from('shipping_schedule_promises').insert(spRows);
+              failIfError('plazos', error);
+            }
+            if (phRows.length > 0) {
+              const { data: insertedDays, error } = await supabase
+                .from('shipping_pickup_day_schedules')
+                .insert(phRows.map((r) => ({ deliveryTypeId: r.dtId, day: r.day, isOpen: r.isOpen, sortOrder: r.sortOrder })))
+                .select('id, deliveryTypeId, sortOrder');
+              failIfError('horarios de recojo', error);
+              const dayIdByKey = new Map<string, string>();
+              for (const row of insertedDays || []) {
+                dayIdByKey.set(`${row.deliveryTypeId}::${row.sortOrder}`, row.id);
+              }
+              const slotRows: any[] = [];
+              for (const r of phRows) {
+                const dayId = dayIdByKey.get(`${r.dtId}::${r.sortOrder}`);
+                if (!dayId) continue;
+                r.slots.forEach((sl: any, sIdx: number) => {
+                  slotRows.push({
+                    pickupDayId: dayId,
+                    open: String(sl?.open || '09:00'),
+                    close: String(sl?.close || '18:00'),
+                    sortOrder: sIdx,
+                  });
+                });
+              }
+              if (slotRows.length > 0) {
+                const { error: slotErr } = await supabase.from('shipping_pickup_time_slots').insert(slotRows);
+                failIfError('franjas de recojo', slotErr);
               }
             }
           })()
