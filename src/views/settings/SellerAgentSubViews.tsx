@@ -109,7 +109,6 @@ import {
 interface SharedSellerSubViewProps {
   settings: StoreSettings;
   products?: Product[];
-  productsCount?: number;
   onNavigateSubTab: (tab: ConfiguracionSubTab) => void;
 }
 
@@ -120,7 +119,6 @@ interface SharedSellerSubViewProps {
 export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   settings,
   products = [],
-  productsCount = 0,
   onNavigateSubTab,
 }) => {
   const [config, setConfig] = useState<SellerPersonalityConfig>(
@@ -249,9 +247,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
         hasPendingChanges={hasPendingChanges}
         onPublish={handlePublish}
         settings={settings}
-        productsCount={productsCount}
         onNavigateSubTab={onNavigateSubTab}
-        hideWebinar
       />
 
       {/* Información base */}
@@ -690,7 +686,6 @@ const SUGGESTED_HANDOFF_SITUATIONS = [
 
 export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   settings,
-  productsCount = 0,
   onNavigateSubTab,
 }) => {
   const [config, setConfig] = useState<SellerMessagesConfig>(
@@ -788,9 +783,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
         hasPendingChanges={hasPendingChanges}
         onPublish={handlePublish}
         settings={settings}
-        productsCount={productsCount}
         onNavigateSubTab={onNavigateSubTab}
-        hideWebinar
       />
 
       {/* Mensaje inicial */}

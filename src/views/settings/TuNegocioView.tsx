@@ -35,7 +35,6 @@ interface TuNegocioViewProps {
   hasPendingChanges: boolean;
   onPublish: () => void | Promise<void>;
   settings: StoreSettings;
-  productsCount?: number;
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
   markDirty: () => void;
 }
@@ -84,7 +83,6 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
   hasPendingChanges,
   onPublish,
   settings,
-  productsCount,
   onNavigateSubTab,
   markDirty,
 }) => {
@@ -108,7 +106,6 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
         hasPendingChanges={hasPendingChanges}
         onPublish={onPublish}
         settings={settings}
-        productsCount={productsCount}
         onNavigateSubTab={onNavigateSubTab}
       />
 

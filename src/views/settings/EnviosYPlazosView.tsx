@@ -45,7 +45,6 @@ interface EnviosYPlazosViewProps {
   hasPendingChanges: boolean;
   onPublish: () => void | Promise<void>;
   settings: StoreSettings;
-  productsCount?: number;
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
   markDirty: () => void;
 }
@@ -1700,7 +1699,6 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
   hasPendingChanges,
   onPublish,
   settings,
-  productsCount,
   onNavigateSubTab,
   markDirty,
 }) => {
@@ -1771,7 +1769,6 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         hasPendingChanges={hasPendingChanges}
         onPublish={onPublish}
         settings={settings}
-        productsCount={productsCount}
         onNavigateSubTab={onNavigateSubTab}
         extraMenuItems={[
           {

@@ -40,7 +40,6 @@ interface SettingsViewProps {
   onActiveSubTabChange?: (tab: ConfiguracionSubTab) => void;
   businessConfigTab?: BusinessConfigTabId;
   onBusinessConfigTabChange?: (tab: BusinessConfigTabId) => void;
-  productsCount?: number;
   products?: Product[];
   sellerActive?: boolean;
   onToggleSellerActive?: (next: boolean) => void;
@@ -96,7 +95,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   businessConfigTab,
   onBusinessConfigTabChange,
   onResetForm,
-  productsCount = 0,
   products = [],
   sellerActive = true,
   onToggleSellerActive,
@@ -612,7 +610,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       {activeSubTab === 'vendedor-resumen' && (
         <SellerOverviewView
           settings={{ ...settings, shippingZones, paymentConfig, lastPublishedAt }}
-          productsCount={productsCount}
           sellerActive={sellerActive}
           onToggleSellerActive={onToggleSellerActive}
           onNavigateSubTab={handleSubTabChange}
@@ -645,7 +642,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           hasPendingChanges={hasUnsavedFieldChanges}
           onPublish={handlePublishSellerSection}
           settings={settings}
-          productsCount={productsCount}
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}
         />
@@ -665,7 +661,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           hasPendingChanges={hasUnsavedFieldChanges}
           onPublish={handlePublishSellerSection}
           settings={{ ...settings, shippingZones, minOrder }}
-          productsCount={productsCount}
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}
         />
@@ -718,7 +713,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         <AgentePersonalidadView
           settings={settings}
           products={products}
-          productsCount={productsCount}
           onNavigateSubTab={handleSubTabChange}
         />
       )}
@@ -727,7 +721,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         <AgenteMensajesView
           settings={settings}
           products={products}
-          productsCount={productsCount}
           onNavigateSubTab={handleSubTabChange}
         />
       )}
@@ -736,7 +729,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         <AgenteFlujosView
           settings={settings}
           products={products}
-          productsCount={productsCount}
           onNavigateSubTab={handleSubTabChange}
         />
       )}
@@ -747,7 +739,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       {activeSubTab === 'vendedor-recordatorios' && (
         <SellerRecordatoriosView
           settings={settings}
-          productsCount={productsCount}
           onNavigateSubTab={handleSubTabChange}
         />
       )}
@@ -1020,7 +1011,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           hasPendingChanges={hasUnsavedFieldChanges}
           onPublish={handlePublishSellerSection}
           settings={{ ...settings, paymentConfig }}
-          productsCount={productsCount}
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}
         />

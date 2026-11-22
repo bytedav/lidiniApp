@@ -30,7 +30,6 @@ interface MetodosDePagoViewProps {
   hasPendingChanges: boolean;
   onPublish: () => void | Promise<void>;
   settings: StoreSettings;
-  productsCount?: number;
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
   markDirty: () => void;
 }
@@ -208,7 +207,6 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   hasPendingChanges,
   onPublish,
   settings,
-  productsCount = 0,
   onNavigateSubTab,
   markDirty,
 }) => {
@@ -382,7 +380,6 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
         hasPendingChanges={hasPendingChanges}
         onPublish={onPublish}
         settings={{ ...settings, paymentConfig: config }}
-        productsCount={productsCount}
         onNavigateSubTab={onNavigateSubTab}
       />
 

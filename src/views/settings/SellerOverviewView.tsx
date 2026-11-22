@@ -23,7 +23,6 @@ import { formatPublishedLabel } from './SellerPageHeader';
 
 interface SellerOverviewViewProps {
   settings: StoreSettings;
-  productsCount: number;
   sellerActive?: boolean;
   onToggleSellerActive?: (next: boolean) => void;
   onNavigateSubTab: (tab: ConfiguracionSubTab) => void;

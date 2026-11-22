@@ -2322,7 +2322,6 @@ export default function App() {
                       businessConfigTab: bcTab,
                     })
                   }
-                  productsCount={products.length}
                   products={products}
                   sellerActive={teamModules.sellerActive}
                   onToggleSellerActive={(next) => void handleUpdateTeamModules({ sellerActive: next })}

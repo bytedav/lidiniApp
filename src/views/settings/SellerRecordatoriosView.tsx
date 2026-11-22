@@ -33,7 +33,6 @@ import {
 
 interface SellerRecordatoriosViewProps {
   settings: StoreSettings;
-  productsCount?: number;
   onNavigateSubTab: (tab: ConfiguracionSubTab) => void;
 }
 
@@ -61,7 +60,6 @@ const SCENARIO_OPTIONS: Array<{ id: string; label: string }> = [
 
 export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = ({
   settings,
-  productsCount = 0,
   onNavigateSubTab,
 }) => {
   const [config, setConfig] = useState<SellerRemindersConfig>(
@@ -661,9 +659,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
         hasPendingChanges={hasPendingChanges}
         onPublish={handlePublish}
         settings={settings}
-        productsCount={productsCount}
         onNavigateSubTab={onNavigateSubTab}
-        hideWebinar
       />
 
       {/* 7-day metric banner */}
