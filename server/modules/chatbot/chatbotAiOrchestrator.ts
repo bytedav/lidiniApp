@@ -2,6 +2,7 @@ import {
   getEvolutionConfig,
   isLidJid,
   normalizeWhatsappNumber,
+  sendEvolutionPresence,
   sendHumanLikeReply,
   sendQueuedEvolutionMedia,
   type OutgoingWhatsappMediaType,
@@ -52,11 +53,13 @@ import {
 } from './chatbotRepo';
 import {
   FIVE_MINUTES_MS,
+  MAX_DEBOUNCE_WAIT_MS,
   MAX_MESSAGES_PER_MINUTE,
   ONE_MINUTE_MS,
   TEN_MINUTES_MS,
   TWENTY_FOUR_HOURS_MS,
   buildOrderTrackingUrl,
+  computeAdaptiveDebounceMs,
   decodeBase64MediaPayload,
   getCanonicalQueueKey,
   getFallbackMediaText,
@@ -174,14 +177,11 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     const isStaleIncoming = Boolean(
       messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS
     );
-    const isDirectToOwnerMedia =
-      !isStaleIncoming && (mediaType === 'audio' || mediaType === 'image' || mediaType === 'video');
 
     let reopenedFromCompleted = false;
     const convPatch: Record<string, any> = {};
     if (conv.completed) {
-      const reopenedMode: 'IA' | 'PERSONAL' =
-        isExcluded || isDirectToOwnerMedia ? 'PERSONAL' : 'IA';
+      const reopenedMode: 'IA' | 'PERSONAL' = isExcluded ? 'PERSONAL' : 'IA';
       reopenedFromCompleted = true;
       conv.completed = false;
       conv.mode = reopenedMode;
@@ -193,7 +193,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       convPatch.autoResumeAt = null;
       convPatch.cartData = conv.cartData;
       convPatch.cartUpdatedAt = null;
-    } else if ((isExcluded || isDirectToOwnerMedia) && conv.mode !== 'PERSONAL') {
+    } else if (isExcluded && conv.mode !== 'PERSONAL') {
       conv.mode = 'PERSONAL';
       conv.autoResumeAt = null;
       convPatch.mode = 'PERSONAL';
@@ -275,12 +275,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       return { shouldReply: false, conversation: updated };
     }
 
-    if (isDirectToOwnerMedia) {
-      cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
-      const updated = (await getConversationById(prisma, conv.id)) || conv;
-      return { shouldReply: false, conversation: updated };
-    }
-
     const canAutoReply =
       cfg.isEnabled &&
       cfg.sellerActive &&
@@ -322,6 +316,26 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       rateLimitCount: nextCount,
       rateLimitBlockedUntil: null,
     });
+
+    if (!isSimulated) {
+      const isFirstBurstMessage = !hasPendingDebounceForConversation(storeId, conv.id);
+      if (isFirstBurstMessage) {
+        emitBotTyping(storeId, conv.id, true);
+        if (
+          cfg.evolutionInstanceName &&
+          cfg.connectionStatus === 'connected' &&
+          getEvolutionConfig().isConfigured
+        ) {
+          void sendEvolutionPresence(
+            cfg.evolutionInstanceName,
+            conv.customerPhone,
+            'composing',
+            false,
+            conv.realPhone ?? realPhone
+          );
+        }
+      }
+    }
 
     return {
       shouldReply: true,
@@ -726,20 +740,30 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     }
 
     let currentCartData = conv.cartData;
-    if (
+    const isCartExpired = Boolean(
       conv.cartUpdatedAt &&
-      Date.now() - new Date(conv.cartUpdatedAt).getTime() > TWENTY_FOUR_HOURS_MS
-    ) {
+        Date.now() - new Date(conv.cartUpdatedAt).getTime() > TWENTY_FOUR_HOURS_MS
+    );
+    if (isCartExpired) {
       currentCartData = createEmptyCartState();
-      await updateConversationFields(prisma, conv.id, {
-        cartData: currentCartData,
-        cartUpdatedAt: null,
-      });
     }
 
-    const [resolvedFullStore, agentBundle] = await Promise.all([
+    const customerPhoneDigits = String(conv.realPhone || conv.customerPhone || '').replace(/\D/g, '');
+    const [resolvedFullStore, agentBundle, customerContext] = await Promise.all([
       providedFullStore ? Promise.resolve(providedFullStore) : getCachedFullStoreForChatbot(storeId),
       getAgentConfigForStore(prisma, storeId, providedFullStore?.businessName || 'Tu Tienda'),
+      findCustomerContextForChatbotInRepo(
+        prisma,
+        storeId,
+        customerPhoneDigits,
+        conv.customerName
+      ),
+      isCartExpired
+        ? updateConversationFields(prisma, conv.id, {
+            cartData: currentCartData,
+            cartUpdatedAt: null,
+          })
+        : Promise.resolve(),
     ]);
     if (!resolvedFullStore) {
       return { conversation: conv, botReplied: false };
@@ -748,14 +772,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       agentBundle,
       String(resolvedFullStore.businessName || 'Tu Tienda'),
       'publicado'
-    );
-
-    const customerPhoneDigits = String(conv.realPhone || conv.customerPhone || '').replace(/\D/g, '');
-    const customerContext = await findCustomerContextForChatbotInRepo(
-      prisma,
-      storeId,
-      customerPhoneDigits,
-      conv.customerName
     );
 
     const cachedBaseCtx =
@@ -1258,6 +1274,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         baseUrl,
         hasNewConversation: isNewConversation,
         hasReopenedFromCompleted: reopenedFromCompleted,
+        firstMessageAt: Date.now(),
         items: [],
         timer: null,
       };
@@ -1296,14 +1313,21 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       });
     };
 
-    const debounceMs = resolveStoreDebounceMs(storeId);
+    const baseDebounceMs = resolveStoreDebounceMs(storeId);
+    const adaptiveDebounceMs = computeAdaptiveDebounceMs(
+      baseDebounceMs,
+      bucket.items.map((it) => it.text)
+    );
+    const elapsedSinceFirstMs = Math.max(0, Date.now() - bucket.firstMessageAt);
+    const remainingMaxWaitMs = Math.max(0, MAX_DEBOUNCE_WAIT_MS - elapsedSinceFirstMs);
+    const waitMs = Math.min(adaptiveDebounceMs, remainingMaxWaitMs);
     const maxBeforeGroup = resolveStoreMaxMessagesBeforeGrouping(storeId);
-    if (debounceMs <= 0 || bucket.items.length >= maxBeforeGroup) {
+    if (adaptiveDebounceMs <= 0 || remainingMaxWaitMs <= 0 || bucket.items.length >= maxBeforeGroup) {
       flush();
       return;
     }
 
-    const timer = setTimeout(flush, debounceMs);
+    const timer = setTimeout(flush, waitMs);
     timer.unref?.();
     bucket.timer = timer;
   }
@@ -1331,7 +1355,17 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     botReplyText?: string;
     createdOrderId?: string;
   }> {
-    const ingested = await ingestIncomingCustomerMessage(params);
+    const [ingested] = await Promise.all([
+      ingestIncomingCustomerMessage(params),
+      getAgentConfigForStore(
+        prisma,
+        params.storeId,
+        params.fullStore?.businessName || 'Tu Tienda'
+      ).catch(() => null),
+      !params.fullStore
+        ? getCachedFullStoreForChatbot(params.storeId).catch(() => null)
+        : Promise.resolve(params.fullStore),
+    ]);
     if (!ingested.shouldReply || !ingested.savedMessageId) {
       return { conversation: ingested.conversation, botReplied: false };
     }
@@ -1342,7 +1376,12 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     if (params.mediaType) {
       if (params.mediaType === 'audio') {
         if (!aiInputText) {
-          isUnreadableMedia = true;
+          if (params.mediaUrl || (params.mediaBuffer && params.mediaBuffer.length > 0)) {
+            aiInputText = '[El cliente envió una nota de voz que no se pudo transcribir claramente]';
+            isUnreadableMedia = false;
+          } else {
+            isUnreadableMedia = true;
+          }
         }
       } else if (
         params.mediaType === 'image' ||
@@ -1373,6 +1412,9 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           if (params.mediaType === 'sticker') {
             aiInputText = '[Sticker del cliente]: reacción casual sin texto';
             isUnreadableMedia = false;
+          } else if (params.mediaUrl || (params.mediaBuffer && params.mediaBuffer.length > 0)) {
+            aiInputText = `${prefix}: archivo visual recibido (sin descripción automática disponible)`;
+            isUnreadableMedia = false;
           } else {
             isUnreadableMedia = true;
           }
@@ -1394,11 +1436,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       externalMessageId: params.externalMessageId || null,
     };
 
-    await getAgentConfigForStore(
-      prisma,
-      params.storeId,
-      params.fullStore?.businessName || 'Tu Tienda'
-    ).catch(() => null);
     const debounceMs = resolveStoreDebounceMs(params.storeId);
     if (params.isSimulated || debounceMs <= 0) {
       return executeBotTurnForBatch({

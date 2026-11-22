@@ -10,6 +10,7 @@ import {
   downloadEvolutionMedia,
   extractQrFromPayload,
   consumeOutgoingEcho,
+  isBotSentMessageId,
 } from '../../chatbot/evolutionClient';
 import { transcribeChatbotAudio } from '../../chatbot/geminiMedia';
 import type { ChatbotMediaType } from '../../chatbot/chatbotStoreRepo';
@@ -948,11 +949,14 @@ export function createEvolutionWebhookHandler(
           return dup;
         };
 
-        const downloadAndStoreWebhookMedia = async (): Promise<{
+        const downloadAndStoreWebhookMedia = async (opts?: {
+          shouldTranscribeAudio?: boolean;
+        }): Promise<{
           duplicate: boolean;
           mediaUrl: string | null;
           mediaBuffer: Buffer | null;
           effectiveMimeType: string | null;
+          audioTranscript: string | null;
         }> => {
           if (!mediaType) {
             return {
@@ -960,6 +964,7 @@ export function createEvolutionWebhookHandler(
               mediaUrl: null,
               mediaBuffer: null,
               effectiveMimeType: null,
+              audioTranscript: null,
             };
           }
           const resolvedInstance = instanceName || cfg.evolutionInstanceName;
@@ -1047,6 +1052,7 @@ export function createEvolutionWebhookHandler(
                 mediaUrl: null,
                 mediaBuffer: null,
                 effectiveMimeType: effectiveMime,
+                audioTranscript: null,
               };
             }
           } else if (!inlineMediaUrl) {
@@ -1066,29 +1072,43 @@ export function createEvolutionWebhookHandler(
                 mediaUrl: null,
                 mediaBuffer: null,
                 effectiveMimeType: effectiveMime,
+                audioTranscript: null,
               };
             }
           }
 
-          let storedMediaUrl: string | null = null;
-          if (buffer && deps.uploadMediaBuffer) {
-            const uploadName =
-              mediaFileName ||
-              `${mediaType}${inferChatbotMediaExtension(effectiveMime, mediaType)}`;
-            try {
-              const up = await deps.uploadMediaBuffer(
-                buffer,
-                uploadName,
-                effectiveMime || 'application/octet-stream'
-              );
-              storedMediaUrl = up?.url || null;
-            } catch (uploadErr: any) {
-              console.warn(
-                '[Chatbot Media] Error guardando multimedia recibido:',
-                uploadErr?.message || uploadErr
-              );
-            }
-          }
+          const uploadPromise =
+            buffer && deps.uploadMediaBuffer
+              ? (async () => {
+                  const uploadName =
+                    mediaFileName ||
+                    `${mediaType}${inferChatbotMediaExtension(effectiveMime, mediaType)}`;
+                  try {
+                    const up = await deps.uploadMediaBuffer!(
+                      buffer!,
+                      uploadName,
+                      effectiveMime || 'application/octet-stream'
+                    );
+                    return up?.url || null;
+                  } catch (uploadErr: any) {
+                    console.warn(
+                      '[Chatbot Media] Error guardando multimedia recibido:',
+                      uploadErr?.message || uploadErr
+                    );
+                    return null;
+                  }
+                })()
+              : Promise.resolve<string | null>(null);
+
+          const transcribePromise =
+            opts?.shouldTranscribeAudio && buffer && mediaType === 'audio'
+              ? transcribeChatbotAudio(buffer, effectiveMime).catch(() => null)
+              : Promise.resolve<string | null>(null);
+
+          const [storedMediaUrl, audioTranscript] = await Promise.all([
+            uploadPromise,
+            transcribePromise,
+          ]);
 
           if (!storedMediaUrl && inlineMediaUrl) {
             console.warn(
@@ -1101,18 +1121,23 @@ export function createEvolutionWebhookHandler(
             mediaUrl: storedMediaUrl,
             mediaBuffer: buffer,
             effectiveMimeType: effectiveMime,
+            audioTranscript,
           };
         };
 
         if (isFromMe) {
-          const isBackendEcho = consumeOutgoingEcho({
-            instanceName: instanceName || cfg.evolutionInstanceName,
-            recipients: [customerPhone, realPhone, normalizeWhatsappNumber(customerPhone)],
-            externalMessageId: extMsgId,
-            text: cleanText,
-            mediaType,
-          });
-          if (isBackendEcho) {
+          const activeInstance = instanceName || cfg.evolutionInstanceName;
+          const isBotApiMessage = Boolean(
+            (extMsgId && isBotSentMessageId(extMsgId, activeInstance)) ||
+              consumeOutgoingEcho({
+                instanceName: activeInstance,
+                recipients: [customerPhone, realPhone, normalizeWhatsappNumber(customerPhone)],
+                externalMessageId: extMsgId,
+                text: cleanText,
+                mediaType,
+              })
+          );
+          if (isBotApiMessage) {
             return res.status(200).json({ received: true, ignored: 'from_me_echo' });
           }
 
@@ -1127,10 +1152,13 @@ export function createEvolutionWebhookHandler(
             return res.status(200).json({ received: true, ignored: 'duplicate_media_token' });
           }
 
-          cancelPendingDebounce(store.id, customerPhone, realPhone);
+          if (extMsgId) {
+            cancelPendingDebounce(store.id, customerPhone, realPhone);
+          }
 
           enqueueCustomerMessage(canonicalKey, async () => {
             if (extMsgId) {
+              if (isBotSentMessageId(extMsgId, activeInstance)) return;
               const existingRecheck = await findMessageByExternalId(prisma, extMsgId, store.id);
               if (existingRecheck) return;
             }
@@ -1149,10 +1177,14 @@ export function createEvolutionWebhookHandler(
               const recentBotMatch = conv.messages.some(
                 (prevMsg) =>
                   prevMsg.sender === 'bot' &&
-                  prevMsg.text.trim() === cleanText &&
-                  nowMs - new Date(prevMsg.createdAt).getTime() < 20_000
+                  (prevMsg.text.trim() === cleanText || prevMsg.text.includes(cleanText)) &&
+                  nowMs - new Date(prevMsg.createdAt).getTime() < 60_000
               );
               if (recentBotMatch) return;
+            }
+
+            if (!extMsgId) {
+              cancelPendingDebounce(store.id, customerPhone, realPhone);
             }
 
             const { duplicate, mediaUrl, effectiveMimeType } =
@@ -1241,21 +1273,16 @@ export function createEvolutionWebhookHandler(
         const baseUrl = getPublicBaseUrl(req);
 
         enqueueCustomerMessage(canonicalKey, async () => {
-          const { duplicate, mediaUrl, mediaBuffer, effectiveMimeType } =
-            await downloadAndStoreWebhookMedia();
-          if (duplicate) return;
-
-          let resolvedText = cleanText;
-
           const isStaleMessage = Boolean(
             msgTimestampMs && Date.now() - msgTimestampMs > TEN_MINUTES_MS
           );
-          if (mediaType === 'audio' && mediaBuffer && !isStaleMessage && !resolvedText) {
-            const transcript = await transcribeChatbotAudio(mediaBuffer, effectiveMimeType);
-            if (transcript) {
-              resolvedText = transcript;
-            }
-          }
+          const { duplicate, mediaUrl, mediaBuffer, effectiveMimeType, audioTranscript } =
+            await downloadAndStoreWebhookMedia({
+              shouldTranscribeAudio: Boolean(mediaType === 'audio' && !isStaleMessage && !cleanText),
+            });
+          if (duplicate) return;
+
+          const resolvedText = audioTranscript || cleanText;
 
           await processIncomingCustomerMessage({
             storeId: store.id,

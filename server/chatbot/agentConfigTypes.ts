@@ -521,7 +521,7 @@ export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentCo
     offlineMessage:
       'Hola 👋 Gracias por escribirnos. En este momento estamos fuera de horario de atención, pero te responderemos apenas volvamos.',
     antiSpamEnabled: true,
-    groupingDelaySeconds: 8,
+    groupingDelaySeconds: 1.8,
     maxMessagesBeforeGrouping: 5,
   };
 
@@ -625,7 +625,7 @@ export function sanitizeAgentConfigBundle(
         : def.messages.offlineSchedule,
     groupingDelaySeconds:
       typeof obj.messages?.groupingDelaySeconds === 'number'
-        ? Math.min(30, Math.max(0, Math.round(obj.messages.groupingDelaySeconds)))
+        ? Math.min(30, Math.max(0, Math.round(obj.messages.groupingDelaySeconds * 10) / 10))
         : def.messages.groupingDelaySeconds,
     maxMessagesBeforeGrouping:
       typeof obj.messages?.maxMessagesBeforeGrouping === 'number'

@@ -789,7 +789,7 @@ export function buildDefaultWorkspaceConfig(
       offlineMessage:
         '¡Hola! Gracias por escribirnos. En este momento estamos fuera de nuestro horario de atención, pero apenas abramos te responderemos.',
       antiSpamEnabled: true,
-      groupingDelaySeconds: 8,
+      groupingDelaySeconds: 1.8,
       lastPublishedAt: undefined,
     },
     flows: {

@@ -779,8 +779,8 @@ async function postEvolutionText(
   });
 }
 
-const OUTGOING_PENDING_TTL_MS = 45_000;
-const OUTGOING_SENT_ID_TTL_MS = 10 * 60 * 1000;
+const OUTGOING_PENDING_TTL_MS = 60_000;
+const OUTGOING_SENT_ID_TTL_MS = 60_000;
 
 interface PendingOutgoingEchoEntry {
   id: number;
@@ -793,7 +793,8 @@ interface PendingOutgoingEchoEntry {
 
 let pendingEchoSeq = 1;
 const pendingOutgoingEchoes: PendingOutgoingEchoEntry[] = [];
-const sentExternalMessageIds = new Map<string, number>();
+const botSentMessageIds = new Set<string>();
+const botSentMessageExpiries = new Map<string, number>();
 
 function normalizeEchoText(text: string): string {
   return String(text || '')
@@ -824,28 +825,112 @@ function pruneOutgoingEchoState(now = Date.now()): void {
       pendingOutgoingEchoes.splice(i, 1);
     }
   }
-  if (sentExternalMessageIds.size > 500) {
-    for (const [k, exp] of sentExternalMessageIds.entries()) {
-      if (exp <= now) {
-        sentExternalMessageIds.delete(k);
-      }
+  for (const [k, exp] of botSentMessageExpiries.entries()) {
+    if (exp <= now) {
+      botSentMessageExpiries.delete(k);
+      botSentMessageIds.delete(k);
     }
   }
+}
+
+export function extractExternalMessageIdFromEvolutionResponse(data: any): string | null {
+  if (!data || typeof data !== 'object') return null;
+  const firstArrayItem = Array.isArray(data?.data) ? data.data[0] : Array.isArray(data) ? data[0] : null;
+  const candidates = [
+    data?.data?.Info?.ID,
+    data?.data?.Info?.Id,
+    data?.data?.info?.id,
+    data?.data?.Key?.ID,
+    data?.data?.Key?.Id,
+    data?.data?.key?.id,
+    data?.data?.message?.key?.id,
+    data?.data?.message?.Key?.ID,
+    data?.data?.Id,
+    data?.data?.ID,
+    data?.data?.id,
+    data?.data?.messageId,
+    data?.data?.MessageId,
+    data?.data?.MessageID,
+    data?.Info?.ID,
+    data?.Info?.Id,
+    data?.info?.id,
+    data?.Key?.ID,
+    data?.Key?.Id,
+    data?.key?.id,
+    data?.message?.key?.id,
+    data?.message?.Key?.ID,
+    data?.messageId,
+    data?.MessageId,
+    data?.MessageID,
+    data?.Id,
+    data?.ID,
+    data?.id,
+    firstArrayItem?.Info?.ID,
+    firstArrayItem?.key?.id,
+    firstArrayItem?.messageId,
+    firstArrayItem?.id,
+  ];
+  for (const c of candidates) {
+    if (c !== undefined && c !== null) {
+      const clean = String(c).trim();
+      if (clean) return clean;
+    }
+  }
+  return null;
+}
+
+export function registerBotSentMessageId(
+  externalMessageId?: string | null,
+  instanceName?: string | null
+): void {
+  const cleanId = String(externalMessageId || '').trim();
+  if (!cleanId) return;
+  const now = Date.now();
+  pruneOutgoingEchoState(now);
+  const expiresAt = now + OUTGOING_SENT_ID_TTL_MS;
+  const keys = [`*:${cleanId}`, cleanId];
+  const inst = String(instanceName || '').trim();
+  if (inst) {
+    keys.push(`${inst}:${cleanId}`);
+  }
+  for (const key of keys) {
+    botSentMessageIds.add(key);
+    botSentMessageExpiries.set(key, expiresAt);
+    const expiryTimer = setTimeout(() => {
+      const currentExp = botSentMessageExpiries.get(key);
+      if (currentExp && currentExp <= Date.now()) {
+        botSentMessageExpiries.delete(key);
+        botSentMessageIds.delete(key);
+      }
+    }, OUTGOING_SENT_ID_TTL_MS + 25);
+    expiryTimer.unref?.();
+  }
+}
+
+export function isBotSentMessageId(
+  externalMessageId?: string | null,
+  instanceName?: string | null
+): boolean {
+  const cleanId = String(externalMessageId || '').trim();
+  if (!cleanId) return false;
+  const now = Date.now();
+  pruneOutgoingEchoState(now);
+  const inst = String(instanceName || '').trim();
+  const candidates = inst ? [`${inst}:${cleanId}`, `*:${cleanId}`, cleanId] : [`*:${cleanId}`, cleanId];
+  for (const key of candidates) {
+    if (botSentMessageIds.has(key)) {
+      const exp = botSentMessageExpiries.get(key) ?? 0;
+      if (exp > now) return true;
+    }
+  }
+  return false;
 }
 
 export function registerSentExternalMessageId(
   instanceName: string,
   externalMessageId?: string | null
 ): void {
-  const cleanId = String(externalMessageId || '').trim();
-  if (!cleanId) return;
-  const now = Date.now();
-  pruneOutgoingEchoState(now);
-  const inst = String(instanceName || '').trim();
-  if (inst) {
-    sentExternalMessageIds.set(`${inst}:${cleanId}`, now + OUTGOING_SENT_ID_TTL_MS);
-  }
-  sentExternalMessageIds.set(`*:${cleanId}`, now + OUTGOING_SENT_ID_TTL_MS);
+  registerBotSentMessageId(externalMessageId, instanceName);
 }
 
 export function consumeOutgoingEcho(params: {
@@ -860,12 +945,8 @@ export function consumeOutgoingEcho(params: {
 
   const inst = String(params.instanceName || '').trim();
   const cleanId = String(params.externalMessageId || '').trim();
-  if (cleanId) {
-    const specificExp = inst ? sentExternalMessageIds.get(`${inst}:${cleanId}`) : undefined;
-    const anyExp = sentExternalMessageIds.get(`*:${cleanId}`);
-    if ((specificExp && specificExp > now) || (anyExp && anyExp > now)) {
-      return true;
-    }
+  if (cleanId && isBotSentMessageId(cleanId, inst)) {
+    return true;
   }
 
   const textNorm = normalizeEchoText(params.text || '');
@@ -917,7 +998,8 @@ export function consumeOutgoingEcho(params: {
 
 export function clearOutgoingEchoTracker(): void {
   pendingOutgoingEchoes.length = 0;
-  sentExternalMessageIds.clear();
+  botSentMessageIds.clear();
+  botSentMessageExpiries.clear();
 }
 
 export async function sendEvolutionTextMessage(
@@ -1007,27 +1089,10 @@ export async function sendEvolutionTextMessage(
     }
   }
 
-  const externalMessageId =
-    res.data?.data?.Info?.ID ||
-    res.data?.data?.Info?.Id ||
-    res.data?.data?.info?.id ||
-    res.data?.data?.Id ||
-    res.data?.data?.ID ||
-    res.data?.data?.id ||
-    res.data?.data?.messageId ||
-    res.data?.data?.MessageId ||
-    res.data?.data?.key?.id ||
-    res.data?.Info?.ID ||
-    res.data?.key?.id ||
-    res.data?.message?.key?.id ||
-    res.data?.messageId ||
-    res.data?.MessageId ||
-    res.data?.Id ||
-    res.data?.id ||
-    null;
+  const externalMessageId = extractExternalMessageIdFromEvolutionResponse(res.data);
 
   if (externalMessageId) {
-    registerSentExternalMessageId(instanceName, String(externalMessageId));
+    registerBotSentMessageId(externalMessageId, instanceName);
     // External ID is now tracked for future webhooks; remove text-based fallback immediately
     // so if the owner manually sends the same text seconds later it isn't misclassified as an echo.
     removePendingToken();
@@ -1655,27 +1720,10 @@ export async function sendEvolutionMediaMessage(
     }
   }
 
-  const externalMessageId =
-    res.data?.data?.Info?.ID ||
-    res.data?.data?.Info?.Id ||
-    res.data?.data?.info?.id ||
-    res.data?.data?.Id ||
-    res.data?.data?.ID ||
-    res.data?.data?.id ||
-    res.data?.data?.messageId ||
-    res.data?.data?.MessageId ||
-    res.data?.data?.key?.id ||
-    res.data?.Info?.ID ||
-    res.data?.key?.id ||
-    res.data?.message?.key?.id ||
-    res.data?.messageId ||
-    res.data?.MessageId ||
-    res.data?.Id ||
-    res.data?.id ||
-    null;
+  const externalMessageId = extractExternalMessageIdFromEvolutionResponse(res.data);
 
   if (externalMessageId) {
-    registerSentExternalMessageId(instanceName, String(externalMessageId));
+    registerBotSentMessageId(externalMessageId, instanceName);
     removePendingToken();
   }
 

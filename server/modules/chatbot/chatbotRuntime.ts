@@ -56,6 +56,9 @@ export const TEN_MINUTES_MS = 10 * 60 * 1000;
 export const ONE_MINUTE_MS = 60 * 1000;
 export const FIVE_MINUTES_MS = 5 * 60 * 1000;
 export const MAX_MESSAGES_PER_MINUTE = 20;
+export const DEFAULT_INCOMING_DEBOUNCE_MS = 1800;
+export const MAX_DEBOUNCE_WAIT_MS = 5000;
+export const ADAPTIVE_DEBOUNCE_MS = 700;
 
 export const MEDIA_DEDUP_WINDOW_MS = 45_000;
 export const STICKER_DEDUP_WINDOW_MS = 10_000;
@@ -444,6 +447,43 @@ export function getCanonicalQueueKey(
   return `${storeId}:${cleanReal || normTarget}`;
 }
 
+export function computeAdaptiveDebounceMs(
+  baseDebounceMs: number,
+  messageTexts: string[]
+): number {
+  if (baseDebounceMs <= 0) return 0;
+  const latestText = [...messageTexts].reverse().find((t) => String(t || '').trim())?.trim() || '';
+  if (!latestText) return baseDebounceMs;
+
+  if (/(\.\.\.|,|…)\s*$/.test(latestText)) {
+    return baseDebounceMs;
+  }
+
+  const normalized = latestText
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+  const endsWithQuestion = /\?\s*$/.test(latestText);
+  const isShortGreeting =
+    normalized.length <= 40 &&
+    /^(hola+|buenas?|buenos dias|buenas tardes|buenas noches|holi|holis|hey|hi|hello|que tal|como estas|saludos?|ola)[!.,¡¿\s]*$/i.test(
+      normalized
+    );
+  const isPriceOrStockQuery =
+    normalized.length <= 140 &&
+    /\b(precio|precios|cuesta|cuestan|vale|valen|costo|costos|cuanto|valor|stock|disponible|disponibles|disponibilidad|tienen|tienes|queda|quedan|agotado|catalogo)\b/i.test(
+      normalized
+    );
+
+  if (endsWithQuestion || isShortGreeting || isPriceOrStockQuery) {
+    return Math.min(baseDebounceMs, ADAPTIVE_DEBOUNCE_MS);
+  }
+
+  return baseDebounceMs;
+}
+
 export interface DebouncedIncomingItem {
   savedMessageId: string;
   text: string;
@@ -460,6 +500,7 @@ export interface PendingDebounceBucket {
   baseUrl?: string;
   hasNewConversation: boolean;
   hasReopenedFromCompleted: boolean;
+  firstMessageAt: number;
   items: DebouncedIncomingItem[];
   timer: ReturnType<typeof setTimeout> | null;
 }
@@ -481,9 +522,11 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
 
   const INCOMING_DEBOUNCE_MS = (() => {
     const raw = process.env.CHATBOT_INCOMING_DEBOUNCE_MS;
-    if (raw === undefined || raw === null || String(raw).trim() === '') return 3800;
+    if (raw === undefined || raw === null || String(raw).trim() === '') {
+      return DEFAULT_INCOMING_DEBOUNCE_MS;
+    }
     const parsed = Number(raw);
-    return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 3800;
+    return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : DEFAULT_INCOMING_DEBOUNCE_MS;
   })();
   const hasExplicitDebounceEnv =
     process.env.CHATBOT_INCOMING_DEBOUNCE_MS !== undefined &&
