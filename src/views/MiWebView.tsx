@@ -28,7 +28,6 @@ import {
   MI_WEB_FONT_OPTIONS,
 } from './miweb/miWebUtils';
 import { TemplateDeckModal } from './miweb/TemplateDeckModal';
-import { StorefrontRenderer } from './miweb/StorefrontRenderer';
 import {
   fetchMiWebLiveContextApi,
   generateMiWebAiFillApi,
@@ -56,9 +55,11 @@ import {
   IoImageOutline,
   IoLayersOutline,
   IoLocationOutline,
+  IoLockClosedOutline,
   IoLogoWhatsapp,
   IoOpenOutline,
   IoPhonePortraitOutline,
+  IoRefreshOutline,
   IoSearchOutline,
   IoSettingsOutline,
   IoShieldCheckmarkOutline,
@@ -292,6 +293,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
   const [isAiFilling, setIsAiFilling] = useState<boolean>(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
+  const [previewRefreshKey, setPreviewRefreshKey] = useState<number>(0);
+  const [isPreviewLoading, setIsPreviewLoading] = useState<boolean>(true);
 
   // Keep external updates in sync (e.g. changes from TuNegocioView or LiveSync) when no local edits are pending
   useEffect(() => {
@@ -504,6 +507,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const activeSlug = (draftSlug || settings.username || 'tienda').trim().toLowerCase();
   const displayDomainUrl = `lidini.com/${activeSlug}`;
   const fullPublicUrl = `https://lidini.com/${encodeURIComponent(activeSlug)}`;
+  const publishedSlug = (settings.username || activeSlug).trim().toLowerCase();
+  const publishedDomainUrl = `lidini.com/${publishedSlug}`;
+  const livePreviewUrl = `https://lidini.com/${encodeURIComponent(publishedSlug)}`;
+
+  useEffect(() => {
+    setIsPreviewLoading(true);
+  }, [livePreviewUrl, previewRefreshKey, viewport]);
 
   const handleCopyUrl = async () => {
     try {
@@ -700,6 +710,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         setSlugInput(res.newUsername);
       }
       setChangeHistory([]);
+      setPreviewRefreshKey((k) => k + 1);
       notifyAction('Tu tienda se publicó en línea correctamente.');
     } catch {
       notifyAction('Ocurrió un error al publicar tu web.', 'error');
@@ -3408,32 +3419,100 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </button>
           </div>
 
-          {/* Live Storefront Preview Frame */}
+          {/* Live Company URL Embedded Web Preview */}
           {viewport === 'mobile' ? (
-            <div className="w-[376px] max-w-full rounded-[28px] border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.10)] overflow-hidden shrink-0">
-              <div className="max-h-[calc(100dvh-190px)] overflow-y-auto transform-gpu">
-                <StorefrontRenderer
-                  settings={settings}
-                  products={products}
-                  config={draft}
-                  categoriesFull={draftCategories}
-                  dbContext={liveDbContext}
-                  viewport="mobile"
-                  editMode={false}
+            <div className="w-[376px] max-w-full rounded-[28px] border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.10)] overflow-hidden shrink-0 flex flex-col">
+              <div className="h-9 px-3.5 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 min-w-0 text-[12px] font-medium text-slate-600 truncate">
+                  <IoLockClosedOutline className="w-3 h-3 text-[#164e43] shrink-0" />
+                  <span className="truncate">{publishedDomainUrl}</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewRefreshKey((k) => k + 1)}
+                    aria-label="Recargar vista previa"
+                    title="Recargar vista previa"
+                    className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                  >
+                    <IoRefreshOutline className={`w-3.5 h-3.5 ${isPreviewLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                  <a
+                    href={livePreviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Abrir tienda en nueva pestaña"
+                    title="Abrir en nueva pestaña"
+                    className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors"
+                  >
+                    <IoOpenOutline className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+              <div className="relative h-[calc(100dvh-230px)] min-h-[540px] w-full bg-white">
+                {isPreviewLoading && (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/85 pointer-events-none">
+                    <div className="w-7 h-7 rounded-full border-3 border-[#164e43]/20 border-t-[#164e43] animate-spin" />
+                    <span className="text-[12px] font-medium text-slate-500">
+                      Cargando {publishedDomainUrl}...
+                    </span>
+                  </div>
+                )}
+                <iframe
+                  key={`mobile-${livePreviewUrl}-${previewRefreshKey}`}
+                  src={livePreviewUrl}
+                  title={`Vista previa web de ${publishedDomainUrl} (Celular)`}
+                  onLoad={() => setIsPreviewLoading(false)}
+                  className="w-full h-full border-0 bg-white block"
+                  loading="eager"
                 />
               </div>
             </div>
           ) : (
-            <div className="w-full max-w-[920px] rounded-2xl border border-slate-200/90 bg-white shadow-[0_12px_36px_rgba(15,23,42,0.08)] overflow-hidden shrink-0">
-              <div className="max-h-[calc(100dvh-190px)] overflow-y-auto transform-gpu">
-                <StorefrontRenderer
-                  settings={settings}
-                  products={products}
-                  config={draft}
-                  categoriesFull={draftCategories}
-                  dbContext={liveDbContext}
-                  viewport="desktop"
-                  editMode={false}
+            <div className="w-full max-w-[960px] rounded-2xl border border-slate-200/90 bg-white shadow-[0_12px_36px_rgba(15,23,42,0.08)] overflow-hidden shrink-0 flex flex-col">
+              <div className="h-9 px-4 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-1.5 min-w-0 text-[12px] font-medium text-slate-600 truncate">
+                  <IoLockClosedOutline className="w-3.5 h-3.5 text-[#164e43] shrink-0" />
+                  <span className="truncate">{publishedDomainUrl}</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewRefreshKey((k) => k + 1)}
+                    aria-label="Recargar vista previa"
+                    title="Recargar vista previa"
+                    className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                  >
+                    <IoRefreshOutline className={`w-3.5 h-3.5 ${isPreviewLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                  <a
+                    href={livePreviewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Abrir tienda en nueva pestaña"
+                    title="Abrir en nueva pestaña"
+                    className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors"
+                  >
+                    <IoOpenOutline className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+              <div className="relative h-[calc(100dvh-230px)] min-h-[560px] w-full bg-white">
+                {isPreviewLoading && (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/85 pointer-events-none">
+                    <div className="w-7 h-7 rounded-full border-3 border-[#164e43]/20 border-t-[#164e43] animate-spin" />
+                    <span className="text-[12px] font-medium text-slate-500">
+                      Cargando {publishedDomainUrl}...
+                    </span>
+                  </div>
+                )}
+                <iframe
+                  key={`desktop-${livePreviewUrl}-${previewRefreshKey}`}
+                  src={livePreviewUrl}
+                  title={`Vista previa web de ${publishedDomainUrl} (Computador)`}
+                  onLoad={() => setIsPreviewLoading(false)}
+                  className="w-full h-full border-0 bg-white block"
+                  loading="eager"
                 />
               </div>
             </div>
@@ -3476,15 +3555,22 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           </a>
         </header>
 
-        <div className="flex-1 overflow-y-auto bg-[#f8fafc] transform-gpu">
-          <StorefrontRenderer
-            settings={settings}
-            products={products}
-            config={draft}
-            categoriesFull={draftCategories}
-            dbContext={liveDbContext}
-            viewport="mobile"
-            editMode={false}
+        <div className="flex-1 relative overflow-hidden bg-[#f8fafc]">
+          {isPreviewLoading && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/85 pointer-events-none">
+              <div className="w-7 h-7 rounded-full border-3 border-[#164e43]/20 border-t-[#164e43] animate-spin" />
+              <span className="text-[12px] font-medium text-slate-500">
+                Cargando {publishedDomainUrl}...
+              </span>
+            </div>
+          )}
+          <iframe
+            key={`studio-mobile-${livePreviewUrl}-${previewRefreshKey}`}
+            src={livePreviewUrl}
+            title={`Vista previa web de ${publishedDomainUrl}`}
+            onLoad={() => setIsPreviewLoading(false)}
+            className="w-full h-full border-0 bg-white block"
+            loading="eager"
           />
         </div>
 
