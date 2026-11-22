@@ -851,58 +851,96 @@ export function sanitizeAgentConfigBundle(
   let publishedSnapshot: AgentPublishedSnapshot | null = null;
   if (obj.publishedSnapshot && typeof obj.publishedSnapshot === 'object') {
     const ps = obj.publishedSnapshot as Record<string, any>;
+    const psRemRaw = ps.reminders && typeof ps.reminders === 'object' ? ps.reminders : {};
+    const psRawRemSteps = psRemRaw.steps;
+    const psSanitizedSteps: SellerRemindersSteps | undefined =
+      psRawRemSteps && typeof psRawRemSteps === 'object'
+        ? {
+            frio: {
+              first: sanitizeStep(psRawRemSteps.frio?.first),
+              second: sanitizeStep(psRawRemSteps.frio?.second, true),
+            },
+            tibio: {
+              first: sanitizeStep(psRawRemSteps.tibio?.first),
+              second: sanitizeStep(psRawRemSteps.tibio?.second, true),
+            },
+            caliente: {
+              first: sanitizeStep(psRawRemSteps.caliente?.first),
+              second: sanitizeStep(psRawRemSteps.caliente?.second),
+            },
+          }
+        : undefined;
+    const psFlowsRaw = ps.flows && typeof ps.flows === 'object' ? ps.flows : {};
+    const psMode =
+      psFlowsRaw.mode === 'copiloto' || psFlowsRaw.mode === 'chat' || psFlowsRaw.mode === 'flujo'
+        ? psFlowsRaw.mode
+        : psFlowsRaw.canvasMode === 'chat'
+          ? 'chat'
+          : psFlowsRaw.canvasMode === 'copiloto'
+            ? 'copiloto'
+            : 'flujo';
     publishedSnapshot = {
-      personality: { ...personality, ...(ps.personality || {}) },
+      personality: {
+        ...def.personality,
+        ...(ps.personality && typeof ps.personality === 'object' ? ps.personality : {}),
+        generalInstructions:
+          typeof ps.personality?.generalInstructions === 'string'
+            ? ps.personality.generalInstructions
+            : def.personality.generalInstructions,
+        persuasionLevel:
+          typeof ps.personality?.persuasionLevel === 'number'
+            ? Math.min(100, Math.max(0, Math.round(ps.personality.persuasionLevel)))
+            : def.personality.persuasionLevel,
+      },
       messages: {
-        ...messages,
-        ...(ps.messages || {}),
+        ...def.messages,
+        ...(ps.messages && typeof ps.messages === 'object' ? ps.messages : {}),
         offlineSchedule:
           Array.isArray(ps.messages?.offlineSchedule) && ps.messages.offlineSchedule.length > 0
             ? ps.messages.offlineSchedule
-            : messages.offlineSchedule,
+            : def.messages.offlineSchedule,
       },
       flows: {
         canvasMode:
-          ps.flows?.canvasMode === 'chat' ||
-          ps.flows?.canvasMode === 'flujo' ||
-          ps.flows?.canvasMode === 'copiloto' ||
-          ps.flows?.canvasMode === 'canvas'
-            ? ps.flows.canvasMode
-            : ps.flows?.mode === 'chat' || ps.flows?.mode === 'copiloto' || ps.flows?.mode === 'flujo'
-              ? ps.flows.mode
-              : flows.canvasMode,
-        mode:
-          ps.flows?.mode === 'copiloto' || ps.flows?.mode === 'chat' || ps.flows?.mode === 'flujo'
-            ? ps.flows.mode
-            : flows.mode,
-        ...(typeof ps.flows?.textRulesOverride === 'string'
-          ? { textRulesOverride: ps.flows.textRulesOverride }
-          : ps.flows?.textRulesOverride === null
+          psFlowsRaw.canvasMode === 'chat' ||
+          psFlowsRaw.canvasMode === 'flujo' ||
+          psFlowsRaw.canvasMode === 'copiloto' ||
+          psFlowsRaw.canvasMode === 'canvas'
+            ? psFlowsRaw.canvasMode
+            : psMode,
+        mode: psMode,
+        ...(typeof psFlowsRaw.textRulesOverride === 'string'
+          ? { textRulesOverride: psFlowsRaw.textRulesOverride }
+          : psFlowsRaw.textRulesOverride === null
             ? { textRulesOverride: null }
             : {}),
         nodes:
-          Array.isArray(ps.flows?.nodes) && ps.flows.nodes.length > 0
-            ? ps.flows.nodes
-            : flows.nodes,
-        edges: Array.isArray(ps.flows?.edges) ? ps.flows.edges : flows.edges,
-        ...(ps.flows?.lastPublishedAt ? { lastPublishedAt: String(ps.flows.lastPublishedAt) } : {}),
+          Array.isArray(psFlowsRaw.nodes) && psFlowsRaw.nodes.length > 0
+            ? psFlowsRaw.nodes
+            : def.flows.nodes,
+        edges: Array.isArray(psFlowsRaw.edges) ? psFlowsRaw.edges : def.flows.edges,
+        ...(psFlowsRaw.lastPublishedAt ? { lastPublishedAt: String(psFlowsRaw.lastPublishedAt) } : {}),
       },
-      faqs: sanitizeFaqList(ps.faqs) ?? faqs,
+      faqs: sanitizeFaqList(ps.faqs) ?? def.faqs,
       reminders: {
-        ...reminders,
-        ...(ps.reminders || {}),
-        rules:
-          Array.isArray(ps.reminders?.rules) && ps.reminders.rules.length > 0
-            ? ps.reminders.rules
-            : reminders.rules,
+        ...def.reminders,
+        ...psRemRaw,
+        maxRemindersPerConversation:
+          typeof psRemRaw.maxRemindersPerConversation === 'number'
+            ? Math.min(5, Math.max(1, Math.round(psRemRaw.maxRemindersPerConversation)))
+            : def.reminders.maxRemindersPerConversation,
+        rules: (
+          Array.isArray(psRemRaw.rules) && psRemRaw.rules.length > 0
+            ? psRemRaw.rules
+            : def.reminders.rules
+        ).map(normalizeReminderRule),
+        ...(psSanitizedSteps ? { steps: psSanitizedSteps } : {}),
       },
       visualCatalog: {
-        draftItems: Array.isArray(ps.visualCatalog?.draftItems)
-          ? ps.visualCatalog.draftItems
-          : visualCatalog.draftItems,
+        draftItems: Array.isArray(ps.visualCatalog?.draftItems) ? ps.visualCatalog.draftItems : [],
         publishedItems: Array.isArray(ps.visualCatalog?.publishedItems)
           ? ps.visualCatalog.publishedItems
-          : visualCatalog.publishedItems,
+          : [],
         ...(ps.visualCatalog?.lastPublishedAt
           ? { lastPublishedAt: String(ps.visualCatalog.lastPublishedAt) }
           : {}),

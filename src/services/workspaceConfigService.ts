@@ -1131,7 +1131,8 @@ const WORKSPACE_SETTINGS_SYNC_SECTIONS = new Set<keyof WorkspaceConfigBundle>([
 const dbSummaryBySlug = new Map<string, AgentDbSummaryDTO>();
 const syncTimersBySlug = new Map<string, number>();
 const workspaceSyncTimersBySlug = new Map<string, number>();
-const inFlightAgentWritesBySlug = new Set<string>();
+const inFlightAgentWriteCountBySlug = new Map<string, number>();
+const agentWriteChainBySlug = new Map<string, Promise<unknown>>();
 const inFlightWorkspaceWritesBySlug = new Set<string>();
 const lastWriteFinishedAtBySlug = new Map<string, number>();
 const transientRawApiKeysById = new Map<string, string>();
@@ -1140,17 +1141,24 @@ let flushListenersAttached = false;
 export function hasPendingWorkspaceWrites(slug?: string): boolean {
   const clean = (slug || '').toLowerCase().trim();
   if (!clean) {
+    let anyAgentInFlight = false;
+    for (const count of inFlightAgentWriteCountBySlug.values()) {
+      if (count > 0) {
+        anyAgentInFlight = true;
+        break;
+      }
+    }
     return (
       syncTimersBySlug.size > 0 ||
       workspaceSyncTimersBySlug.size > 0 ||
-      inFlightAgentWritesBySlug.size > 0 ||
+      anyAgentInFlight ||
       inFlightWorkspaceWritesBySlug.size > 0
     );
   }
   if (
     syncTimersBySlug.has(clean) ||
     workspaceSyncTimersBySlug.has(clean) ||
-    inFlightAgentWritesBySlug.has(clean) ||
+    (inFlightAgentWriteCountBySlug.get(clean) || 0) > 0 ||
     inFlightWorkspaceWritesBySlug.has(clean)
   ) {
     return true;
@@ -1159,20 +1167,39 @@ export function hasPendingWorkspaceWrites(slug?: string): boolean {
   return Date.now() - lastFinished < 2200;
 }
 
-function executeAgentBackendSync(cleanSlug: string): void {
-  if (!cleanSlug || cleanSlug === 'default') return;
-  const latest = loadWorkspaceConfig(cleanSlug);
-  inFlightAgentWritesBySlug.add(cleanSlug);
-  void saveAgentConfigApi({ patch: serializeAgentBundleForBackend(latest), publish: false }, cleanSlug)
-    .then((res) => {
-      if (!res?.success) {
-        notifyAction(res?.error || 'No se pudieron guardar los cambios del vendedor.', 'error');
-      }
-    })
+function enqueueAgentWrite<T>(cleanSlug: string, task: () => Promise<T>): Promise<T> {
+  const prevCount = inFlightAgentWriteCountBySlug.get(cleanSlug) || 0;
+  inFlightAgentWriteCountBySlug.set(cleanSlug, prevCount + 1);
+  const previous = agentWriteChainBySlug.get(cleanSlug) || Promise.resolve();
+  const nextPromise = previous
+    .catch(() => undefined)
+    .then(task)
     .finally(() => {
-      inFlightAgentWritesBySlug.delete(cleanSlug);
+      const cur = (inFlightAgentWriteCountBySlug.get(cleanSlug) || 1) - 1;
+      if (cur <= 0) {
+        inFlightAgentWriteCountBySlug.delete(cleanSlug);
+      } else {
+        inFlightAgentWriteCountBySlug.set(cleanSlug, cur);
+      }
       lastWriteFinishedAtBySlug.set(cleanSlug, Date.now());
     });
+  agentWriteChainBySlug.set(cleanSlug, nextPromise);
+  return nextPromise;
+}
+
+function executeAgentBackendSync(cleanSlug: string): void {
+  if (!cleanSlug || cleanSlug === 'default') return;
+  void enqueueAgentWrite(cleanSlug, async () => {
+    const latest = loadWorkspaceConfig(cleanSlug);
+    const res = await saveAgentConfigApi(
+      { patch: serializeAgentBundleForBackend(latest), publish: false },
+      cleanSlug
+    );
+    if (!res?.success) {
+      notifyAction(res?.error || 'No se pudieron guardar los cambios del vendedor.', 'error');
+    }
+    return res;
+  });
 }
 
 function executeWorkspaceBackendSync(cleanSlug: string): void {
@@ -1421,8 +1448,8 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
       lastPublishedAt: ws.messages.lastPublishedAt,
     },
     flows: {
-      canvasMode: ws.flows.mode || 'flujo',
-      mode: ws.flows.mode,
+      canvasMode: 'flujo',
+      mode: 'flujo',
       textRulesOverride: ws.flows.textRulesOverride ?? null,
       copilotAutoApply: Boolean(ws.flows.copilotAutoApply),
       copilotAutoApplyExpiresAt: ws.flows.copilotAutoApplyExpiresAt || null,
@@ -1559,30 +1586,15 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
   };
 }
 
-export function hydrateWorkspaceConfigFromServer(
-  slug: string | undefined,
-  backendBundle: Record<string, any> | null | undefined,
-  dbSummary?: AgentDbSummaryDTO
-): WorkspaceConfigBundle {
-  const cleanSlug = (slug || '').toLowerCase().trim();
-  if (cleanSlug && dbSummary) {
-    dbSummaryBySlug.set(cleanSlug, dbSummary);
-  }
-  const current = loadWorkspaceConfig(slug);
-  if (cleanSlug && hasPendingWorkspaceWrites(cleanSlug)) {
-    return current;
-  }
-  if (!backendBundle || typeof backendBundle !== 'object') {
-    if (typeof window !== 'undefined' && dbSummary) {
-      window.dispatchEvent(new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'dbSummary' } }));
-    }
-    return current;
-  }
-
-  const bPers = backendBundle.personality || {};
+function mapBackendPersonalityToWorkspace(
+  bPersRaw: Record<string, any> | null | undefined,
+  fallback: SellerPersonalityConfig
+): SellerPersonalityConfig {
+  const bPers = bPersRaw && typeof bPersRaw === 'object' ? bPersRaw : {};
   const persuasionLevel: SellerPersonalityConfig['persuasionLevel'] =
-    typeof bPers.persuasionLevel === 'string' &&
-    ['consultivo', 'equilibrado', 'directo'].includes(bPers.persuasionLevel)
+    bPers.persuasionLevel === 'consultivo' ||
+    bPers.persuasionLevel === 'equilibrado' ||
+    bPers.persuasionLevel === 'directo'
       ? bPers.persuasionLevel
       : typeof bPers.persuasionLevel === 'number'
         ? bPers.persuasionLevel <= 48
@@ -1590,7 +1602,7 @@ export function hydrateWorkspaceConfigFromServer(
           : bPers.persuasionLevel <= 78
             ? 'equilibrado'
             : 'directo'
-        : current.personality.persuasionLevel;
+        : fallback.persuasionLevel;
 
   const rawGender = String(bPers.gender || '').toLowerCase();
   const gender: SellerPersonalityConfig['gender'] =
@@ -1600,9 +1612,35 @@ export function hydrateWorkspaceConfigFromServer(
         ? 'Neutro'
         : rawGender === 'femenino'
           ? 'Femenino'
-          : current.personality.gender;
+          : fallback.gender;
 
-  const bMsg = backendBundle.messages || {};
+  return {
+    ...fallback,
+    ...(typeof bPers.sellerName === 'string' && bPers.sellerName.trim() ? { sellerName: bPers.sellerName } : {}),
+    gender,
+    tone: bPers.tone || fallback.tone,
+    responseLength: bPers.responseLength || fallback.responseLength,
+    emojiUsage: bPers.emojiUsage || fallback.emojiUsage,
+    persuasionLevel,
+    useCustomerName:
+      typeof bPers.useCustomerName === 'boolean' ? bPers.useCustomerName : fallback.useCustomerName,
+    avoidRobotPhrases:
+      typeof bPers.avoidRobotPhrases === 'boolean' ? bPers.avoidRobotPhrases : fallback.avoidRobotPhrases,
+    customInstructions:
+      typeof bPers.customInstructions === 'string' ? bPers.customInstructions : fallback.customInstructions,
+    generalInstructions:
+      typeof bPers.generalInstructions === 'string'
+        ? bPers.generalInstructions
+        : fallback.generalInstructions ?? DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
+    lastPublishedAt: bPers.lastPublishedAt || fallback.lastPublishedAt,
+  };
+}
+
+function mapBackendMessagesToWorkspace(
+  bMsgRaw: Record<string, any> | null | undefined,
+  fallback: SellerMessagesConfig
+): SellerMessagesConfig {
+  const bMsg = bMsgRaw && typeof bMsgRaw === 'object' ? bMsgRaw : {};
   const handoffSituations: string[] = Array.isArray(bMsg.handoffSituationsList)
     ? bMsg.handoffSituationsList.filter(Boolean)
     : Array.isArray(bMsg.handoffSituations)
@@ -1612,7 +1650,7 @@ export function hydrateWorkspaceConfigFromServer(
             .split(',')
             .map((s: string) => s.trim())
             .filter(Boolean)
-        : current.messages.handoffSituations;
+        : fallback.handoffSituations;
 
   const offlineSchedule: OfflineDayRule[] =
     Array.isArray(bMsg.offlineSchedule) && bMsg.offlineSchedule.length > 0
@@ -1622,9 +1660,39 @@ export function hydrateWorkspaceConfigFromServer(
           from: String(d.from ?? d.start ?? '09:00'),
           to: String(d.to ?? d.end ?? '18:00'),
         }))
-      : current.messages.offlineSchedule;
+      : fallback.offlineSchedule;
 
-  const bFlows = backendBundle.flows || {};
+  return {
+    ...fallback,
+    handoffSituations,
+    pauseOnTransfer:
+      typeof bMsg.pauseOnTransfer === 'boolean' ? bMsg.pauseOnTransfer : fallback.pauseOnTransfer,
+    transferMessage:
+      typeof bMsg.transferMessage === 'string' ? bMsg.transferMessage : fallback.transferMessage,
+    offlineEnabled:
+      typeof bMsg.offlineEnabled === 'boolean' ? bMsg.offlineEnabled : fallback.offlineEnabled,
+    offlineMode:
+      bMsg.offlineMode === 'custom' || bMsg.offlineMode === 'business_hours'
+        ? bMsg.offlineMode
+        : fallback.offlineMode,
+    offlineSchedule,
+    offlineMessage:
+      typeof bMsg.offlineMessage === 'string' ? bMsg.offlineMessage : fallback.offlineMessage,
+    antiSpamEnabled:
+      typeof bMsg.antiSpamEnabled === 'boolean' ? bMsg.antiSpamEnabled : fallback.antiSpamEnabled,
+    groupingDelaySeconds:
+      typeof bMsg.groupingDelaySeconds === 'number'
+        ? bMsg.groupingDelaySeconds
+        : fallback.groupingDelaySeconds,
+    lastPublishedAt: bMsg.lastPublishedAt || fallback.lastPublishedAt,
+  };
+}
+
+function mapBackendFlowsToWorkspace(
+  bFlowsRaw: Record<string, any> | null | undefined,
+  fallback: SellerFlowsConfig
+): SellerFlowsConfig {
+  const bFlows = bFlowsRaw && typeof bFlowsRaw === 'object' ? bFlowsRaw : {};
   const hasUiFlowNodes =
     Array.isArray(bFlows.nodes) &&
     bFlows.nodes.some((n: any) => n && (n.uiKind || n.x !== undefined || n.id === 'start'));
@@ -1684,7 +1752,7 @@ export function hydrateWorkspaceConfigFromServer(
           ...(n.orderCreationPosition ? { orderCreationPosition: n.orderCreationPosition } : {}),
         };
       })
-    : current.flows.nodes;
+    : fallback.nodes;
 
   const hasUiFlowEdges =
     Array.isArray(bFlows.edges) &&
@@ -1703,7 +1771,68 @@ export function hydrateWorkspaceConfigFromServer(
         ...(e.autoSkipMatch ? { autoSkipMatch: e.autoSkipMatch } : {}),
         ...(Array.isArray(e.autoSkipRules) ? { autoSkipRules: e.autoSkipRules } : {}),
       }))
-    : current.flows.edges;
+    : fallback.edges;
+
+  return {
+    mode:
+      bFlows.mode === 'copiloto' || bFlows.mode === 'chat' || bFlows.mode === 'flujo'
+        ? bFlows.mode
+        : bFlows.canvasMode === 'chat'
+          ? 'chat'
+          : bFlows.canvasMode === 'copiloto'
+            ? 'copiloto'
+            : fallback.mode,
+    nodes: mappedNodes,
+    edges: mappedEdges,
+    ...(bFlows.textRulesOverride !== undefined
+      ? { textRulesOverride: bFlows.textRulesOverride ? String(bFlows.textRulesOverride) : null }
+      : fallback.textRulesOverride !== undefined
+        ? { textRulesOverride: fallback.textRulesOverride }
+        : {}),
+    copilotAutoApply:
+      typeof bFlows.copilotAutoApply === 'boolean' ? bFlows.copilotAutoApply : fallback.copilotAutoApply,
+    copilotAutoApplyExpiresAt:
+      typeof bFlows.copilotAutoApplyExpiresAt === 'string'
+        ? bFlows.copilotAutoApplyExpiresAt
+        : bFlows.copilotAutoApplyExpiresAt === null
+          ? null
+          : fallback.copilotAutoApplyExpiresAt,
+    lastPublishedAt: bFlows.lastPublishedAt || fallback.lastPublishedAt,
+  };
+}
+
+export function hydrateWorkspaceConfigFromServer(
+  slug: string | undefined,
+  backendBundle: Record<string, any> | null | undefined,
+  dbSummary?: AgentDbSummaryDTO
+): WorkspaceConfigBundle {
+  const cleanSlug = (slug || '').toLowerCase().trim();
+  if (cleanSlug && dbSummary) {
+    dbSummaryBySlug.set(cleanSlug, dbSummary);
+  }
+  const current = loadWorkspaceConfig(slug);
+  if (cleanSlug && hasPendingWorkspaceWrites(cleanSlug)) {
+    return current;
+  }
+  if (!backendBundle || typeof backendBundle !== 'object') {
+    if (typeof window !== 'undefined' && dbSummary) {
+      window.dispatchEvent(new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'dbSummary' } }));
+    }
+    return current;
+  }
+
+  const nextPersonality = mapBackendPersonalityToWorkspace(
+    backendBundle.personality,
+    current.personality
+  );
+  const nextMessages = mapBackendMessagesToWorkspace(
+    backendBundle.messages,
+    current.messages
+  );
+  const nextFlows = mapBackendFlowsToWorkspace(
+    backendBundle.flows,
+    current.flows
+  );
 
   const bRem = backendBundle.reminders || {};
   const nextReminders: SellerRemindersConfig = bRem.steps
@@ -1776,78 +1905,17 @@ export function hydrateWorkspaceConfigFromServer(
     lastPublishedAt: bOverview.lastPublishedAt || current.sellerOverview.lastPublishedAt,
   };
 
-  const nextPersonality: SellerPersonalityConfig = {
-    ...current.personality,
-    ...(typeof bPers.sellerName === 'string' && bPers.sellerName.trim() ? { sellerName: bPers.sellerName } : {}),
-    gender,
-    tone: bPers.tone || current.personality.tone,
-    responseLength: bPers.responseLength || current.personality.responseLength,
-    emojiUsage: bPers.emojiUsage || current.personality.emojiUsage,
-    persuasionLevel,
-    useCustomerName:
-      typeof bPers.useCustomerName === 'boolean' ? bPers.useCustomerName : current.personality.useCustomerName,
-    avoidRobotPhrases:
-      typeof bPers.avoidRobotPhrases === 'boolean' ? bPers.avoidRobotPhrases : current.personality.avoidRobotPhrases,
-    customInstructions:
-      typeof bPers.customInstructions === 'string' ? bPers.customInstructions : current.personality.customInstructions,
-    generalInstructions:
-      typeof bPers.generalInstructions === 'string'
-        ? bPers.generalInstructions
-        : current.personality.generalInstructions ?? DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
-    lastPublishedAt: bPers.lastPublishedAt || current.personality.lastPublishedAt,
-  };
-
-  const nextMessages: SellerMessagesConfig = {
-    ...current.messages,
-    handoffSituations,
-    pauseOnTransfer:
-      typeof bMsg.pauseOnTransfer === 'boolean' ? bMsg.pauseOnTransfer : current.messages.pauseOnTransfer,
-    transferMessage:
-      typeof bMsg.transferMessage === 'string' ? bMsg.transferMessage : current.messages.transferMessage,
-    offlineEnabled:
-      typeof bMsg.offlineEnabled === 'boolean' ? bMsg.offlineEnabled : current.messages.offlineEnabled,
-    offlineMode:
-      bMsg.offlineMode === 'custom' || bMsg.offlineMode === 'business_hours'
-        ? bMsg.offlineMode
-        : current.messages.offlineMode,
-    offlineSchedule,
-    offlineMessage:
-      typeof bMsg.offlineMessage === 'string' ? bMsg.offlineMessage : current.messages.offlineMessage,
-    antiSpamEnabled:
-      typeof bMsg.antiSpamEnabled === 'boolean' ? bMsg.antiSpamEnabled : current.messages.antiSpamEnabled,
-    groupingDelaySeconds:
-      typeof bMsg.groupingDelaySeconds === 'number'
-        ? bMsg.groupingDelaySeconds
-        : current.messages.groupingDelaySeconds,
-    lastPublishedAt: bMsg.lastPublishedAt || current.messages.lastPublishedAt,
-  };
-
-  const nextFlows: SellerFlowsConfig = {
-    mode:
-      bFlows.mode === 'copiloto' || bFlows.mode === 'chat' || bFlows.mode === 'flujo'
-        ? bFlows.mode
-        : bFlows.canvasMode === 'chat'
-          ? 'chat'
-          : bFlows.canvasMode === 'copiloto'
-            ? 'copiloto'
-            : current.flows.mode,
-    nodes: mappedNodes,
-    edges: mappedEdges,
-    ...(bFlows.textRulesOverride !== undefined
-      ? { textRulesOverride: bFlows.textRulesOverride ? String(bFlows.textRulesOverride) : null }
-      : current.flows.textRulesOverride !== undefined
-        ? { textRulesOverride: current.flows.textRulesOverride }
-        : {}),
-    copilotAutoApply:
-      typeof bFlows.copilotAutoApply === 'boolean' ? bFlows.copilotAutoApply : current.flows.copilotAutoApply,
-    copilotAutoApplyExpiresAt:
-      typeof bFlows.copilotAutoApplyExpiresAt === 'string'
-        ? bFlows.copilotAutoApplyExpiresAt
-        : bFlows.copilotAutoApplyExpiresAt === null
-          ? null
-          : current.flows.copilotAutoApplyExpiresAt,
-    lastPublishedAt: bFlows.lastPublishedAt || current.flows.lastPublishedAt,
-  };
+  const ps = backendBundle.publishedSnapshot;
+  const publishedFallback = buildDefaultWorkspaceConfig();
+  const nextPublishedAgent: PublishedAgentSnapshot | undefined =
+    ps && typeof ps === 'object' && ps.publishedAt
+      ? {
+          personality: mapBackendPersonalityToWorkspace(ps.personality, publishedFallback.personality),
+          messages: mapBackendMessagesToWorkspace(ps.messages, publishedFallback.messages),
+          flows: mapBackendFlowsToWorkspace(ps.flows, publishedFallback.flows),
+          publishedAt: String(ps.publishedAt),
+        }
+      : undefined;
 
   const nextBundle: WorkspaceConfigBundle = {
     ...current,
@@ -1863,14 +1931,7 @@ export function hydrateWorkspaceConfigFromServer(
       : current.faqCategories,
     visualCatalog: nextVisualCatalog,
     sellerOverview: nextOverview,
-    publishedAgent: backendBundle.publishedSnapshot?.publishedAt
-      ? {
-          personality: nextPersonality,
-          messages: nextMessages,
-          flows: nextFlows,
-          publishedAt: String(backendBundle.publishedSnapshot.publishedAt),
-        }
-      : current.publishedAgent,
+    publishedAgent: nextPublishedAgent,
   };
 
   if (typeof window !== 'undefined') {
@@ -2184,15 +2245,18 @@ export function publishAgentSnapshot(
     window.dispatchEvent(new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'publishedAgent' } }));
 
     if (cleanSlug && cleanSlug !== 'default') {
-      return saveAgentConfigApi(
-        {
-          patch: serializeAgentBundleForBackend(next),
-          publish: true,
-          publishedAt,
-        },
-        cleanSlug,
-        storeId
-      ).then((res) => Boolean(res?.success));
+      return enqueueAgentWrite(cleanSlug, async () => {
+        const res = await saveAgentConfigApi(
+          {
+            patch: serializeAgentBundleForBackend(next),
+            publish: true,
+            publishedAt,
+          },
+          cleanSlug,
+          storeId
+        );
+        return Boolean(res?.success);
+      });
     }
     return Promise.resolve(true);
   } catch {

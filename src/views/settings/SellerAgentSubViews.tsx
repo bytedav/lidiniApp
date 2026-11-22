@@ -134,8 +134,11 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   const [saveStatus, setSaveStatus] = useState<SaveSyncStatus>('synced');
   const [hasPendingChanges, setHasPendingChanges] = useState(false);
   const [toneInfoOpen, setToneInfoOpen] = useState(false);
+  const [previewMode, setPreviewMode] = useState<'borrador' | 'publicado'>('borrador');
+  const [previewPrompt, setPreviewPrompt] = useState('Hola, ¿qué productos tienes?');
   const [previewReply, setPreviewReply] = useState<string | null>(null);
   const [previewBubbles, setPreviewBubbles] = useState<string[]>([]);
+  const [previewMatchedInfo, setPreviewMatchedInfo] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [isTestingPreview, setIsTestingPreview] = useState(false);
 
@@ -522,87 +525,144 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
           </div>
 
           {/* Real AI Tone Preview */}
-          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-1.5 min-w-0 flex-1">
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11.5px] font-semibold uppercase tracking-wide text-[#164e43]">
                 Prueba con IA real ({config.sellerName || 'Maya'} · {config.tone})
               </p>
-              {previewError ? (
-                <p className="text-[12.5px] text-red-700 leading-relaxed">{previewError}</p>
-              ) : previewBubbles.length > 0 ? (
-                <div className="space-y-1.5">
-                  {previewBubbles.map((bubble, bIdx) => (
-                    <div
-                      key={bIdx}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-700 leading-relaxed whitespace-pre-line"
+              <div className="flex items-center gap-2">
+                <div className="inline-flex items-center p-0.5 rounded-full bg-slate-200/70 border border-slate-200">
+                  {(['borrador', 'publicado'] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => {
+                        setPreviewMode(m);
+                        setPreviewBubbles([]);
+                        setPreviewReply(null);
+                        setPreviewError(null);
+                        setPreviewMatchedInfo(null);
+                      }}
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize cursor-pointer transition-colors ${
+                        previewMode === m
+                          ? 'bg-[#164e43] text-white'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
                     >
-                      {bubble}
-                    </div>
+                      {m}
+                    </button>
                   ))}
                 </div>
-              ) : previewReply ? (
-                <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
-                  {previewReply}
-                </p>
-              ) : (
-                <p className="text-[12.5px] text-slate-500 leading-relaxed">
-                  Pulsa &quot;Probar con IA&quot; para generar una respuesta en vivo usando tu personalidad, mensajes y flujos configurados.
-                </p>
-              )}
+                <span className="text-[11px] text-slate-500">
+                  {previewMode === 'publicado' ? 'Igual a WhatsApp' : 'Con tus cambios actuales'}
+                </span>
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={isTestingPreview}
-                onClick={async () => {
-                  setIsTestingPreview(true);
-                  setPreviewError(null);
-                  const bundle = loadWorkspaceConfig(settings.username, {
-                    storeName: settings.businessName,
-                    email: settings.email,
-                    phone: settings.whatsappNumber,
-                    country: settings.country,
-                  });
-                  const draftBundle = { ...bundle, personality: config };
-                  const res = await simulateChatbotApi(
-                    {
-                      message: 'Hola, ¿qué productos tienes?',
-                      mode: 'borrador',
-                      draftOverride: serializeAgentBundleForBackend(draftBundle),
-                      customerName: 'Cliente de prueba',
-                    },
-                    settings.username,
-                    settings.id
-                  );
-                  if (res.success && (res.replyMessages?.length || res.replyText)) {
-                    setPreviewBubbles(
-                      res.replyMessages && res.replyMessages.length > 0
-                        ? res.replyMessages
-                        : res.replyText
-                          ? [res.replyText]
-                          : []
+
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div className="space-y-2 min-w-0 flex-1">
+                <input
+                  type="text"
+                  value={previewPrompt}
+                  onChange={(e) => setPreviewPrompt(e.target.value)}
+                  placeholder="Mensaje de prueba (ej: Hola, ¿qué productos tienes?)"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                />
+                {previewError ? (
+                  <p className="text-[12.5px] text-red-700 leading-relaxed">{previewError}</p>
+                ) : previewBubbles.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {previewBubbles.map((bubble, bIdx) => (
+                      <div
+                        key={bIdx}
+                        className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] text-slate-700 leading-relaxed whitespace-pre-line"
+                      >
+                        {bubble}
+                      </div>
+                    ))}
+                    {previewMatchedInfo && (
+                      <p className="text-[11px] text-slate-500 px-1">{previewMatchedInfo}</p>
+                    )}
+                  </div>
+                ) : previewReply ? (
+                  <p className="text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
+                    {previewReply}
+                  </p>
+                ) : (
+                  <p className="text-[12.5px] text-slate-500 leading-relaxed">
+                    Pulsa &quot;Probar con IA&quot; para probar el motor real en modo{' '}
+                    <span className="font-semibold text-slate-700">
+                      {previewMode === 'publicado' ? 'Publicado (WhatsApp)' : 'Borrador'}
+                    </span>
+                    .
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isTestingPreview}
+                  onClick={async () => {
+                    const testMsg = previewPrompt.trim() || 'Hola, ¿qué productos tienes?';
+                    setIsTestingPreview(true);
+                    setPreviewError(null);
+                    setPreviewMatchedInfo(null);
+                    const bundle = loadWorkspaceConfig(settings.username, {
+                      storeName: settings.businessName,
+                      email: settings.email,
+                      phone: settings.whatsappNumber,
+                      country: settings.country,
+                    });
+                    const draftBundle = { ...bundle, personality: config };
+                    const res = await simulateChatbotApi(
+                      {
+                        message: testMsg,
+                        mode: previewMode,
+                        draftOverride:
+                          previewMode === 'borrador'
+                            ? serializeAgentBundleForBackend(draftBundle)
+                            : undefined,
+                        customerName: 'Cliente de prueba',
+                      },
+                      settings.username,
+                      settings.id
                     );
-                    setPreviewReply(res.replyText || null);
-                  } else {
-                    setPreviewBubbles([]);
-                    setPreviewReply(null);
-                    setPreviewError(
-                      res.error || 'No se pudo obtener respuesta de la IA en este momento.'
-                    );
-                  }
-                  setIsTestingPreview(false);
-                }}
-                className="px-3.5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {isTestingPreview ? 'Generando...' : 'Probar con IA'}
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigateSubTab('agente-flujos')}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] transition-colors cursor-pointer"
-              >
-                Personalizar flujo
-              </button>
+                    if (res.success && (res.replyMessages?.length || res.replyText)) {
+                      setPreviewBubbles(
+                        res.replyMessages && res.replyMessages.length > 0
+                          ? res.replyMessages
+                          : res.replyText
+                            ? [res.replyText]
+                            : []
+                      );
+                      setPreviewReply(res.replyText || null);
+                      const infoParts = [
+                        res.activeNodeTitle ? `Paso: ${res.activeNodeTitle}` : null,
+                        res.matchedSources?.length ? `Fuentes: ${res.matchedSources.join(' · ')}` : null,
+                      ].filter(Boolean);
+                      setPreviewMatchedInfo(infoParts.length > 0 ? infoParts.join(' · ') : null);
+                    } else {
+                      setPreviewBubbles([]);
+                      setPreviewReply(null);
+                      setPreviewMatchedInfo(null);
+                      setPreviewError(
+                        res.error || 'No se pudo obtener respuesta de la IA en este momento.'
+                      );
+                    }
+                    setIsTestingPreview(false);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isTestingPreview ? 'Generando...' : 'Probar con IA'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigateSubTab('agente-flujos')}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] transition-colors cursor-pointer"
+                >
+                  Personalizar flujo
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1030,6 +1090,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
 
 interface FlowCanvasInnerProps {
   config: SellerFlowsConfig;
+  uiMode?: FlowCanvasMode;
   settings: StoreSettings;
   isMobile?: boolean;
   selectedNodeId: string | null;
@@ -1068,6 +1129,7 @@ const FLOW_FIT_PADDING = {
 
 const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   config,
+  uiMode,
   settings,
   isMobile = false,
   selectedNodeId,
@@ -1132,7 +1194,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
     userAdjustedViewportRef.current = false;
     const timer = window.setTimeout(() => runAutoFit(220), 60);
     return () => window.clearTimeout(timer);
-  }, [config.mode, runAutoFit]);
+  }, [uiMode, config.mode, runAutoFit]);
 
   useEffect(() => {
     const el = canvasWrapperRef.current;
@@ -1538,6 +1600,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         country: settings.country,
       }).flows
   );
+  const [workspacePane, setWorkspacePane] = useState<FlowCanvasMode>('copiloto');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [selectedOrderCreationParentId, setSelectedOrderCreationParentId] = useState<string | null>(
@@ -1659,7 +1722,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     [activeCopilotSessionId]
   );
 
-  // Live Chat simulator state
+  // Live Chat simulator state (starts clean so Turn 1 evaluates isFirstMessageEver through the real AI engine)
   const [simInput, setSimInput] = useState('');
   const [isSimTyping, setIsSimTyping] = useState(false);
   const [simTestMode, setSimTestMode] = useState<'borrador' | 'publicado'>('borrador');
@@ -1669,7 +1732,6 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     collectedData: {},
   });
   const [activeFlowLabel, setActiveFlowLabel] = useState<string>('Saludo');
-  const initialGreetingMsg = config.nodes.find((n) => n.id === 'saludo')?.messages?.[0]?.trim();
   const [simMessages, setSimMessages] = useState<
     Array<{
       id: string;
@@ -1681,19 +1743,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       suggestedProducts?: Product[];
       mediaAttachments?: OutboundMediaAttachmentDTO[];
     }>
-  >(() =>
-    initialGreetingMsg
-      ? [
-          {
-            id: 'm1',
-            sender: 'bot',
-            text: initialGreetingMsg,
-            time: '09:50',
-            stepTitle: 'Saludo',
-          },
-        ]
-      : []
-  );
+  >([]);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const copilotEndRef = useRef<HTMLDivElement>(null);
 
@@ -2122,9 +2172,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       country: settings.country,
     });
     const restoredFlows: SellerFlowsConfig = bundle.publishedAgent?.flows
-      ? { ...bundle.publishedAgent.flows, mode: config.mode }
+      ? { ...bundle.publishedAgent.flows, mode: 'flujo' }
       : {
           ...config,
+          mode: 'flujo',
           nodes: DEFAULT_FLOW_NODES,
           edges: DEFAULT_FLOW_EDGES,
         };
@@ -2712,10 +2763,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         <div className="inline-flex items-center p-1 rounded-full bg-slate-100 border border-slate-200/70">
           <button
             type="button"
-            onClick={() => updateFlows((p) => ({ ...p, mode: 'copiloto' }), false)}
+            onClick={() => setWorkspacePane('copiloto')}
             aria-label="Modo Copiloto y Chat"
             className={`w-9 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              config.mode === 'copiloto' || config.mode === 'chat'
+              workspacePane === 'copiloto' || workspacePane === 'chat'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
@@ -2724,10 +2775,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => updateFlows((p) => ({ ...p, mode: 'flujo' }), false)}
+            onClick={() => setWorkspacePane('flujo')}
             aria-label="Modo Flujo"
             className={`w-9 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer ${
-              config.mode === 'flujo'
+              workspacePane === 'flujo'
                 ? 'bg-white text-[#164e43] shadow-xs'
                 : 'text-slate-500 hover:text-slate-900'
             }`}
@@ -2787,7 +2838,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 type="button"
                 onClick={() => {
                   setTopMenuOpen(false);
-                  updateFlows((p) => ({ ...p, mode: 'chat' }), false);
+                  setWorkspacePane('chat');
                 }}
                 className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer"
               >
@@ -2817,7 +2868,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       </div>
 
       {/* Mobile Read-Only Flujo Notice Banner */}
-      {config.mode === 'flujo' && (
+      {workspacePane === 'flujo' && (
         <div className="lg:hidden px-3 py-1.5 bg-slate-100/95 border-b border-slate-200/70 text-center text-[11.5px] font-medium text-slate-600 shrink-0">
           El flujo se lee acá; para armarlo, ábrelo desde la computadora.
         </div>
@@ -2826,7 +2877,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       {/* Desktop Top Bar (lg+) */}
       <div className="hidden lg:flex px-4 py-2 border-b border-slate-200/80 bg-white flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-[12.5px] font-medium text-slate-500">Modo</span>
+          <span className="text-[12.5px] font-medium text-slate-500">Vista</span>
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/60">
             {(
               [
@@ -2835,12 +2886,12 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 ['flujo', 'Flujo'],
               ] as Array<[FlowCanvasMode, string]>
             ).map(([mId, label]) => {
-              const active = config.mode === mId;
+              const active = workspacePane === mId;
               return (
                 <button
                   key={mId}
                   type="button"
-                  onClick={() => updateFlows((p) => ({ ...p, mode: mId }), false)}
+                  onClick={() => setWorkspacePane(mId)}
                   className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[12.5px] font-semibold transition-all cursor-pointer ${
                     active ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -2946,7 +2997,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       {/* Main Split Workspace */}
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
         {/* Left Split Pane for Copiloto (Maya BETA) */}
-        {config.mode === 'copiloto' && (
+        {workspacePane === 'copiloto' && (
           <div className="w-full lg:w-[40%] xl:w-[38%] flex-1 lg:flex-none lg:h-full lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
             <div className="px-3 sm:px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 text-[12px] relative shrink-0">
               <div className="flex items-center gap-1.5 shrink-0">
@@ -3197,7 +3248,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 border border-slate-200/80 text-[12px] font-medium text-slate-600">
                     <button
                       type="button"
-                      onClick={() => updateFlows((p) => ({ ...p, mode: 'chat' }), false)}
+                      onClick={() => setWorkspacePane('chat')}
                       className="hover:text-[#164e43] cursor-pointer"
                     >
                       + Chat de prueba
@@ -3342,13 +3393,13 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         )}
 
         {/* Left Split Pane for Live Chat Mode */}
-        {config.mode === 'chat' && (
+        {workspacePane === 'chat' && (
           <div className="w-full lg:w-[40%] xl:w-[38%] flex-1 lg:flex-none lg:h-full lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
             <div className="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[12px] shrink-0">
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => updateFlows((p) => ({ ...p, mode: 'copiloto' }), false)}
+                  onClick={() => setWorkspacePane('copiloto')}
                   className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold cursor-pointer"
                 >
                   <IoArrowBackOutline className="w-3.5 h-3.5" />
@@ -3360,23 +3411,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     setHighlightedNodeId('saludo');
                     setActiveFlowLabel('Saludo');
                     setSimConvState({ currentNodeId: 'saludo', turnCount: 0, collectedData: {} });
-                    const configuredGreeting = config.nodes
-                      .find((n) => n.id === 'saludo')
-                      ?.messages?.[0]
-                      ?.trim();
-                    setSimMessages(
-                      configuredGreeting
-                        ? [
-                            {
-                              id: `reset-${Date.now()}`,
-                              sender: 'bot',
-                              text: configuredGreeting,
-                              time: '09:50',
-                              stepTitle: 'Saludo',
-                            },
-                          ]
-                        : []
-                    );
+                    setSimMessages([]);
                   }}
                   className="inline-flex items-center gap-1 font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
                 >
@@ -3388,7 +3423,14 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     <button
                       key={m}
                       type="button"
-                      onClick={() => setSimTestMode(m)}
+                      onClick={() => {
+                        if (m === simTestMode) return;
+                        setSimTestMode(m);
+                        setHighlightedNodeId('saludo');
+                        setActiveFlowLabel('Saludo');
+                        setSimConvState({ currentNodeId: 'saludo', turnCount: 0, collectedData: {} });
+                        setSimMessages([]);
+                      }}
                       className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize cursor-pointer transition-colors ${
                         simTestMode === m
                           ? 'bg-[#164e43] text-white'
@@ -3413,7 +3455,9 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                     Simulador en vivo con tu Agente AI
                   </p>
                   <p className="text-[12px] text-slate-500">
-                    Escribe como un cliente para probar las respuestas reales según tu Personalidad, Mensajes y Flujos.
+                    {simTestMode === 'publicado'
+                      ? 'Probando la versión Publicada (exactamente igual a WhatsApp).'
+                      : 'Probando tu Borrador actual (Personalidad, Mensajes, Flujos y FAQs sin publicar).'}
                   </p>
                 </div>
               )}
@@ -3592,12 +3636,13 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         {/* Right Interactive React Flow Canvas (Always shown on lg+, on mobile only in flujo mode) */}
         <div
           className={`${
-            config.mode === 'flujo' ? 'block' : 'hidden lg:block'
+            workspacePane === 'flujo' ? 'block' : 'hidden lg:block'
           } flex-1 min-h-0 min-w-0 relative overflow-hidden`}
         >
           <ReactFlowProvider>
             <FlowCanvasInner
               config={config}
+              uiMode={workspacePane}
               settings={settings}
               isMobile={isMobileView}
               selectedNodeId={selectedNodeId}

@@ -4,6 +4,7 @@ import {
   evaluateOfflineSchedule,
   generateOrderCode,
   interpolateStoreTemplateVars,
+  invalidateStoreContextCache,
 } from '../../chatbot/storeContext';
 import {
   createEmptyCartState,
@@ -97,6 +98,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
       if (body.publish) {
         fullStoreCache.delete(store.id);
+        invalidateStoreContextCache(store.id);
         const updatedSellerCfg = await getOrCreateChatbotConfig(prisma, store.id);
         publishStoreEvent({ type: 'config:updated', storeId: store.id, config: updatedSellerCfg });
       }
