@@ -341,7 +341,8 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     const set = new Set<string>();
     orders.forEach((o) => {
       const c = getEffectiveCarrier(o);
-      if (c) set.add(c);
+      // 'Otro' ya se agrega como opción fija en los filtros/selectores: evitar duplicarlo.
+      if (c && c.trim().toLowerCase() !== 'otro') set.add(c);
     });
     return Array.from(set);
   }, [orders]);
