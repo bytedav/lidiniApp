@@ -391,7 +391,17 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       const revisionAtStart = editRevisionRef.current;
       try {
         const scheduleJson = JSON.stringify(businessHoursSchedule);
-        const shippingZonesJson = JSON.stringify(shippingZones);
+        // Al publicar, todos los tipos de entrega quedan listos (no hace falta pulsar "Listo" en cada uno).
+        const zonesToSave: ShippingZone[] = options?.publishTimestamp
+          ? shippingZones.map((z) => ({
+              ...z,
+              deliveryTypes: z.deliveryTypes.map((d) => (d.isReady ? d : { ...d, isReady: true })),
+            }))
+          : shippingZones;
+        if (options?.publishTimestamp && zonesToSave.some((z, i) => z.deliveryTypes.some((d, j) => d !== shippingZones[i].deliveryTypes[j]))) {
+          setShippingZones(zonesToSave);
+        }
+        const shippingZonesJson = JSON.stringify(zonesToSave);
         const paymentConfigJson = JSON.stringify(paymentConfig);
         const nextPublishedAt = options?.publishTimestamp || lastPublishedAt;
 
@@ -426,7 +436,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           settingsPayload.businessHoursSchedule = businessHoursSchedule;
         }
         if (shippingZonesJson !== savedRelationalSnapshotRef.current.shippingZones) {
-          settingsPayload.shippingZones = shippingZones;
+          settingsPayload.shippingZones = zonesToSave;
         }
         if (
           Number(minOrder.general || 0) !== Number(settings.minOrder?.general || 0) ||

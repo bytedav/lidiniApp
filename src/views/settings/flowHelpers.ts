@@ -223,6 +223,7 @@ export function extractStoreDeliveries(settings: StoreSettings): ZoneDeliveryDes
   const templateNames: Record<string, string> = {
     motorizado: 'Motorizado',
     olva: 'Olva Courier',
+    shalom: 'Shalom',
     recojo_tienda: 'Recojo en tienda',
     personalizado: 'Envío personalizado',
   };

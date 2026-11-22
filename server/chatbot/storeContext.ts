@@ -826,6 +826,7 @@ export function buildStoreContextFromFullStore(
   const templateLabelMap: Record<string, string> = {
     motorizado: 'Motorizado',
     olva: 'Olva Courier',
+    shalom: 'Shalom',
     recojo_tienda: 'Recojo en tienda',
     personalizado: 'Envío personalizado',
   };

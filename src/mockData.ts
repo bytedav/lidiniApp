@@ -208,10 +208,10 @@ export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = '
     };
   }
 
-  if (template === 'olva') {
+  if (template === 'olva' || template === 'shalom') {
     return {
       id,
-      template: 'olva',
+      template,
       isReady: false,
       costMode: 'fijo',
       fixedCost: '15',

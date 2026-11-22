@@ -52,6 +52,7 @@ interface EnviosYPlazosViewProps {
 const DELIVERY_TEMPLATE_LABELS: Record<ShippingDeliveryTemplate, string> = {
   motorizado: 'Motorizado',
   olva: 'Olva',
+  shalom: 'Shalom',
   recojo_tienda: 'Recojo en tienda',
   personalizado: 'Personalizado / Otro',
 };
@@ -315,6 +316,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
               >
                 <option value="motorizado">Motorizado</option>
                 <option value="olva">Olva</option>
+                <option value="shalom">Shalom</option>
                 <option value="recojo_tienda">Recojo en tienda</option>
                 <option value="personalizado">Personalizado / Otro</option>
               </select>
@@ -1591,6 +1593,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                 [
                   ['motorizado', 'Motorizado'],
                   ['olva', 'Olva'],
+                  ['shalom', 'Shalom'],
                   ['recojo_tienda', 'Recojo en tienda'],
                 ] as Array<[ShippingDeliveryTemplate, string]>
               ).map(([tpl, label]) => (

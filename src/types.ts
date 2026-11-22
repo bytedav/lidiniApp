@@ -463,6 +463,7 @@ export interface MiWebConfig {
 export type ShippingDeliveryTemplate =
   | 'motorizado'
   | 'olva'
+  | 'shalom'
   | 'recojo_tienda'
   | 'personalizado';
 

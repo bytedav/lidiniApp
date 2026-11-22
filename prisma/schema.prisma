@@ -1137,6 +1137,7 @@ enum ChatbotDeliveryStatus {
 enum ShippingDeliveryTemplate {
   motorizado
   olva
+  shalom
   recojo_tienda
   personalizado
 }

@@ -113,6 +113,7 @@ export async function saveStoreShippingZones(
   const validTemplates = new Set([
     'motorizado',
     'olva',
+    'shalom',
     'recojo_tienda',
     'personalizado',
   ]);

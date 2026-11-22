@@ -43,7 +43,7 @@ export const shippingPaymentsModule: PlatformModule = {
   key: 'shipping_payments',
   name: 'Envíos, Horarios y Métodos de Pago',
   description:
-    'Administra horarios de atención semanales, zonas y modalidades de envío (motorizado, Olva, recojo en tienda), pedidos mínimos y métodos de pago manuales/online.',
+    'Administra horarios de atención semanales, zonas y modalidades de envío (motorizado, Olva, Shalom, recojo en tienda), pedidos mínimos y métodos de pago manuales/online.',
   version: '1.0.0',
   requiresPlan: null,
   defaultEnabled: true,

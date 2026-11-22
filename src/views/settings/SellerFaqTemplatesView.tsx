@@ -469,6 +469,8 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
               ? 'Motorizado'
               : dt.template === 'olva'
                 ? 'Olva Courier'
+                : dt.template === 'shalom'
+                ? 'Shalom'
                 : dt.template === 'recojo_tienda'
                   ? 'Retiro en tienda'
                   : dt.customName || 'Courier';

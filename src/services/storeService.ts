@@ -1944,7 +1944,7 @@ export async function syncStoreSettingsToSupabase(
       if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones)) {
         fallbackTasks.push(
           (async () => {
-            const validTemplates = new Set(['motorizado', 'olva', 'recojo_tienda', 'personalizado']);
+            const validTemplates = new Set(['motorizado', 'olva', 'shalom', 'recojo_tienda', 'personalizado']);
             const validCostModes = new Set(['gratis', 'fijo', 'rango', 'transportista']);
             const rawZones = updatedSettings.shippingZones as any[];
 
