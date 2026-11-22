@@ -5,14 +5,12 @@ import {
   DayScheduleMode,
   GroupingMode,
   LayoutBlock,
-  MiWebAdditionalCheckoutField,
   MiWebConfig,
   MiWebProductSort,
   PaymentPageConfig,
   StoreSettings,
 } from '../types';
 import {
-  cloneDefaultAdditionalCheckoutFields,
   countMiWebPendingChanges,
   createDefaultMiWebConfig,
   DEFAULT_STOREFRONT_FIELDS,
@@ -241,14 +239,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     'instagram' | 'tiktok' | 'facebook' | 'twitter' | 'whatsapp'
   >('facebook');
   const [newChannelHandle, setNewChannelHandle] = useState<string>('');
-
-  // Additional checkout fields creator state (Ajustes -> Pago)
-  const [isCreatingField, setIsCreatingField] = useState<boolean>(false);
-  const [newFieldLabel, setNewFieldLabel] = useState<string>('');
-  const [newFieldType, setNewFieldType] = useState<'text' | 'textarea' | 'select'>('text');
-  const [newFieldPlaceholder, setNewFieldPlaceholder] = useState<string>('');
-  const [newFieldOptionsText, setNewFieldOptionsText] = useState<string>('');
-  const [newFieldRequired, setNewFieldRequired] = useState<boolean>(false);
 
   // Publishing & asset upload state
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
@@ -635,10 +625,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     if (activeManual.length > 3) {
       parts.push(`+${activeManual.length - 3} más`);
     }
-    const activeExtra = (draft.checkout.additionalFields || []).filter((f) => f.isActive).length;
-    if (activeExtra > 0) parts.push(`${activeExtra} campo(s)`);
     return parts.length > 0 ? parts.join(' · ') : 'Sin métodos activos';
-  }, [settings.paymentConfig, draft.checkout.additionalFields]);
+  }, [settings.paymentConfig]);
 
   const activeChannelsSummary = useMemo(() => {
     const parts: string[] = [];
@@ -1172,65 +1160,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     }
 
     if (drill === 'aj-pago') {
-      const additionalFields =
-        draft.checkout.additionalFields && draft.checkout.additionalFields.length > 0
-          ? draft.checkout.additionalFields
-          : cloneDefaultAdditionalCheckoutFields();
-
-      const updateAdditionalFields = (
-        updater: (current: MiWebAdditionalCheckoutField[]) => MiWebAdditionalCheckoutField[]
-      ) => {
-        setDraft((prev) => {
-          const current =
-            prev.checkout.additionalFields && prev.checkout.additionalFields.length > 0
-              ? prev.checkout.additionalFields
-              : cloneDefaultAdditionalCheckoutFields();
-          return {
-            ...prev,
-            checkout: {
-              ...prev.checkout,
-              additionalFields: updater(current),
-            },
-          };
-        });
-      };
-
-      const handleCreateAdditionalField = () => {
-        const cleanLabel = newFieldLabel.trim();
-        if (!cleanLabel) {
-          notifyAction('Escribe un nombre para el campo adicional', 'error');
-          return;
-        }
-        const parsedOptions =
-          newFieldType === 'select'
-            ? newFieldOptionsText
-                .split(',')
-                .map((opt) => opt.trim())
-                .filter(Boolean)
-            : undefined;
-        if (newFieldType === 'select' && (!parsedOptions || parsedOptions.length === 0)) {
-          notifyAction('Agrega al menos una opción separada por coma', 'error');
-          return;
-        }
-        const newField: MiWebAdditionalCheckoutField = {
-          id: `cf-custom-${Date.now()}`,
-          label: cleanLabel,
-          type: newFieldType,
-          placeholder: newFieldPlaceholder.trim() || undefined,
-          options: parsedOptions,
-          required: newFieldRequired,
-          isActive: true,
-        };
-        updateAdditionalFields((curr) => [...curr, newField]);
-        setNewFieldLabel('');
-        setNewFieldType('text');
-        setNewFieldPlaceholder('');
-        setNewFieldOptionsText('');
-        setNewFieldRequired(false);
-        setIsCreatingField(false);
-        notifyAction('Campo adicional creado. Pulsa Publicar para aplicarlo.');
-      };
-
       const pc = settings.paymentConfig;
       const manualMethods = pc?.manualMethods || [];
       const isMpConnected = Boolean(pc?.mercadoPagoConnected);
@@ -1286,7 +1215,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         <div>
           {renderBackHeader(
             'Pago',
-            'Sincronizado con tus Métodos de pago (fuente única) y campos adicionales del pedido.'
+            'Sincronizado con tus Métodos de pago (fuente única).'
           )}
 
           {/* Pago en línea (Mercado Pago) desde store_payment_configs */}
@@ -1346,188 +1275,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             >
               Gestionar en Métodos de pago
             </button>
-          </div>
-
-          {/* Campos adicionales */}
-          <div className="border-t border-slate-100 px-5 py-4 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[14.5px] font-bold text-slate-900">Campos adicionales</p>
-                <p className="text-[12px] text-slate-500 mt-0.5 leading-snug">
-                  Activa, desactiva o crea campos extra para el formulario de compra.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsCreatingField((v) => !v)}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#ecfdf5] text-[#164e43] hover:bg-[#d1fae5] text-[12px] font-semibold shrink-0 cursor-pointer transition-colors"
-              >
-                <IoAddOutline className="w-3.5 h-3.5" />
-                <span>{isCreatingField ? 'Cerrar' : 'Crear nuevo'}</span>
-              </button>
-            </div>
-
-            {isCreatingField && (
-              <div className="p-3.5 rounded-2xl border border-[#164e43]/25 bg-[#ecfdf5]/30 space-y-3">
-                <div>
-                  <label className="block text-[12px] font-bold text-slate-800 mb-1">
-                    Nombre del campo <span className="text-[#164e43]">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={newFieldLabel}
-                    onChange={(e) => setNewFieldLabel(e.target.value)}
-                    placeholder="Ej: RUC / Razón social"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[12px] font-bold text-slate-800 mb-1">
-                    Tipo de campo
-                  </label>
-                  <select
-                    value={newFieldType}
-                    onChange={(e) =>
-                      setNewFieldType(e.target.value as 'text' | 'textarea' | 'select')
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-                  >
-                    <option value="text">Texto corto</option>
-                    <option value="textarea">Texto largo</option>
-                    <option value="select">Lista desplegable</option>
-                  </select>
-                </div>
-
-                {newFieldType === 'select' ? (
-                  <div>
-                    <label className="block text-[12px] font-bold text-slate-800 mb-1">
-                      Opciones (separadas por coma)
-                    </label>
-                    <input
-                      type="text"
-                      value={newFieldOptionsText}
-                      onChange={(e) => setNewFieldOptionsText(e.target.value)}
-                      placeholder="Ej: Boleta, Factura"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-                    />
-                  </div>
-                ) : (
-                  <div>
-                    <label className="block text-[12px] font-bold text-slate-800 mb-1">
-                      Texto de ejemplo (opcional)
-                    </label>
-                    <input
-                      type="text"
-                      value={newFieldPlaceholder}
-                      onChange={(e) => setNewFieldPlaceholder(e.target.value)}
-                      placeholder="Ej: Ingresa tu número de RUC"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-                    />
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between pt-0.5">
-                  <span className="text-[12.5px] font-medium text-slate-700">
-                    Campo obligatorio
-                  </span>
-                  <EmeraldSwitch
-                    checked={newFieldRequired}
-                    onChange={setNewFieldRequired}
-                    label="Campo obligatorio"
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleCreateAdditionalField}
-                    className="flex-1 py-2 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold cursor-pointer transition-colors"
-                  >
-                    Guardar campo
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsCreatingField(false)}
-                    className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-[12.5px] font-medium cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-white overflow-hidden">
-              {additionalFields.map((field) => {
-                const typeLabel =
-                  field.type === 'textarea'
-                    ? 'Texto largo'
-                    : field.type === 'select'
-                      ? `Lista (${field.options?.length || 0})`
-                      : 'Texto corto';
-                return (
-                  <div
-                    key={field.id}
-                    className="px-3.5 py-3 flex items-center justify-between gap-2.5"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[13.5px] font-semibold text-slate-900 truncate">
-                        {field.label}
-                      </p>
-                      <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                        <span className="text-[11.5px] text-slate-500">{typeLabel}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateAdditionalFields((curr) =>
-                              curr.map((f) =>
-                                f.id === field.id ? { ...f, required: !f.required } : f
-                              )
-                            )
-                          }
-                          className={`text-[11px] font-medium px-1.5 py-0.5 rounded border cursor-pointer transition-colors ${
-                            field.required
-                              ? 'bg-[#ecfdf5] border-[#164e43]/30 text-[#164e43]'
-                              : 'bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-700'
-                          }`}
-                        >
-                          {field.required ? 'Obligatorio' : 'Opcional'}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {!field.systemKey && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            updateAdditionalFields((curr) =>
-                              curr.filter((f) => f.id !== field.id)
-                            );
-                            notifyAction('Campo eliminado del borrador');
-                          }}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer"
-                          aria-label={`Eliminar ${field.label}`}
-                        >
-                          <IoTrashOutline className="w-4 h-4" />
-                        </button>
-                      )}
-                      <EmeraldSwitch
-                        checked={field.isActive}
-                        onChange={(nextVal) =>
-                          updateAdditionalFields((curr) =>
-                            curr.map((f) =>
-                              f.id === field.id ? { ...f, isActive: nextVal } : f
-                            )
-                          )
-                        }
-                        label={`Activar ${field.label}`}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
           </div>
         </div>
       );

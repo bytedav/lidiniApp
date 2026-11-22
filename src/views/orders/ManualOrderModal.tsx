@@ -97,7 +97,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
   const [isTestOrder, setIsTestOrder] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [additionalFieldValues, setAdditionalFieldValues] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) return;
@@ -140,7 +139,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     setShowPromoSection(false);
     setIsTestOrder(false);
     setIsSubmitting(false);
-    setAdditionalFieldValues({});
 
     if (settings.username) {
       fetchPromotions(settings.username)
@@ -163,13 +161,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
   const shippingOptions = useMemo(() => getMergedShippingOptions(settings), [settings]);
   const paymentOptions = useMemo(() => getMergedPaymentOptions(settings), [settings]);
-  const configuredAdditionalFields = useMemo(() => {
-    const fields =
-      settings.webBuilderPublished?.checkout?.additionalFields ??
-      settings.webBuilderDraft?.checkout?.additionalFields ??
-      [];
-    return fields.filter((f) => f.isActive);
-  }, [settings.webBuilderPublished, settings.webBuilderDraft]);
 
   const itemsSubtotal = useMemo(() => computeItemsSubtotal(cartItems), [cartItems]);
   const shippingCost = Math.max(0, Number(shippingCostStr) || 0);
@@ -270,28 +261,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
       return;
     }
 
-    for (const field of configuredAdditionalFields) {
-      if (field.required && !(additionalFieldValues[field.label] || '').trim()) {
-        notifyAction(`Completa el campo requerido: ${field.label}`, 'error');
-        return;
-      }
-    }
-
-    const cleanedAdditionalValues: Record<string, string> = {};
-    let emailFromField: string | undefined;
-    let docFromField: string | undefined;
-
-    for (const field of configuredAdditionalFields) {
-      const rawVal = (additionalFieldValues[field.label] || '').trim();
-      if (!rawVal) continue;
-      cleanedAdditionalValues[field.label] = rawVal;
-      if (field.systemKey === 'correo' && !emailFromField) {
-        emailFromField = rawVal;
-      } else if (field.systemKey === 'dni' && !docFromField) {
-        docFromField = rawVal;
-      }
-    }
-
     setIsSubmitting(true);
     try {
       const effectiveCarrier =
@@ -330,9 +299,8 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
         isTestOrder,
         customerName: customerName.trim() || undefined,
         customerPhone: customerPhone.trim() || undefined,
-        customerEmail: emailFromField || undefined,
-        customerDocType: docNumber.trim() ? docType : docFromField ? 'DNI' : undefined,
-        customerDocNumber: docNumber.trim() || docFromField || undefined,
+        customerDocType: docNumber.trim() ? docType : undefined,
+        customerDocNumber: docNumber.trim() || undefined,
         paymentMethod: paymentMethod || undefined,
         deliveryMethod: effectiveCarrier || undefined,
         shippingCarrier: effectiveCarrier || undefined,
@@ -348,8 +316,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
         promotionName: selectedPromo?.name || (promoDiscount > 0 ? 'Descuento manual' : undefined),
         discountAmount: promoDiscount,
         notes: notes.trim() || undefined,
-        additionalFieldValues:
-          Object.keys(cleanedAdditionalValues).length > 0 ? cleanedAdditionalValues : undefined,
         items: cartItems.map((it, idx) => ({
           id: `OI-${Date.now()}-${idx}`,
           name: it.name,
@@ -633,88 +599,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                 </div>
               )}
             </section>
-
-            {/* Campos adicionales (configurados en Mi Web -> Ajustes -> Pago) */}
-            {configuredAdditionalFields.length > 0 && (
-              <section className="border border-slate-200 rounded-2xl p-4 space-y-3 bg-white">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900">Campos adicionales</h3>
-                  <span className="text-[11px] font-medium text-slate-400">
-                    Configurados en Mi Web
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {configuredAdditionalFields.map((field) => {
-                    const val = additionalFieldValues[field.label] || '';
-                    const isTextarea = field.type === 'textarea';
-                    return (
-                      <div key={field.id} className={isTextarea ? 'md:col-span-2' : undefined}>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          {field.label}{' '}
-                          <span
-                            className={`font-normal ${
-                              field.required ? 'text-rose-600' : 'text-slate-400'
-                            }`}
-                          >
-                            {field.required ? '*obligatorio' : 'opcional'}
-                          </span>
-                        </label>
-                        {isTextarea ? (
-                          <textarea
-                            rows={2}
-                            value={val}
-                            onChange={(e) =>
-                              setAdditionalFieldValues((prev) => ({
-                                ...prev,
-                                [field.label]: e.target.value,
-                              }))
-                            }
-                            placeholder={field.placeholder || ''}
-                            className="w-full p-3 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#164e43] resize-none"
-                          />
-                        ) : field.type === 'select' ? (
-                          <div className="relative">
-                            <select
-                              value={val}
-                              onChange={(e) =>
-                                setAdditionalFieldValues((prev) => ({
-                                  ...prev,
-                                  [field.label]: e.target.value,
-                                }))
-                              }
-                              className="w-full h-11 px-3.5 pr-9 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 appearance-none focus:outline-none focus:border-[#164e43] cursor-pointer"
-                            >
-                              <option value="">
-                                {field.placeholder || 'Selecciona una opción'}
-                              </option>
-                              {(field.options || []).map((opt) => (
-                                <option key={opt} value={opt}>
-                                  {opt}
-                                </option>
-                              ))}
-                            </select>
-                            <IoChevronDownOutline className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          </div>
-                        ) : (
-                          <input
-                            type={field.systemKey === 'correo' ? 'email' : 'text'}
-                            value={val}
-                            onChange={(e) =>
-                              setAdditionalFieldValues((prev) => ({
-                                ...prev,
-                                [field.label]: e.target.value,
-                              }))
-                            }
-                            placeholder={field.placeholder || ''}
-                            className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#164e43]"
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
 
             {/* Productos */}
             <section className="space-y-3">

@@ -98,6 +98,7 @@ export function stripLegacyMiWebConfig(rawConfig: any): any {
     const {
       enabled: _removedCheckoutEnabled,
       coordinatePayment: _removedCoordinatePayment,
+      additionalFields: _removedAdditionalFields,
       ...restCheckout
     } = cloned.checkout;
     cloned.checkout = restCheckout;

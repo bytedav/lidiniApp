@@ -1,7 +1,6 @@
 import {
   GroupingMode,
   LayoutBlock,
-  MiWebAdditionalCheckoutField,
   MiWebBlock,
   MiWebBlockType,
   MiWebConfig,
@@ -27,52 +26,6 @@ export const DEFAULT_STOREFRONT_FIELDS: MiWebStorefrontFields = {
   allowCouponsInCart: true,
   desktopColumns: 4,
 };
-
-export const DEFAULT_ADDITIONAL_CHECKOUT_FIELDS: MiWebAdditionalCheckoutField[] = [
-  {
-    id: 'cf-dni',
-    label: 'DNI / Documento de identidad',
-    type: 'text',
-    placeholder: 'Ingresa tu número de documento',
-    required: false,
-    isActive: false,
-    systemKey: 'dni',
-  },
-  {
-    id: 'cf-email',
-    label: 'Correo electrónico',
-    type: 'text',
-    placeholder: 'correo@ejemplo.com',
-    required: false,
-    isActive: false,
-    systemKey: 'correo',
-  },
-  {
-    id: 'cf-horario-entrega',
-    label: 'Fecha o rango horario de entrega',
-    type: 'text',
-    placeholder: 'Ej: Mañana entre 2:00 pm y 6:00 pm',
-    required: false,
-    isActive: false,
-    systemKey: 'horario_entrega',
-  },
-  {
-    id: 'cf-dedicatoria',
-    label: 'Mensaje de regalo / dedicatoria',
-    type: 'textarea',
-    placeholder: 'Escribe aquí tu dedicatoria...',
-    required: false,
-    isActive: false,
-    systemKey: 'dedicatoria',
-  },
-];
-
-export function cloneDefaultAdditionalCheckoutFields(): MiWebAdditionalCheckoutField[] {
-  return DEFAULT_ADDITIONAL_CHECKOUT_FIELDS.map((field) => ({
-    ...field,
-    options: field.options ? [...field.options] : undefined,
-  }));
-}
 
 export function createDefaultBlocks(settings: StoreSettings): MiWebBlock[] {
   return [
@@ -309,9 +262,6 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
       minShippingAmount:
         stored?.checkout?.minShippingAmount ??
         (settings.minOrder?.delivery != null ? Number(settings.minOrder.delivery) : null),
-      additionalFields: Array.isArray(stored?.checkout?.additionalFields)
-        ? stored!.checkout.additionalFields
-        : cloneDefaultAdditionalCheckoutFields(),
     },
     display: {
       productSort: stored?.display?.productSort || 'relevancia',
@@ -350,7 +300,20 @@ export function countMiWebPendingChanges(
   if (JSON.stringify(draft.sections.catalog) !== JSON.stringify(published.sections.catalog)) diffs++;
   if (JSON.stringify(draft.design) !== JSON.stringify(published.design)) diffs++;
   if (JSON.stringify(draft.channels) !== JSON.stringify(published.channels)) diffs++;
-  if (JSON.stringify(draft.checkout) !== JSON.stringify(published.checkout)) diffs++;
+  if (
+    JSON.stringify({
+      askDeliveryInStore: draft.checkout.askDeliveryInStore,
+      minShippingOrderEnabled: draft.checkout.minShippingOrderEnabled,
+      minShippingAmount: draft.checkout.minShippingAmount,
+    }) !==
+    JSON.stringify({
+      askDeliveryInStore: published.checkout?.askDeliveryInStore,
+      minShippingOrderEnabled: published.checkout?.minShippingOrderEnabled,
+      minShippingAmount: published.checkout?.minShippingAmount,
+    })
+  ) {
+    diffs++;
+  }
   if (JSON.stringify(draft.display) !== JSON.stringify(published.display)) diffs++;
   if (JSON.stringify(draft.blocks || []) !== JSON.stringify(published.blocks || [])) diffs++;
   if (JSON.stringify(draft.storefrontFields || {}) !== JSON.stringify(published.storefrontFields || {})) diffs++;

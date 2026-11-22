@@ -412,17 +412,6 @@ export interface MiWebLiveDbContext {
   };
 }
 
-export interface MiWebAdditionalCheckoutField {
-  id: string;
-  label: string;
-  type: 'text' | 'textarea' | 'select';
-  placeholder?: string;
-  options?: string[];
-  required: boolean;
-  isActive: boolean;
-  systemKey?: string;
-}
-
 export interface MiWebConfig {
   sections: {
     announcement: {
@@ -454,7 +443,6 @@ export interface MiWebConfig {
     askDeliveryInStore: boolean;
     minShippingOrderEnabled: boolean;
     minShippingAmount: number | null;
-    additionalFields?: MiWebAdditionalCheckoutField[];
   };
   display: {
     productSort: MiWebProductSort;
