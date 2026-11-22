@@ -706,6 +706,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const prevScrolledConvIdRef = useRef<string | null>(null);
   const initialPinUntilRef = useRef<number>(0);
   const statusSyncSeqRef = useRef<number>(0);
+  const typingStatusSyncSeqRef = useRef<number>(0);
+  const sseTypingSetAtRef = useRef<Record<string, number>>({});
   const selectedConvIdRef = useRef<string | null>(null);
   selectedConvIdRef.current = selectedConvId;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -830,12 +832,45 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const loadStatus = useCallback(
     async (silent = false) => {
       const reqSeq = ++statusSyncSeqRef.current;
+      const typingReqSeq = ++typingStatusSyncSeqRef.current;
       if (!silent) setLoading(true);
       const res = await fetchChatbotStatus(storeSlug, storeId);
       if (res && res.success) {
         setEvolutionConfigured(Boolean(res.evolutionConfigured));
         setConversations(res.conversations || []);
         setStoreTags(res.tags || []);
+        if (typingReqSeq === typingStatusSyncSeqRef.current) {
+          const activeFromServer = new Set(res.typingConversationIds || []);
+          setTypingByConvId((prev) => {
+            const now = Date.now();
+            const next: Record<string, number> = {};
+            let changed = false;
+            for (const id of activeFromServer) {
+              const existing = prev[id];
+              if (existing && existing > now) {
+                next[id] = existing;
+              } else {
+                next[id] = now + 45_000;
+                changed = true;
+              }
+            }
+            for (const [id, exp] of Object.entries(prev)) {
+              if (!activeFromServer.has(id)) {
+                const sseAt = sseTypingSetAtRef.current[id] || 0;
+                if (exp > now && now - sseAt < 5_000) {
+                  next[id] = exp;
+                } else {
+                  delete sseTypingSetAtRef.current[id];
+                  changed = true;
+                }
+              }
+            }
+            if (!changed && Object.keys(prev).length === Object.keys(next).length) {
+              return prev;
+            }
+            return next;
+          });
+        }
         if (reqSeq === statusSyncSeqRef.current) {
           setConfig((prev) => {
             if (prev?.connectionStatus === 'connected' && res.config?.connectionStatus === 'qr') {
@@ -900,24 +935,28 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   // Global click-outside dismissal handled by AnchoredPopover for inline composer / header / row popovers
 
-  // Clear stale typing indicators if SSE drops or after safety TTL
+  // Clear stale typing indicators after safety TTL
+  const hasActiveTypingEntries = Object.keys(typingByConvId).length > 0;
   useEffect(() => {
-    const keys = Object.keys(typingByConvId);
-    if (keys.length === 0) return;
+    if (!hasActiveTypingEntries) return;
     const timer = window.setInterval(() => {
       const now = Date.now();
       setTypingByConvId((prev) => {
         let changed = false;
         const next: Record<string, number> = {};
         for (const [k, exp] of Object.entries(prev)) {
-          if (exp > now) next[k] = exp;
-          else changed = true;
+          if (exp > now) {
+            next[k] = exp;
+          } else {
+            delete sseTypingSetAtRef.current[k];
+            changed = true;
+          }
         }
         return changed ? next : prev;
       });
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [typingByConvId]);
+  }, [hasActiveTypingEntries]);
 
   // Real-time Server-Sent Events stream for instant incoming/outgoing messages (<10ms)
   useEffect(() => {
@@ -927,9 +966,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       storeId,
       onConnectionChange: (connected) => {
         setSseConnected(connected);
-        if (!connected) {
-          setTypingByConvId({});
-        }
       },
       onEvent: (event: ChatbotRealtimeEvent) => {
         if (event.type === 'message:created') {
@@ -939,6 +975,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             ...(isCurrentlyViewing && event.message.sender === 'client' ? { unreadCount: 0 } : {}),
           };
           appendOrReconcileMessage(event.conversationId, event.message, patch);
+          if (patch.mode === 'PERSONAL' || patch.completed) {
+            delete sseTypingSetAtRef.current[event.conversationId];
+            setTypingByConvId((prev) => {
+              if (!prev[event.conversationId]) return prev;
+              const next = { ...prev };
+              delete next[event.conversationId];
+              return next;
+            });
+          }
           if (event.message.sender === 'client') {
             playNotificationSound('message');
             if (isCurrentlyViewing) {
@@ -966,6 +1011,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
         } else if (event.type === 'conversation:updated') {
           applyConversationPatch(event.conversationId, event.patch);
           if (event.patch.mode === 'PERSONAL' || event.patch.completed) {
+            delete sseTypingSetAtRef.current[event.conversationId];
             setTypingByConvId((prev) => {
               if (!prev[event.conversationId]) return prev;
               const next = { ...prev };
@@ -974,9 +1020,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             });
           }
         } else if (event.type === 'conversation:typing') {
+          if (event.isTyping) {
+            sseTypingSetAtRef.current[event.conversationId] = Date.now();
+          } else {
+            delete sseTypingSetAtRef.current[event.conversationId];
+          }
           setTypingByConvId((prev) => {
             if (event.isTyping) {
-              return { ...prev, [event.conversationId]: Date.now() + 35_000 };
+              return { ...prev, [event.conversationId]: Date.now() + 45_000 };
             }
             if (!prev[event.conversationId]) return prev;
             const next = { ...prev };
@@ -996,9 +1047,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           });
           if (typeof event.config?.sellerActive === 'boolean') {
             notifyGlobalSellerActive(event.config.sellerActive);
-            if (!event.config.sellerActive) {
-              setTypingByConvId({});
-            }
+          }
+          if (
+            event.config?.sellerActive === false ||
+            event.config?.channels?.whatsapp === false
+          ) {
+            sseTypingSetAtRef.current = {};
+            setTypingByConvId({});
           }
         } else if (event.type === 'tags:updated') {
           setStoreTags(event.tags || []);

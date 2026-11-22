@@ -103,6 +103,7 @@ export interface ChatbotStatusResponse {
   config: ChatbotConfigDTO;
   conversations: ChatbotConversationDTO[];
   tags?: ChatbotTagDTO[];
+  typingConversationIds?: string[];
   error?: string;
 }
 

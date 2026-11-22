@@ -92,6 +92,66 @@ type Subscriber = {
 };
 
 const subscribersByStore = new Map<string, Set<Subscriber>>();
+const ACTIVE_TYPING_TTL_MS = 45_000;
+const activeTypingByStore = new Map<string, Map<string, number>>();
+
+function pruneExpiredTypingForStore(storeId: string): Map<string, number> | null {
+  const map = activeTypingByStore.get(storeId);
+  if (!map || map.size === 0) return null;
+  const now = Date.now();
+  for (const [convId, exp] of map.entries()) {
+    if (exp <= now) {
+      map.delete(convId);
+    }
+  }
+  if (map.size === 0) {
+    activeTypingByStore.delete(storeId);
+    return null;
+  }
+  return map;
+}
+
+export function getActiveTypingConversationIds(storeId: string): string[] {
+  const map = pruneExpiredTypingForStore(storeId);
+  return map ? Array.from(map.keys()) : [];
+}
+
+function updateActiveTypingFromEvent(event: ChatbotRealtimeEvent): void {
+  if (event.type === 'conversation:typing') {
+    if (event.isTyping) {
+      let map = activeTypingByStore.get(event.storeId);
+      if (!map) {
+        map = new Map<string, number>();
+        activeTypingByStore.set(event.storeId, map);
+      }
+      map.set(event.conversationId, Date.now() + ACTIVE_TYPING_TTL_MS);
+    } else {
+      const map = activeTypingByStore.get(event.storeId);
+      if (map) {
+        map.delete(event.conversationId);
+        if (map.size === 0) activeTypingByStore.delete(event.storeId);
+      }
+    }
+    return;
+  }
+
+  if (event.type === 'conversation:updated') {
+    if (event.patch.completed === true || event.patch.mode === 'PERSONAL') {
+      const map = activeTypingByStore.get(event.storeId);
+      if (map) {
+        map.delete(event.conversationId);
+        if (map.size === 0) activeTypingByStore.delete(event.storeId);
+      }
+    }
+    return;
+  }
+
+  if (event.type === 'config:updated') {
+    if (event.config?.sellerActive === false || event.config?.channels?.whatsapp === false) {
+      activeTypingByStore.delete(event.storeId);
+    }
+  }
+}
 
 export function subscribeStoreEvents(storeId: string, res: express.Response): () => void {
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -101,6 +161,22 @@ export function subscribeStoreEvents(storeId: string, res: express.Response): ()
   res.flushHeaders?.();
 
   res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, storeId })}\n\n`);
+
+  const activeTypingIds = getActiveTypingConversationIds(storeId);
+  for (const conversationId of activeTypingIds) {
+    const typingEvent: ChatbotRealtimeEvent = {
+      type: 'conversation:typing',
+      storeId,
+      conversationId,
+      sender: 'bot',
+      isTyping: true,
+    };
+    try {
+      res.write(`event: conversation:typing\ndata: ${JSON.stringify(typingEvent)}\n\n`);
+    } catch {
+      /* socket closed */
+    }
+  }
 
   const heartbeatTimer = setInterval(() => {
     try {
@@ -132,6 +208,7 @@ export function subscribeStoreEvents(storeId: string, res: express.Response): ()
 }
 
 export function publishStoreEvent(event: ChatbotRealtimeEvent): void {
+  updateActiveTypingFromEvent(event);
   const subs = subscribersByStore.get(event.storeId);
   if (!subs || subs.size === 0) return;
   const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
@@ -150,6 +227,7 @@ export function hasActiveStoreSubscribers(storeId: string): boolean {
 }
 
 export function disconnectStoreSubscribers(storeId: string): void {
+  activeTypingByStore.delete(storeId);
   const subs = subscribersByStore.get(storeId);
   if (!subs) return;
   for (const sub of subs) {

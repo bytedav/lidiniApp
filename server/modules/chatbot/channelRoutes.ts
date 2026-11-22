@@ -11,7 +11,11 @@ import {
   setEvolutionWebhook,
 } from '../../chatbot/evolutionClient';
 import type { ChatbotConfigRecord } from '../../chatbot/chatbotStoreRepo';
-import { publishStoreEvent, subscribeStoreEvents } from '../../chatbot/chatbotRealtime';
+import {
+  getActiveTypingConversationIds,
+  publishStoreEvent,
+  subscribeStoreEvents,
+} from '../../chatbot/chatbotRealtime';
 import { domainEventBus, invalidateStoreFeatureFlagsCache } from '../../core';
 import {
   autoResumeExpiredConversations,
@@ -221,6 +225,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         config: cfg,
         conversations,
         tags,
+        typingConversationIds: getActiveTypingConversationIds(store.id),
       });
     } catch (err: any) {
       console.error('[Chatbot /status]', err);

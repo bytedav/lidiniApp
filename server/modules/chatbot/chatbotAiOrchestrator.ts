@@ -1398,94 +1398,101 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       return { conversation: ingested.conversation, botReplied: false };
     }
 
-    let aiInputText = String(params.text || '').trim();
-    let isUnreadableMedia = Boolean(params.isUnsupportedMedia && !params.mediaType && !aiInputText);
+    try {
+      let aiInputText = String(params.text || '').trim();
+      let isUnreadableMedia = Boolean(params.isUnsupportedMedia && !params.mediaType && !aiInputText);
 
-    if (params.mediaType) {
-      if (params.mediaType === 'audio') {
-        if (!aiInputText) {
-          isUnreadableMedia = true;
-        }
-      } else if (
-        params.mediaType === 'image' ||
-        params.mediaType === 'sticker' ||
-        params.mediaType === 'video'
-      ) {
-        let visualSummary: string | null = null;
-        if (params.mediaBuffer && params.mediaBuffer.length > 0) {
-          visualSummary = await analyzeChatbotVisualMedia({
-            buffer: params.mediaBuffer,
-            mimeType: params.mediaMimeType,
-            kind: params.mediaType,
-            caption: aiInputText || undefined,
-          });
-        }
-        const prefix =
-          params.mediaType === 'sticker'
-            ? '[Sticker del cliente]'
-            : params.mediaType === 'video'
-              ? '[Video enviado por el cliente]'
-              : '[Imagen enviada por el cliente]';
-        if (visualSummary) {
-          aiInputText = aiInputText
-            ? `${prefix}: ${visualSummary}\nTexto del cliente: ${aiInputText}`
-            : `${prefix}: ${visualSummary}`;
-          isUnreadableMedia = false;
-        } else if (!aiInputText) {
-          if (params.mediaType === 'sticker') {
-            aiInputText = '[Sticker del cliente]: reacción casual sin texto';
-            isUnreadableMedia = false;
-          } else {
+      if (params.mediaType) {
+        if (params.mediaType === 'audio') {
+          if (!aiInputText) {
             isUnreadableMedia = true;
           }
+        } else if (
+          params.mediaType === 'image' ||
+          params.mediaType === 'sticker' ||
+          params.mediaType === 'video'
+        ) {
+          let visualSummary: string | null = null;
+          if (params.mediaBuffer && params.mediaBuffer.length > 0) {
+            visualSummary = await analyzeChatbotVisualMedia({
+              buffer: params.mediaBuffer,
+              mimeType: params.mediaMimeType,
+              kind: params.mediaType,
+              caption: aiInputText || undefined,
+            });
+          }
+          const prefix =
+            params.mediaType === 'sticker'
+              ? '[Sticker del cliente]'
+              : params.mediaType === 'video'
+                ? '[Video enviado por el cliente]'
+                : '[Imagen enviada por el cliente]';
+          if (visualSummary) {
+            aiInputText = aiInputText
+              ? `${prefix}: ${visualSummary}\nTexto del cliente: ${aiInputText}`
+              : `${prefix}: ${visualSummary}`;
+            isUnreadableMedia = false;
+          } else if (!aiInputText) {
+            if (params.mediaType === 'sticker') {
+              aiInputText = '[Sticker del cliente]: reacción casual sin texto';
+              isUnreadableMedia = false;
+            } else {
+              isUnreadableMedia = true;
+            }
+          }
+        } else if (params.mediaType === 'document') {
+          const docLabel = params.mediaFileName || 'documento';
+          aiInputText = aiInputText
+            ? `[Documento enviado por el cliente: ${docLabel}]\nTexto del cliente: ${aiInputText}`
+            : `[Documento enviado por el cliente: ${docLabel}]`;
+          isUnreadableMedia = false;
         }
-      } else if (params.mediaType === 'document') {
-        const docLabel = params.mediaFileName || 'documento';
-        aiInputText = aiInputText
-          ? `[Documento enviado por el cliente: ${docLabel}]\nTexto del cliente: ${aiInputText}`
-          : `[Documento enviado por el cliente: ${docLabel}]`;
-        isUnreadableMedia = false;
       }
-    }
 
-    const item: DebouncedIncomingItem = {
-      savedMessageId: ingested.savedMessageId,
-      text: aiInputText,
-      isUnsupportedMedia: isUnreadableMedia,
-      unreadableMediaType: params.mediaType || null,
-      externalMessageId: params.externalMessageId || null,
-    };
+      const item: DebouncedIncomingItem = {
+        savedMessageId: ingested.savedMessageId,
+        text: aiInputText,
+        isUnsupportedMedia: isUnreadableMedia,
+        unreadableMediaType: params.mediaType || null,
+        externalMessageId: params.externalMessageId || null,
+      };
 
-    const debounceMs = resolveStoreDebounceMs(params.storeId);
-    if (params.isSimulated || debounceMs <= 0) {
-      return executeBotTurnForBatch({
+      const debounceMs = resolveStoreDebounceMs(params.storeId);
+      if (params.isSimulated || debounceMs <= 0) {
+        return await executeBotTurnForBatch({
+          storeId: params.storeId,
+          fullStore: params.fullStore,
+          customerPhone: params.customerPhone,
+          realPhone: params.realPhone ?? ingested.conversation.realPhone,
+          items: [item],
+          isNewConversation: Boolean(ingested.isNew),
+          reopenedFromCompleted: Boolean(ingested.reopenedFromCompleted),
+          isSimulated: params.isSimulated,
+          baseUrl: params.baseUrl,
+        });
+      }
+
+      const resolvedRealPhone = params.realPhone ?? ingested.conversation.realPhone;
+      const key = getCanonicalQueueKey(params.storeId, params.customerPhone, resolvedRealPhone);
+      scheduleDebouncedAiTurn({
+        key,
         storeId: params.storeId,
-        fullStore: params.fullStore,
+        conversationId: ingested.conversation.id,
         customerPhone: params.customerPhone,
-        realPhone: params.realPhone ?? ingested.conversation.realPhone,
-        items: [item],
+        realPhone: resolvedRealPhone,
+        baseUrl: params.baseUrl,
+        item,
         isNewConversation: Boolean(ingested.isNew),
         reopenedFromCompleted: Boolean(ingested.reopenedFromCompleted),
-        isSimulated: params.isSimulated,
-        baseUrl: params.baseUrl,
       });
+
+      return { conversation: ingested.conversation, botReplied: false };
+    } catch (err) {
+      if (!params.isSimulated && !hasPendingDebounceForConversation(params.storeId, ingested.conversation.id)) {
+        emitBotTyping(params.storeId, ingested.conversation.id, false);
+      }
+      throw err;
     }
-
-    const resolvedRealPhone = params.realPhone ?? ingested.conversation.realPhone;
-    const key = getCanonicalQueueKey(params.storeId, params.customerPhone, resolvedRealPhone);
-    scheduleDebouncedAiTurn({
-      key,
-      storeId: params.storeId,
-      conversationId: ingested.conversation.id,
-      customerPhone: params.customerPhone,
-      realPhone: resolvedRealPhone,
-      baseUrl: params.baseUrl,
-      item,
-      isNewConversation: Boolean(ingested.isNew),
-      reopenedFromCompleted: Boolean(ingested.reopenedFromCompleted),
-    });
-
-    return { conversation: ingested.conversation, botReplied: false };
   }
 
   return {
