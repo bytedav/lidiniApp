@@ -59,10 +59,13 @@ export function useLiveSync({
     let hadFirstSubscribe = false;
     let debounceTimer: number | undefined;
     let pollTimer: number | undefined;
+    let lastRunAt = 0;
     let channel: ReturnType<typeof supabase.channel> | null = null;
+    const wakeCooldownMs = Math.max(4000, Math.min(15000, Math.floor(pollMs / 2)));
 
     const run = () => {
       if (disposed) return;
+      lastRunAt = Date.now();
       try {
         const r = syncRef.current();
         if (r && typeof (r as Promise<void>).catch === 'function') {
@@ -83,6 +86,12 @@ export function useLiveSync({
       if (document.visibilityState === 'visible') run();
     };
 
+    const runOnWake = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastRunAt < wakeCooldownMs) return;
+      run();
+    };
+
     const schedulePoll = () => {
       window.clearTimeout(pollTimer);
       if (disposed) return;
@@ -92,8 +101,8 @@ export function useLiveSync({
       }, connected ? safetyPollMs : pollMs);
     };
 
-    document.addEventListener('visibilitychange', runIfVisible);
-    window.addEventListener('focus', runIfVisible);
+    document.addEventListener('visibilitychange', runOnWake);
+    window.addEventListener('focus', runOnWake);
     window.addEventListener('online', run);
 
     const open = async () => {
@@ -141,8 +150,8 @@ export function useLiveSync({
       disposed = true;
       window.clearTimeout(debounceTimer);
       window.clearTimeout(pollTimer);
-      document.removeEventListener('visibilitychange', runIfVisible);
-      window.removeEventListener('focus', runIfVisible);
+      document.removeEventListener('visibilitychange', runOnWake);
+      window.removeEventListener('focus', runOnWake);
       window.removeEventListener('online', run);
       if (channel) supabase.removeChannel(channel);
     };

@@ -405,6 +405,16 @@ function StatusTag({ mode, completed }: { mode: 'IA' | 'PERSONAL'; completed: bo
   );
 }
 
+const chatbotViewSwrCache = new Map<
+  string,
+  {
+    evolutionConfigured: boolean;
+    config: ChatbotConfigDTO | null;
+    conversations: ChatbotConversationDTO[];
+    storeTags: ChatbotTagDTO[];
+  }
+>();
+
 export const ChatbotView: React.FC<ChatbotViewProps> = ({
   settings,
   products = [],
@@ -425,11 +435,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 }) => {
   const storeSlug = settings.username?.trim() || '';
   const storeId = settings.id || '';
+  const chatbotCacheKey = storeId || storeSlug || 'default';
+  const cachedChatbot = chatbotViewSwrCache.get(chatbotCacheKey);
 
-  const [loading, setLoading] = useState(true);
-  const [evolutionConfigured, setEvolutionConfigured] = useState(false);
-  const [config, setConfig] = useState<ChatbotConfigDTO | null>(null);
-  const [conversations, setConversations] = useState<ChatbotConversationDTO[]>([]);
+  const [loading, setLoading] = useState(() => !cachedChatbot);
+  const [evolutionConfigured, setEvolutionConfigured] = useState(
+    () => cachedChatbot?.evolutionConfigured ?? false
+  );
+  const [config, setConfig] = useState<ChatbotConfigDTO | null>(
+    () => cachedChatbot?.config ?? null
+  );
+  const [conversations, setConversations] = useState<ChatbotConversationDTO[]>(
+    () => cachedChatbot?.conversations ?? []
+  );
   const [localInboxFilter, setLocalInboxFilter] = useState<'all' | 'unattended' | 'sales'>(
     inboxFilter
   );
@@ -441,7 +459,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [appliedDateRange, setAppliedDateRange] = useState<DateRangeFilter>({ start: null, end: null });
   const [selectedPriorities, setSelectedPriorities] = useState<PriorityFilterOption[]>(['todos']);
   const [showConnectionFlow, setShowConnectionFlow] = useState(false);
-  const [storeTags, setStoreTags] = useState<ChatbotTagDTO[]>([]);
+  const [storeTags, setStoreTags] = useState<ChatbotTagDTO[]>(
+    () => cachedChatbot?.storeTags ?? []
+  );
 
   const inboxTags: InboxTagItem[] = useMemo(
     () => storeTags.map((t) => ({ id: t.id, label: t.name, color: t.color })),
@@ -889,8 +909,20 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   );
 
   useEffect(() => {
-    void loadStatus(false);
-  }, [loadStatus]);
+    const hasCached = chatbotViewSwrCache.has(chatbotCacheKey);
+    void loadStatus(hasCached);
+  }, [loadStatus, chatbotCacheKey]);
+
+  useEffect(() => {
+    if (!loading && (config !== null || conversations.length > 0)) {
+      chatbotViewSwrCache.set(chatbotCacheKey, {
+        evolutionConfigured,
+        config,
+        conversations,
+        storeTags,
+      });
+    }
+  }, [chatbotCacheKey, loading, evolutionConfigured, config, conversations, storeTags]);
 
   // Deep-link ?chat=<convId> auto-selection
   const deepLinkedChatDoneRef = useRef(false);

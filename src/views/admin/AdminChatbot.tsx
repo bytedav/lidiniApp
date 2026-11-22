@@ -38,10 +38,19 @@ function getConnLabel(status: ChatbotConnectionStatus): { label: string; cls: st
   }
 }
 
+let adminChatbotSwrCache: {
+  evolutionConfigured: boolean;
+  configs: AdminChatbotConfigRow[];
+} | null = null;
+
 export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast }) => {
-  const [isLoading, setIsLoading] = useState(true);
-  const [evolutionConfigured, setEvolutionConfigured] = useState(false);
-  const [configs, setConfigs] = useState<AdminChatbotConfigRow[]>([]);
+  const [isLoading, setIsLoading] = useState(() => !adminChatbotSwrCache);
+  const [evolutionConfigured, setEvolutionConfigured] = useState(
+    () => adminChatbotSwrCache?.evolutionConfigured ?? false
+  );
+  const [configs, setConfigs] = useState<AdminChatbotConfigRow[]>(
+    () => adminChatbotSwrCache?.configs ?? []
+  );
 
   const [storeSearch, setStoreSearch] = useState('');
   const [connFilter, setConnFilter] = useState<'todas' | 'connected' | 'qr'>('todas');
@@ -52,8 +61,11 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast }) => {
       try {
         const data = await fetchAdminChatbotOverview();
         if (data?.success) {
-          setEvolutionConfigured(Boolean(data.evolutionConfigured));
-          setConfigs((data.configs || []).filter((c) => Boolean(c.evolutionInstanceName)));
+          const evo = Boolean(data.evolutionConfigured);
+          const rows = (data.configs || []).filter((c) => Boolean(c.evolutionInstanceName));
+          setEvolutionConfigured(evo);
+          setConfigs(rows);
+          adminChatbotSwrCache = { evolutionConfigured: evo, configs: rows };
         }
       } catch {
         if (!silent) onToast('No se pudo cargar el estado de chatbots', 'error');
@@ -65,7 +77,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast }) => {
   );
 
   useEffect(() => {
-    void loadOverview(false);
+    void loadOverview(Boolean(adminChatbotSwrCache));
   }, [loadOverview]);
 
   const metrics = useMemo(() => {

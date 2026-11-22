@@ -131,8 +131,13 @@ async function executeWithRetry(params: {
         continue;
       }
 
+      const bodySnippet = String(res.bodyText || '')
+        .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 240);
       console.warn(
-        `[Chatbot AI] Error de proveedor: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
+        `[Chatbot AI] Error de proveedor: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}${bodySnippet ? ` body="${bodySnippet}"` : ''}`
       );
       return res;
     } catch (err: any) {

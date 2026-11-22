@@ -1157,10 +1157,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeId]);
 
-  // Al cambiar de pestaña del panel o volver desde /admin, se refresca al instante lo que se va a mostrar
+  // Al cambiar de pestaña del panel o volver desde /admin, revalida por AJAX si pasaron >20s (Realtime cubre cambios inmediatos)
   useEffect(() => {
     if (screen !== 'dashboard') return;
-    if (!hasFullStoreRef.current || Date.now() - lastStoreLoadedAtRef.current >= 4000) {
+    if (!hasFullStoreRef.current || Date.now() - lastStoreLoadedAtRef.current >= 20_000) {
       syncCatalog();
       syncBalance();
     }

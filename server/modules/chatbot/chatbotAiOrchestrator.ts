@@ -287,17 +287,20 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     });
 
     if (isStaleIncoming) {
+      console.warn(`[Chatbot AI] Skip auto-reply: mensaje antiguo/stale conv=${conv.id}`);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
     }
 
     if (isExcluded) {
+      console.warn(`[Chatbot AI] Skip auto-reply: número excluido conv=${conv.id}`);
       cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
     }
 
     if (isDirectToOwnerMedia) {
+      console.info(`[Chatbot AI] Skip auto-reply: media directa a dueño conv=${conv.id}`);
       cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
@@ -311,12 +314,16 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       (isSimulated || cfg.connectionStatus === 'connected');
 
     if (!canAutoReply) {
+      console.info(
+        `[Chatbot AI] Skip auto-reply: canAutoReply=false conv=${conv.id} mode=${conv.mode} enabled=${cfg.isEnabled} sellerActive=${cfg.sellerActive} wa=${cfg.channels.whatsapp} status=${cfg.connectionStatus}`
+      );
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
     }
 
     const now = new Date();
     if (conv.rateLimitBlockedUntil && new Date(conv.rateLimitBlockedUntil).getTime() > now.getTime()) {
+      console.warn(`[Chatbot AI] Skip auto-reply: rate-limit activo conv=${conv.id} hasta=${conv.rateLimitBlockedUntil}`);
       cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
@@ -329,6 +336,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       nextWindowStart = new Date(winStartMs);
     }
     if (nextCount > MAX_MESSAGES_PER_MINUTE) {
+      console.warn(`[Chatbot AI] Skip auto-reply: excedió ${MAX_MESSAGES_PER_MINUTE} msgs/min conv=${conv.id}`);
       cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const blockedUntil = new Date(now.getTime() + FIVE_MINUTES_MS);
       await updateConversationFields(prisma, conv.id, {
@@ -955,17 +963,22 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
 
     const hasOutboundMedia = Boolean(turn.outboundMedia && turn.outboundMedia.length > 0);
     if (!turn.replyText.trim() && !hasOutboundMedia && !turn.createOrderPayload && !turn.escalateToPersonal) {
+      console.warn(`[Chatbot AI] Skip auto-reply: respuesta vacía devuelta por aiEngine conv=${conv.id}`);
       return { conversation: conv, botReplied: false };
     }
 
+    const DUPLICATE_BURST_SUPPRESS_MS = 20_000;
     if (
       !turn.createOrderPayload &&
       !turn.escalateToPersonal &&
       !hasOutboundMedia &&
       lastBotMsgSinceStore &&
       lastBotMsgSinceStore.text.trim() === turn.replyText.trim() &&
-      Date.now() - new Date(lastBotMsgSinceStore.createdAt).getTime() < FIVE_MINUTES_MS
+      Date.now() - new Date(lastBotMsgSinceStore.createdAt).getTime() < DUPLICATE_BURST_SUPPRESS_MS
     ) {
+      console.info(
+        `[Chatbot AI] Skip auto-reply: respuesta idéntica en ráfaga (<20s) conv=${conv.id}`
+      );
       return { conversation: conv, botReplied: false };
     }
 
@@ -976,12 +989,15 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           getConversationMetaById(prisma, conv.id),
         ]);
         if (!latestCfg.isEnabled || !latestCfg.sellerActive || !latestCfg.channels.whatsapp) {
+          console.info(`[Chatbot AI] Cancelado antes de enviar: config inactiva conv=${conv.id}`);
           return false;
         }
         if (!isSimulated && latestCfg.connectionStatus !== 'connected') {
+          console.info(`[Chatbot AI] Cancelado antes de enviar: WhatsApp desconectado (${latestCfg.connectionStatus}) conv=${conv.id}`);
           return false;
         }
         if (!latestConv || latestConv.completed || latestConv.mode !== 'IA') {
+          console.info(`[Chatbot AI] Cancelado antes de enviar: conv=${conv.id} mode=${latestConv?.mode} completed=${latestConv?.completed}`);
           return false;
         }
         if (
@@ -993,6 +1009,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             realPhone
           )
         ) {
+          console.info(`[Chatbot AI] Cancelado antes de enviar: número excluido conv=${conv.id}`);
           return false;
         }
         return true;

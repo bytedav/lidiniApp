@@ -1,27 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 
-const SESSION_APPLIED_KEY = 'lidini_applied_build_id';
+const SESSION_DISMISSED_KEY = 'lidini_dismissed_build_id';
 const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev';
 
-function isUserActivelyEditing(): boolean {
-  if (typeof document === 'undefined') return false;
-  const el = document.activeElement as HTMLElement | null;
-  if (!el) return false;
-  const tag = el.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
-}
-
-async function applyLatestBuildAndReload(targetBuildId: string) {
-  try {
-    sessionStorage.setItem(SESSION_APPLIED_KEY, targetBuildId);
-  } catch {}
-
+async function applyLatestBuildAndReload() {
   try {
     if ('serviceWorker' in navigator) {
       const reg = await navigator.serviceWorker.getRegistration();
       if (reg?.waiting) {
-        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+        await new Promise<void>((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            navigator.serviceWorker.removeEventListener('controllerchange', finish);
+            resolve();
+          };
+          navigator.serviceWorker.addEventListener('controllerchange', finish);
+          reg.waiting?.postMessage({ type: 'SKIP_WAITING' });
+          window.setTimeout(finish, 1500);
+        });
       }
       await reg?.update().catch(() => {});
     }
@@ -31,44 +29,37 @@ async function applyLatestBuildAndReload(targetBuildId: string) {
 }
 
 export const AppUpdateBanner: React.FC = () => {
-  const { hasUnsavedChanges } = useUnsavedChanges();
   const [updateState, setUpdateState] = useState<'idle' | 'applying' | 'prompt'>('idle');
   const [dismissed, setDismissed] = useState(false);
   const pendingBuildIdRef = useRef<string>('');
   const checkingRef = useRef(false);
+  const lastCheckedAtRef = useRef<number>(0);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
-    const triggerUpdate = (nextBuildId: string) => {
+    const notifyUpdateAvailable = (nextBuildId: string) => {
       if (!nextBuildId) return;
       try {
-        if (sessionStorage.getItem(SESSION_APPLIED_KEY) === nextBuildId) {
+        if (sessionStorage.getItem(SESSION_DISMISSED_KEY) === nextBuildId) {
           return;
         }
       } catch {}
 
       pendingBuildIdRef.current = nextBuildId;
-
-      // Si hay cambios sin guardar o el usuario está escribiendo, mostrar aviso sin perder datos
-      if (hasUnsavedChanges() || isUserActivelyEditing()) {
-        setDismissed(false);
-        setUpdateState('prompt');
-        return;
-      }
-
-      setUpdateState('applying');
-      window.setTimeout(() => {
-        void applyLatestBuildAndReload(nextBuildId);
-      }, 900);
+      setDismissed(false);
+      setUpdateState((prev) => (prev === 'applying' ? prev : 'prompt'));
     };
 
-    const checkVersion = async () => {
+    const checkVersion = async (force = false) => {
       if (checkingRef.current) return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const now = Date.now();
+      if (!force && now - lastCheckedAtRef.current < 60_000) return;
+      lastCheckedAtRef.current = now;
       checkingRef.current = true;
       try {
-        const res = await fetch(`/api/app-version?t=${Date.now()}`, {
+        const res = await fetch(`/api/app-version?t=${now}`, {
           cache: 'no-store',
           headers: { Accept: 'application/json' },
         });
@@ -76,14 +67,13 @@ export const AppUpdateBanner: React.FC = () => {
         const data = await res.json().catch(() => null);
         if (!data?.buildId) return;
 
-        // Solo auto-recargar entre builds de producción distintos
         if (
           import.meta.env.PROD &&
           CURRENT_BUILD_ID !== 'dev' &&
           data.env === 'production' &&
           data.buildId !== CURRENT_BUILD_ID
         ) {
-          triggerUpdate(String(data.buildId));
+          notifyUpdateAvailable(String(data.buildId));
         }
       } catch {
         // Silencioso si no hay red
@@ -94,9 +84,9 @@ export const AppUpdateBanner: React.FC = () => {
 
     const onSwUpdateEvent = (ev: Event) => {
       const detail = (ev as CustomEvent<{ buildId?: string }>)?.detail;
-      const targetId = detail?.buildId || `sw-${Date.now().toString(36)}`;
+      const targetId = detail?.buildId || 'sw-pending';
       if (import.meta.env.PROD) {
-        triggerUpdate(targetId);
+        notifyUpdateAvailable(targetId);
       }
     };
 
@@ -105,37 +95,35 @@ export const AppUpdateBanner: React.FC = () => {
     let initialTimer: number | undefined;
     let pollTimer: number | undefined;
 
-    const onFocusOrVisible = () => {
+    const onVisibleOrOnline = () => {
       if (document.visibilityState === 'visible') {
-        void checkVersion();
+        void checkVersion(false);
       }
     };
 
     if (import.meta.env.PROD) {
       initialTimer = window.setTimeout(() => {
-        void checkVersion();
-      }, 3000);
+        void checkVersion(true);
+      }, 10_000);
 
       pollTimer = window.setInterval(() => {
         if (document.visibilityState === 'visible') {
-          void checkVersion();
+          void checkVersion(false);
         }
-      }, 45_000);
+      }, 300_000);
 
-      window.addEventListener('focus', onFocusOrVisible);
-      window.addEventListener('online', onFocusOrVisible);
-      document.addEventListener('visibilitychange', onFocusOrVisible);
+      window.addEventListener('online', onVisibleOrOnline);
+      document.addEventListener('visibilitychange', onVisibleOrOnline);
     }
 
     return () => {
       window.removeEventListener('lidini:update-ready', onSwUpdateEvent);
       window.clearTimeout(initialTimer);
       window.clearInterval(pollTimer);
-      window.removeEventListener('focus', onFocusOrVisible);
-      window.removeEventListener('online', onFocusOrVisible);
-      document.removeEventListener('visibilitychange', onFocusOrVisible);
+      window.removeEventListener('online', onVisibleOrOnline);
+      document.removeEventListener('visibilitychange', onVisibleOrOnline);
     };
-  }, [hasUnsavedChanges]);
+  }, []);
 
   if (updateState === 'idle' || (updateState === 'prompt' && dismissed)) {
     return null;
@@ -161,20 +149,30 @@ export const AppUpdateBanner: React.FC = () => {
       <div className="flex-1 min-w-0">
         <p className="font-bold text-slate-900">Nueva mejora disponible</p>
         <p className="text-slate-600 mt-0.5 leading-snug">
-          Actualiza cuando guardes tus cambios para recibir las últimas funciones.
+          Actualiza cuando estés listo para recibir las últimas funciones.
         </p>
       </div>
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
-          onClick={() => void applyLatestBuildAndReload(pendingBuildIdRef.current || `manual-${Date.now()}`)}
+          onClick={() => {
+            setUpdateState('applying');
+            void applyLatestBuildAndReload();
+          }}
           className="px-3 py-1.5 rounded-lg bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold cursor-pointer transition-colors"
         >
           Actualizar
         </button>
         <button
           type="button"
-          onClick={() => setDismissed(true)}
+          onClick={() => {
+            try {
+              if (pendingBuildIdRef.current) {
+                sessionStorage.setItem(SESSION_DISMISSED_KEY, pendingBuildIdRef.current);
+              }
+            } catch {}
+            setDismissed(true);
+          }}
           aria-label="Cerrar aviso de actualización"
           className="px-2 py-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
         >
@@ -184,3 +182,4 @@ export const AppUpdateBanner: React.FC = () => {
     </div>
   );
 };
+

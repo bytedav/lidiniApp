@@ -597,11 +597,53 @@ function getTransferReplyText(ctx: ChatbotStoreContext, customerName?: string | 
   return raw ? interpolateAgentTemplateVars(raw, ctx, customerName) : '';
 }
 
+function stripRedundantGreetingPrefix(
+  rawText: string,
+  customerName: string | null | undefined,
+  recentHistory: Array<{ sender: string; text: string }>
+): string {
+  let text = String(rawText || '').trim();
+  if (!text) return text;
+  const botMsgs = recentHistory.filter((m) => m.sender === 'bot' || m.sender === 'ai');
+  if (botMsgs.length === 0) return text;
+
+  const firstName = String(customerName || '').trim().split(/\s+/)[0] || '';
+  const escapedName = firstName ? firstName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '';
+
+  // Quita saludo inicial redundante ("¡Hola!", "Hola Kaelos,", "Buenas tardes,") solo si queda contenido útil después
+  const greetingPattern = escapedName
+    ? new RegExp(
+        `^(?:¡\\s*)?(?:hola(?:\\s+de\\s+nuevo)?|buen(?:os\\s+d[ií]as|as\\s+tardes|as\\s+noches)|saludos)(?:\\s*,?\\s*${escapedName})?(?:[!.,\\s]+)`,
+        'i'
+      )
+    : /^(?:¡\s*)?(?:hola(?:\s+de\s+nuevo)?|buen(?:os\s+d[ií]as|as\s+tardes|as\s+noches)|saludos)(?:[!.,\s]+)/i;
+
+  const afterGreeting = text.replace(greetingPattern, '').trim();
+  if (afterGreeting && afterGreeting.length >= 12) {
+    text = afterGreeting.charAt(0).toUpperCase() + afterGreeting.slice(1);
+  }
+
+  // Si el último mensaje del bot también empezó con "¡Claro", quita "¡Claro, <Nombre>!" repetitivo si queda respuesta útil
+  const lastBotText = String(botMsgs[botMsgs.length - 1]?.text || '').trim();
+  if (/^¡?\s*claro\b/i.test(lastBotText)) {
+    const claroPattern = escapedName
+      ? new RegExp(`^(?:¡\\s*)?claro(?:\\s+que\\s+s[ií])?(?:\\s*,?\\s*${escapedName})?(?:[!.,\\s]+)`, 'i')
+      : /^(?:¡\s*)?claro(?:\s+que\s+s[ií])?(?:[!.,\s]+)/i;
+    const afterClaro = text.replace(claroPattern, '').trim();
+    if (afterClaro && afterClaro.length >= 12) {
+      text = afterClaro.charAt(0).toUpperCase() + afterClaro.slice(1);
+    }
+  }
+
+  return text;
+}
+
 function buildSellerStylePromptBlock(
   ctx: ChatbotStoreContext,
   customerName?: string | null,
   activeNode?: FlowNodeConfig | null,
-  checkoutResponseExample?: string
+  checkoutResponseExample?: string,
+  hasBotInHistory = false
 ): string[] {
   const personality = ctx.agentConfig?.personality;
   const customerFirstName = getCustomerFirstName(ctx, customerName);
@@ -651,7 +693,9 @@ function buildSellerStylePromptBlock(
     );
     lines.push(`Nivel de persuasión comercial: ${pLevel}/100 (${persuasionStyle}).`);
     if (personality.useCustomerName && customerFirstName) {
-      lines.push(`Usa el primer nombre del cliente ("${customerFirstName}") cuando suene natural.`);
+      lines.push(
+        `Usa el primer nombre del cliente ("${customerFirstName}") solo de forma puntual cuando suene natural; NO lo repitas al comienzo de cada respuesta.`
+      );
     } else if (personality.useCustomerName === false) {
       lines.push('No menciones el nombre propio del cliente innecesariamente.');
     }
@@ -665,6 +709,12 @@ function buildSellerStylePromptBlock(
         `ESTILO PERSONALIZADO DEL NEGOCIO (OBLIGATORIO APLICAR SIEMPRE): ${personality.customInstructions.trim()}`
       );
     }
+  }
+
+  if (hasBotInHistory) {
+    lines.push(
+      `CONVERSACIÓN YA INICIADA (CRÍTICO): Ya saludaste antes en este chat. PROHIBIDO volver a empezar con "Hola", "¡Hola!", "Buenas" o muletillas repetitivas como "¡Claro${customerFirstName ? `, ${customerFirstName}` : ''}!" en cada mensaje. Continúa directo al grano como una persona real en WhatsApp.`
+    );
   }
 
   if (ctx.targetAudience && ctx.targetAudience.trim()) {
@@ -726,11 +776,13 @@ async function composeContextualReplyWithAi(params: {
     return params.fallbackMessages.filter((m) => Boolean(m && m.trim()));
   }
 
+  const hasBotInHistory = params.recentHistory.some((m) => m.sender === 'bot' || m.sender === 'ai');
   const styleLines = buildSellerStylePromptBlock(
     params.ctx,
     params.customerName,
     params.activeNode,
-    params.checkoutResponseExample
+    params.checkoutResponseExample,
+    hasBotInHistory
   );
   const allowedUrls = collectAllowedContextUrls(params.ctx);
 
@@ -742,6 +794,11 @@ async function composeContextualReplyWithAi(params: {
     params.task,
     `REGLAS ESTRICTAS:`,
     `- Redacta el resultado en "messages" (máximo ${params.maxMessages ?? 2} mensajes breves) como una persona real hablando en este mismo hilo de chat.`,
+    ...(hasBotInHistory
+      ? [
+          `- La conversación ya está en curso: NO empieces con "Hola" ni repitas "¡Claro, [Nombre]!" en cada mensaje.`,
+        ]
+      : []),
     `- Usa ÚNICAMENTE los precios, productos, opciones válidas, enlaces y montos exactos presentes en DATOS.facts.`,
     `- Respeta TODO lo ya conversado en recentHistory y DATOS.collectedContext; jamás vuelvas a pedir información que el cliente ya entregó.`,
     `- Si DATOS.facts incluye "exactOptionsList", muestra únicamente esas opciones válidas con claridad sin inventar nuevas.`,
@@ -2586,12 +2643,27 @@ async function classifyWithAi(
   const confirmationNode = findFlowNodeByRole(activeNodes, 'confirmation');
   const handoffNode = findFlowNodeByRole(activeNodes, 'handoff');
 
-  const currentFlowNodeId =
+  const hasBotInHistory = recentHistory.some((m) => m.sender === 'bot' || m.sender === 'ai');
+  let currentFlowNodeId =
     state.step === 'confirming_order' && confirmationNode
       ? confirmationNode.id
       : state.activeNodeId && activeNodeIdsSet.has(state.activeNodeId) && state.activeNodeId !== 'start'
         ? state.activeNodeId
         : entryNodeId;
+
+  if (hasBotInHistory && greetingNode && currentFlowNodeId === greetingNode.id) {
+    const outFromGreeting = activeEdges.find((e) => {
+      const from = e.source || e.from || '';
+      const to = e.target || e.to || '';
+      return from === greetingNode.id && to && to !== '__end__' && activeNodeIdsSet.has(to);
+    });
+    const targetId = outFromGreeting?.target || outFromGreeting?.to;
+    if (targetId) {
+      currentFlowNodeId = targetId;
+    } else if (advisoryNode && advisoryNode.id !== greetingNode.id) {
+      currentFlowNodeId = advisoryNode.id;
+    }
+  }
 
   const currentFlowNode = activeNodes.find((n) => n.id === currentFlowNodeId) || null;
   const activeCheckoutVar = resolveActiveCheckoutVariation(state, ctx);
@@ -2599,7 +2671,8 @@ async function classifyWithAi(
     ctx,
     customerName,
     currentFlowNode,
-    activeCheckoutVar?.responseExample
+    activeCheckoutVar?.responseExample,
+    hasBotInHistory
   );
 
   const collectedEntries = state.collectedData || {};
@@ -2865,7 +2938,7 @@ async function classifyWithAi(
     `0. PRIORIDAD DEL GRAFO Y CONTINUIDAD CONTEXTUAL: Evalúa TRANSICIONES SALIENTES, Objetivo, pasos, ejemplo de respuesta y reglas adicionales del NODO ACTUAL. SIEMPRE revisa los últimos mensajes de DATOS.recentHistory: si en el turno anterior le hiciste una pregunta o pediste elegir una opción/dato al cliente (ej. una agencia, sede, sucursal, dirección, distrito, ciudad, talla, preferencia, método de entrega o confirmación) y el cliente responde con una frase corta, nombre de lugar/avenida o respuesta directa, JAMÁS la trates como charla personal ni devuelvas "unknown" vacío; clasifícala como intent="flow_step" (o "answer_checkout_field" si state.step="checkout_field"), guarda ese dato en "extractedSlots" / "extractedCheckout" y continúa el paso con naturalidad. Si una arista dice [all_instructions], no avances de nodo hasta completar los datos pendientes o instrucciones del nodo.`,
     `0b. UN PRODUCTO POR MENSAJE (OBLIGATORIO): Cuando recomiendes o describas productos específicos pedidos o disparados por autoRule, usa "productPresentations": un objeto por cada producto ({ productId, text, includePhoto: true }). En "replyMessages" pon SOLO una frase corta introductoria (si aporta) sin repetir la lista de productos. NUNCA juntes varios productos en un solo bloque salvo que el nodo indique explícitamente modo "solo_cierre". Muestra ÚNICAMENTE los productos que el cliente pidió o corresponden al filtro (jamás vuelques todo el catálogo sin que lo pidan).`,
     `0c. MEMORIA CONTINUA DE CHECKOUT Y SLOTS (CERO REPETICIONES): Si el cliente menciona su nombre, ciudad/distrito, modalidad de entrega${dynamicDeliveryHint ? ` (ej. ${dynamicDeliveryHint})` : ''}, dirección/agencia/sede, forma de pago${dynamicPayHint ? ` (ej. ${dynamicPayHint})` : ''} o aclaraciones EN CUALQUIER MOMENTO de la conversación, extráelo inmediatamente en "extractedCheckout" y "extractedSlots". Revisa siempre state.collectedData, state.checkout y recentHistory antes de preguntar algo para jamás volver a pedir datos ya dados.`,
-    `1. SALUDO (intent="greeting"): Cuando el cliente saluda inicialmente ("Hola", "Buenas"). Sigue la Personalidad y el nodo Saludo (activeNodeId="${greetingIdHint}"). Pon attachCatalogMedia=false y NO lances el catálogo ni listas de productos salvo que greetingSendMode sea exacto o el cliente haya pedido explícitamente productos.`,
+    `1. SALUDO (intent="greeting"): SOLO cuando recentHistory NO tenga respuestas previas del bot o el cliente salude por primera vez sin haber iniciado atención (${`activeNodeId="${greetingIdHint}"`}). Si recentHistory ya tiene conversación activa, NUNCA vuelvas a saludar con "Hola" ni regreses al nodo Saludo; continúa el flujo activo con intent="flow_step" o el intent correspondiente. Pon attachCatalogMedia=false y NO lances listas de productos salvo que el cliente las haya pedido.`,
     `2. PASO DE FLUJO PERSONALIZADO / ASESORÍA / ENVÍO (intent="flow_step"): Cuando ejecutas cualquier nodo del flujo (asesoría, calificación, envío/flete, recopilación de dataSlots o nodos personalizados), siguiendo su Objetivo/pasos/responseExample o procesando respuestas breves del cliente a tu pregunta anterior en recentHistory.`,
     `3. DERIVACIÓN HUMANA (intent="talk_to_human"): Si pide hablar con una persona/humano/asesor, está molesto/reclama (isAngryOrComplaint=true) o aplica una situación de derivación configurada. Incluye activeNodeId="${handoffIdHint}".`,
     `4. INFORMACIÓN DE LA TIENDA (intent="store_info"): Si pide horarios, dirección, teléfono, redes o info general usando solo storeInfo, shippingZones, faqs y paymentMethods activos.`,
@@ -3746,11 +3819,19 @@ function mergeExtractedContextIntoState(
         if (!state.checkout.additionalFields['Ciudad / Departamento']) {
           state.checkout.additionalFields['Ciudad / Departamento'] = val.slice(0, 120);
         }
+        state.collectedData = { ...(state.collectedData || {}), ciudad: val.slice(0, 120) };
       } else if (sk === 'distrito') {
         state.checkout.additionalFields = state.checkout.additionalFields || {};
-        if (!state.checkout.additionalFields['Distrito']) {
+        const currentCiudad = state.checkout.additionalFields['Ciudad / Departamento'] || '';
+        const currentDistrito = state.checkout.additionalFields['Distrito'] || '';
+        const wasDistritoOnlyCityMirror =
+          Boolean(currentDistrito) &&
+          normStr(currentDistrito) === normStr(currentCiudad) &&
+          !state.collectedData?.distrito;
+        if (!currentDistrito || wasDistritoOnlyCityMirror) {
           state.checkout.additionalFields['Distrito'] = val.slice(0, 120);
         }
+        state.collectedData = { ...(state.collectedData || {}), distrito: val.slice(0, 120) };
       } else if (sk.includes('agencia') || sk.includes('sede')) {
         state.checkout.additionalFields = state.checkout.additionalFields || {};
         if (!state.checkout.additionalFields['Agencia / Sede de recojo']) {
@@ -3779,13 +3860,24 @@ function mergeExtractedContextIntoState(
     }
     if (ec.cityOrDistrict) {
       const cityVal = ec.cityOrDistrict.trim().slice(0, 120);
-      state.collectedData = { ...(state.collectedData || {}), ciudad: cityVal };
       state.checkout.additionalFields = state.checkout.additionalFields || {};
-      if (!state.checkout.additionalFields['Ciudad / Departamento']) {
+      const existingCiudad = state.checkout.additionalFields['Ciudad / Departamento'] || '';
+      const existingDistrito = state.checkout.additionalFields['Distrito'] || '';
+      if (!existingCiudad) {
         state.checkout.additionalFields['Ciudad / Departamento'] = cityVal;
-      }
-      if (!state.checkout.additionalFields['Distrito']) {
-        state.checkout.additionalFields['Distrito'] = cityVal;
+        state.collectedData = { ...(state.collectedData || {}), ciudad: cityVal };
+        if (!existingDistrito) {
+          state.checkout.additionalFields['Distrito'] = cityVal;
+        }
+      } else if (normStr(cityVal) !== normStr(existingCiudad)) {
+        const wasDistritoOnlyCityMirror =
+          Boolean(existingDistrito) &&
+          normStr(existingDistrito) === normStr(existingCiudad) &&
+          !state.collectedData?.distrito;
+        if (!existingDistrito || wasDistritoOnlyCityMirror) {
+          state.checkout.additionalFields['Distrito'] = cityVal;
+          state.collectedData = { ...(state.collectedData || {}), distrito: cityVal };
+        }
       }
       const matchedDeliv = findMatchedDeliveryOption(state.checkout.deliveryMethod, ctx);
       const delivNorm = normStr(state.checkout.deliveryMethod || '');
@@ -3794,6 +3886,13 @@ function mergeExtractedContextIntoState(
         /\b(retiro|recoj|recog|local|tienda)\b/i.test(delivNorm);
       if (!state.checkout.shippingAddress && state.checkout.deliveryMethod && !isPickupDeliv) {
         state.checkout.shippingAddress = cityVal;
+      } else if (
+        state.checkout.shippingAddress &&
+        normStr(state.checkout.shippingAddress) === normStr(existingCiudad) &&
+        normStr(cityVal) !== normStr(existingCiudad) &&
+        !isPickupDeliv
+      ) {
+        state.checkout.shippingAddress = `${cityVal}, ${existingCiudad}`.slice(0, 200);
       }
     }
     if (ec.paymentMethod && !state.checkout.paymentMethod) {
@@ -4350,6 +4449,27 @@ async function runChatbotAiTurnCore(params: {
 
   const isAntiSpamEnabled = ctx.agentConfig?.messages?.antiSpamEnabled !== false;
   const hasBotInHistory = recentHistory.some((m) => m.sender === 'bot' || m.sender === 'ai');
+  const hasCollectedOrExtracted =
+    Object.keys(state.collectedData || {}).length > 0 ||
+    Boolean(parsed.extractedSlots && Object.keys(parsed.extractedSlots).length > 0) ||
+    Boolean(
+      parsed.extractedCheckout &&
+        Object.keys(parsed.extractedCheckout).some((k) =>
+          Boolean((parsed.extractedCheckout as Record<string, unknown>)[k])
+        )
+    );
+  const lastBotTextInHistory =
+    [...recentHistory].reverse().find((m) => m.sender === 'bot' || m.sender === 'ai')?.text || '';
+  const botAskedFollowupDetail =
+    hasBotInHistory &&
+    /\b(distrito|ciudad|direcci[oó]n|agencia|sede|m[eé]todo de entrega|env[ií]o|forma de pago|yape|plin|nombre|correo|dni|confirma|indiques|ind[ií]came)\b/i.test(
+      lastBotTextInHistory
+    );
+  const isAtIdleMenuOnly =
+    state.step === 'menu' &&
+    state.items.length === 0 &&
+    !hasCollectedOrExtracted &&
+    !botAskedFollowupDetail;
   const hasActiveConversation =
     hasBotInHistory ||
     recentHistory.length > 0 ||
@@ -4378,7 +4498,7 @@ async function runChatbotAiTurnCore(params: {
       activeNodeId: nodeMeta.activeNodeId,
     });
     const pendingQ = await getPendingCheckoutPromptIfNeeded();
-    const multi = buildMultiBubbleTurnOutput({
+    let multi = buildMultiBubbleTurnOutput({
       parsed,
       aiReply,
       outboundMedia,
@@ -4386,6 +4506,31 @@ async function runChatbotAiTurnCore(params: {
       ctx,
       customerName,
     });
+    if (!multi.replyText.trim() && outboundMedia.length === 0) {
+      const composed = await composeContextualReplyWithAi({
+        task: 'El cliente respondió dentro de la conversación activa. Toma el dato o consulta que envió en su último mensaje, confírmalo brevemente con naturalidad y continúa con el paso o pregunta pendiente sin volver a saludar.',
+        facts: {
+          customerMessage: text,
+          activeNodeTitle: executedNode?.title || nodeMeta.activeNodeTitle,
+          collectedData: state.collectedData || {},
+          checkout: state.checkout,
+        },
+        ctx,
+        state,
+        recentHistory,
+        customerName,
+        activeNode: executedNode || null,
+        fallbackMessages: ['¡Anotado! ¿Con qué producto o dato continuamos?'],
+        maxMessages: 1,
+      });
+      multi = buildMultiBubbleTurnOutput({
+        aiReply: composed[0] || '¡Anotado! ¿Cómo deseas continuar?',
+        outboundMedia,
+        extraTrailingText: pendingQ,
+        ctx,
+        customerName,
+      });
+    }
     return {
       ...multi,
       nextState: state,
@@ -4459,7 +4604,7 @@ async function runChatbotAiTurnCore(params: {
       activeNodeId: nodeMeta.activeNodeId,
     });
     const pendingQ = await getPendingCheckoutPromptIfNeeded();
-    const multi = buildMultiBubbleTurnOutput({
+    let multi = buildMultiBubbleTurnOutput({
       parsed,
       aiReply,
       outboundMedia,
@@ -4467,6 +4612,29 @@ async function runChatbotAiTurnCore(params: {
       ctx,
       customerName,
     });
+    if (!multi.replyText.trim() && outboundMedia.length === 0) {
+      const composed = await composeContextualReplyWithAi({
+        task: 'Responde la consulta sobre información de la tienda (horarios, envíos o métodos de pago) usando únicamente DATOS de la tienda.',
+        facts: {
+          customerMessage: text,
+          openStatus: ctx.openStatus,
+          shippingZones: ctx.shippingZones,
+        },
+        ctx,
+        state,
+        recentHistory,
+        customerName,
+        fallbackMessages: [`Puedes ver todos nuestros productos e info en ${ctx.storeUrl}.`],
+        maxMessages: 1,
+      });
+      multi = buildMultiBubbleTurnOutput({
+        aiReply: composed[0],
+        outboundMedia,
+        extraTrailingText: pendingQ,
+        ctx,
+        customerName,
+      });
+    }
     return {
       ...multi,
       nextState: state,
@@ -4495,13 +4663,35 @@ async function runChatbotAiTurnCore(params: {
       productIds: parsed.attachProductIds,
       activeNodeId: nodeMeta.activeNodeId,
     });
-    const multi = buildMultiBubbleTurnOutput({
+    let multi = buildMultiBubbleTurnOutput({
       parsed,
       aiReply,
       outboundMedia,
       ctx,
       customerName,
     });
+    if (!multi.replyText.trim() && outboundMedia.length === 0) {
+      const composed = await composeContextualReplyWithAi({
+        task: 'Indica amablemente las categorías disponibles o pregunta qué tipo de producto busca para recomendárselo.',
+        facts: {
+          categories: ctx.categories,
+          storeUrl: ctx.storeUrl,
+        },
+        ctx,
+        state,
+        recentHistory,
+        customerName,
+        activeNode: executedNode || null,
+        fallbackMessages: [`Puedes revisar nuestro catálogo en ${ctx.storeUrl}. ¿Qué producto estás buscando?`],
+        maxMessages: 1,
+      });
+      multi = buildMultiBubbleTurnOutput({
+        aiReply: composed[0],
+        outboundMedia,
+        ctx,
+        customerName,
+      });
+    }
     return {
       ...multi,
       nextState: state,
@@ -4573,7 +4763,26 @@ async function runChatbotAiTurnCore(params: {
       'Recomendación de productos'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
-    const multi = buildMultiBubbleTurnOutput({ parsed, aiReply, ctx, customerName });
+    let multi = buildMultiBubbleTurnOutput({ parsed, aiReply, ctx, customerName });
+    if (!multi.replyText.trim()) {
+      const composed = await composeContextualReplyWithAi({
+        task: 'Pregunta brevemente qué producto desea pedir o qué está buscando para ayudarle a armar su pedido.',
+        facts: {
+          categories: ctx.categories,
+        },
+        ctx,
+        state,
+        recentHistory,
+        customerName,
+        fallbackMessages: ['¿Qué producto te gustaría pedir?'],
+        maxMessages: 1,
+      });
+      multi = buildMultiBubbleTurnOutput({
+        aiReply: composed[0] || '¿Qué producto te gustaría pedir?',
+        ctx,
+        customerName,
+      });
+    }
     return {
       ...multi,
       nextState: state,
@@ -4584,7 +4793,12 @@ async function runChatbotAiTurnCore(params: {
 
   // 6. Off-topic
   if (parsed.intent === 'off_topic') {
-    if (isAntiSpamEnabled && !hasActiveConversation && state.step === 'menu' && state.items.length === 0) {
+    if (
+      isAntiSpamEnabled &&
+      (!hasActiveConversation || (isAtIdleMenuOnly && !aiReply && !parsed.replyMessages?.length)) &&
+      state.step === 'menu' &&
+      state.items.length === 0
+    ) {
       return { replyText: '', nextState: state };
     }
     const activeNodeForOffTopic =
@@ -5484,7 +5698,7 @@ async function runChatbotAiTurnCore(params: {
   // Fallback
   const isLegitimatePersonalSkip =
     isAntiSpamEnabled &&
-    !hasActiveConversation &&
+    (!hasActiveConversation || isAtIdleMenuOnly) &&
     parsed.intent === 'unknown' &&
     !aiReply &&
     !parsed.replyMessages?.length;
@@ -5687,6 +5901,52 @@ export async function runChatbotAiTurn(params: {
           if (targetNode) result.activeNodeTitle = targetNode.title;
         }
         break;
+      }
+    }
+  }
+
+  const hasBotInHistoryPost = params.recentHistory.some(
+    (m) => m.sender === 'bot' || m.sender === 'ai'
+  );
+  const isExplicitSimpleGreeting =
+    /^(?:¡\s*)?(?:hola|buen(?:os\s+d[ií]as|as\s+tardes|as\s+noches)|saludos|hey)(?:[!.\s]*)$/i.test(
+      params.message.trim()
+    );
+  if (
+    hasBotInHistoryPost &&
+    !params.isFirstMessageEver &&
+    !isExplicitSimpleGreeting &&
+    result.replyText.trim()
+  ) {
+    if (Array.isArray(result.outboundMessages) && result.outboundMessages.length > 0) {
+      let modifiedFirst = false;
+      result.outboundMessages = result.outboundMessages.map((msg, idx) => {
+        if (idx === 0 && msg.text && !msg.media) {
+          const cleaned = stripRedundantGreetingPrefix(
+            msg.text,
+            params.customerName,
+            params.recentHistory
+          );
+          if (cleaned !== msg.text) modifiedFirst = true;
+          return { ...msg, text: cleaned };
+        }
+        return msg;
+      });
+      if (modifiedFirst) {
+        result.replyMessages = result.outboundMessages
+          .map((m) => m.text?.trim() || '')
+          .filter(Boolean);
+        result.replyText = result.replyMessages.join('\n\n');
+      }
+    } else {
+      const cleaned = stripRedundantGreetingPrefix(
+        result.replyText,
+        params.customerName,
+        params.recentHistory
+      );
+      if (cleaned !== result.replyText) {
+        result.replyText = cleaned;
+        result.replyMessages = [cleaned];
       }
     }
   }

@@ -35,7 +35,7 @@ export default defineConfig(({command}) => {
         },
       },
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -78,7 +78,7 @@ export default defineConfig(({command}) => {
           ],
         },
         workbox: {
-          skipWaiting: true,
+          skipWaiting: false,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           navigateFallback: null,

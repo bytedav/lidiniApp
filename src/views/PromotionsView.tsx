@@ -58,6 +58,11 @@ type ViewStep = 'list' | 'step1' | 'step2' | 'review';
 type StatusFilterTab = PromotionsStatusTab;
 type SortMode = 'recent' | 'name_asc' | 'name_desc';
 
+const promotionsSwrCache = new Map<
+  string,
+  { promotions: Promotion[]; history: PromotionHistoryEntry[] }
+>();
+
 interface PromoDraft {
   id?: string;
   name: string;
@@ -206,9 +211,10 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     [products]
   );
 
-  const [promotions, setPromotions] = useState<Promotion[]>([]);
-  const [history, setHistory] = useState<PromotionHistoryEntry[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const cachedPromos = storeSlug ? promotionsSwrCache.get(storeSlug) : undefined;
+  const [promotions, setPromotions] = useState<Promotion[]>(() => cachedPromos?.promotions ?? []);
+  const [history, setHistory] = useState<PromotionHistoryEntry[]>(() => cachedPromos?.history ?? []);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !cachedPromos);
   const [isSaving, setIsSaving] = useState<boolean>(false);
 
   const [step, setStep] = useState<ViewStep>('list');
@@ -247,12 +253,19 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
   useEffect(() => {
     let active = true;
-    setIsLoading(true);
+    const hasCached = Boolean(storeSlug && promotionsSwrCache.has(storeSlug));
+    if (!hasCached) setIsLoading(true);
     fetchPromotions(storeSlug)
       .then((res) => {
         if (!active) return;
         setPromotions(res.promotions);
         setHistory(res.history);
+        if (storeSlug) {
+          promotionsSwrCache.set(storeSlug, {
+            promotions: res.promotions,
+            history: res.history,
+          });
+        }
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -261,6 +274,12 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       active = false;
     };
   }, [storeSlug]);
+
+  useEffect(() => {
+    if (storeSlug && !isLoading) {
+      promotionsSwrCache.set(storeSlug, { promotions, history });
+    }
+  }, [storeSlug, promotions, history, isLoading]);
 
   const computedAutoName = useMemo(() => {
     if (draft.type === 'descuento') {

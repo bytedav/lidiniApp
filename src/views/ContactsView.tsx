@@ -93,6 +93,17 @@ interface ContactsViewProps {
 
 const COLUMNS_VISIBILITY_STORAGE_KEY = 'lidini_crm_columns_visibility_v1';
 
+const contactsSwrCache = new Map<
+  string,
+  {
+    contacts: CrmContact[];
+    tags: ContactTagDTO[];
+    customFields: ContactCustomFieldDTO[];
+    segments: ContactSegmentDTO[];
+    whatsappStatus: ContactsWhatsappStatusDTO;
+  }
+>();
+
 export const ContactsView: React.FC<ContactsViewProps> = ({
   settings,
   balance: _balance,
@@ -106,18 +117,26 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   onMobileDetailOpenChange,
 }) => {
   const storeSlug = settings.username || '';
+  const cachedContactsData = storeSlug ? contactsSwrCache.get(storeSlug) : undefined;
 
-  const [loading, setLoading] = useState(true);
-  const [contacts, setContacts] = useState<CrmContact[]>([]);
-  const [tags, setTags] = useState<ContactTagDTO[]>([]);
-  const [customFields, setCustomFields] = useState<ContactCustomFieldDTO[]>([]);
-  const [segments, setSegments] = useState<ContactSegmentDTO[]>([]);
-  const [whatsappStatus, setWhatsappStatus] = useState<ContactsWhatsappStatusDTO>({
-    connectionStatus: 'disconnected',
-    connectedPhone: null,
-    isEnabled: false,
-    hasConnectedBefore: false,
-  });
+  const [loading, setLoading] = useState(() => !cachedContactsData);
+  const [contacts, setContacts] = useState<CrmContact[]>(() => cachedContactsData?.contacts ?? []);
+  const [tags, setTags] = useState<ContactTagDTO[]>(() => cachedContactsData?.tags ?? []);
+  const [customFields, setCustomFields] = useState<ContactCustomFieldDTO[]>(
+    () => cachedContactsData?.customFields ?? []
+  );
+  const [segments, setSegments] = useState<ContactSegmentDTO[]>(
+    () => cachedContactsData?.segments ?? []
+  );
+  const [whatsappStatus, setWhatsappStatus] = useState<ContactsWhatsappStatusDTO>(
+    () =>
+      cachedContactsData?.whatsappStatus ?? {
+        connectionStatus: 'disconnected',
+        connectedPhone: null,
+        isEnabled: false,
+        hasConnectedBefore: false,
+      }
+  );
 
   // Navigation & Filters
   const [internalSelectedContactId, setInternalSelectedContactId] = useState<string | null>(
@@ -209,6 +228,13 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         setCustomFields(res.data.customFields);
         setSegments(res.data.segments);
         setWhatsappStatus(res.data.whatsappStatus);
+        contactsSwrCache.set(storeSlug, {
+          contacts: res.data.contacts,
+          tags: res.data.tags,
+          customFields: res.data.customFields,
+          segments: res.data.segments,
+          whatsappStatus: res.data.whatsappStatus,
+        });
       } else if (!silent && res.error) {
         notifyAction(res.error, 'error');
       }
@@ -218,14 +244,24 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   );
 
   useEffect(() => {
-    void loadContacts(false);
-  }, [loadContacts]);
+    const hasCached = Boolean(storeSlug && contactsSwrCache.has(storeSlug));
+    void loadContacts(hasCached);
+  }, [loadContacts, storeSlug]);
 
   useEffect(() => {
     if (!loading) {
       onContactsSyncedRef.current?.(contacts);
+      if (storeSlug) {
+        contactsSwrCache.set(storeSlug, {
+          contacts,
+          tags,
+          customFields,
+          segments,
+          whatsappStatus,
+        });
+      }
     }
-  }, [contacts, loading]);
+  }, [contacts, tags, customFields, segments, whatsappStatus, storeSlug, loading]);
 
   useEffect(() => {
     if (externalSyncTick > 0) {
