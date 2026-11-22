@@ -311,6 +311,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
       const hasOutboundMedia = Boolean(turn.outboundMedia && turn.outboundMedia.length > 0);
       const hasOutboundMessages = outboundMessages.length > 0;
+      const antiSpamActive = snapshot.messages?.antiSpamEnabled !== false;
       return res.json({
         success: true,
         mode,
@@ -322,6 +323,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
         outboundMessages,
         mediaAttachments: turn.outboundMedia || [],
         skippedAsPersonal:
+          antiSpamActive &&
           !replyText.trim() &&
           !hasOutboundMedia &&
           !hasOutboundMessages &&

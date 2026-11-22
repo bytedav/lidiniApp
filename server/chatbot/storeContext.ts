@@ -613,13 +613,18 @@ export function buildStoreContextFromFullStore(
   const baseAppUrl = (
     publicAppUrl ||
     process.env.PUBLIC_APP_URL ||
-    'https://lidini.com'
+    process.env.APP_URL ||
+    ''
   )
     .trim()
     .replace(/\/+$/, '');
 
   const username = String(fullStore?.username || '').trim();
-  const storeUrl = username ? `${baseAppUrl}/${username}` : baseAppUrl;
+  const storeUrl = username
+    ? baseAppUrl
+      ? `${baseAppUrl}/${username}`
+      : `/${username}`
+    : baseAppUrl;
 
   const rawProducts: any[] = Array.isArray(fullStore?.products) ? fullStore.products : [];
   const unavailableProducts: ChatbotUnavailableProduct[] = [];
@@ -917,7 +922,10 @@ export function buildStoreContextFromFullStore(
           qrAttachmentEnabled: Boolean(rawPayCfg?.qrAttachmentEnabled),
           qrImagesCount: qrImages.length,
           qrImages,
-          manualMethods: cfgManualMethods.length > 0 ? cfgManualMethods : legacyManualMethods,
+          manualMethods:
+            rawPayCfg && Array.isArray(rawPayCfg.manualMethods)
+              ? cfgManualMethods
+              : legacyManualMethods,
         }
       : null;
 
@@ -940,8 +948,11 @@ export function buildStoreContextFromFullStore(
     targetAudience: String(fullStore.targetAudience || '').trim(),
     websiteUrl: String(fullStore.websiteUrl || '').trim(),
     email: String(fullStore.email || '').trim(),
-    country: String(fullStore.country || 'Perú'),
-    language: meta.lang,
+    country: String(fullStore.country || '').trim(),
+    language:
+      fullStore?.language === 'en' || fullStore?.language === 'pt' || fullStore?.language === 'es'
+        ? fullStore.language
+        : meta.lang,
     currencyCode: currencyMeta.code,
     currencySymbol: currencyMeta.symbol,
     hideDecimals: Boolean(fullStore.hideDecimals),

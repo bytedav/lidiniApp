@@ -280,7 +280,9 @@ export interface VisualCatalogItem {
   type: 'pdf' | 'link' | 'image';
   url: string;
   category: string;
+  description?: string;
   sizeLabel?: string;
+  fileSizeLabel?: string;
   status?: 'draft' | 'published';
   updatedAt?: string;
 }
@@ -616,9 +618,20 @@ export function sanitizeAgentConfigBundle(
         : def.personality.persuasionLevel,
   };
 
+  const normalizeHandoffList = (rawList: unknown): string[] | undefined => {
+    if (!Array.isArray(rawList)) return undefined;
+    const cleaned = rawList
+      .map((s) => String(s || '').trim())
+      .filter(Boolean)
+      .slice(0, 40);
+    return cleaned;
+  };
+
+  const normalizedDraftHandoffList = normalizeHandoffList(obj.messages?.handoffSituationsList);
   const messages: SellerMessagesConfig = {
     ...def.messages,
     ...(obj.messages && typeof obj.messages === 'object' ? obj.messages : {}),
+    ...(normalizedDraftHandoffList !== undefined ? { handoffSituationsList: normalizedDraftHandoffList } : {}),
     offlineSchedule:
       Array.isArray(obj.messages?.offlineSchedule) && obj.messages.offlineSchedule.length > 0
         ? obj.messages.offlineSchedule
@@ -833,11 +846,37 @@ export function sanitizeAgentConfigBundle(
 
   const faqs: SellerFaqItem[] = sanitizeFaqList(obj.faqs) ?? def.faqs;
 
+  const sanitizeVisualCatalogList = (
+    list: unknown,
+    defaultStatus: 'draft' | 'published'
+  ): VisualCatalogItem[] => {
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((it: any) => it && typeof it === 'object' && typeof it.url === 'string' && it.url.trim())
+      .map((it: any, idx: number): VisualCatalogItem => {
+        const type: 'pdf' | 'image' | 'link' =
+          it.type === 'pdf' || it.type === 'image' ? it.type : 'link';
+        const desc = typeof it.description === 'string' ? it.description.trim() : '';
+        const size = typeof (it.sizeLabel || it.fileSizeLabel) === 'string'
+          ? String(it.sizeLabel || it.fileSizeLabel).trim()
+          : '';
+        return {
+          id: String(it.id || `vc-${idx}`),
+          title: String(it.title || it.url || 'Catálogo').trim(),
+          type,
+          url: String(it.url).trim(),
+          category: String(it.category || 'Catálogo').trim() || 'Catálogo',
+          ...(desc ? { description: desc } : {}),
+          ...(size ? { sizeLabel: size, fileSizeLabel: size } : {}),
+          status: it.status === 'published' || it.status === 'draft' ? it.status : defaultStatus,
+          ...(typeof it.updatedAt === 'string' && it.updatedAt ? { updatedAt: it.updatedAt } : {}),
+        };
+      });
+  };
+
   const visualCatalog: VisualCatalogConfig = {
-    draftItems: Array.isArray(obj.visualCatalog?.draftItems) ? obj.visualCatalog.draftItems : [],
-    publishedItems: Array.isArray(obj.visualCatalog?.publishedItems)
-      ? obj.visualCatalog.publishedItems
-      : [],
+    draftItems: sanitizeVisualCatalogList(obj.visualCatalog?.draftItems, 'draft'),
+    publishedItems: sanitizeVisualCatalogList(obj.visualCatalog?.publishedItems, 'published'),
     ...(obj.visualCatalog?.lastPublishedAt
       ? { lastPublishedAt: String(obj.visualCatalog.lastPublishedAt) }
       : {}),
@@ -895,6 +934,9 @@ export function sanitizeAgentConfigBundle(
       messages: {
         ...def.messages,
         ...(ps.messages && typeof ps.messages === 'object' ? ps.messages : {}),
+        ...(normalizeHandoffList(ps.messages?.handoffSituationsList) !== undefined
+          ? { handoffSituationsList: normalizeHandoffList(ps.messages?.handoffSituationsList) }
+          : {}),
         offlineSchedule:
           Array.isArray(ps.messages?.offlineSchedule) && ps.messages.offlineSchedule.length > 0
             ? ps.messages.offlineSchedule
@@ -937,10 +979,8 @@ export function sanitizeAgentConfigBundle(
         ...(psSanitizedSteps ? { steps: psSanitizedSteps } : {}),
       },
       visualCatalog: {
-        draftItems: Array.isArray(ps.visualCatalog?.draftItems) ? ps.visualCatalog.draftItems : [],
-        publishedItems: Array.isArray(ps.visualCatalog?.publishedItems)
-          ? ps.visualCatalog.publishedItems
-          : [],
+        draftItems: sanitizeVisualCatalogList(ps.visualCatalog?.draftItems, 'draft'),
+        publishedItems: sanitizeVisualCatalogList(ps.visualCatalog?.publishedItems, 'published'),
         ...(ps.visualCatalog?.lastPublishedAt
           ? { lastPublishedAt: String(ps.visualCatalog.lastPublishedAt) }
           : {}),
