@@ -555,12 +555,12 @@ async function runTests() {
     assert.equal(oaiMediaCalls[3].body.model, 'test-audio-model');
     assert.equal(oaiMediaCalls[3].body.messages[0].content[1].type, 'input_audio');
 
-    // 11. gemini inlineData con AI_MODEL del env y manejo de silencio
+    // 11. gemini inlineData con AI_MODEL y AI_API_KEY por defecto (sin GEMINI_API_KEY ni AI_MEDIA_MODEL/AI_AUDIO_MODEL)
     clearAiEnv();
     resetAiProviderCache();
     process.env.AI_PROVIDER = 'gemini';
     process.env.AI_API_KEY = 'test-gem-media-key';
-    process.env.AI_MODEL = 'test-gem-model';
+    process.env.AI_MODEL = 'gemini-3.1-flash-lite';
 
     const gemMediaCalls: CapturedFetchCall[] = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -568,7 +568,11 @@ async function runTests() {
       const body = JSON.parse(String(init?.body || '{}'));
       gemMediaCalls.push({ url: String(input), method: init?.method || 'GET', headers, body });
       const promptText = String(body?.contents?.[0]?.parts?.[1]?.text || '');
-      const replyText = promptText.includes('SILENCE_TEST') ? '[SILENCIO]' : 'Video de producto recibido';
+      const replyText = promptText.includes('SILENCE_TEST')
+        ? '[SILENCIO]'
+        : promptText.includes('AUDIO_TRANSCRIBE_TEST')
+          ? 'Hola, quiero hacer un pedido'
+          : 'Video de producto recibido';
       return makeMockResponse(200, {
         candidates: [{ content: { parts: [{ text: replyText }] } }],
       });
@@ -583,9 +587,21 @@ async function runTests() {
     assert.equal(gemVideoSummary, 'Video de producto recibido');
     assert.equal(
       gemMediaCalls[0].url,
-      'https://generativelanguage.googleapis.com/v1beta/models/test-gem-model:generateContent'
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent'
     );
+    assert.equal(gemMediaCalls[0].headers['x-goog-api-key'], 'test-gem-media-key');
     assert.equal(gemMediaCalls[0].body.contents[0].parts[0].inlineData.mimeType, 'video/mp4');
+
+    const gemAudioTranscript = await transcribeChatbotAudio(Buffer.from('voice-note'), 'audio/ogg', {
+      instruction: 'AUDIO_TRANSCRIBE_TEST',
+      silenceToken: '[SILENCIO]',
+    });
+    assert.equal(gemAudioTranscript, 'Hola, quiero hacer un pedido');
+    assert.equal(
+      gemMediaCalls[1].url,
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent'
+    );
+    assert.equal(gemMediaCalls[1].body.contents[0].parts[0].inlineData.mimeType, 'audio/ogg');
 
     const gemSilentAudio = await transcribeChatbotAudio(Buffer.from('silent-audio'), 'audio/ogg', {
       instruction: 'SILENCE_TEST',

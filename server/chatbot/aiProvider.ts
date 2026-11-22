@@ -206,6 +206,7 @@ async function executeWithRetry(params: {
 
       const bodySnippet = String(res.bodyText || '')
         .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+        .replace(/\b(?:AIza|sk-ant-|sk-)[A-Za-z0-9._-]+/g, '[REDACTED]')
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 240);
@@ -957,7 +958,7 @@ export function getAiProvider(): AiProvider | null {
       console.warn(
         rawProvider
           ? `[Chatbot AI] AI_PROVIDER inválido ("${rawProvider}"). Valores permitidos: openai-compatible, anthropic, gemini.`
-          : '[Chatbot AI] Falta AI_PROVIDER, AI_API_KEY / AI_MODEL; el chatbot AI no responderá hasta configurarlos.'
+          : '[Chatbot AI] Falta AI_PROVIDER, AI_API_KEY o AI_MODEL; el chatbot AI no responderá hasta configurarlos.'
       );
     }
     cachedProvider = null;
@@ -969,7 +970,7 @@ export function getAiProvider(): AiProvider | null {
     if (!missingConfigWarned) {
       missingConfigWarned = true;
       console.warn(
-        '[Chatbot AI] Falta AI_API_KEY / AI_MODEL; el chatbot AI no responderá hasta configurarlos.'
+        '[Chatbot AI] Falta AI_API_KEY o AI_MODEL; el chatbot AI no responderá hasta configurarlos.'
       );
     }
     cachedProvider = null;

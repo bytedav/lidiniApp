@@ -331,7 +331,7 @@ export async function runPlatformAgentTurn(
       ok: false,
       mode: effectiveParams.mode,
       replyText:
-        'La IA no está configurada en el servidor (falta AI_API_KEY / AI_MODEL). Configúrala para operar el agente.',
+        'La IA no está configurada en el servidor (falta AI_API_KEY o AI_MODEL). Configúrala para operar el agente.',
       providerUsed: 'none',
       toolCalls: [],
       pendingConfirmation: null,

@@ -376,7 +376,7 @@ export async function generateMiWebAiFill(
     return {
       ok: false,
       statusCode: 503,
-      error: 'La IA no está configurada en el servidor (falta AI_API_KEY / AI_MODEL).',
+      error: 'La IA no está configurada en el servidor (falta AI_API_KEY o AI_MODEL).',
     };
   }
 
