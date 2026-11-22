@@ -1395,6 +1395,14 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     </span>
                   </div>
                 )}
+                {order.customerEmail && (
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-500">Correo</span>
+                    <span className="font-medium text-slate-800 text-right break-all">
+                      {order.customerEmail}
+                    </span>
+                  </div>
+                )}
                 {order.shippingAddress && (
                   <div className="flex justify-between gap-2 pt-1 border-t border-slate-100">
                     <span className="text-slate-500 inline-flex items-center gap-1 shrink-0">
@@ -1411,6 +1419,28 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <span className="text-slate-700 text-right">{order.notes}</span>
                   </div>
                 )}
+                {order.additionalFieldValues &&
+                  Object.entries(order.additionalFieldValues).some(([, v]) =>
+                    Boolean(v && String(v).trim())
+                  ) && (
+                    <div className="pt-1.5 border-t border-slate-100 space-y-1">
+                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wide">
+                        Campos adicionales
+                      </div>
+                      {Object.entries(order.additionalFieldValues).map(([label, val]) => {
+                        const cleanVal = String(val ?? '').trim();
+                        if (!cleanVal) return null;
+                        return (
+                          <div key={label} className="flex justify-between gap-3">
+                            <span className="text-slate-500 shrink-0">{label}</span>
+                            <span className="font-medium text-slate-800 text-right break-words">
+                              {cleanVal}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
               </div>
             )}
 
