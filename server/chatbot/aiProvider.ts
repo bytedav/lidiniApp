@@ -33,7 +33,7 @@ function sleep(ms: number): Promise<void> {
 
 function getConfiguredMaxRetries(): number {
   const raw = Number(process.env.AI_MAX_RETRIES);
-  if (!Number.isFinite(raw) || raw < 0) return 1;
+  if (!Number.isFinite(raw) || raw < 0) return 2;
   return Math.min(4, Math.trunc(raw));
 }
 
@@ -144,11 +144,12 @@ async function executeWithRetry(params: {
       const latencyMs = Date.now() - startedAt;
       const isTimeout = err?.name === 'AbortError' || err?.name === 'TimeoutError';
       lastErrorCode = isTimeout ? 'TIMEOUT' : 'NETWORK_ERROR';
+      const maxForError = isTimeout ? Math.min(1, maxRetries) : maxRetries;
 
-      if (attempt < maxRetries) {
+      if (attempt < maxForError) {
         const delayMs = computeRetryDelayMs(attempt);
         console.warn(
-          `[Chatbot AI] Reintentando (${attempt + 1}/${maxRetries}) en ${delayMs}ms tras fallo de red: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
+          `[Chatbot AI] Reintentando (${attempt + 1}/${maxForError}) en ${delayMs}ms tras fallo de red: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}`
         );
         await sleep(delayMs);
         continue;
@@ -344,7 +345,7 @@ function createGeminiProvider(cfg: {
         generationConfig,
       };
 
-      const result = await executeWithRetry({
+      let result = await executeWithRetry({
         provider: 'gemini',
         model: resolvedModel,
         timeoutMs: opts.timeoutMs,
@@ -360,13 +361,48 @@ function createGeminiProvider(cfg: {
           ),
       });
 
+      if (
+        !result.ok &&
+        result.status === 400 &&
+        /schema|thinking|json|generation_config|responseJsonSchema/i.test(result.bodyText)
+      ) {
+        console.warn(
+          `[Chatbot AI] Reintentando sin responseJsonSchema/thinkingConfig por HTTP 400: provider=gemini model=${resolvedModel}`
+        );
+        const relaxedPayload = {
+          ...payload,
+          generationConfig: {
+            responseMimeType: 'application/json',
+          },
+        };
+        result = await executeWithRetry({
+          provider: 'gemini',
+          model: resolvedModel,
+          timeoutMs: opts.timeoutMs,
+          send: () =>
+            fetchJsonPost(
+              endpoint,
+              {
+                'x-goog-api-key': cfg.apiKey,
+                'User-Agent': 'aistudio-build',
+              },
+              relaxedPayload,
+              opts.timeoutMs
+            ),
+        });
+      }
+
       if (!result.ok) {
         throw new Error(`gemini HTTP ${result.status}`);
       }
 
       const parsed: any = JSON.parse(result.bodyText);
       const parts = parsed?.candidates?.[0]?.content?.parts;
-      if (!Array.isArray(parts)) return '';
+      if (!Array.isArray(parts)) {
+        const finishReason = parsed?.candidates?.[0]?.finishReason || parsed?.promptFeedback?.blockReason || 'UNKNOWN';
+        console.warn(`[Chatbot AI] Gemini devolvió candidatos vacíos (model=${resolvedModel}, reason=${finishReason})`);
+        return '';
+      }
       return parts
         .map((p: any) => (typeof p?.text === 'string' ? p.text : ''))
         .join('\n');
@@ -377,7 +413,7 @@ function createGeminiProvider(cfg: {
 export function getAiRequestOptions(): AiCompletionOptions {
   const rawTimeout = Number(process.env.AI_TIMEOUT_MS);
   const timeoutMs =
-    Number.isFinite(rawTimeout) && rawTimeout > 0 ? Math.trunc(rawTimeout) : 15000;
+    Number.isFinite(rawTimeout) && rawTimeout > 0 ? Math.trunc(rawTimeout) : 25000;
 
   const rawTemp =
     process.env.AI_TEMPERATURE !== undefined && process.env.AI_TEMPERATURE !== ''

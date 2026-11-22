@@ -2124,6 +2124,480 @@ async function runTests() {
           process.env.AI_MODEL = 'gemini-4-hydrogen';
           resetAiProviderCache();
         }
+        // ---------------------------------------------------------------------
+        // Test N: Concurrent incoming message while AI is generating OR while WhatsApp is sending
+        // ---------------------------------------------------------------------
+        const fetchBeforeN = globalThis.fetch;
+        try {
+          const custPhoneN1 = '51999888701@s.whatsapp.net';
+          let aiCallCountN1 = 0;
+          let failNextSend504 = false;
+
+          globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+            const url = new URL(String(input));
+            const body = init?.body ? JSON.parse(String(init.body)) : {};
+
+            if (url.hostname === 'generativelanguage.googleapis.com') {
+              const rawUserText = String(body?.contents?.[0]?.parts?.[0]?.text || '');
+              const jsonStart = rawUserText.indexOf('{');
+              const ctxPayload = jsonStart >= 0 ? JSON.parse(rawUserText.slice(jsonStart)) : {};
+              const customerMsg = String(ctxPayload?.customerMessage || '');
+
+              if (customerMsg.includes('__slow_turn_1__')) {
+                aiCallCountN1++;
+                if (aiCallCountN1 === 1) {
+                  await sleep(220); // Simulate slow Gemini response while Msg 2 arrives
+                  return makeJsonResponse(200, {
+                    candidates: [
+                      {
+                        content: {
+                          parts: [
+                            {
+                              text: JSON.stringify({
+                                intent: 'greeting',
+                                answerToCustomerQuestion: 'BORRADOR_OBSOLETO_SIN_PRECIO',
+                              }),
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  });
+                }
+                if (customerMsg.includes('__price_msg_2__')) {
+                  return makeJsonResponse(200, {
+                    candidates: [
+                      {
+                        content: {
+                          parts: [
+                            {
+                              text: JSON.stringify({
+                                intent: 'ask_product_detail',
+                                replyMessages: [
+                                  '¡Hola! Aquí tienes los detalles 😊',
+                                  'El Café Latte cuesta S/15 y tenemos disponibilidad.',
+                                ],
+                              }),
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  });
+                }
+              }
+
+              if (customerMsg.includes('__followup_during_send__')) {
+                return makeJsonResponse(200, {
+                  candidates: [
+                    {
+                      content: {
+                        parts: [
+                          {
+                            text: JSON.stringify({
+                              intent: 'store_info',
+                              answerToCustomerQuestion: 'RESPUESTA_SECUENCIAL_TURNO_2',
+                            }),
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                });
+              }
+
+              if (customerMsg.includes('__timeout_echo_case__')) {
+                return makeJsonResponse(200, {
+                  candidates: [
+                    {
+                      content: {
+                        parts: [
+                          {
+                            text: JSON.stringify({
+                              intent: 'store_info',
+                              answerToCustomerQuestion: 'Respuesta demorada que sí llegó',
+                            }),
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                });
+              }
+            }
+
+            if (url.pathname === '/send/text' && failNextSend504) {
+              failNextSend504 = false;
+              return makeJsonResponse(504, { error: 'Gateway Timeout' });
+            }
+
+            return fetchBeforeN(input, init);
+          }) as typeof fetch;
+
+          // N1: Msg 2 arrives while Turn 1 is awaiting slow Gemini -> coalesced cleanly, no stale draft sent
+          const sentBeforeN1 = sentTexts.length;
+          sseEvents.length = 0;
+          await postWh({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              key: { remoteJid: custPhoneN1, fromMe: false, id: 'n1-msg-1' },
+              pushName: 'Cliente Concurrente',
+              message: { conversation: '__slow_turn_1__' },
+              messageTimestamp: Math.floor(Date.now() / 1000),
+            },
+          });
+
+          // Wait past 120ms debounce so Turn 1 enters slow Gemini, then send Msg 2 mid-thinking
+          await sleep(170);
+          await postWh({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              key: { remoteJid: custPhoneN1, fromMe: false, id: 'n1-msg-2' },
+              pushName: 'Cliente Concurrente',
+              message: { conversation: '__price_msg_2__' },
+              messageTimestamp: Math.floor(Date.now() / 1000),
+            },
+          });
+
+          // Msg 2 must be persisted & SSE-emitted IMMEDIATELY (<120ms) while Turn 1 is still thinking!
+          await waitFor(
+            () =>
+              sseEvents.some(
+                (e) => e.type === 'message:created' && e.message?.externalMessageId === 'n1-msg-2'
+              ),
+            600
+          );
+
+          // Wait for the coalesced multi-bubble response (2 bubbles)
+          await waitFor(() => sentTexts.length >= sentBeforeN1 + 2, 4000);
+          await sleep(180);
+
+          const sentN1 = sentTexts.slice(sentBeforeN1);
+          assert.equal(sentN1.length, 2, 'Coalesced turn must send exactly the 2 unified bubbles (never the stale draft)');
+          assert.ok(
+            !sentN1.some((s) => s.text.includes('BORRADOR_OBSOLETO_SIN_PRECIO')),
+            'Stale draft from before Msg 2 MUST be discarded completely'
+          );
+          assert.ok(
+            sentN1[1].text.includes('S/15'),
+            'Unified coalesced reply must answer Msg 2 accurately'
+          );
+
+          // N2: Customer sends Msg 3 while Turn 1 is MID-SEND on Bubble 1 (held on /send/text)
+          const custPhoneN2 = '51999888702@s.whatsapp.net';
+          const sentBeforeN2 = sentTexts.length;
+          sseEvents.length = 0;
+          holdNextSend = true;
+
+          await postWh({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              key: { remoteJid: custPhoneN2, fromMe: false, id: 'n2-msg-1' },
+              pushName: 'Cliente Ráfaga',
+              message: { conversation: '__slow_turn_1__ __price_msg_2__' },
+              messageTimestamp: Math.floor(Date.now() / 1000),
+            },
+          });
+
+          // Wait until Turn 1 actually enters held /send/text for Bubble 1 (aiCallCountN1 incremented or bot message:created emitted)
+          await waitFor(
+            () =>
+              sseEvents.some(
+                (e) => e.type === 'message:created' && e.message?.sender === 'bot' && e.message?.text?.includes('detalles')
+              ),
+            3000
+          );
+
+          // Now send Msg 3 while Bubble 1 HTTP send is blocked in flight!
+          await postWh({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              key: { remoteJid: custPhoneN2, fromMe: false, id: 'n2-msg-3' },
+              pushName: 'Cliente Ráfaga',
+              message: { conversation: '__followup_during_send__' },
+              messageTimestamp: Math.floor(Date.now() / 1000),
+            },
+          });
+
+          // Msg 3 MUST be saved & SSE-emitted immediately even though Turn 1's /send/text is blocked!
+          await waitFor(
+            () =>
+              sseEvents.some(
+                (e) => e.type === 'message:created' && e.message?.externalMessageId === 'n2-msg-3'
+              ),
+            600
+          );
+          assert.equal(
+            sentTexts.length,
+            sentBeforeN2,
+            'Turn 2 MUST NOT overtake Bubble 1 while Turn 1 is still sending on WhatsApp'
+          );
+
+          // Unblock /send/text so Turn 1 finishes Bubble 1 & Bubble 2, then Turn 2 runs right after
+          holdNextSend = false;
+          releaseHeldSend();
+
+          await waitFor(() => sentTexts.length >= sentBeforeN2 + 3, 4000);
+          await sleep(150);
+          const sentN2 = sentTexts.slice(sentBeforeN2);
+          assert.equal(sentN2.length, 3, 'All 3 bubbles (2 from Turn 1 + 1 from Turn 2) must be delivered in order');
+          assert.ok(sentN2[0].text.includes('detalles'));
+          assert.ok(sentN2[1].text.includes('S/15'));
+          assert.ok(sentN2[2].text.includes('RESPUESTA_SECUENCIAL_TURNO_2'));
+
+          // ---------------------------------------------------------------------
+          // Test O1: Delayed /send/text timeout echo MUST NOT flip mode to PERSONAL
+          // ---------------------------------------------------------------------
+          const custPhoneO1 = '51999888703@s.whatsapp.net';
+          failNextSend504 = true;
+          await postWh({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              key: { remoteJid: custPhoneO1, fromMe: false, id: 'o1-msg-1' },
+              pushName: 'Cliente Timeout',
+              message: { conversation: '__timeout_echo_case__' },
+              messageTimestamp: Math.floor(Date.now() / 1000),
+            },
+          });
+
+          await waitFor(
+            () =>
+              sseEvents.some(
+                (e) =>
+                  e.type === 'message:status' &&
+                  e.deliveryStatus === 'failed'
+              ),
+            2000
+          );
+
+          // Evolution Go delivers asynchronously and emits late IsFromMe echo with same text
+          const lateEchoRes = await postWh({
+            event: 'MESSAGE',
+            instance: 'lidini_fixes',
+            data: {
+              key: { remoteJid: custPhoneO1, fromMe: true, id: 'o1-late-echo' },
+              message: { conversation: 'Respuesta demorada que sí llegó' },
+              messageTimestamp: Math.floor(Date.now() / 1000),
+            },
+          });
+          assert.equal(
+            lateEchoRes.ignored,
+            'from_me_echo',
+            'Echo token preserved across 504 timeout must identify late IsFromMe echo as bot own message'
+          );
+          await sleep(150);
+          const convsO1 = await listConversationsForStore(dummyPrisma, 'store-fixes');
+          const convO1 = convsO1.find((c) => c.customerPhone.includes('51999888703'));
+          assert.equal(convO1?.mode, 'IA', 'Late IsFromMe bot echo after 504 timeout must NEVER switch conversation to PERSONAL');
+
+          // ---------------------------------------------------------------------
+          // Test O2: AI returns malformed JSON once -> compact retry recovers seamlessly
+          // ---------------------------------------------------------------------
+          let jsonRetryCalls = 0;
+          globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+            const payload = init?.body ? JSON.parse(String(init.body)) : {};
+            const userText = String(payload?.contents?.[0]?.parts?.[0]?.text || '');
+            if (userText.includes('__json_retry_probe__')) {
+              jsonRetryCalls++;
+              if (jsonRetryCalls === 1) {
+                return makeJsonResponse(200, {
+                  candidates: [{ content: { parts: [{ text: 'NOT_VALID_JSON {{ broken' }] } }],
+                });
+              }
+              return makeJsonResponse(200, {
+                candidates: [
+                  {
+                    content: {
+                      parts: [
+                        {
+                          text: JSON.stringify({
+                            intent: 'store_info',
+                            answerToCustomerQuestion: 'Recuperado tras reintento compacto.',
+                          }),
+                        },
+                      ],
+                    },
+                  },
+                ],
+              });
+            }
+            return fetchBeforeN(_input, init);
+          }) as typeof fetch;
+
+          const retryRecoveredTurn = await runChatbotAiTurn({
+            message: '__json_retry_probe__',
+            customerPhone: '51999888704',
+            rawState: createEmptyCartState(),
+            ctx: testCtx,
+            recentHistory: [{ sender: 'bot', text: '¿En qué te ayudo?' }],
+          });
+          assert.equal(jsonRetryCalls, 2, 'Malformed JSON on attempt 1 must trigger compact retry attempt 2');
+          assert.equal(retryRecoveredTurn.aiError, undefined);
+          assert.ok(retryRecoveredTurn.replyText.includes('Recuperado tras reintento compacto'));
+
+          // ---------------------------------------------------------------------
+          // Test P: Multi-line checkout reply "David Bermudez\nShalom" (image_f60784a0.png)
+          // ---------------------------------------------------------------------
+          const multiLineCtx = {
+            ...testCtx,
+            shippingZones: [
+              {
+                id: 'zone-trujillo',
+                name: 'Trujillo',
+                regions: ['El Porvenir', 'Trujillo'],
+                deliveryTypes: [
+                  {
+                    id: 'dt-shalom',
+                    template: 'agencia',
+                    label: 'Shalom Agencia',
+                    costMode: 'fijo',
+                    fixedCost: 12,
+                    minCost: null,
+                    maxCost: null,
+                    freeShippingFrom: null,
+                    carrierReference: 'Shalom',
+                    pickupPointName: '',
+                    pickupAddress: '',
+                    requiredFields: ['nombre'],
+                    deliverySchedules: [],
+                  },
+                  {
+                    id: 'dt-olva',
+                    template: 'domicilio',
+                    label: 'Olva Courier a domicilio',
+                    costMode: 'fijo',
+                    fixedCost: 18,
+                    minCost: null,
+                    maxCost: null,
+                    freeShippingFrom: null,
+                    carrierReference: 'Olva',
+                    pickupPointName: '',
+                    pickupAddress: '',
+                    requiredFields: ['nombre', 'direccion'],
+                    deliverySchedules: [],
+                  },
+                ],
+              },
+            ],
+            paymentConfig: {
+              manualMethods: [
+                { id: 'pay-yape', name: 'Yape', category: 'billetera', instructions: '999888777' },
+                { id: 'pay-efectivo', name: 'Efectivo', category: 'efectivo', instructions: '' },
+              ],
+              onlinePaymentEnabled: false,
+              mercadoPagoConnected: false,
+              qrAttachmentEnabled: false,
+              qrImages: [],
+              paymentTiming: 'al_confirmar',
+            },
+          };
+
+          globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+            const payload = init?.body ? JSON.parse(String(init.body)) : {};
+            const userText = String(payload?.contents?.[0]?.parts?.[0]?.text || '');
+            // Intentionally classify with weak intent ('flow_step', empty reply) and unsplit fieldAnswer
+            // to prove deterministic checkout_field guard + multi-line extraction recovers reliably!
+            if (userText.includes('David Bermudez')) {
+              return makeJsonResponse(200, {
+                candidates: [
+                  {
+                    content: {
+                      parts: [
+                        {
+                          text: JSON.stringify({
+                            intent: 'flow_step',
+                            fieldAnswer: 'David Bermudez\nShalom',
+                            answerToCustomerQuestion: '',
+                          }),
+                        },
+                      ],
+                    },
+                  },
+                ],
+              });
+            }
+            return makeJsonResponse(200, {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          intent: 'flow_step',
+                          replyMessages: ['Perfecto, ¿cómo deseas pagar: Yape o Efectivo?'],
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            });
+          }) as typeof fetch;
+
+          const kaelosState = {
+            ...createEmptyCartState(),
+            step: 'checkout_field' as const,
+            items: [
+              {
+                productId: 'prod-1',
+                productName: 'Café Latte',
+                basePrice: 15,
+                quantity: 1,
+                selectedOptions: [],
+              },
+            ],
+            checkout: {
+              currentFieldId: 'cf_nombre',
+              additionalFields: {
+                'Ciudad / Departamento': 'Trujillo',
+                Distrito: 'El Porvenir',
+              },
+              skippedFieldIds: [],
+            },
+            collectedData: { ciudad: 'Trujillo', distrito: 'El Porvenir' },
+          };
+
+          const kaelosTurn = await runChatbotAiTurn({
+            message: 'David Bermudez\nShalom',
+            customerPhone: '51999888705',
+            customerName: 'Kaelos',
+            rawState: kaelosState,
+            ctx: multiLineCtx as any,
+            recentHistory: [
+              {
+                sender: 'bot',
+                text: 'Para avanzar con tu pedido, ¿me podrías indicar tu nombre completo y qué método de entrega prefieres: Shalom Agencia o Olva Courier a domicilio?',
+              },
+            ],
+            isFirstMessageEver: false,
+          });
+
+          assert.ok(kaelosTurn.replyText.trim().length > 0, 'Multi-line checkout reply MUST never be silent');
+          assert.equal(
+            kaelosTurn.nextState.checkout.customerName,
+            'David Bermudez',
+            'Name line must be extracted cleanly without trailing delivery text'
+          );
+          assert.equal(
+            kaelosTurn.nextState.checkout.deliveryMethod,
+            'Shalom Agencia',
+            'Second line "Shalom" must be matched to "Shalom Agencia" in checkout.deliveryMethod'
+          );
+          assert.equal(
+            kaelosTurn.nextState.step,
+            'checkout_field',
+            'Checkout must advance to remaining checkout field (payment) rather than resetting to menu/browsing'
+          );
+        } finally {
+          holdNextSend = false;
+          releaseHeldSend();
+          globalThis.fetch = fetchBeforeN;
+        }
       } finally {
         await sleep(120);
         await new Promise<void>((resolve) => orderStatusServer.close(() => resolve()));

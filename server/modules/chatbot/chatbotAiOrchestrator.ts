@@ -1,4 +1,5 @@
 import {
+  HUMAN_CHUNK_GAP_MAX_MS,
   getEvolutionConfig,
   isLidJid,
   normalizeWhatsappNumber,
@@ -71,11 +72,12 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
   const {
     prisma,
     pendingDebounceByKey,
+    readyBatchesByKey,
+    activeAiRunnerKeys,
     resolveStoreDebounceMs,
     resolveStoreMaxMessagesBeforeGrouping,
     cancelPendingDebounce,
     getCachedFullStoreForChatbot,
-    enqueueCustomerMessage,
   } = runtime;
 
   const emitBotTyping = (storeId: string, conversationId: string, isTyping: boolean) => {
@@ -95,6 +97,51 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       }
     }
     return false;
+  };
+
+  const hasQueuedReadyForConversation = (storeId: string, conversationId: string): boolean => {
+    for (const entry of readyBatchesByKey.values()) {
+      if (entry.storeId === storeId && entry.conversationId === conversationId) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const consumeNewerQueuedItemsForKey = (
+    key: string,
+    existingItems: DebouncedIncomingItem[]
+  ): DebouncedIncomingItem[] => {
+    const seenIds = new Set(existingItems.map((it) => it.savedMessageId));
+    const collected: DebouncedIncomingItem[] = [];
+
+    const ready = readyBatchesByKey.get(key);
+    if (ready) {
+      readyBatchesByKey.delete(key);
+      for (const it of ready.items) {
+        if (!seenIds.has(it.savedMessageId)) {
+          seenIds.add(it.savedMessageId);
+          collected.push(it);
+        }
+      }
+    }
+
+    const pending = pendingDebounceByKey.get(key);
+    if (pending) {
+      if (pending.timer) {
+        clearTimeout(pending.timer);
+        pending.timer = null;
+      }
+      pendingDebounceByKey.delete(key);
+      for (const it of pending.items) {
+        if (!seenIds.has(it.savedMessageId)) {
+          seenIds.add(it.savedMessageId);
+          collected.push(it);
+        }
+      }
+    }
+
+    return collected;
   };
 
   async function ingestIncomingCustomerMessage(params: {
@@ -383,6 +430,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
   }
 
   async function executeBotTurnForBatch(params: {
+    queueKey?: string;
     storeId: string;
     fullStore?: any;
     customerPhone: string;
@@ -399,24 +447,28 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     createdOrderId?: string;
   }> {
     const {
+      queueKey: providedQueueKey,
       storeId,
       fullStore: providedFullStore,
       customerPhone,
       realPhone,
-      items,
+      items: initialItems,
       isNewConversation,
       reopenedFromCompleted,
       isSimulated,
       baseUrl,
     } = params;
 
-    const [cfg, convResult] = await Promise.all([
+    let activeItems = [...initialItems];
+    const [cfg, initialConvResult] = await Promise.all([
       getOrCreateChatbotConfig(prisma, storeId),
       getOrCreateConversation(prisma, storeId, customerPhone, undefined, realPhone),
     ]);
-    const conv = convResult.conversation;
+    let conv = initialConvResult.conversation;
     const replyTarget = conv.customerPhone;
     const fallbackRealPhone = conv.realPhone ?? realPhone ?? null;
+    const queueKey =
+      providedQueueKey || getCanonicalQueueKey(storeId, customerPhone, fallbackRealPhone);
 
     let emittedTyping = false;
     try {
@@ -440,20 +492,18 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         conv.mode === 'IA' &&
         (isSimulated || cfg.connectionStatus === 'connected');
 
-      if (!canAutoReply || items.length === 0) {
+      if (!canAutoReply || activeItems.length === 0) {
         return { conversation: conv, botReplied: false };
       }
 
-      const lastIncomingExternalId =
-        [...items].reverse().find((it) => it.externalMessageId)?.externalMessageId || null;
-
-      const textParts = items
+      const initialTextParts = activeItems
         .filter((it) => !it.isUnsupportedMedia && it.text.trim())
         .map((it) => it.text.trim());
-      const combinedText = textParts.join('\n').trim();
-      const onlyUnsupportedMedia = textParts.length === 0 && items.some((it) => it.isUnsupportedMedia);
+      const initialCombinedText = initialTextParts.join('\n').trim();
+      const onlyUnsupportedMedia =
+        initialTextParts.length === 0 && activeItems.some((it) => it.isUnsupportedMedia);
 
-      if (!combinedText && !onlyUnsupportedMedia) {
+      if (!initialCombinedText && !onlyUnsupportedMedia) {
         return { conversation: conv, botReplied: false };
       }
 
@@ -462,7 +512,12 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         emittedTyping = true;
       }
 
-    const dispatchBotReply = async (replyText: string) => {
+    const dispatchBotReply = async (
+      replyText: string,
+      sendOpts?: { skipReadDelay?: boolean; skipMarkRead?: boolean }
+    ) => {
+      const incomingIdForRead =
+        [...activeItems].reverse().find((it) => it.externalMessageId)?.externalMessageId || null;
       const savedBot = await appendChatMessage(prisma, {
         conversationId: conv.id,
         sender: 'bot',
@@ -495,15 +550,16 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         getEvolutionConfig().isConfigured
       ) {
         const instanceName = cfg.evolutionInstanceName;
-        void sendHumanLikeReply(
-          instanceName,
-          replyTarget,
-          replyText,
-          lastIncomingExternalId,
-          fallbackRealPhone
-        )
-          .then(async (sent) => {
-            if (!savedBot) return;
+        try {
+          const sent = await sendHumanLikeReply(
+            instanceName,
+            replyTarget,
+            replyText,
+            incomingIdForRead,
+            fallbackRealPhone,
+            sendOpts
+          );
+          if (savedBot) {
             if (sent.ok) {
               if (sent.resolvedTarget && sent.resolvedTarget !== replyTarget) {
                 await updateConversationFields(prisma, conv.id, {
@@ -532,10 +588,10 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
                 deliveryStatus: 'failed',
               });
             }
-          })
-          .catch(async (err) => {
-            console.error('[Chatbot] Error inesperado en envío humano por WhatsApp:', err);
-            if (!savedBot) return;
+          }
+        } catch (err) {
+          console.error('[Chatbot] Error inesperado en envío humano por WhatsApp:', err);
+          if (savedBot) {
             await updateMessageById(prisma, savedBot.id, { deliveryStatus: 'failed' });
             publishStoreEvent({
               type: 'message:status',
@@ -544,7 +600,8 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
               messageId: savedBot.id,
               deliveryStatus: 'failed',
             });
-          });
+          }
+        }
       }
     };
 
@@ -694,11 +751,13 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             }
           }
         } else {
+          const mediaFallbackReadId =
+            [...activeItems].reverse().find((it) => it.externalMessageId)?.externalMessageId || null;
           await sendHumanLikeReply(
             cfg.evolutionInstanceName,
             replyTarget,
             captionOverride ? `${captionOverride}\n${cleanUrl}` : `📎 *${cleanTitle}*\n${cleanUrl}`,
-            lastIncomingExternalId,
+            mediaFallbackReadId,
             fallbackRealPhone
           ).catch(() => {});
         }
@@ -724,9 +783,12 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           if (msg.media) {
             await dispatchSingleMediaItem(msg.media, textVal || undefined);
           } else if (textVal) {
-            await dispatchBotReply(textVal);
+            await dispatchBotReply(textVal, {
+              skipReadDelay: idx > 0,
+              skipMarkRead: idx > 0,
+            });
           }
-          if (!isSimulated && idx < messages.length - 1) {
+          if (!isSimulated && idx < messages.length - 1 && HUMAN_CHUNK_GAP_MAX_MS > 0) {
             await new Promise((r) => setTimeout(r, 300));
           }
         }
@@ -740,21 +802,25 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       }
     };
 
-    const batchIds = new Set(items.map((it) => it.savedMessageId));
-    const historyBeforeBatch = conv.messages.filter((m) => !batchIds.has(m.id));
+    let batchIds = new Set(activeItems.map((it) => it.savedMessageId));
+    let historyBeforeBatch = conv.messages.filter((m) => !batchIds.has(m.id));
 
-    const botMsgsSinceStore: typeof historyBeforeBatch = [];
-    for (let i = historyBeforeBatch.length - 1; i >= 0; i--) {
-      const hm = historyBeforeBatch[i];
-      if (hm.sender === 'store') break;
-      if (hm.sender === 'bot') {
-        botMsgsSinceStore.push(hm);
+    const computeBotMsgsSinceStore = (msgs: typeof historyBeforeBatch) => {
+      const out: typeof historyBeforeBatch = [];
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const hm = msgs[i];
+        if (hm.sender === 'store') break;
+        if (hm.sender === 'bot') {
+          out.push(hm);
+        }
       }
-    }
-    const lastBotMsgSinceStore = botMsgsSinceStore[0] || null;
+      return out;
+    };
+    let botMsgsSinceStore = computeBotMsgsSinceStore(historyBeforeBatch);
+    let lastBotMsgSinceStore = botMsgsSinceStore[0] || null;
 
     if (onlyUnsupportedMedia) {
-      const unreadableKind = items.find((it) => it.isUnsupportedMedia)?.unreadableMediaType || null;
+      const unreadableKind = activeItems.find((it) => it.isUnsupportedMedia)?.unreadableMediaType || null;
       const UNREADABLE_AUDIO_NOTICE =
         'No pude escuchar bien ese audio. ¿Me lo escribes en un mensaje de texto, por favor?';
       const UNREADABLE_MEDIA_NOTICE =
@@ -936,52 +1002,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       };
     };
 
-    const detectedOnlineOrder = detectStorefrontOnlineOrder(combinedText, ctx.storeUrl);
-    const existingOnlineOrderStatus = detectedOnlineOrder
-      ? await findOrderStatusOnlyForChatbotInRepo(prisma, ctx.storeId, detectedOnlineOrder.orderId)
-      : null;
-
-    const turn = await runChatbotAiTurn({
-      message: combinedText,
-      customerPhone: orderCustomerPhone,
-      customerName: conv.customerName || customerContext?.name || null,
-      rawState: currentCartData,
-      ctx,
-      recentHistory: historyBeforeBatch.map((m) => ({ sender: m.sender, text: m.text })),
-      isFirstMessageEver:
-        isNewConversation || reopenedFromCompleted || historyBeforeBatch.length === 0,
-      existingOnlineOrderStatus,
-      lookupOrderStatus: lookupOrderStatusForConversation,
-    });
-
-    if (turn.aiError) {
-      console.warn(
-        `[Chatbot AI] Sin respuesta automática en WhatsApp (${turn.aiError}) para conv=${conv.id}`
-      );
-      return { conversation: conv, botReplied: false };
-    }
-
-    const hasOutboundMedia = Boolean(turn.outboundMedia && turn.outboundMedia.length > 0);
-    if (!turn.replyText.trim() && !hasOutboundMedia && !turn.createOrderPayload && !turn.escalateToPersonal) {
-      console.warn(`[Chatbot AI] Skip auto-reply: respuesta vacía devuelta por aiEngine conv=${conv.id}`);
-      return { conversation: conv, botReplied: false };
-    }
-
-    const DUPLICATE_BURST_SUPPRESS_MS = 20_000;
-    if (
-      !turn.createOrderPayload &&
-      !turn.escalateToPersonal &&
-      !hasOutboundMedia &&
-      lastBotMsgSinceStore &&
-      lastBotMsgSinceStore.text.trim() === turn.replyText.trim() &&
-      Date.now() - new Date(lastBotMsgSinceStore.createdAt).getTime() < DUPLICATE_BURST_SUPPRESS_MS
-    ) {
-      console.info(
-        `[Chatbot AI] Skip auto-reply: respuesta idéntica en ráfaga (<20s) conv=${conv.id}`
-      );
-      return { conversation: conv, botReplied: false };
-    }
-
     const isStillReadyToSend = async (): Promise<boolean> => {
       try {
         const [latestCfg, latestConv] = await Promise.all([
@@ -1017,6 +1037,108 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         return true;
       }
     };
+
+    let turn: Awaited<ReturnType<typeof runChatbotAiTurn>>;
+    let coalesceCount = 0;
+
+    while (true) {
+      if (coalesceCount > 0) {
+        const freshConv = await getConversationById(prisma, conv.id);
+        if (freshConv) {
+          conv = freshConv;
+        }
+        batchIds = new Set(activeItems.map((it) => it.savedMessageId));
+        historyBeforeBatch = conv.messages.filter((m) => !batchIds.has(m.id));
+        botMsgsSinceStore = computeBotMsgsSinceStore(historyBeforeBatch);
+        lastBotMsgSinceStore = botMsgsSinceStore[0] || null;
+      }
+
+      const loopCombinedText = activeItems
+        .filter((it) => !it.isUnsupportedMedia && it.text.trim())
+        .map((it) => it.text.trim())
+        .join('\n')
+        .trim();
+
+      const detectedOnlineOrder = detectStorefrontOnlineOrder(loopCombinedText, ctx.storeUrl);
+      const existingOnlineOrderStatus = detectedOnlineOrder
+        ? await findOrderStatusOnlyForChatbotInRepo(prisma, ctx.storeId, detectedOnlineOrder.orderId)
+        : null;
+
+      turn = await runChatbotAiTurn({
+        message: loopCombinedText || initialCombinedText,
+        customerPhone: orderCustomerPhone,
+        customerName: conv.customerName || customerContext?.name || null,
+        rawState: currentCartData,
+        ctx,
+        recentHistory: historyBeforeBatch.map((m) => ({ sender: m.sender, text: m.text })),
+        isFirstMessageEver:
+          isNewConversation || reopenedFromCompleted || historyBeforeBatch.length === 0,
+        existingOnlineOrderStatus,
+        lookupOrderStatus: lookupOrderStatusForConversation,
+      });
+
+      if (!isSimulated && coalesceCount < 2) {
+        const newerItems = consumeNewerQueuedItemsForKey(queueKey, activeItems);
+        if (newerItems.length > 0) {
+          activeItems = [...activeItems, ...newerItems];
+          coalesceCount++;
+          console.info(
+            `[Chatbot AI] Coalescing ${newerItems.length} mensaje(s) entrante(s) mientras respondía (conv=${conv.id}, ronda=${coalesceCount})`
+          );
+          continue;
+        }
+      }
+      break;
+    }
+
+    if (turn.aiError) {
+      console.warn(
+        `[Chatbot AI] Sin respuesta automática en WhatsApp (${turn.aiError}) para conv=${conv.id}`
+      );
+      const cartObj = currentCartData && typeof currentCartData === 'object' ? (currentCartData as any) : null;
+      const hasOngoingBotSession =
+        historyBeforeBatch.some((m) => m.sender === 'bot') ||
+        Boolean(cartObj && (cartObj.items?.length > 0 || (cartObj.step && cartObj.step !== 'menu')));
+      const RECOVERY_TEXT =
+        'Disculpa, tuve una demora momentánea al procesar tu mensaje. ¿Me lo puedes repetir o confirmar en un momento? 🙏';
+      const alreadySentRecovery =
+        Boolean(lastBotMsgSinceStore?.text?.includes('demora momentánea')) &&
+        Date.now() - new Date(lastBotMsgSinceStore!.createdAt).getTime() < FIVE_MINUTES_MS;
+
+      if (
+        !isSimulated &&
+        turn.aiError === 'AI_PROVIDER_ERROR' &&
+        hasOngoingBotSession &&
+        !alreadySentRecovery &&
+        (await isStillReadyToSend())
+      ) {
+        await dispatchBotReply(RECOVERY_TEXT);
+        const updated = (await getConversationById(prisma, conv.id)) || conv;
+        return { conversation: updated, botReplied: true, botReplyText: RECOVERY_TEXT };
+      }
+      return { conversation: conv, botReplied: false };
+    }
+
+    const hasOutboundMedia = Boolean(turn.outboundMedia && turn.outboundMedia.length > 0);
+    if (!turn.replyText.trim() && !hasOutboundMedia && !turn.createOrderPayload && !turn.escalateToPersonal) {
+      console.warn(`[Chatbot AI] Skip auto-reply: respuesta vacía devuelta por aiEngine conv=${conv.id}`);
+      return { conversation: conv, botReplied: false };
+    }
+
+    const DUPLICATE_BURST_SUPPRESS_MS = 20_000;
+    if (
+      !turn.createOrderPayload &&
+      !turn.escalateToPersonal &&
+      !hasOutboundMedia &&
+      lastBotMsgSinceStore &&
+      lastBotMsgSinceStore.text.trim() === turn.replyText.trim() &&
+      Date.now() - new Date(lastBotMsgSinceStore.createdAt).getTime() < DUPLICATE_BURST_SUPPRESS_MS
+    ) {
+      console.info(
+        `[Chatbot AI] Skip auto-reply: respuesta idéntica en ráfaga (<20s) conv=${conv.id}`
+      );
+      return { conversation: conv, botReplied: false };
+    }
 
     if (!(await isStillReadyToSend())) {
       return { conversation: conv, botReplied: false };
@@ -1280,10 +1402,50 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         botReplyText: turn.replyText,
       };
     } finally {
-      if ((emittedTyping || !isSimulated) && !hasPendingDebounceForConversation(storeId, conv.id)) {
+      if (
+        (emittedTyping || !isSimulated) &&
+        !hasPendingDebounceForConversation(storeId, conv.id) &&
+        !hasQueuedReadyForConversation(storeId, conv.id) &&
+        !readyBatchesByKey.has(queueKey)
+      ) {
         emitBotTyping(storeId, conv.id, false);
       }
     }
+  }
+
+  function runAiTurnLoopForKey(key: string): void {
+    if (activeAiRunnerKeys.has(key)) return;
+    activeAiRunnerKeys.add(key);
+
+    void (async () => {
+      try {
+        while (true) {
+          const ready = readyBatchesByKey.get(key);
+          if (!ready) break;
+          readyBatchesByKey.delete(key);
+          if (ready.items.length === 0) continue;
+
+          await executeBotTurnForBatch({
+            queueKey: key,
+            storeId: ready.storeId,
+            customerPhone: ready.customerPhone,
+            realPhone: ready.realPhone,
+            items: ready.items,
+            isNewConversation: ready.hasNewConversation,
+            reopenedFromCompleted: ready.hasReopenedFromCompleted,
+            isSimulated: false,
+            baseUrl: ready.baseUrl,
+          });
+        }
+      } catch (err: any) {
+        console.error(`[Chatbot AI Runner] Error en ciclo IA (${key}):`, err?.message || err);
+      } finally {
+        activeAiRunnerKeys.delete(key);
+        if (readyBatchesByKey.has(key)) {
+          runAiTurnLoopForKey(key);
+        }
+      }
+    })();
   }
 
   function scheduleDebouncedAiTurn(params: {
@@ -1344,18 +1506,36 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       if (!current) return;
       pendingDebounceByKey.delete(key);
 
-      enqueueCustomerMessage(key, async () => {
-        await executeBotTurnForBatch({
+      const existingReady = readyBatchesByKey.get(key);
+      if (existingReady) {
+        existingReady.conversationId = current.conversationId || existingReady.conversationId;
+        existingReady.realPhone = current.realPhone || existingReady.realPhone;
+        existingReady.baseUrl = current.baseUrl || existingReady.baseUrl;
+        existingReady.hasNewConversation =
+          existingReady.hasNewConversation || current.hasNewConversation;
+        existingReady.hasReopenedFromCompleted =
+          existingReady.hasReopenedFromCompleted || current.hasReopenedFromCompleted;
+        const seenIds = new Set(existingReady.items.map((it) => it.savedMessageId));
+        for (const it of current.items) {
+          if (!seenIds.has(it.savedMessageId)) {
+            existingReady.items.push(it);
+            seenIds.add(it.savedMessageId);
+          }
+        }
+      } else {
+        readyBatchesByKey.set(key, {
           storeId: current.storeId,
+          conversationId: current.conversationId,
           customerPhone: current.customerPhone,
           realPhone: current.realPhone,
-          items: current.items,
-          isNewConversation: current.hasNewConversation,
-          reopenedFromCompleted: current.hasReopenedFromCompleted,
-          isSimulated: false,
           baseUrl: current.baseUrl,
+          hasNewConversation: current.hasNewConversation,
+          hasReopenedFromCompleted: current.hasReopenedFromCompleted,
+          items: [...current.items],
         });
-      });
+      }
+
+      runAiTurnLoopForKey(key);
     };
 
     const baseDebounceMs = resolveStoreDebounceMs(storeId);
@@ -1474,8 +1654,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         externalMessageId: params.externalMessageId || null,
       };
 
-      const debounceMs = resolveStoreDebounceMs(params.storeId);
-      if (params.isSimulated || debounceMs <= 0) {
+      if (params.isSimulated) {
         return await executeBotTurnForBatch({
           storeId: params.storeId,
           fullStore: params.fullStore,
@@ -1505,7 +1684,11 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
 
       return { conversation: ingested.conversation, botReplied: false };
     } catch (err) {
-      if (!params.isSimulated && !hasPendingDebounceForConversation(params.storeId, ingested.conversation.id)) {
+      if (
+        !params.isSimulated &&
+        !hasPendingDebounceForConversation(params.storeId, ingested.conversation.id) &&
+        !hasQueuedReadyForConversation(params.storeId, ingested.conversation.id)
+      ) {
         emitBotTyping(params.storeId, ingested.conversation.id, false);
       }
       throw err;

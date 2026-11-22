@@ -143,7 +143,7 @@ async function rawEvoFetch<T = any>(
     const resp = await fetch(`${cfg.baseUrl}${path}`, {
       ...init,
       headers,
-      signal: init.signal ?? AbortSignal.timeout(10000),
+      signal: init.signal ?? AbortSignal.timeout(20000),
     });
 
     const text = await resp.text();
@@ -779,7 +779,7 @@ async function postEvolutionText(
   });
 }
 
-const OUTGOING_PENDING_TTL_MS = 60_000;
+const OUTGOING_PENDING_TTL_MS = 180_000;
 const OUTGOING_SENT_ID_TTL_MS = 10 * 60 * 1000;
 
 interface PendingOutgoingEchoEntry {
@@ -1072,7 +1072,18 @@ export async function sendEvolutionTextMessage(
     }
 
     if (!res.ok) {
-      removePendingToken();
+      const isDefinitiveClientError =
+        res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
+      if (isDefinitiveClientError) {
+        removePendingToken();
+      } else {
+        // On timeout / 5xx / 429, Evolution Go may have already delivered the message asynchronously;
+        // keep the echo token alive briefly so a delayed IsFromMe echo is not misclassified as owner manual reply.
+        const entry = pendingOutgoingEchoes.find((e) => e.id === pendingTokenId);
+        if (entry) {
+          entry.expiresAt = Date.now() + 60_000;
+        }
+      }
       return { ok: false, error: errors.join(' | ') };
     }
   }
@@ -1150,7 +1161,41 @@ function computeTypingDurationMs(partLength: number): number {
   return Math.max(HUMAN_TYPING_MIN_MS, Math.min(HUMAN_TYPING_MAX_MS, jittered));
 }
 
-// Cola secuencial simple por instanceName con intervalo mínimo entre envíos salientes
+// Cola secuencial por conversación para respetar el orden de lectura/escritura/burbujas
+// sin bloquear a otros clientes mientras se ejecutan pausas humanas.
+const conversationSendQueue = new Map<string, Promise<void>>();
+
+export function enqueueConversationSend<T>(
+  instanceName: string,
+  phone: string,
+  fallbackRealPhone: string | null | undefined,
+  task: () => Promise<T>
+): Promise<T> {
+  const instKey = (instanceName || 'default').trim() || 'default';
+  const digits = normalizeWhatsappNumber(fallbackRealPhone || '') || normalizeWhatsappNumber(phone || '');
+  const targetNorm = normalizeWhatsappTarget(phone || '').toLowerCase();
+  const convKey = `${instKey}:${digits || targetNorm || String(phone || 'unknown')}`;
+  const prev = conversationSendQueue.get(convKey) || Promise.resolve();
+
+  const resultPromise = prev
+    .catch(() => {})
+    .then(() => task());
+
+  const tail = resultPromise.then(
+    () => undefined,
+    () => undefined
+  );
+  conversationSendQueue.set(convKey, tail);
+  void tail.finally(() => {
+    if (conversationSendQueue.get(convKey) === tail) {
+      conversationSendQueue.delete(convKey);
+    }
+  });
+
+  return resultPromise;
+}
+
+// Cola secuencial simple por instanceName con intervalo mínimo entre envíos salientes HTTP
 const instanceSendQueue = new Map<string, Promise<void>>();
 const instanceLastSendAt = new Map<string, number>();
 
@@ -1448,16 +1493,19 @@ export async function sendHumanLikeReply(
   phone: string,
   text: string,
   incomingMessageId?: string | null,
-  fallbackRealPhone?: string | null
+  fallbackRealPhone?: string | null,
+  opts?: { skipReadDelay?: boolean; skipMarkRead?: boolean }
 ): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
-  return enqueueInstanceSend(instanceName, async () => {
+  return enqueueConversationSend(instanceName, phone, fallbackRealPhone, async () => {
     let activeTarget = phone;
-    if (incomingMessageId) {
+    if (incomingMessageId && !opts?.skipMarkRead) {
       await markEvolutionMessageRead(instanceName, activeTarget, incomingMessageId, fallbackRealPhone);
     }
 
-    const readDelayMs = randomIntBetween(HUMAN_READ_DELAY_MIN_MS, HUMAN_READ_DELAY_MAX_MS);
-    await sleep(readDelayMs);
+    if (!opts?.skipReadDelay) {
+      const readDelayMs = randomIntBetween(HUMAN_READ_DELAY_MIN_MS, HUMAN_READ_DELAY_MAX_MS);
+      await sleep(readDelayMs);
+    }
 
     const parts = splitMessageIntoHumanChunks(text, HUMAN_CHUNK_MAX_CHARS, HUMAN_CHUNK_MAX_PARTS);
     if (parts.length === 0) {
@@ -1475,12 +1523,16 @@ export async function sendHumanLikeReply(
       await sendEvolutionPresence(instanceName, activeTarget, 'composing', false, fallbackRealPhone);
       await sleep(computeTypingDurationMs(part.length));
 
-      const sent = await sendEvolutionTextMessage(instanceName, activeTarget, part, fallbackRealPhone);
+      const sent = await enqueueInstanceSend(instanceName, async () => {
+        const res = await sendEvolutionTextMessage(instanceName, activeTarget, part, fallbackRealPhone);
+        const nextTarget = res.resolvedTarget || activeTarget;
+        await sendEvolutionPresence(instanceName, nextTarget, 'paused', false, fallbackRealPhone);
+        return res;
+      });
       if (sent.resolvedTarget) {
         activeTarget = sent.resolvedTarget;
         resolvedTarget = sent.resolvedTarget;
       }
-      await sendEvolutionPresence(instanceName, activeTarget, 'paused', false, fallbackRealPhone);
 
       if (sent.ok) {
         anySent = true;
@@ -1703,7 +1755,16 @@ export async function sendEvolutionMediaMessage(
     }
 
     if (!res.ok) {
-      removePendingToken();
+      const isDefinitiveClientError =
+        res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429;
+      if (isDefinitiveClientError) {
+        removePendingToken();
+      } else {
+        const entry = pendingOutgoingEchoes.find((e) => e.id === pendingTokenId);
+        if (entry) {
+          entry.expiresAt = Date.now() + 60_000;
+        }
+      }
       return { ok: false, error: errors.join(' | ') };
     }
   }
@@ -1733,23 +1794,25 @@ export async function sendQueuedEvolutionMedia(
   },
   fallbackRealPhone?: string | null
 ): Promise<{ ok: boolean; externalMessageId?: string | null; resolvedTarget?: string; error?: string }> {
-  return enqueueInstanceSend(instanceName, async () => {
+  return enqueueConversationSend(instanceName, phone, fallbackRealPhone, async () => {
     const isAudio = opts.mediaType === 'audio';
     if (STATUS_ALERT_TYPING_MS > 0) {
       await sendEvolutionPresence(instanceName, phone, 'composing', isAudio, fallbackRealPhone);
       await sleep(Math.min(STATUS_ALERT_TYPING_MS, 500));
     }
-    const sent = await sendEvolutionMediaMessage(instanceName, phone, opts, fallbackRealPhone);
-    if (STATUS_ALERT_TYPING_MS > 0) {
-      await sendEvolutionPresence(
-        instanceName,
-        sent.resolvedTarget || phone,
-        'paused',
-        isAudio,
-        fallbackRealPhone
-      );
-    }
-    return sent;
+    return enqueueInstanceSend(instanceName, async () => {
+      const sent = await sendEvolutionMediaMessage(instanceName, phone, opts, fallbackRealPhone);
+      if (STATUS_ALERT_TYPING_MS > 0) {
+        await sendEvolutionPresence(
+          instanceName,
+          sent.resolvedTarget || phone,
+          'paused',
+          isAudio,
+          fallbackRealPhone
+        );
+      }
+      return sent;
+    });
   });
 }
 

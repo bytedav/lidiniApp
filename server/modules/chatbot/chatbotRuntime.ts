@@ -505,6 +505,17 @@ export interface PendingDebounceBucket {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
+export interface ReadyBatchEntry {
+  storeId: string;
+  conversationId?: string;
+  customerPhone: string;
+  realPhone?: string | null;
+  baseUrl?: string;
+  hasNewConversation: boolean;
+  hasReopenedFromCompleted: boolean;
+  items: DebouncedIncomingItem[];
+}
+
 export function createChatbotRuntime(deps: ChatbotRouterDeps) {
   const {
     prisma,
@@ -656,6 +667,8 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
   }
 
   const pendingDebounceByKey = new Map<string, PendingDebounceBucket>();
+  const readyBatchesByKey = new Map<string, ReadyBatchEntry>();
+  const activeAiRunnerKeys = new Set<string>();
 
   function cancelPendingDebounce(
     storeId: string,
@@ -673,34 +686,48 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     }
     if (idTokens.size === 0) return;
 
-    for (const [bucketKey, bucket] of pendingDebounceByKey.entries()) {
-      if (bucket.storeId !== storeId) continue;
+    const matchesTokens = (customerPhone: string, realPhone?: string | null) => {
       const bucketTokens = [
-        bucket.customerPhone,
-        normalizeWhatsappTarget(bucket.customerPhone),
-        normalizeWhatsappNumber(bucket.customerPhone),
-        bucket.realPhone || '',
-        bucket.realPhone ? normalizeWhatsappNumber(bucket.realPhone) : '',
+        customerPhone,
+        normalizeWhatsappTarget(customerPhone),
+        normalizeWhatsappNumber(customerPhone),
+        realPhone || '',
+        realPhone ? normalizeWhatsappNumber(realPhone) : '',
       ]
         .map((v) => String(v || '').trim().toLowerCase())
         .filter(Boolean);
+      return bucketTokens.some((bt) => idTokens.has(bt));
+    };
 
-      if (bucketTokens.some((bt) => idTokens.has(bt))) {
+    const stoppedConvIds = new Set<string>();
+    for (const [bucketKey, bucket] of pendingDebounceByKey.entries()) {
+      if (bucket.storeId !== storeId) continue;
+      if (matchesTokens(bucket.customerPhone, bucket.realPhone)) {
         if (bucket.timer) {
           clearTimeout(bucket.timer);
           bucket.timer = null;
         }
         pendingDebounceByKey.delete(bucketKey);
-        if (bucket.conversationId) {
-          publishStoreEvent({
-            type: 'conversation:typing',
-            storeId: bucket.storeId,
-            conversationId: bucket.conversationId,
-            sender: 'bot',
-            isTyping: false,
-          });
-        }
+        if (bucket.conversationId) stoppedConvIds.add(bucket.conversationId);
       }
+    }
+
+    for (const [readyKey, entry] of readyBatchesByKey.entries()) {
+      if (entry.storeId !== storeId) continue;
+      if (matchesTokens(entry.customerPhone, entry.realPhone)) {
+        readyBatchesByKey.delete(readyKey);
+        if (entry.conversationId) stoppedConvIds.add(entry.conversationId);
+      }
+    }
+
+    for (const convId of stoppedConvIds) {
+      publishStoreEvent({
+        type: 'conversation:typing',
+        storeId,
+        conversationId: convId,
+        sender: 'bot',
+        isTyping: false,
+      });
     }
   }
 
@@ -709,6 +736,7 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     excludedPhones: string[]
   ): void {
     if (!excludedPhones || excludedPhones.length === 0) return;
+    const stoppedConvIds = new Set<string>();
     for (const [bucketKey, bucket] of pendingDebounceByKey.entries()) {
       if (bucket.storeId !== storeId) continue;
       if (isPhoneExcludedFromBot(excludedPhones, bucket.customerPhone, bucket.realPhone)) {
@@ -717,16 +745,24 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
           bucket.timer = null;
         }
         pendingDebounceByKey.delete(bucketKey);
-        if (bucket.conversationId) {
-          publishStoreEvent({
-            type: 'conversation:typing',
-            storeId: bucket.storeId,
-            conversationId: bucket.conversationId,
-            sender: 'bot',
-            isTyping: false,
-          });
-        }
+        if (bucket.conversationId) stoppedConvIds.add(bucket.conversationId);
       }
+    }
+    for (const [readyKey, entry] of readyBatchesByKey.entries()) {
+      if (entry.storeId !== storeId) continue;
+      if (isPhoneExcludedFromBot(excludedPhones, entry.customerPhone, entry.realPhone)) {
+        readyBatchesByKey.delete(readyKey);
+        if (entry.conversationId) stoppedConvIds.add(entry.conversationId);
+      }
+    }
+    for (const convId of stoppedConvIds) {
+      publishStoreEvent({
+        type: 'conversation:typing',
+        storeId,
+        conversationId: convId,
+        sender: 'bot',
+        isTyping: false,
+      });
     }
   }
 
@@ -816,6 +852,12 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     const next = prev
       .catch(() => {})
       .then(fn)
+      .catch((err) => {
+        console.error(
+          `[Chatbot Queue] Error procesando mensaje en cola (${key}):`,
+          (err as any)?.message || err
+        );
+      })
       .finally(() => {
         if (incomingQueueByKey.get(key) === next) {
           incomingQueueByKey.delete(key);
@@ -1273,6 +1315,7 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
 
   function cancelPendingDebounceForStore(storeId: string): void {
     if (!storeId) return;
+    const stoppedConvIds = new Set<string>();
     for (const [bucketKey, bucket] of pendingDebounceByKey.entries()) {
       if (bucket.storeId === storeId) {
         if (bucket.timer) {
@@ -1280,16 +1323,23 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
           bucket.timer = null;
         }
         pendingDebounceByKey.delete(bucketKey);
-        if (bucket.conversationId) {
-          publishStoreEvent({
-            type: 'conversation:typing',
-            storeId: bucket.storeId,
-            conversationId: bucket.conversationId,
-            sender: 'bot',
-            isTyping: false,
-          });
-        }
+        if (bucket.conversationId) stoppedConvIds.add(bucket.conversationId);
       }
+    }
+    for (const [readyKey, entry] of readyBatchesByKey.entries()) {
+      if (entry.storeId === storeId) {
+        readyBatchesByKey.delete(readyKey);
+        if (entry.conversationId) stoppedConvIds.add(entry.conversationId);
+      }
+    }
+    for (const convId of stoppedConvIds) {
+      publishStoreEvent({
+        type: 'conversation:typing',
+        storeId,
+        conversationId: convId,
+        sender: 'bot',
+        isTyping: false,
+      });
     }
   }
 
@@ -1318,6 +1368,8 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     lastQrResetAttemptAtByStore,
     qrRenewInFlightByStore,
     pendingDebounceByKey,
+    readyBatchesByKey,
+    activeAiRunnerKeys,
     seenWebhookExtIds,
     seenIncomingMediaTokens,
     seenIncomingMediaHashes,

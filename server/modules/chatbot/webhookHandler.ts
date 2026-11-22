@@ -1152,10 +1152,6 @@ export function createEvolutionWebhookHandler(
             return res.status(200).json({ received: true, ignored: 'duplicate_media_token' });
           }
 
-          if (extMsgId) {
-            cancelPendingDebounce(store.id, customerPhone, realPhone);
-          }
-
           enqueueCustomerMessage(canonicalKey, async () => {
             if (extMsgId) {
               if (isBotSentMessageId(extMsgId, activeInstance)) return;
@@ -1172,21 +1168,22 @@ export function createEvolutionWebhookHandler(
             );
             const conv = convRes.conversation;
 
-            if (!extMsgId && cleanText && !mediaType) {
+            if (cleanText && !mediaType) {
               const nowMs = Date.now();
-              const recentBotMatch = conv.messages.some(
-                (prevMsg) =>
-                  prevMsg.sender === 'bot' &&
-                  (prevMsg.text.trim() === cleanText ||
-                    (cleanText.length >= 20 && prevMsg.text.includes(cleanText))) &&
-                  nowMs - new Date(prevMsg.createdAt).getTime() < 60_000
-              );
+              const normClean = cleanText.replace(/\s+/g, ' ').trim();
+              const recentBotMatch = conv.messages.some((prevMsg) => {
+                if (prevMsg.sender !== 'bot') return false;
+                if (nowMs - new Date(prevMsg.createdAt).getTime() >= 60_000) return false;
+                const normPrev = prevMsg.text.replace(/\s+/g, ' ').trim();
+                return (
+                  normPrev === normClean ||
+                  (normClean.length >= 20 && normPrev.includes(normClean))
+                );
+              });
               if (recentBotMatch) return;
             }
 
-            if (!extMsgId) {
-              cancelPendingDebounce(store.id, customerPhone, realPhone);
-            }
+            cancelPendingDebounce(store.id, customerPhone, realPhone);
 
             const { duplicate, mediaUrl, effectiveMimeType } =
               await downloadAndStoreWebhookMedia();
