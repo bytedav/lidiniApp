@@ -155,7 +155,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
 
   return (
     <>
-      <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-2.5 md:gap-4">
+      <div className="md:sticky md:top-12 z-20 bg-white md:py-3 md:border-b md:border-slate-100 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-2.5 md:gap-4">
         <div className="min-w-0">
           {/* Meta row on mobile (< md) */}
           <div className="md:hidden flex flex-wrap items-center gap-2 mb-1.5">
