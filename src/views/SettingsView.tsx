@@ -4,6 +4,7 @@ import {
   ConfiguracionSubTab, 
   StoreSettings, 
   DaySchedule,
+  MinimumOrderConfig,
   ShippingZone,
   PaymentPageConfig,
   Product
@@ -145,6 +146,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       ? JSON.parse(JSON.stringify(settings.shippingZones))
       : createDefaultShippingZones()
   );
+  const [minOrder, setMinOrder] = useState<MinimumOrderConfig>(() => ({
+    general: Number(settings.minOrder?.general || 0),
+    pickup: settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : undefined,
+    delivery: settings.minOrder?.delivery != null ? Number(settings.minOrder.delivery) : undefined,
+  }));
   const [paymentConfig, setPaymentConfig] = useState<PaymentPageConfig>(() =>
     settings.paymentConfig
       ? JSON.parse(JSON.stringify(settings.paymentConfig))
@@ -231,6 +237,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         ? JSON.parse(JSON.stringify(settings.shippingZones))
         : createDefaultShippingZones();
     setShippingZones(nextZones);
+    setMinOrder({
+      general: Number(settings.minOrder?.general || 0),
+      pickup: settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : undefined,
+      delivery: settings.minOrder?.delivery != null ? Number(settings.minOrder.delivery) : undefined,
+    });
     const nextPaymentConfig: PaymentPageConfig = settings.paymentConfig
       ? JSON.parse(JSON.stringify(settings.paymentConfig))
       : createDefaultPaymentPageConfig();
@@ -396,6 +407,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         if (shippingZonesJson !== savedRelationalSnapshotRef.current.shippingZones) {
           settingsPayload.shippingZones = shippingZones;
         }
+        if (
+          Number(minOrder.general || 0) !== Number(settings.minOrder?.general || 0) ||
+          (minOrder.pickup ?? null) !== (settings.minOrder?.pickup ?? null) ||
+          (minOrder.delivery ?? null) !== (settings.minOrder?.delivery ?? null)
+        ) {
+          settingsPayload.minOrder = minOrder;
+        }
         if (paymentConfigJson !== savedRelationalSnapshotRef.current.paymentConfig) {
           settingsPayload.paymentConfig = paymentConfig;
         }
@@ -501,6 +519,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     tiktokUser,
     facebookPage,
     shippingZones,
+    minOrder,
     paymentConfig,
   ]);
 
@@ -642,11 +661,13 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         <EnviosYPlazosView
           zones={shippingZones}
           setZones={setShippingZones}
+          minOrder={minOrder}
+          onChangeMinOrder={setMinOrder}
           lastPublishedAt={lastPublishedAt}
           saveStatus={saveSyncStatus}
           hasPendingChanges={hasUnsavedFieldChanges}
           onPublish={handlePublishSellerSection}
-          settings={{ ...settings, shippingZones }}
+          settings={{ ...settings, shippingZones, minOrder }}
           productsCount={productsCount}
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}

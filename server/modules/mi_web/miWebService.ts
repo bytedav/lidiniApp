@@ -288,10 +288,22 @@ export async function publishMiWebStorefront(
   if (storePatch?.mobileBannerUrl !== undefined) {
     storeUpdate.mobileBannerUrl = sanitizeMiWebMediaUrl(storePatch.mobileBannerUrl);
   }
+  if (storePatch?.minOrderGeneral !== undefined) {
+    storeUpdate.minOrderGeneral =
+      storePatch.minOrderGeneral !== null && storePatch.minOrderGeneral !== ''
+        ? Math.max(0, Number(storePatch.minOrderGeneral) || 0)
+        : 0;
+  }
+  if (storePatch?.minOrderPickup !== undefined) {
+    storeUpdate.minOrderPickup =
+      storePatch.minOrderPickup !== null && storePatch.minOrderPickup !== ''
+        ? Math.max(0, Number(storePatch.minOrderPickup))
+        : null;
+  }
   if (storePatch?.minOrderDelivery !== undefined) {
     storeUpdate.minOrderDelivery =
       storePatch.minOrderDelivery !== null && storePatch.minOrderDelivery !== ''
-        ? Number(storePatch.minOrderDelivery)
+        ? Math.max(0, Number(storePatch.minOrderDelivery))
         : null;
   }
   if (storePatch?.isDisabled !== undefined) {

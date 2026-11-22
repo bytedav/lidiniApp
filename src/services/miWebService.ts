@@ -25,6 +25,8 @@ export interface PublishMiWebPayload {
     logoUrl?: string;
     bannerUrl?: string;
     mobileBannerUrl?: string;
+    minOrderGeneral?: number;
+    minOrderPickup?: number | null;
     minOrderDelivery?: number | null;
     isDisabled?: boolean;
     disabledReason?: string | null;

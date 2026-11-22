@@ -22,6 +22,7 @@ import {
 import { createDefaultDeliveryType, createDefaultShippingZones, DEFAULT_PICKUP_HOURS } from '../../mockData';
 import {
   ConfiguracionSubTab,
+  MinimumOrderConfig,
   PickupDaySchedule,
   ShippingCostMode,
   ShippingDeliveryDaysMode,
@@ -37,6 +38,8 @@ import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
 interface EnviosYPlazosViewProps {
   zones: ShippingZone[];
   setZones: React.Dispatch<React.SetStateAction<ShippingZone[]>>;
+  minOrder: MinimumOrderConfig;
+  onChangeMinOrder: (next: MinimumOrderConfig) => void;
   lastPublishedAt?: string;
   saveStatus: SaveSyncStatus;
   hasPendingChanges: boolean;
@@ -1679,6 +1682,8 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
 export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
   zones,
   setZones,
+  minOrder,
+  onChangeMinOrder,
   lastPublishedAt,
   saveStatus,
   hasPendingChanges,
@@ -1858,6 +1863,84 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
             </span>
             <span>Agregar zona de envío</span>
           </button>
+        </div>
+      </section>
+
+      {/* Pedidos mínimos */}
+      <section className="space-y-3">
+        <div>
+          <h2 className="text-[13.5px] font-bold text-slate-900">Pedidos mínimos</h2>
+          <p className="text-[12.5px] text-slate-500 mt-0.5">
+            Define montos mínimos de compra según la modalidad elegida por el cliente.
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+          <div>
+            <label className="block text-[12.5px] font-bold text-slate-800 mb-1.5">
+              Pedido mínimo general ({settings.currency || 'PEN'})
+            </label>
+            <input
+              type="number"
+              min={0}
+              step="1"
+              value={minOrder.general ?? 0}
+              onChange={(e) => {
+                onChangeMinOrder({
+                  ...minOrder,
+                  general: e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)),
+                });
+                markDirty();
+              }}
+              placeholder="0 = sin mínimo"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 outline-none focus:border-[#164e43] tabular-nums"
+            />
+            <p className="text-[11.5px] text-slate-400 mt-1">Aplica a toda compra (0 = desactivado)</p>
+          </div>
+
+          <div>
+            <label className="block text-[12.5px] font-bold text-slate-800 mb-1.5">
+              Pedido mínimo para envío ({settings.currency || 'PEN'})
+            </label>
+            <input
+              type="number"
+              min={0}
+              step="1"
+              value={minOrder.delivery ?? ''}
+              onChange={(e) => {
+                onChangeMinOrder({
+                  ...minOrder,
+                  delivery: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
+                });
+                markDirty();
+              }}
+              placeholder="Sin mínimo de envío"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 outline-none focus:border-[#164e43] tabular-nums"
+            />
+            <p className="text-[11.5px] text-slate-400 mt-1">Vacío = sin mínimo para envío</p>
+          </div>
+
+          <div>
+            <label className="block text-[12.5px] font-bold text-slate-800 mb-1.5">
+              Pedido mínimo para retiro ({settings.currency || 'PEN'})
+            </label>
+            <input
+              type="number"
+              min={0}
+              step="1"
+              value={minOrder.pickup ?? ''}
+              onChange={(e) => {
+                onChangeMinOrder({
+                  ...minOrder,
+                  pickup: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
+                });
+                markDirty();
+              }}
+              placeholder="Sin mínimo de retiro"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 outline-none focus:border-[#164e43] tabular-nums"
+            />
+            <p className="text-[11.5px] text-slate-400 mt-1">Vacío = sin mínimo para retiro</p>
+          </div>
         </div>
       </section>
 

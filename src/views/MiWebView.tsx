@@ -168,6 +168,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [draftDisabledReason, setDraftDisabledReason] = useState<string>(
     settings.disabledReason || ''
   );
+  const [draftMinOrderGeneral, setDraftMinOrderGeneral] = useState<number>(
+    Number(settings.minOrder?.general || 0)
+  );
+  const [draftMinOrderPickup, setDraftMinOrderPickup] = useState<number | null>(
+    settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null
+  );
 
   // Sync if active store changes
   const storeIdRef = useRef<string | undefined>(settings.id);
@@ -190,6 +196,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftBusinessHoursSchedule(normalizeBusinessHoursSchedule(settings.businessHoursSchedule));
       setDraftIsDisabled(Boolean(settings.isDisabled));
       setDraftDisabledReason(settings.disabledReason || '');
+      setDraftMinOrderGeneral(Number(settings.minOrder?.general || 0));
+      setDraftMinOrderPickup(
+        settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null
+      );
     }
   }, [settings]);
 
@@ -338,6 +348,31 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftDisabledReason((cur) => (cur === prevDisabledReason ? nextDisabledReason : cur));
     }
 
+    const prevMinGeneral = Number(prev.minOrder?.general || 0);
+    const nextMinGeneral = Number(settings.minOrder?.general || 0);
+    if (prevMinGeneral !== nextMinGeneral) {
+      setDraftMinOrderGeneral((cur) => (cur === prevMinGeneral ? nextMinGeneral : cur));
+    }
+
+    const prevMinPickup = prev.minOrder?.pickup != null ? Number(prev.minOrder.pickup) : null;
+    const nextMinPickup = settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null;
+    if (prevMinPickup !== nextMinPickup) {
+      setDraftMinOrderPickup((cur) => (cur === prevMinPickup ? nextMinPickup : cur));
+    }
+
+    const prevMinDelivery = prev.minOrder?.delivery != null ? Number(prev.minOrder.delivery) : null;
+    const nextMinDelivery = settings.minOrder?.delivery != null ? Number(settings.minOrder.delivery) : null;
+    if (prevMinDelivery !== nextMinDelivery) {
+      setDraft((cur) => ({
+        ...cur,
+        checkout: {
+          ...cur.checkout,
+          minShippingOrderEnabled: nextMinDelivery !== null && nextMinDelivery >= 0,
+          minShippingAmount: nextMinDelivery,
+        },
+      }));
+    }
+
     prevSettingsRef.current = settings;
   }, [settings, isPublishing]);
 
@@ -369,7 +404,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       JSON.stringify(draftBusinessHoursSchedule) !==
         JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)) ||
       draftCountry !== (settings.country || 'Perú') ||
-      draftIsDisabled !== Boolean(settings.isDisabled);
+      draftIsDisabled !== Boolean(settings.isDisabled) ||
+      draftMinOrderGeneral !== Number(settings.minOrder?.general || 0) ||
+      draftMinOrderPickup !==
+        (settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null);
     return baseDiff + (extraDirty ? 1 : 0);
   }, [
     draft,
@@ -386,6 +424,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     draftBusinessHoursSchedule,
     draftCountry,
     draftIsDisabled,
+    draftMinOrderGeneral,
+    draftMinOrderPickup,
   ]);
 
   const activeSlug = (draftSlug || settings.username || 'tienda').trim().toLowerCase();
@@ -500,6 +540,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           logoUrl: draft.design.logoUrl,
           bannerUrl: draft.design.bannerUrl,
           mobileBannerUrl: draft.design.mobileBannerUrl || '',
+          minOrderGeneral: Math.max(0, Number(draftMinOrderGeneral || 0)),
+          minOrderPickup:
+            draftMinOrderPickup != null ? Math.max(0, Number(draftMinOrderPickup)) : null,
           minOrderDelivery: draft.checkout.minShippingOrderEnabled
             ? draft.checkout.minShippingAmount ?? 0
             : null,
@@ -547,6 +590,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         mobileBannerUrl: draft.design.mobileBannerUrl || '',
         minOrder: {
           ...settings.minOrder,
+          general: Math.max(0, Number(draftMinOrderGeneral || 0)),
+          pickup:
+            draftMinOrderPickup != null ? Math.max(0, Number(draftMinOrderPickup)) : undefined,
           delivery: draft.checkout.minShippingOrderEnabled
             ? draft.checkout.minShippingAmount ?? 0
             : undefined,
@@ -950,11 +996,67 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
     if (drill === 'aj-entregas') {
       const activeZones = (settings.shippingZones || []).filter((z) => z.isActive);
+      const minGeneralEnabled = draftMinOrderGeneral > 0;
+      const minPickupEnabled = draftMinOrderPickup !== null;
       return (
         <div>
           {renderBackHeader('Entregas', 'Opciones de envío, dirección de retiro y pedido mínimo.')}
           <div className="p-5 space-y-5">
-            <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[14px] font-semibold text-slate-900">
+                  Preguntar modalidad de entrega
+                </p>
+                <p className="text-[12.5px] text-slate-500">
+                  Permite elegir entre envío a domicilio o retiro en tienda al comprar.
+                </p>
+              </div>
+              <EmeraldSwitch
+                checked={draft.checkout.askDeliveryInStore}
+                onChange={(v) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    checkout: { ...prev.checkout, askDeliveryInStore: v },
+                  }))
+                }
+                label="Preguntar modalidad de entrega"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[14px] font-semibold text-slate-900">
+                    Pedido mínimo general
+                  </p>
+                  <p className="text-[12.5px] text-slate-500">
+                    Monto mínimo obligatorio para cualquier pedido de la tienda.
+                  </p>
+                </div>
+                <EmeraldSwitch
+                  checked={minGeneralEnabled}
+                  onChange={(v) => setDraftMinOrderGeneral(v ? Math.max(1, draftMinOrderGeneral || 15) : 0)}
+                  label="Pedido mínimo general"
+                />
+              </div>
+              {minGeneralEnabled && (
+                <input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={draftMinOrderGeneral}
+                  onChange={(e) =>
+                    setDraftMinOrderGeneral(
+                      e.target.value === '' ? 0 : Math.max(0, Number(e.target.value))
+                    )
+                  }
+                  placeholder="Monto mínimo general (ej. 15)"
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                />
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[14px] font-semibold text-slate-900">
@@ -991,7 +1093,42 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                       },
                     }))
                   }
-                  placeholder="Monto mínimo (ej. 50)"
+                  placeholder="Monto mínimo envío (ej. 25)"
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                />
+              )}
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[14px] font-semibold text-slate-900">
+                    Pedido mínimo para retiro en tienda
+                  </p>
+                  <p className="text-[12.5px] text-slate-500">
+                    Exige un monto mínimo cuando eligen recoger en tienda.
+                  </p>
+                </div>
+                <EmeraldSwitch
+                  checked={minPickupEnabled}
+                  onChange={(v) =>
+                    setDraftMinOrderPickup(v ? Math.max(0, draftMinOrderPickup ?? 10) : null)
+                  }
+                  label="Pedido mínimo para retiro en tienda"
+                />
+              </div>
+              {minPickupEnabled && (
+                <input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={draftMinOrderPickup ?? ''}
+                  onChange={(e) =>
+                    setDraftMinOrderPickup(
+                      e.target.value === '' ? null : Math.max(0, Number(e.target.value))
+                    )
+                  }
+                  placeholder="Monto mínimo retiro (ej. 10)"
                   className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
                 />
               )}
