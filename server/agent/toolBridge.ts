@@ -1,4 +1,3 @@
-import { Type, type FunctionDeclaration, type Schema } from '@google/genai';
 import {
   moduleRegistry,
   type AgentToolManifestEntry,
@@ -16,25 +15,42 @@ import type {
 
 export const PLATFORM_HELP_TOOL_NAME = 'platform_help_search';
 
-function mapPropertyType(rawType: ModuleToolPropertySchema['type']): Type {
+export interface AgentToolJsonSchema {
+  type: 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object';
+  description?: string;
+  enum?: string[];
+  items?: AgentToolJsonSchema;
+  properties?: Record<string, AgentToolJsonSchema>;
+  required?: string[];
+}
+
+export interface AgentFunctionDeclaration {
+  name: string;
+  description: string;
+  parameters: AgentToolJsonSchema;
+}
+
+function mapPropertyType(
+  rawType: ModuleToolPropertySchema['type']
+): AgentToolJsonSchema['type'] {
   switch (rawType) {
     case 'number':
-      return Type.NUMBER;
+      return 'number';
     case 'integer':
-      return Type.INTEGER;
+      return 'integer';
     case 'boolean':
-      return Type.BOOLEAN;
+      return 'boolean';
     case 'array':
-      return Type.ARRAY;
+      return 'array';
     case 'object':
-      return Type.OBJECT;
+      return 'object';
     default:
-      return Type.STRING;
+      return 'string';
   }
 }
 
-function mapPropertySchema(prop: ModuleToolPropertySchema): Schema {
-  const mapped: Schema = {
+function mapPropertySchema(prop: ModuleToolPropertySchema): AgentToolJsonSchema {
+  const mapped: AgentToolJsonSchema = {
     type: mapPropertyType(prop.type),
     description: prop.description,
   };
@@ -49,8 +65,8 @@ function mapPropertySchema(prop: ModuleToolPropertySchema): Schema {
 
 export function buildFunctionDeclarationFromManifest(
   entry: AgentToolManifestEntry
-): FunctionDeclaration {
-  const properties: Record<string, Schema> = {};
+): AgentFunctionDeclaration {
+  const properties: Record<string, AgentToolJsonSchema> = {};
   for (const [k, v] of Object.entries(entry.parameters?.properties || {})) {
     properties[k] = mapPropertySchema(v);
   }
@@ -60,7 +76,7 @@ export function buildFunctionDeclarationFromManifest(
       entry.requiresConfirmation ? ' (Requiere confirmación previa del dueño antes de aplicar cambios).' : ''
     }`,
     parameters: {
-      type: Type.OBJECT,
+      type: 'object',
       properties,
       ...(Array.isArray(entry.parameters?.required) && entry.parameters.required.length > 0
         ? { required: entry.parameters.required }
@@ -69,19 +85,19 @@ export function buildFunctionDeclarationFromManifest(
   };
 }
 
-export const PLATFORM_HELP_DECLARATION: FunctionDeclaration = {
+export const PLATFORM_HELP_DECLARATION: AgentFunctionDeclaration = {
   name: PLATFORM_HELP_TOOL_NAME,
   description:
     'Consulta la documentación interna de la plataforma y los módulos activos de la tienda para responder dudas sobre cómo configurar o utilizar cualquier función (catálogo, envíos, promociones, chatbot, CRM, caja POS, Mi Web, planes).',
   parameters: {
-    type: Type.OBJECT,
+    type: 'object',
     properties: {
       query: {
-        type: Type.STRING,
+        type: 'string',
         description: 'Pregunta o tema a buscar (ej. "envios", "promociones 2x1", "chatbot whatsapp").',
       },
       moduleKey: {
-        type: Type.STRING,
+        type: 'string',
         description: 'Clave opcional del módulo (catalog, orders, promotions, chatbot, etc.).',
       },
     },
@@ -91,7 +107,7 @@ export const PLATFORM_HELP_DECLARATION: FunctionDeclaration = {
 
 export interface BridgedToolCatalog {
   manifestEntries: AgentToolManifestEntry[];
-  declarations: FunctionDeclaration[];
+  declarations: AgentFunctionDeclaration[];
   allowedToolNames: Set<string>;
 }
 
@@ -105,7 +121,7 @@ export async function buildBridgedToolsForStoreMode(
     isToolAllowedForMode(params.mode, t, actorIsSuperAdmin)
   );
 
-  const declarations: FunctionDeclaration[] = manifestEntries.map(buildFunctionDeclarationFromManifest);
+  const declarations: AgentFunctionDeclaration[] = manifestEntries.map(buildFunctionDeclarationFromManifest);
   const allowedToolNames = new Set(manifestEntries.map((t) => t.toolName));
 
   if (params.mode === 'administracion') {

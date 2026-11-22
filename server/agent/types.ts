@@ -68,7 +68,7 @@ export interface RunPlatformAgentTurnResult {
   ok: boolean;
   mode: AgentExecutionMode;
   replyText: string;
-  providerUsed: 'gemini' | 'none';
+  providerUsed: 'openai-compatible' | 'anthropic' | 'gemini' | 'none';
   toolCalls: AgentToolCallTrace[];
   pendingConfirmation: AgentPendingConfirmation | null;
   injectionDetected: boolean;

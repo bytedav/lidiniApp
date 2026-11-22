@@ -265,7 +265,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
           code: turn.aiError,
           error:
             turn.aiError === 'AI_NOT_CONFIGURED'
-              ? 'La IA no está configurada en el servidor (falta AI_API_KEY o GEMINI_API_KEY). Configúrala para probar respuestas reales.'
+              ? 'La IA no está configurada en el servidor (falta AI_API_KEY / AI_MODEL). Configúrala para probar respuestas reales.'
               : 'El proveedor de IA no pudo generar una respuesta en este momento. Intenta nuevamente.',
         });
       }
@@ -366,7 +366,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
           success: false,
           code: 'AI_NOT_CONFIGURED',
           error:
-            'La IA no está configurada en el servidor (falta AI_API_KEY o GEMINI_API_KEY) para usar el Copiloto.',
+            'La IA no está configurada en el servidor (falta AI_API_KEY / AI_MODEL) para usar el Copiloto.',
         });
       }
 
@@ -722,7 +722,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
           code: result.aiError,
           error:
             result.aiError === 'AI_NOT_CONFIGURED'
-              ? 'La IA no está configurada en el servidor (falta AI_API_KEY o GEMINI_API_KEY). Configúrala para generar recordatorios con IA.'
+              ? 'La IA no está configurada en el servidor (falta AI_API_KEY / AI_MODEL). Configúrala para generar recordatorios con IA.'
               : 'El proveedor de IA no pudo generar el recordatorio en este momento. Intenta nuevamente.',
         });
       }

@@ -12,7 +12,7 @@ import {
   consumeOutgoingEcho,
   isBotSentMessageId,
 } from '../../chatbot/evolutionClient';
-import { transcribeChatbotAudio } from '../../chatbot/geminiMedia';
+import { transcribeChatbotAudio } from '../../chatbot/aiProvider';
 import type { ChatbotMediaType } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import { redactStorageKeyForLog } from '../../privateMediaCrypto';
@@ -22,6 +22,8 @@ import {
   findMessageByExternalId,
   findStoreIdByEvolutionInstanceInRepo,
   formatChatbotMessagePreview,
+  getAgentConfigForStore,
+  getEffectivePublishedAgentSnapshot,
   getOrCreateChatbotConfig,
   getOrCreateConversation,
   updateChatbotConfig,
@@ -1102,7 +1104,23 @@ export function createEvolutionWebhookHandler(
 
           const transcribePromise =
             opts?.shouldTranscribeAudio && buffer && mediaType === 'audio'
-              ? transcribeChatbotAudio(buffer, effectiveMime).catch(() => null)
+              ? (async () => {
+                  const agentBundle = await getAgentConfigForStore(
+                    prisma,
+                    store.id,
+                    store.businessName || 'Tu Tienda'
+                  ).catch(() => null);
+                  const snapshot = getEffectivePublishedAgentSnapshot(
+                    agentBundle,
+                    store.businessName || 'Tu Tienda',
+                    'publicado'
+                  );
+                  const mediaCfg = snapshot.messages?.mediaInstructions;
+                  return transcribeChatbotAudio(buffer!, effectiveMime, {
+                    instruction: mediaCfg?.audioInstruction,
+                    silenceToken: mediaCfg?.audioSilenceToken,
+                  });
+                })().catch(() => null)
               : Promise.resolve<string | null>(null);
 
           const [storedMediaUrl, audioTranscript] = await Promise.all([

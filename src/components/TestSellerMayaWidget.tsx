@@ -417,7 +417,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
           role: 'assistant',
           text:
             apiRes.error === 'AI_NOT_CONFIGURED'
-              ? 'La IA no está configurada en el servidor (falta AI_API_KEY o GEMINI_API_KEY). Configúrala para conversar con Maya.'
+              ? 'La IA no está configurada en el servidor (falta AI_API_KEY / AI_MODEL). Configúrala para conversar con Maya.'
               : apiRes.error || 'No se pudo obtener respuesta de Maya IA.',
           time: nowHHMM(),
           isError: true,

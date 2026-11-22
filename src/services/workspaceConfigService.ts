@@ -40,6 +40,23 @@ export interface OfflineDayRule {
   to: string;
 }
 
+export interface SellerMediaInstructionsConfig {
+  imageAndVideoInstruction: string;
+  stickerInstruction: string;
+  audioInstruction: string;
+  audioSilenceToken: string;
+}
+
+export const DEFAULT_MEDIA_INSTRUCTIONS: SellerMediaInstructionsConfig = {
+  imageAndVideoInstruction:
+    'Describe de forma breve y objetiva lo que aparece en este archivo enviado por el cliente: si muestra un producto (nombre, variante o texto visible), un comprobante o captura de pago (monto, referencia o estado si es legible), o contenido casual sin relación con la compra.',
+  stickerInstruction:
+    'Describe en una frase corta qué expresa este sticker (reacción, saludo o texto visible si contiene).',
+  audioInstruction:
+    'Transcribe exactamente el contenido hablado de este audio en el mismo idioma en que habla la persona, sin comillas ni comentarios adicionales. Si solo hay silencio o ruido ininteligible, responde exactamente [SILENCIO].',
+  audioSilenceToken: '[SILENCIO]',
+};
+
 export interface SellerMessagesConfig {
   handoffSituations: string[];
   pauseOnTransfer: boolean;
@@ -50,6 +67,7 @@ export interface SellerMessagesConfig {
   offlineMessage: string;
   antiSpamEnabled: boolean;
   groupingDelaySeconds: number;
+  mediaInstructions?: SellerMediaInstructionsConfig;
   lastPublishedAt?: string;
 }
 
@@ -790,6 +808,7 @@ export function buildDefaultWorkspaceConfig(
         '¡Hola! Gracias por escribirnos. En este momento estamos fuera de nuestro horario de atención, pero apenas abramos te responderemos.',
       antiSpamEnabled: true,
       groupingDelaySeconds: 1.8,
+      mediaInstructions: { ...DEFAULT_MEDIA_INSTRUCTIONS },
       lastPublishedAt: undefined,
     },
     flows: {
@@ -1445,6 +1464,7 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
       antiSpamEnabled: ws.messages.antiSpamEnabled,
       groupingDelaySeconds: ws.messages.groupingDelaySeconds,
       maxMessagesBeforeGrouping: 5,
+      mediaInstructions: ws.messages.mediaInstructions || { ...DEFAULT_MEDIA_INSTRUCTIONS },
       lastPublishedAt: ws.messages.lastPublishedAt,
     },
     flows: {
@@ -1684,6 +1704,31 @@ function mapBackendMessagesToWorkspace(
       typeof bMsg.groupingDelaySeconds === 'number'
         ? bMsg.groupingDelaySeconds
         : fallback.groupingDelaySeconds,
+    mediaInstructions:
+      bMsg.mediaInstructions && typeof bMsg.mediaInstructions === 'object'
+        ? {
+            imageAndVideoInstruction:
+              typeof bMsg.mediaInstructions.imageAndVideoInstruction === 'string' &&
+              bMsg.mediaInstructions.imageAndVideoInstruction.trim()
+                ? bMsg.mediaInstructions.imageAndVideoInstruction
+                : DEFAULT_MEDIA_INSTRUCTIONS.imageAndVideoInstruction,
+            stickerInstruction:
+              typeof bMsg.mediaInstructions.stickerInstruction === 'string' &&
+              bMsg.mediaInstructions.stickerInstruction.trim()
+                ? bMsg.mediaInstructions.stickerInstruction
+                : DEFAULT_MEDIA_INSTRUCTIONS.stickerInstruction,
+            audioInstruction:
+              typeof bMsg.mediaInstructions.audioInstruction === 'string' &&
+              bMsg.mediaInstructions.audioInstruction.trim()
+                ? bMsg.mediaInstructions.audioInstruction
+                : DEFAULT_MEDIA_INSTRUCTIONS.audioInstruction,
+            audioSilenceToken:
+              typeof bMsg.mediaInstructions.audioSilenceToken === 'string' &&
+              bMsg.mediaInstructions.audioSilenceToken.trim()
+                ? bMsg.mediaInstructions.audioSilenceToken
+                : DEFAULT_MEDIA_INSTRUCTIONS.audioSilenceToken,
+          }
+        : fallback.mediaInstructions || { ...DEFAULT_MEDIA_INSTRUCTIONS },
     lastPublishedAt: bMsg.lastPublishedAt || fallback.lastPublishedAt,
   };
 }

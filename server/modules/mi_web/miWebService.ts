@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
-import { GoogleGenAI, Type } from '@google/genai';
+import { getAiProvider, getAiRequestOptions } from '../../chatbot/aiProvider';
+import { extractFirstJsonObject } from '../../chatbot/aiEngine';
 import {
   fetchMiWebLiveContextSnapshot,
   findCategoriesOrderedByStoreId,
@@ -370,16 +371,12 @@ export async function generateMiWebAiFill(
   | { ok: true; generated: any }
   | { ok: false; statusCode: number; error: string }
 > {
-  const apiKey =
-    (process.env.GEMINI_API_KEY || '').trim() ||
-    ((process.env.AI_PROVIDER || '').trim().toLowerCase() === 'gemini'
-      ? (process.env.AI_API_KEY || '').trim()
-      : '');
-  if (!apiKey) {
+  const provider = getAiProvider();
+  if (!provider) {
     return {
       ok: false,
       statusCode: 503,
-      error: 'La clave GEMINI_API_KEY no está configurada en el servidor.',
+      error: 'La IA no está configurada en el servidor (falta AI_API_KEY / AI_MODEL).',
     };
   }
 
@@ -405,87 +402,91 @@ export async function generateMiWebAiFill(
     .map((p: any) => `${p.name} (${p.categoryName || 'General'})`)
     .join(', ');
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
+  const miWebSchema = {
+    type: 'object',
+    properties: {
+      announcementText: {
+        type: 'string',
+        description: 'Texto corto (máx 65 caracteres) para la barra superior de avisos.',
+      },
+      coverTitle: {
+        type: 'string',
+        description: 'Título principal de portada (máx 45 caracteres).',
+      },
+      coverSubtitle: {
+        type: 'string',
+        description: 'Subtítulo persuasivo de portada (máx 110 caracteres).',
+      },
+      coverCtaText: {
+        type: 'string',
+        description: 'Texto corto de botón CTA (máx 24 caracteres).',
+      },
+      catalogTitle: {
+        type: 'string',
+        description: 'Título para la sección de catálogo (máx 32 caracteres).',
+      },
+      promises: {
+        type: 'array',
+        description: 'Exactamente 3 promesas de valor de compra para el cliente.',
+        items: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            description: { type: 'string' },
+            icon: {
+              type: 'string',
+              description: 'Uno de: shipping, whatsapp, shield, sparkles',
+            },
+          },
+          required: ['title', 'description', 'icon'],
+        },
       },
     },
-  });
+    required: [
+      'announcementText',
+      'coverTitle',
+      'coverSubtitle',
+      'coverCtaText',
+      'catalogTitle',
+      'promises',
+    ],
+  };
+
+  const systemPrompt =
+    'Eres copywriter especialista en ecommerce. Responde únicamente con un objeto JSON válido que cumpla el esquema solicitado.';
 
   const prompt = [
-    'Eres copywriter especialista en ecommerce latinoamericano.',
     `Negocio: "${fullStore?.businessName || store.businessName || store.username}"`,
     `Rubro: "${fullStore?.category || 'General'}"`,
     fullStore?.description ? `Descripción: "${fullStore.description}"` : '',
     fullStore?.targetAudience ? `Público objetivo: "${fullStore.targetAudience}"` : '',
     sampleProducts ? `Productos destacados: ${sampleProducts}` : '',
     '',
-    'Genera textos claros, atractivos, naturales y breves en español neutro/latinoamericano para las secciones de la tienda online (sin emojis excesivos y sin mencionar ninguna otra marca externa).',
+    'Genera textos claros, atractivos, naturales y breves en el idioma de la tienda para las secciones de la tienda online (sin emojis excesivos y sin mencionar ninguna marca externa).',
+    `Esquema JSON requerido: ${JSON.stringify(miWebSchema)}`,
   ]
     .filter(Boolean)
     .join('\n');
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-4-hydrogen',
-    contents: prompt,
-    config: {
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: Type.OBJECT,
-        properties: {
-          announcementText: {
-            type: Type.STRING,
-            description: 'Texto corto (máx 65 caracteres) para la barra superior de avisos.',
-          },
-          coverTitle: {
-            type: Type.STRING,
-            description: 'Título principal de portada (máx 45 caracteres).',
-          },
-          coverSubtitle: {
-            type: Type.STRING,
-            description: 'Subtítulo persuasivo de portada (máx 110 caracteres).',
-          },
-          coverCtaText: {
-            type: Type.STRING,
-            description: 'Texto corto de botón CTA (máx 24 caracteres).',
-          },
-          catalogTitle: {
-            type: Type.STRING,
-            description: 'Título para la sección de catálogo (máx 32 caracteres).',
-          },
-          promises: {
-            type: Type.ARRAY,
-            description: 'Exactamente 3 promesas de valor de compra para el cliente.',
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                title: { type: Type.STRING },
-                description: { type: Type.STRING },
-                icon: { type: Type.STRING, description: 'Uno de: shipping, whatsapp, shield, sparkles' },
-              },
-              required: ['title', 'description', 'icon'],
-            },
-          },
-        },
-        required: [
-          'announcementText',
-          'coverTitle',
-          'coverSubtitle',
-          'coverCtaText',
-          'catalogTitle',
-          'promises',
-        ],
+  const rawText = (
+    await provider.completeJson(
+      {
+        system: systemPrompt,
+        user: prompt,
+        jsonSchema: miWebSchema,
       },
-    },
-  });
+      getAiRequestOptions()
+    )
+  ).trim();
 
-  const rawText = (response.text || '').trim();
   if (!rawText) {
-    return { ok: false, statusCode: 502, error: 'Gemini no devolvió contenido.' };
+    return {
+      ok: false,
+      statusCode: 502,
+      error: 'El proveedor de IA no devolvió contenido.',
+    };
   }
-  const generated = JSON.parse(rawText);
+  const generated = extractFirstJsonObject(rawText) ?? JSON.parse(rawText);
   return { ok: true, generated };
 }
 

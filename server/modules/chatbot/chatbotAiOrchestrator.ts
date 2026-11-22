@@ -24,9 +24,8 @@ import {
   type OutboundMediaItem,
   type OutboundTurnMessage,
 } from '../../chatbot/aiEngine';
-import {
-  analyzeChatbotVisualMedia,
-} from '../../chatbot/geminiMedia';
+import { describeChatbotMedia } from '../../chatbot/aiProvider';
+import { DEFAULT_MEDIA_INSTRUCTIONS } from '../../chatbot/agentConfigTypes';
 import type {
   ChatbotConversationRecord,
   ChatbotMediaType,
@@ -1580,7 +1579,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     botReplyText?: string;
     createdOrderId?: string;
   }> {
-    const [ingested] = await Promise.all([
+    const [ingested, agentBundle] = await Promise.all([
       ingestIncomingCustomerMessage(params),
       getAgentConfigForStore(
         prisma,
@@ -1609,13 +1608,27 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           params.mediaType === 'sticker' ||
           params.mediaType === 'video'
         ) {
+          const agentSnap = getEffectivePublishedAgentSnapshot(
+            agentBundle,
+            params.fullStore?.businessName || 'Tu Tienda',
+            params.isSimulated ? 'borrador' : 'publicado'
+          );
+          const mediaCfg = agentSnap.messages?.mediaInstructions || DEFAULT_MEDIA_INSTRUCTIONS;
+          const baseInstruction =
+            params.mediaType === 'sticker'
+              ? mediaCfg.stickerInstruction
+              : mediaCfg.imageAndVideoInstruction;
+          const fullInstruction = aiInputText
+            ? `${baseInstruction}\nTexto incluido por el cliente: "${aiInputText}"`
+            : baseInstruction;
+
           let visualSummary: string | null = null;
           if (params.mediaBuffer && params.mediaBuffer.length > 0) {
-            visualSummary = await analyzeChatbotVisualMedia({
+            visualSummary = await describeChatbotMedia({
               buffer: params.mediaBuffer,
               mimeType: params.mediaMimeType,
               kind: params.mediaType,
-              caption: aiInputText || undefined,
+              instruction: fullInstruction,
             });
           }
           const prefix =

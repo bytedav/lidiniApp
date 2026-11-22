@@ -32,6 +32,23 @@ export interface OfflineDaySchedule {
   end: string;
 }
 
+export interface SellerMediaInstructionsConfig {
+  imageAndVideoInstruction: string;
+  stickerInstruction: string;
+  audioInstruction: string;
+  audioSilenceToken: string;
+}
+
+export const DEFAULT_MEDIA_INSTRUCTIONS: SellerMediaInstructionsConfig = {
+  imageAndVideoInstruction:
+    'Describe de forma breve y objetiva lo que aparece en este archivo enviado por el cliente: si muestra un producto (nombre, variante o texto visible), un comprobante o captura de pago (monto, referencia o estado si es legible), o contenido casual sin relación con la compra.',
+  stickerInstruction:
+    'Describe en una frase corta qué expresa este sticker (reacción, saludo o texto visible si contiene).',
+  audioInstruction:
+    'Transcribe exactamente el contenido hablado de este audio en el mismo idioma en que habla la persona, sin comillas ni comentarios adicionales. Si solo hay silencio o ruido ininteligible, responde exactamente [SILENCIO].',
+  audioSilenceToken: '[SILENCIO]',
+};
+
 export interface SellerMessagesConfig {
   handoffSituations: string;
   handoffSituationsList?: string[];
@@ -44,6 +61,7 @@ export interface SellerMessagesConfig {
   antiSpamEnabled: boolean;
   groupingDelaySeconds: number;
   maxMessagesBeforeGrouping: number;
+  mediaInstructions?: SellerMediaInstructionsConfig;
   lastPublishedAt?: string;
 }
 
@@ -525,6 +543,7 @@ export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentCo
     antiSpamEnabled: true,
     groupingDelaySeconds: 1.8,
     maxMessagesBeforeGrouping: 5,
+    mediaInstructions: { ...DEFAULT_MEDIA_INSTRUCTIONS },
   };
 
   const flows: SellerFlowsConfig = {
@@ -597,6 +616,37 @@ export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentCo
   };
 }
 
+function sanitizeMediaInstructions(raw: unknown): SellerMediaInstructionsConfig {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const cleanText = (val: unknown, fallback: string, maxLen: number): string => {
+    if (typeof val !== 'string') return fallback;
+    const trimmed = val.trim().slice(0, maxLen);
+    return trimmed || fallback;
+  };
+  return {
+    imageAndVideoInstruction: cleanText(
+      obj.imageAndVideoInstruction,
+      DEFAULT_MEDIA_INSTRUCTIONS.imageAndVideoInstruction,
+      1500
+    ),
+    stickerInstruction: cleanText(
+      obj.stickerInstruction,
+      DEFAULT_MEDIA_INSTRUCTIONS.stickerInstruction,
+      600
+    ),
+    audioInstruction: cleanText(
+      obj.audioInstruction,
+      DEFAULT_MEDIA_INSTRUCTIONS.audioInstruction,
+      1000
+    ),
+    audioSilenceToken: cleanText(
+      obj.audioSilenceToken,
+      DEFAULT_MEDIA_INSTRUCTIONS.audioSilenceToken,
+      64
+    ),
+  };
+}
+
 export function sanitizeAgentConfigBundle(
   raw: unknown,
   storeName = 'Tu Tienda'
@@ -644,6 +694,7 @@ export function sanitizeAgentConfigBundle(
       typeof obj.messages?.maxMessagesBeforeGrouping === 'number'
         ? Math.min(20, Math.max(1, Math.round(obj.messages.maxMessagesBeforeGrouping)))
         : def.messages.maxMessagesBeforeGrouping,
+    mediaInstructions: sanitizeMediaInstructions(obj.messages?.mediaInstructions),
   };
 
   const rawMode =
@@ -941,6 +992,7 @@ export function sanitizeAgentConfigBundle(
           Array.isArray(ps.messages?.offlineSchedule) && ps.messages.offlineSchedule.length > 0
             ? ps.messages.offlineSchedule
             : def.messages.offlineSchedule,
+        mediaInstructions: sanitizeMediaInstructions(ps.messages?.mediaInstructions),
       },
       flows: {
         canvasMode:

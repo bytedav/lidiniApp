@@ -185,7 +185,7 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
     }
   });
 
-  // Mi web: Rellenar secciones con Gemini AI (server-side @google/genai)
+  // Mi web: Rellenar secciones con el proveedor de IA configurado (server-side)
   router.post('/api/mi-web/ai-fill', async (req: Request, res: Response) => {
     try {
       const parsed = miWebAiFillRequestSchema.safeParse(req.body || {});

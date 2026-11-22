@@ -29,15 +29,28 @@ WEBHOOK_BASE_URL="https://admin.tu-dominio.com"
 
 ### Configuración del proveedor de IA del Chatbot (opcional)
 
-El intérprete NLU del chatbot es independiente del proveedor. Si no configuras `AI_API_KEY` o `AI_MODEL`, el bot funciona en modo determinístico sin usar llamadas externas.
+El intérprete NLU, el copiloto, el relleno de Mi Web y el análisis multimedia (imágenes, stickers, videos y notas de voz) son independientes del proveedor. Si no configuras `AI_PROVIDER`, `AI_API_KEY` y `AI_MODEL`, el bot funciona en modo determinístico sin usar llamadas externas.
 
 Variables disponibles:
 - `AI_PROVIDER`: `openai-compatible`, `anthropic` o `gemini`.
-- `AI_API_KEY`: clave secreta del proveedor elegido.
+- `AI_API_KEY`: clave secreta del proveedor elegido (si `AI_PROVIDER=gemini`, también acepta `GEMINI_API_KEY` o `GOOGLE_API_KEY` como compatibilidad opcional).
 - `AI_MODEL`: identificador exacto del modelo publicado en la documentación oficial de tu proveedor.
 - `AI_BASE_URL` *(opcional)*: URL base personalizada (útil para endpoints compatibles con OpenAI; por defecto usa `https://api.openai.com/v1`, `https://api.anthropic.com` o `https://generativelanguage.googleapis.com`).
-- `AI_TIMEOUT_MS` *(opcional, por defecto `15000`)*: timeout HTTP en milisegundos.
+- `AI_TIMEOUT_MS` *(opcional, por defecto `25000`)*: timeout HTTP en milisegundos.
 - `AI_TEMPERATURE` *(opcional, por defecto `0`)*: temperatura del modelo.
+- `AI_MAX_RETRIES` *(opcional, por defecto `2`)*: reintentos ante fallos transitorios.
+
+Variables opcionales para multimedia (visión y audio):
+- `AI_MEDIA_MODEL` *(opcional)*: modelo específico para describir imágenes, stickers o videos; si se omite, usa `AI_MODEL`. También admite `AI_MEDIA_PROVIDER`, `AI_MEDIA_API_KEY` y `AI_MEDIA_BASE_URL`.
+- `AI_AUDIO_MODEL` *(opcional)*: modelo específico para transcribir audios de WhatsApp (por ejemplo, un modelo de transcripción en `/audio/transcriptions` o un modelo multimodal con `input_audio`); si se omite, usa `AI_MODEL`. También admite `AI_AUDIO_PROVIDER`, `AI_AUDIO_API_KEY` y `AI_AUDIO_BASE_URL`.
+- `AI_FALLBACK_PROVIDER`, `AI_FALLBACK_API_KEY`, `AI_FALLBACK_MODEL`, `AI_FALLBACK_BASE_URL` *(opcionales)*: proveedor de respaldo ante errores o modalidades no soportadas.
+
+Soporte multimedia por proveedor (límite máximo de 15 MB por archivo; si una modalidad no está soportada o falla, degrada de forma segura sin interrumpir el flujo):
+- `openai-compatible`: imágenes/stickers vía `image_url` en base64; audios vía `/audio/transcriptions` o `chat/completions` (`input_audio`) según el `AI_BASE_URL` y modelo.
+- `anthropic`: imágenes/stickers vía bloques `image` en base64; audio no soportado (degrada a mensaje ilegible sin error).
+- `gemini`: imágenes, stickers, videos y audio vía `inlineData` usando `AI_MODEL` / `AI_MEDIA_MODEL` / `AI_AUDIO_MODEL`.
+
+Las instrucciones de análisis para imágenes, stickers, audios y el token de silencio son configurables por tienda desde la configuración del Agente AI (`mediaInstructions`).
 
 Ejemplos por proveedor (reemplaza `<modelo-oficial>` por un ID de modelo vigente de la documentación oficial del proveedor):
 
@@ -47,6 +60,8 @@ AI_PROVIDER="openai-compatible"
 AI_BASE_URL="https://api.openai.com/v1"
 AI_API_KEY="sk-..."
 AI_MODEL="<modelo-oficial>"
+# Opcional si usas un modelo distinto para transcribir audios:
+AI_AUDIO_MODEL="<modelo-audio-oficial>"
 
 # 2) Anthropic Messages API
 AI_PROVIDER="anthropic"

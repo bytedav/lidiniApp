@@ -171,11 +171,15 @@ function createStatefulAgentMockPrisma() {
 async function runEval() {
   const prevGeminiKey = process.env.GEMINI_API_KEY;
   const prevGoogleKey = process.env.GOOGLE_API_KEY;
+  const prevAiProvider = process.env.AI_PROVIDER;
   const prevAiKey = process.env.AI_API_KEY;
+  const prevAiModel = process.env.AI_MODEL;
   const originalFetch = globalThis.fetch;
   delete process.env.GEMINI_API_KEY;
   delete process.env.GOOGLE_API_KEY;
+  delete process.env.AI_PROVIDER;
   delete process.env.AI_API_KEY;
+  delete process.env.AI_MODEL;
 
   try {
     registerAllPlatformModules();
@@ -248,23 +252,27 @@ async function runEval() {
     assert.equal(noKeyTurn.providerUsed, 'none');
     assert.equal(noKeyTurn.error, 'AI_NOT_CONFIGURED');
 
-    // Eval 5: Flujo obligatorio de 2 pasos con Gemini Function Calling (Preview -> Confirmación -> AiActionLog -> Rollback)
-    process.env.GEMINI_API_KEY = 'eval-mock-gemini-key';
-    let geminiCallCount = 0;
+    // Eval 5: Flujo obligatorio de 2 pasos con Function Calling (Preview -> Confirmación -> AiActionLog -> Rollback)
+    process.env.AI_PROVIDER = 'openai-compatible';
+    process.env.AI_API_KEY = 'eval-mock-ai-key';
+    process.env.AI_MODEL = 'eval-mock-model';
+    let aiCallCount = 0;
     globalThis.fetch = (async () => {
-      geminiCallCount++;
-      if (geminiCallCount === 1) {
+      aiCallCount++;
+      if (aiCallCount === 1) {
         return new Response(
           JSON.stringify({
-            candidates: [
+            choices: [
               {
-                content: {
-                  role: 'model',
-                  parts: [
+                message: {
+                  role: 'assistant',
+                  tool_calls: [
                     {
-                      functionCall: {
+                      id: 'call_1',
+                      type: 'function',
+                      function: {
                         name: 'catalog_update_prices_percent',
-                        args: { percentDelta: 10 },
+                        arguments: JSON.stringify({ percentDelta: 10 }),
                       },
                     },
                   ],
@@ -277,15 +285,11 @@ async function runEval() {
       }
       return new Response(
         JSON.stringify({
-          candidates: [
+          choices: [
             {
-              content: {
-                role: 'model',
-                parts: [
-                  {
-                    text: 'Vista previa lista: ¿confirmas subir los precios en 10%?',
-                  },
-                ],
+              message: {
+                role: 'assistant',
+                content: 'Vista previa lista: ¿confirmas subir los precios en 10%?',
               },
             },
           ],
@@ -305,7 +309,7 @@ async function runEval() {
       message: 'Sube los precios 10%',
     });
     assert.equal(previewTurn.ok, true);
-    assert.equal(previewTurn.providerUsed, 'gemini');
+    assert.equal(previewTurn.providerUsed, 'openai-compatible');
     assert.ok(previewTurn.pendingConfirmation, 'Debe detenerse generando confirmationId previo');
     assert.equal(previewTurn.pendingConfirmation.toolName, 'catalog_update_prices_percent');
     assert.equal(previewTurn.pendingConfirmation.reversible, true);
@@ -386,8 +390,12 @@ async function runEval() {
     else delete process.env.GEMINI_API_KEY;
     if (prevGoogleKey !== undefined) process.env.GOOGLE_API_KEY = prevGoogleKey;
     else delete process.env.GOOGLE_API_KEY;
+    if (prevAiProvider !== undefined) process.env.AI_PROVIDER = prevAiProvider;
+    else delete process.env.AI_PROVIDER;
     if (prevAiKey !== undefined) process.env.AI_API_KEY = prevAiKey;
     else delete process.env.AI_API_KEY;
+    if (prevAiModel !== undefined) process.env.AI_MODEL = prevAiModel;
+    else delete process.env.AI_MODEL;
   }
 }
 

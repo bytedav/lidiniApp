@@ -20,6 +20,7 @@ import {
   DEFAULT_FLOW_EDGES,
   DEFAULT_FLOW_NODES,
   DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
+  DEFAULT_MEDIA_INSTRUCTIONS,
   FlowCanvasMode,
   FlowEdgeItem,
   FlowNodeItem,
@@ -983,6 +984,115 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               />
             </div>
           )}
+        </div>
+      </section>
+
+      {/* Instrucciones de análisis multimedia y audio por tienda */}
+      <section className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[15.5px] font-bold text-slate-900">
+              Análisis de audios, imágenes y stickers
+            </h2>
+            <p className="text-[12.5px] text-slate-500">
+              Personaliza qué debe identificar el agente cuando un cliente envía notas de voz, fotos, comprobantes o stickers.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => patchConfig({ mediaInstructions: { ...DEFAULT_MEDIA_INSTRUCTIONS } })}
+            className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+          >
+            Restaurar predeterminadas
+          </button>
+        </div>
+        <div className="p-5 space-y-4">
+          <div>
+            <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+              Instrucción para imágenes y videos
+            </label>
+            <textarea
+              rows={3}
+              value={
+                config.mediaInstructions?.imageAndVideoInstruction ??
+                DEFAULT_MEDIA_INSTRUCTIONS.imageAndVideoInstruction
+              }
+              onChange={(e) =>
+                patchConfig({
+                  mediaInstructions: {
+                    ...(config.mediaInstructions || DEFAULT_MEDIA_INSTRUCTIONS),
+                    imageAndVideoInstruction: e.target.value,
+                  },
+                })
+              }
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] resize-y"
+            />
+          </div>
+          <div>
+            <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+              Instrucción para stickers
+            </label>
+            <textarea
+              rows={2}
+              value={
+                config.mediaInstructions?.stickerInstruction ??
+                DEFAULT_MEDIA_INSTRUCTIONS.stickerInstruction
+              }
+              onChange={(e) =>
+                patchConfig({
+                  mediaInstructions: {
+                    ...(config.mediaInstructions || DEFAULT_MEDIA_INSTRUCTIONS),
+                    stickerInstruction: e.target.value,
+                  },
+                })
+              }
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] resize-y"
+            />
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="md:col-span-2">
+              <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+                Instrucción de transcripción de audio
+              </label>
+              <textarea
+                rows={2}
+                value={
+                  config.mediaInstructions?.audioInstruction ??
+                  DEFAULT_MEDIA_INSTRUCTIONS.audioInstruction
+                }
+                onChange={(e) =>
+                  patchConfig({
+                    mediaInstructions: {
+                      ...(config.mediaInstructions || DEFAULT_MEDIA_INSTRUCTIONS),
+                      audioInstruction: e.target.value,
+                    },
+                  })
+                }
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] resize-y"
+              />
+            </div>
+            <div>
+              <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+                Token de silencio
+              </label>
+              <input
+                type="text"
+                value={
+                  config.mediaInstructions?.audioSilenceToken ??
+                  DEFAULT_MEDIA_INSTRUCTIONS.audioSilenceToken
+                }
+                onChange={(e) =>
+                  patchConfig({
+                    mediaInstructions: {
+                      ...(config.mediaInstructions || DEFAULT_MEDIA_INSTRUCTIONS),
+                      audioSilenceToken: e.target.value,
+                    },
+                  })
+                }
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43]"
+              />
+            </div>
+          </div>
         </div>
       </section>
 
