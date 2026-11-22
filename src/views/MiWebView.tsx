@@ -745,6 +745,39 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     // -----------------------------------------------------------------------
     // 1. DISEÑO DRILL-INS
     // -----------------------------------------------------------------------
+    if (drill === 'diseno-color') {
+      return (
+        <div>
+          {renderBackHeader('Color principal')}
+          <div className="p-5">
+            <label className="block font-bold text-[13px] text-slate-900 mb-3">
+              Color principal <span className="text-emerald-600 font-bold">*</span>
+            </label>
+            <div className="flex items-center gap-2.5 flex-wrap">
+              {colorPalette.map((col) => {
+                const isSelected =
+                  (draft.design.primaryColor || '').toLowerCase() === col.hex.toLowerCase();
+                return (
+                  <button
+                    key={col.hex}
+                    type="button"
+                    onClick={() => applyBrandColorHex(col.hex, col.name)}
+                    style={{ backgroundColor: col.hex }}
+                    className={`w-9 h-9 rounded-full transition-all cursor-pointer relative ${
+                      isSelected
+                        ? 'ring-4 ring-[#06b6d4]/40 scale-105 border-2 border-white shadow-sm'
+                        : 'hover:scale-105 border border-black/10'
+                    }`}
+                    title={col.name}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     if (drill === 'diseno-estilo') {
       return (
         <div>
@@ -1530,39 +1563,17 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     // ROOT TAB 1: DISEÑO
     // -----------------------------------------------------------------------
     if (tab === 'diseno') {
+      const currentColorLabel =
+        colorPalette.find(
+          (c) => c.hex.toLowerCase() === (draft.design.primaryColor || '').toLowerCase()
+        )?.name ||
+        draft.design.primaryColor ||
+        '#164e43';
+
       return (
         <div>
           <div className="px-5 pt-5 pb-3 border-b border-slate-100">
             <h2 className="text-[18px] font-bold text-slate-900 tracking-tight">Diseño</h2>
-          </div>
-
-          <div className="p-5 border-b border-slate-100">
-            {/* Color principal swatches */}
-            <div>
-              <label className="block font-bold text-[13px] text-slate-900 mb-2.5">
-                Color principal <span className="text-emerald-600 font-bold">*</span>
-              </label>
-              <div className="flex items-center gap-2 flex-wrap">
-                {colorPalette.map((col) => {
-                  const isSelected =
-                    (draft.design.primaryColor || '').toLowerCase() === col.hex.toLowerCase();
-                  return (
-                    <button
-                      key={col.hex}
-                      type="button"
-                      onClick={() => applyBrandColorHex(col.hex, col.name)}
-                      style={{ backgroundColor: col.hex }}
-                      className={`w-8 h-8 rounded-xl transition-all cursor-pointer relative ${
-                        isSelected
-                          ? 'ring-4 ring-[#06b6d4]/40 scale-105 border-2 border-white shadow-sm'
-                          : 'hover:scale-105 border border-black/10'
-                      }`}
-                      title={col.name}
-                    />
-                  );
-                })}
-              </div>
-            </div>
           </div>
 
           <div className="divide-y divide-slate-100">
@@ -1576,6 +1587,24 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 <p className="text-[13px] text-slate-500 mt-0.5">
                   {currentGroupingMode === 'colapsada' ? 'Colapsada' : 'Fluida'} ·{' '}
                   {currentLayoutBlock === 'vertical' ? 'Vertical' : 'Horizontal'}
+                </p>
+              </div>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDrill('diseno-color')}
+              className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+            >
+              <div>
+                <p className="text-[15px] font-semibold text-slate-900">Color principal</p>
+                <p className="text-[13px] text-slate-500 mt-0.5 flex items-center gap-1.5">
+                  <span
+                    className="inline-block w-2.5 h-2.5 rounded-full border border-black/10 shrink-0"
+                    style={{ backgroundColor: draft.design.primaryColor || '#164e43' }}
+                  />
+                  <span>{currentColorLabel}</span>
                 </p>
               </div>
               <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
