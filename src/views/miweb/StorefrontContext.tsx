@@ -10,11 +10,7 @@ import {
   StoreCategoryItem,
   StoreSettings,
 } from '../../types';
-import {
-  DEFAULT_STOREFRONT_FIELDS,
-  getBorderRadiusClasses,
-  getFontFamilyCss,
-} from './miWebUtils';
+import { DEFAULT_STOREFRONT_FIELDS } from './miWebUtils';
 import { computePromotionDiscount } from '../orders/orderHelpers';
 import {
   IoAddOutline,
@@ -69,7 +65,12 @@ export interface StorefrontContextValue {
   isVerticalBlock: boolean;
   effectiveDark: boolean;
   primaryColor: string;
-  radius: ReturnType<typeof getBorderRadiusClasses>;
+  radius: {
+    card: string;
+    button: string;
+    input: string;
+    pill: string;
+  };
   titleFontCss: string;
   bodyFontCss: string;
   pageBg: string;
@@ -188,9 +189,14 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
   }, [config.design.colorMode, buyerColorOverride]);
 
   const primaryColor = config.design.primaryColor || '#164e43';
-  const radius = getBorderRadiusClasses(config.design.borders);
-  const titleFontCss = getFontFamilyCss(config.design.titleFont);
-  const bodyFontCss = getFontFamilyCss(config.design.bodyFont);
+  const radius = {
+    card: 'rounded-xl',
+    button: 'rounded-lg',
+    input: 'rounded-lg',
+    pill: 'rounded-md',
+  };
+  const titleFontCss = "'Plus Jakarta Sans', 'Inter', system-ui, sans-serif";
+  const bodyFontCss = "'Inter', system-ui, sans-serif";
   const currencySymbol = CURRENCY_SYMBOL_BY_COUNTRY[settings.country || 'Perú'] || 'S/';
 
   const formatPrice = (val: number) => {
@@ -533,7 +539,7 @@ export const StorefrontProvider: React.FC<StorefrontProviderProps> = ({
   };
 
   const pageBg = effectiveDark ? 'bg-[#0b1210] text-slate-100' : 'bg-[#f8fafc] text-slate-900';
-  const surfaceTint = effectiveDark ? '#0b1210' : (config.design.surfaceTint || '#f8fafc');
+  const surfaceTint = effectiveDark ? '#0b1210' : '#f8fafc';
   const surfaceBg = effectiveDark
     ? 'bg-[#121d19] border-emerald-900/50 text-slate-100'
     : 'bg-white border-slate-200/90 text-slate-900';

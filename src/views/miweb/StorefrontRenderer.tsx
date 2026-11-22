@@ -3,7 +3,6 @@ import {
   MiWebBlock,
   MiWebConfig,
   MiWebLiveDbContext,
-  MiWebSectionKey,
   Product,
   StoreCategoryItem,
   StoreSettings,
@@ -19,9 +18,7 @@ interface StorefrontRendererProps {
   dbContext?: MiWebLiveDbContext | null;
   viewport?: 'mobile' | 'desktop';
   editMode?: boolean;
-  selectedSection?: MiWebSectionKey | null;
   selectedBlockId?: string | null;
-  onSelectSection?: (section: MiWebSectionKey) => void;
   onSelectBlock?: (block: MiWebBlock) => void;
 }
 

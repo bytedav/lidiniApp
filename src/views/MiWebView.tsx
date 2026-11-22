@@ -3,16 +3,10 @@ import {
   ConfiguracionSubTab,
   GroupingMode,
   LayoutBlock,
-  MiWebBorderStyle,
   MiWebConfig,
-  MiWebCoverMode,
-  MiWebFontPreset,
-  MiWebHowToBuyIcon,
-  MiWebHowToBuyStep,
   MiWebLiveDbContext,
   MiWebProductSort,
   MiWebStorefrontFields,
-  MiWebStorefrontStyle,
   MiWebTemplate,
   Product,
   StoreCategoryItem,
@@ -24,47 +18,31 @@ import {
   createDefaultBlocks,
   createDefaultMiWebConfig,
   DEFAULT_STOREFRONT_FIELDS,
-  MI_WEB_COLOR_PRESETS,
-  MI_WEB_FONT_OPTIONS,
 } from './miweb/miWebUtils';
+import { colorPalette } from '../mockData';
 import { TemplateDeckModal } from './miweb/TemplateDeckModal';
 import {
   fetchMiWebLiveContextApi,
   generateMiWebAiFillApi,
   publishMiWebApi,
-  saveMiWebCategoriesApi,
 } from '../services/miWebService';
 import { uploadImageToR2 } from '../services/r2Service';
 import { notifyAction } from '../components/ActionToast';
 import {
-  IoArrowDownCircleOutline,
-  IoArrowUpCircleOutline,
-  IoBagHandleOutline,
-  IoCarOutline,
   IoCheckmarkOutline,
   IoChevronBackOutline,
-  IoChevronDownOutline,
   IoChevronForwardOutline,
-  IoChevronUpOutline,
   IoCloseOutline,
-  IoCloudUploadOutline,
   IoColorPaletteOutline,
   IoCopyOutline,
-  IoEyeOffOutline,
-  IoEyeOutline,
   IoImageOutline,
-  IoLayersOutline,
-  IoLocationOutline,
   IoLockClosedOutline,
   IoLogoWhatsapp,
   IoOpenOutline,
   IoPhonePortraitOutline,
   IoRefreshOutline,
-  IoSearchOutline,
   IoSettingsOutline,
-  IoShieldCheckmarkOutline,
   IoSparklesOutline,
-  MenuChatWebIcon,
 } from '../components/Icons';
 
 import {
@@ -155,15 +133,6 @@ const PRODUCT_SORT_OPTIONS: Array<{ id: MiWebProductSort; label: string }> = [
   { id: 'nombre', label: 'Por nombre (A-Z)' },
 ];
 
-const HOW_TO_BUY_ICONS: Array<{ id: MiWebHowToBuyIcon; label: string }> = [
-  { id: 'search', label: 'Buscar' },
-  { id: 'bag', label: 'Bolsa' },
-  { id: 'chat', label: 'Chat' },
-  { id: 'truck', label: 'Envío' },
-  { id: 'card', label: 'Pago' },
-  { id: 'pin', label: 'Retiro' },
-];
-
 function formatTimeNow(): string {
   const now = new Date();
   const hh = String(now.getHours()).padStart(2, '0');
@@ -194,7 +163,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     settings.disabledReason || ''
   );
 
-  const buildInitialCategories = (): StoreCategoryItem[] => {
+  const resolvedCategoriesFull = useMemo<StoreCategoryItem[]>(() => {
     if (settings.categoriesFull && settings.categoriesFull.length > 0) {
       return settings.categoriesFull;
     }
@@ -205,10 +174,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       isVisible: true,
       imageUrl: null,
     }));
-  };
-
-  const [draftCategories, setDraftCategories] = useState<StoreCategoryItem[]>(buildInitialCategories);
-  const [categoriesDirty, setCategoriesDirty] = useState<boolean>(false);
+  }, [settings.categoriesFull, categories]);
 
   // Sync if active store changes
   const storeIdRef = useRef<string | undefined>(settings.id);
@@ -224,8 +190,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftTiktok(settings.tiktokUser || '');
       setDraftIsDisabled(Boolean(settings.isDisabled));
       setDraftDisabledReason(settings.disabledReason || '');
-      setDraftCategories(buildInitialCategories());
-      setCategoriesDirty(false);
       setChangeHistory([]);
     }
   }, [settings.id]);
@@ -243,7 +207,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const railForDrill = (d: InspectorDrill, fallback: RailTab): RailTab => {
     if (!d) return fallback;
     if (d.startsWith('diseno-')) return 'diseno';
-    if (d.startsWith('sec-')) return 'secciones';
     if (d.startsWith('aj-')) return 'ajustes';
     return fallback;
   };
@@ -264,30 +227,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   }, [controlledDrill]);
 
   // Sub-panel local editing states
-  const [showAllColors, setShowAllColors] = useState<boolean>(false);
-  const [customHexInput, setCustomHexInput] = useState<string>(draft.design.primaryColor || '#164e43');
-  const [fontTarget, setFontTarget] = useState<'title' | 'body'>('title');
   const [slugInput, setSlugInput] = useState<string>(settings.username || '');
   const [newChannelType, setNewChannelType] = useState<'instagram' | 'tiktok' | 'whatsapp'>('instagram');
   const [newChannelHandle, setNewChannelHandle] = useState<string>('');
-
-  // Section form buffers (Nosotros, Sé revendedor, Cómo comprar, Contacto)
-  const [aboutTextBuf, setAboutTextBuf] = useState<string>(draft.sections.about?.text || '');
-  const [resellerTitleBuf, setResellerTitleBuf] = useState<string>(draft.sections.reseller?.title || 'Sé revendedor');
-  const [resellerTextBuf, setResellerTextBuf] = useState<string>(draft.sections.reseller?.text || '');
-  const [howToTitleBuf, setHowToTitleBuf] = useState<string>(draft.sections.howToBuy?.title || 'Cómo comprar');
-  const [howToStepsBuf, setHowToStepsBuf] = useState<MiWebHowToBuyStep[]>(
-    draft.sections.howToBuy?.steps?.length
-      ? draft.sections.howToBuy.steps
-      : [{ id: `step-${Date.now()}`, icon: 'search', title: '', description: '' }]
-  );
-  const [contactAddressBuf, setContactAddressBuf] = useState<string>(draft.sections.contact?.address || '');
 
   // Change history for "Lo que cambió"
   const [changeHistory, setChangeHistory] = useState<ChangeLogEntry[]>([]);
 
   // Modals & advanced editor access
-  const [photoPickerTarget, setPhotoPickerTarget] = useState<'cover' | 'logo' | null>(null);
   const [templateDeckOpen, setTemplateDeckOpen] = useState<boolean>(false);
   const [liveDbContext, setLiveDbContext] = useState<MiWebLiveDbContext | null>(null);
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
@@ -309,9 +256,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftIsDisabled(Boolean(settings.isDisabled));
       setDraftDisabledReason(settings.disabledReason || '');
     }
-    if (!categoriesDirty) {
-      setDraftCategories(buildInitialCategories());
-    }
   }, [
     settings.username,
     settings.businessName,
@@ -321,10 +265,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     settings.tiktokUser,
     settings.isDisabled,
     settings.disabledReason,
-    settings.categoriesFull,
-    categories,
     changeHistory.length,
-    categoriesDirty,
     isPublishing,
   ]);
 
@@ -383,38 +324,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     }),
     [draft.storefrontFields]
   );
-
-  const storeGalleryImages = useMemo(() => {
-    const urls = new Set<string>();
-    if (settings.bannerUrl) urls.add(settings.bannerUrl);
-    if (settings.mobileBannerUrl) urls.add(settings.mobileBannerUrl);
-    if (settings.logoUrl) urls.add(settings.logoUrl);
-    if (draft.sections.cover.desktopBannerUrl) urls.add(draft.sections.cover.desktopBannerUrl);
-    if (draft.design.logoUrl) urls.add(draft.design.logoUrl);
-    draftCategories.forEach((c) => {
-      if (c.imageUrl) urls.add(c.imageUrl);
-    });
-    products.forEach((p) => {
-      if (p.imageUrl) urls.add(p.imageUrl);
-      (p.images || []).forEach((img) => {
-        if (img) urls.add(img);
-      });
-    });
-    return Array.from(urls);
-  }, [settings, draft, draftCategories, products]);
-
-  const visibleProducts = useMemo(
-    () => products.filter((p) => !p.isArchived && p.productType !== 'Oculto:'),
-    [products]
-  );
-
-  const activeCategoryNames = useMemo(() => {
-    const set = new Set<string>();
-    visibleProducts.forEach((p) => {
-      if (p.category?.trim()) set.add(p.category.trim());
-    });
-    return Array.from(set);
-  }, [visibleProducts]);
 
   const handleApplyTemplate = (tpl: MiWebTemplate) => {
     const prevSnapshot = draft;
@@ -488,8 +397,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       draftInstagram !== (settings.instagramUser || '') ||
       draftTiktok !== (settings.tiktokUser || '') ||
       draftCountry !== (settings.country || 'Perú') ||
-      draftIsDisabled !== Boolean(settings.isDisabled) ||
-      categoriesDirty;
+      draftIsDisabled !== Boolean(settings.isDisabled);
     return baseDiff + (extraDirty ? 1 : 0);
   }, [
     draft,
@@ -501,7 +409,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     draftTiktok,
     draftCountry,
     draftIsDisabled,
-    categoriesDirty,
   ]);
 
   const activeSlug = (draftSlug || settings.username || 'tienda').trim().toLowerCase();
@@ -553,15 +460,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     }
   };
 
-  const handleMoveCategory = (index: number, delta: -1 | 1) => {
-    const targetIdx = index + delta;
-    if (targetIdx < 0 || targetIdx >= draftCategories.length) return;
-    const next = [...draftCategories];
-    [next[index], next[targetIdx]] = [next[targetIdx], next[index]];
-    setDraftCategories(next.map((c, i) => ({ ...c, sortOrder: i })));
-    setCategoriesDirty(true);
-  };
-
   const handleAiFill = async () => {
     const targetSlug = settings.username || draftSlug;
     if (!targetSlug) return;
@@ -582,30 +480,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             visible: true,
             text: g.announcementText,
           },
-          cover: {
-            ...prev.sections.cover,
-            visible: true,
-            title: g.coverTitle,
-            subtitle: g.coverSubtitle,
-            ctaText: g.coverCtaText,
-          },
           catalog: {
             ...prev.sections.catalog,
             title: g.catalogTitle,
           },
-          promises: {
-            ...prev.sections.promises,
-            visible: true,
-            items: g.promises.map((item, idx) => ({
-              id: `prom-ai-${Date.now()}-${idx}`,
-              icon: item.icon,
-              title: item.title,
-              description: item.description,
-            })),
-          },
         },
       }));
-      notifyAction('Secciones rellenadas con IA. Revisa y pulsa Publicar.');
+      notifyAction('Textos generados con IA. Revisa y pulsa Publicar.');
     } finally {
       setIsAiFilling(false);
     }
@@ -639,29 +520,19 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             draft.display.layoutBlock ||
             (draft.display.cardSize === 'grande' ? 'vertical' : 'horizontal'),
           logoUrl: draft.design.logoUrl,
-          bannerUrl: draft.sections.cover.desktopBannerUrl,
-          mobileBannerUrl: draft.sections.cover.mobileBannerUrl,
+          bannerUrl: draft.design.bannerUrl,
+          mobileBannerUrl: draft.design.mobileBannerUrl || '',
           minOrderDelivery: draft.checkout.minShippingOrderEnabled
             ? draft.checkout.minShippingAmount ?? 0
             : null,
           isDisabled: draftIsDisabled,
           disabledReason: draftDisabledReason.trim() || null,
         },
-        categories: draftCategories,
       });
 
       if (!res.success) {
         notifyAction(res.error || 'No se pudo publicar tu web.', 'error');
         return;
-      }
-
-      if (categoriesDirty) {
-        const catRes = await saveMiWebCategoriesApi(res.newUsername || targetSlug, draftCategories);
-        if (!catRes.success) {
-          notifyAction(catRes.error || 'Se publicó la web, pero hubo un error al guardar categorías.', 'error');
-        } else {
-          setCategoriesDirty(false);
-        }
       }
 
       const publishedConfig = res.webBuilderPublished || draft;
@@ -689,8 +560,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         groupingMode: resolvedPublishedGrouping,
         layoutBlock: resolvedPublishedBlock,
         logoUrl: draft.design.logoUrl,
-        bannerUrl: draft.sections.cover.desktopBannerUrl,
-        mobileBannerUrl: draft.sections.cover.mobileBannerUrl,
+        bannerUrl: draft.design.bannerUrl,
+        mobileBannerUrl: draft.design.mobileBannerUrl || '',
         minOrder: {
           ...settings.minOrder,
           delivery: draft.checkout.minShippingOrderEnabled
@@ -702,7 +573,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         lastPublishedAt: res.lastPublishedAt || new Date().toISOString(),
         webBuilderDraft: res.webBuilderDraft || draft,
         webBuilderPublished: publishedConfig,
-        categoriesFull: draftCategories,
       };
       await onUpdateSettings(nextSettings);
       if (res.newUsername) {
@@ -720,27 +590,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   };
 
   // Helper labels for root summary rows
-  const currentStyle: MiWebStorefrontStyle =
-    draft.design.storefrontStyle === 'revista' ? 'revista' : 'vitrina';
-  const currentStyleLabel = currentStyle === 'revista' ? 'Revista' : 'Vitrina';
   const currentGroupingMode: 'fluida' | 'colapsada' =
     draft.display.groupingMode || (draft.display.groupBySubcategory ? 'colapsada' : 'fluida');
   const currentLayoutBlock: 'vertical' | 'horizontal' =
     draft.display.layoutBlock || (draft.display.cardSize === 'grande' ? 'vertical' : 'horizontal');
-
-  const currentColorPreset = useMemo(() => {
-    return (
-      MI_WEB_COLOR_PRESETS.find((c) => c.id === draft.design.colorPresetId) ||
-      MI_WEB_COLOR_PRESETS.find(
-        (c) => c.primaryColor.toLowerCase() === (draft.design.primaryColor || '').toLowerCase()
-      )
-    );
-  }, [draft.design.colorPresetId, draft.design.primaryColor]);
-  const currentColorLabel = currentColorPreset?.name || draft.design.primaryColor || 'Esmeralda LIDINI';
-
-  const currentCoverMode: MiWebCoverMode =
-    draft.sections.cover.mode ||
-    (draft.sections.cover.visible === false ? 'sin_portada' : 'campana');
 
   const paymentSummary = useMemo(() => {
     const parts: string[] = [];
@@ -758,94 +611,33 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     return parts.length > 0 ? parts.join(' · ') : 'Ninguno activo';
   }, [draft.channels, draftInstagram, draftTiktok]);
 
-  const applyColorPreset = (presetId: string) => {
-    const found = MI_WEB_COLOR_PRESETS.find((p) => p.id === presetId);
-    if (!found) return;
+  const applyBrandColorHex = (hex: string, labelName?: string) => {
+    const clean = hex.trim().startsWith('#') ? hex.trim() : `#${hex.trim()}`;
+    if (!/^#[0-9a-fA-F]{6}$/.test(clean)) return;
     const prevColor = draft.design.primaryColor;
-    const prevPresetId = draft.design.colorPresetId;
-    const prevTint = draft.design.surfaceTint;
-    const oldLabel = currentColorLabel;
+    const oldLabel =
+      colorPalette.find((c) => c.hex.toLowerCase() === (prevColor || '').toLowerCase())?.name ||
+      prevColor ||
+      '#164e43';
 
-    setDraft((prev) => ({
-      ...prev,
-      design: {
-        ...prev.design,
-        primaryColor: found.primaryColor,
-        colorPresetId: found.id,
-        surfaceTint: found.surfaceTint,
-      },
-    }));
-    setCustomHexInput(found.primaryColor);
-    recordChange('color', 'Colores', oldLabel, found.name, () => {
-      setDraft((prev) => ({
-        ...prev,
-        design: {
-          ...prev.design,
-          primaryColor: prevColor,
-          colorPresetId: prevPresetId,
-          surfaceTint: prevTint,
-        },
-      }));
-    });
-  };
-
-  const applyCustomHexColor = () => {
-    const clean = customHexInput.trim().startsWith('#')
-      ? customHexInput.trim()
-      : `#${customHexInput.trim()}`;
-    if (!/^#[0-9a-fA-F]{6}$/.test(clean)) {
-      notifyAction('Ingresa un código hex válido, como #164e43', 'error');
-      return;
-    }
-    const prevColor = draft.design.primaryColor;
-    const prevPresetId = draft.design.colorPresetId;
-    const prevTint = draft.design.surfaceTint;
-    const oldLabel = currentColorLabel;
     setDraft((prev) => ({
       ...prev,
       design: {
         ...prev.design,
         primaryColor: clean,
-        colorPresetId: 'personalizado',
-        surfaceTint: '#ffffff',
-      },
-    }));
-    recordChange('color', 'Colores', oldLabel, clean.toUpperCase(), () => {
-      setDraft((prev) => ({
-        ...prev,
-        design: {
-          ...prev.design,
-          primaryColor: prevColor,
-          colorPresetId: prevPresetId,
-          surfaceTint: prevTint,
-        },
-      }));
-    });
-  };
-
-  const setStorefrontStyle = (nextStyle: MiWebStorefrontStyle) => {
-    const prevStyle = currentStyle;
-    if (prevStyle === nextStyle) return;
-    setDraft((prev) => ({
-      ...prev,
-      design: {
-        ...prev.design,
-        storefrontStyle: nextStyle,
-        logoPosition: nextStyle === 'revista' ? 'center' : 'left',
       },
     }));
     recordChange(
-      'style',
-      'Estilo',
-      prevStyle === 'revista' ? 'Revista' : 'Vitrina',
-      nextStyle === 'revista' ? 'Revista' : 'Vitrina',
+      'color',
+      'Color principal',
+      oldLabel,
+      labelName || clean.toUpperCase(),
       () => {
         setDraft((prev) => ({
           ...prev,
           design: {
             ...prev.design,
-            storefrontStyle: prevStyle,
-            logoPosition: prevStyle === 'revista' ? 'center' : 'left',
+            primaryColor: prevColor,
           },
         }));
       }
@@ -925,42 +717,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     );
   };
 
-  const setCoverMode = (mode: MiWebCoverMode) => {
-    const modeLabels: Record<MiWebCoverMode, string> = {
-      novedades: 'Novedades',
-      producto: 'Un producto',
-      campana: 'Campaña',
-      sin_portada: 'Sin portada',
-    };
-    const prevMode = currentCoverMode;
-    const prevVisible = draft.sections.cover.visible;
-    if (prevMode === mode) return;
-    setDraft((prev) => ({
-      ...prev,
-      sections: {
-        ...prev.sections,
-        cover: {
-          ...prev.sections.cover,
-          mode,
-          visible: mode !== 'sin_portada',
-        },
-      },
-    }));
-    recordChange('cover', 'Portada', modeLabels[prevMode], modeLabels[mode], () => {
-      setDraft((prev) => ({
-        ...prev,
-        sections: {
-          ...prev.sections,
-          cover: {
-            ...prev.sections.cover,
-            mode: prevMode,
-            visible: prevVisible,
-          },
-        },
-      }));
-    });
-  };
-
   const handleRailSwitch = (tab: RailTab) => {
     setInternalRail(tab);
     setInternalDrill(null);
@@ -990,103 +746,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     // 1. DISEÑO DRILL-INS
     // -----------------------------------------------------------------------
     if (drill === 'diseno-estilo') {
-      const hasCoverPhoto = Boolean(
-        draft.sections.cover.desktopBannerUrl || draft.sections.cover.mobileBannerUrl
-      );
       return (
         <div>
           {renderBackHeader('Estilo')}
           <div className="p-5 space-y-5">
-            <div className="grid grid-cols-2 gap-3">
-              {/* Vitrina Card */}
-              <button
-                type="button"
-                onClick={() => setStorefrontStyle('vitrina')}
-                className="text-left group cursor-pointer"
-              >
-                <div
-                  className={`h-24 rounded-2xl border-2 transition-all bg-slate-50 flex flex-col items-center justify-center p-3 ${
-                    currentStyle === 'vitrina'
-                      ? 'border-[#164e43] bg-[#ecfdf5]/35 shadow-xs'
-                      : 'border-slate-200 group-hover:border-slate-300'
-                  }`}
-                >
-                  <div className="w-full grid grid-cols-2 gap-1.5">
-                    <div className="h-7 rounded bg-white border border-slate-200/80" />
-                    <div className="h-7 rounded bg-white border border-slate-200/80" />
-                    <div className="h-7 rounded bg-white border border-slate-200/80" />
-                    <div className="h-7 rounded bg-white border border-slate-200/80" />
-                  </div>
-                </div>
-                <p
-                  className={`mt-2 text-[14px] font-bold ${
-                    currentStyle === 'vitrina' ? 'text-[#164e43]' : 'text-slate-900'
-                  }`}
-                >
-                  Vitrina
-                </p>
-                <p className="text-[12px] text-slate-500 leading-snug mt-0.5">
-                  Fotos lado a lado. Para cualquier tienda.
-                </p>
-              </button>
-
-              {/* Revista Card */}
-              <div className="text-left">
-                <button
-                  type="button"
-                  onClick={() => setStorefrontStyle('revista')}
-                  className="w-full text-left group cursor-pointer"
-                >
-                  <div
-                    className={`h-24 rounded-2xl border-2 transition-all bg-slate-100/80 flex flex-col items-center justify-center p-2.5 text-center overflow-hidden ${
-                      currentStyle === 'revista'
-                        ? 'border-[#164e43] bg-[#ecfdf5]/35 shadow-xs'
-                        : 'border-slate-200 group-hover:border-slate-300'
-                    }`}
-                  >
-                    {hasCoverPhoto ? (
-                      <div className="w-full h-full rounded-lg overflow-hidden relative">
-                        <img
-                          src={draft.sections.cover.desktopBannerUrl || draft.sections.cover.mobileBannerUrl}
-                          alt="Portada"
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                    ) : (
-                      <span className="text-[12px] font-semibold text-slate-700 leading-tight px-1">
-                        Necesita una foto de portada
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    className={`mt-2 text-[14px] font-bold ${
-                      currentStyle === 'revista' ? 'text-[#164e43]' : 'text-slate-900'
-                    }`}
-                  >
-                    Revista
-                  </p>
-                  <p className="text-[12px] text-slate-500 leading-snug mt-0.5">
-                    Una foto grande en la portada y las categorías en fotos.
-                  </p>
-                </button>
-                {!hasCoverPhoto && (
-                  <button
-                    type="button"
-                    onClick={() => setPhotoPickerTarget('cover')}
-                    className="mt-2 text-[12.5px] font-semibold text-[#164e43] underline underline-offset-4 hover:text-[#123e35] cursor-pointer"
-                  >
-                    Elegir de mis fotos
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <p className="text-[12.5px] text-slate-500 leading-relaxed pt-1">
-              En los dos, la clienta ve lo mismo: aviso, mínimos, colores y tallas, bolsa y WhatsApp.
-            </p>
-
             {/* Agrupación */}
-            <div className="pt-4 border-t border-slate-100">
+            <div>
               <p className="text-[13.5px] font-bold text-slate-900 mb-2.5">
                 Agrupación <span className="text-[#164e43]">*</span>
               </p>
@@ -1266,813 +931,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 El diseño vertical está pensado para rubros donde la imagen es central; el horizontal para rubros con muchos productos o donde la descripción es importante.
               </p>
             </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (drill === 'diseno-colores') {
-      const primaryPresets = MI_WEB_COLOR_PRESETS.slice(0, 5);
-      const extraPresets = MI_WEB_COLOR_PRESETS.slice(5);
-      const visiblePresets = showAllColors ? [...primaryPresets, ...extraPresets] : primaryPresets;
-
-      return (
-        <div>
-          {renderBackHeader('Colores')}
-          <div className="p-5 space-y-2.5">
-            {visiblePresets.map((preset) => {
-              const isSelected = draft.design.colorPresetId === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => applyColorPreset(preset.id)}
-                  className={`w-full flex items-center gap-3.5 px-3 py-2.5 rounded-2xl border text-left transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-2 border-[#164e43] bg-[#ecfdf5]/30 shadow-2xs'
-                      : 'border-transparent hover:bg-slate-50'
-                  }`}
-                >
-                  <div
-                    className="w-11 h-11 rounded-xl border border-slate-200/90 overflow-hidden flex flex-col shrink-0 shadow-2xs"
-                    style={{ backgroundColor: preset.cardBg }}
-                  >
-                    <div className="flex-1 flex items-center justify-center text-[13px] font-semibold text-slate-800">
-                      Aa
-                    </div>
-                    <div className="h-1.5 w-full" style={{ backgroundColor: preset.barColor }} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-bold text-slate-900 leading-tight">
-                      {preset.name}
-                    </p>
-                    <p className="text-[12.5px] text-slate-500 mt-0.5">{preset.subtitle}</p>
-                  </div>
-                  {isSelected && (
-                    <IoCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-
-            <div className="pt-2">
-              <button
-                type="button"
-                onClick={() => setShowAllColors((s) => !s)}
-                className="text-[13.5px] font-bold text-slate-900 underline underline-offset-4 hover:text-[#164e43] cursor-pointer"
-              >
-                {showAllColors
-                  ? 'Ver menos colores'
-                  : `Ver ${extraPresets.length} colores más`}
-              </button>
-            </div>
-
-            <div className="pt-4 border-t border-slate-100 mt-3 space-y-2.5">
-              <p className="text-[13.5px] font-bold text-slate-900">Otro color</p>
-              <div className="flex items-center gap-2">
-                <label
-                  className="w-10 h-10 rounded-xl border border-slate-200 shrink-0 cursor-pointer overflow-hidden relative"
-                  style={{ backgroundColor: /^#[0-9a-fA-F]{6}$/.test(customHexInput) ? customHexInput : draft.design.primaryColor }}
-                  title="Elegir color"
-                >
-                  <input
-                    type="color"
-                    value={/^#[0-9a-fA-F]{6}$/.test(customHexInput) ? customHexInput : '#164e43'}
-                    onChange={(e) => setCustomHexInput(e.target.value)}
-                    className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
-                  />
-                </label>
-                <input
-                  type="text"
-                  value={customHexInput}
-                  onChange={(e) => setCustomHexInput(e.target.value)}
-                  placeholder="#164E43"
-                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-[13px] font-mono text-slate-800 outline-none focus:border-[#164e43]"
-                />
-                <button
-                  type="button"
-                  onClick={applyCustomHexColor}
-                  className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-[12.5px] font-semibold text-slate-800 hover:text-[#164e43] shrink-0 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  Usar este color
-                </button>
-              </div>
-              <p className="text-[12px] text-slate-400">Código del color, como #164E43</p>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (drill === 'diseno-letra') {
-      const selectedFont = fontTarget === 'title' ? draft.design.titleFont : draft.design.bodyFont;
-      return (
-        <div>
-          {renderBackHeader('Letra')}
-          <div className="p-5 space-y-5">
-            <div className="grid grid-cols-2 p-1 rounded-full bg-slate-100">
-              {(['title', 'body'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setFontTarget(t)}
-                  className={`py-1.5 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer ${
-                    fontTarget === t
-                      ? 'bg-white text-[#164e43] shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {t === 'title' ? 'Títulos' : 'Textos'}
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-1.5">
-              {MI_WEB_FONT_OPTIONS.map((font) => {
-                const isAct = selectedFont === font.id;
-                return (
-                  <button
-                    key={font.id}
-                    type="button"
-                    onClick={() => {
-                      const prevFont = selectedFont;
-                      setDraft((prev) => ({
-                        ...prev,
-                        design: {
-                          ...prev.design,
-                          [fontTarget === 'title' ? 'titleFont' : 'bodyFont']: font.id as MiWebFontPreset,
-                        },
-                      }));
-                      recordChange(
-                        fontTarget === 'title' ? 'titleFont' : 'bodyFont',
-                        fontTarget === 'title' ? 'Letra de títulos' : 'Letra de textos',
-                        prevFont,
-                        font.label,
-                        () => {
-                          setDraft((prev) => ({
-                            ...prev,
-                            design: {
-                              ...prev.design,
-                              [fontTarget === 'title' ? 'titleFont' : 'bodyFont']: prevFont,
-                            },
-                          }));
-                        }
-                      );
-                    }}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      isAct
-                        ? 'border-2 border-[#164e43] bg-[#ecfdf5]/30 text-[#164e43]'
-                        : 'border-slate-200/80 hover:bg-slate-50 text-slate-800'
-                    }`}
-                  >
-                    <div>
-                      <p style={{ fontFamily: font.fontFamily }} className="text-[14.5px] font-bold">
-                        {font.label}
-                      </p>
-                      <p style={{ fontFamily: font.fontFamily }} className="text-[11.5px] text-slate-500">
-                        {draftBusinessName || 'Tu tienda online'}
-                      </p>
-                    </div>
-                    {isAct && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="pt-4 border-t border-slate-100 space-y-3">
-              <p className="text-[13px] font-bold text-slate-900">Bordes y formato</p>
-              <div className="grid grid-cols-3 gap-2">
-                {(['recto', 'suave', 'redondo'] as MiWebBorderStyle[]).map((b) => (
-                  <button
-                    key={b}
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => ({ ...prev, design: { ...prev.design, borders: b } }))
-                    }
-                    className={`py-2 rounded-xl border text-[12px] font-semibold capitalize cursor-pointer ${
-                      draft.design.borders === b
-                        ? 'border-2 border-[#164e43] bg-[#ecfdf5]/40 text-[#164e43]'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {b}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center justify-between pt-2">
-                <div>
-                  <p className="text-[13.5px] font-medium text-slate-900">Ocultar decimales</p>
-                  <p className="text-[12px] text-slate-500">Muestra S/ 45 en lugar de S/ 45.00</p>
-                </div>
-                <EmeraldSwitch
-                  checked={draft.design.hideDecimals}
-                  onChange={(v) =>
-                    setDraft((prev) => ({ ...prev, design: { ...prev.design, hideDecimals: v } }))
-                  }
-                  label="Ocultar decimales"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (drill === 'diseno-logo') {
-      const currentLogo = draft.design.logoUrl;
-      return (
-        <div>
-          {renderBackHeader('Logo', 'Recomendado: imagen cuadrada de 600 × 600 px.')}
-          <div className="p-5 space-y-5">
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/70 p-6 flex flex-col items-center justify-center text-center gap-3">
-              {currentLogo ? (
-                <div className="relative">
-                  <img
-                    src={currentLogo}
-                    alt="Logo de la tienda"
-                    className="w-24 h-24 rounded-full object-cover border-2 border-white shadow-md"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const prevUrl = currentLogo;
-                      setDraft((prev) => ({ ...prev, design: { ...prev.design, logoUrl: '' } }));
-                      recordChange('logo', 'Logo', 'Con logo', 'Sin logo', () => {
-                        setDraft((prev) => ({ ...prev, design: { ...prev.design, logoUrl: prevUrl } }));
-                      });
-                    }}
-                    className="mt-3 text-[12px] font-semibold text-rose-600 hover:underline cursor-pointer"
-                  >
-                    Quitar logo
-                  </button>
-                </div>
-              ) : (
-                <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-400">
-                  <IoImageOutline className="w-7 h-7" />
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPhotoPickerTarget('logo')}
-                  className="px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[12.5px] font-semibold text-slate-700 cursor-pointer flex items-center gap-1.5"
-                >
-                  <IoImageOutline className="w-4 h-4" />
-                  <span>Mis fotos</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={uploadingKey === 'logo'}
-                  onClick={() => logoFileInputRef.current?.click()}
-                  className="px-4 py-2 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
-                >
-                  <IoCloudUploadOutline className="w-4 h-4" />
-                  <span>{uploadingKey === 'logo' ? 'Subiendo...' : 'Subir logo'}</span>
-                </button>
-              </div>
-              <input
-                ref={logoFileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    const prevUrl = draft.design.logoUrl;
-                    handleUploadAsset(file, 'logo', prevUrl, (url) => {
-                      setDraft((prev) => ({ ...prev, design: { ...prev.design, logoUrl: url } }));
-                      recordChange('logo', 'Logo', prevUrl ? 'Anterior' : 'Sin logo', 'Nuevo logo', () => {
-                        setDraft((prev) => ({ ...prev, design: { ...prev.design, logoUrl: prevUrl } }));
-                      });
-                    });
-                  }
-                  e.target.value = '';
-                }}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <p className="text-[13px] font-bold text-slate-900">Posición en la cabecera</p>
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    { id: 'left', label: 'Izquierda' },
-                    { id: 'center', label: 'Centro' },
-                  ] as const
-                ).map((pos) => (
-                  <button
-                    key={pos.id}
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        design: { ...prev.design, logoPosition: pos.id },
-                      }))
-                    }
-                    className={`py-2 rounded-xl border text-[13px] font-semibold cursor-pointer ${
-                      draft.design.logoPosition === pos.id
-                        ? 'border-2 border-[#164e43] bg-[#ecfdf5]/40 text-[#164e43]'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    {pos.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    // -----------------------------------------------------------------------
-    // 2. SECCIONES DRILL-INS
-    // -----------------------------------------------------------------------
-    if (drill === 'sec-categorias') {
-      return (
-        <div>
-          {renderBackHeader('Categorías')}
-          <div className="p-5 space-y-4">
-            {draftCategories.length === 0 && activeCategoryNames.length === 0 ? (
-              <p className="text-[13.5px] text-slate-500">
-                Aún no hay categorías en tu catálogo.
-              </p>
-            ) : (
-              <>
-                <div className="space-y-2">
-                  <p className="text-[12.5px] font-semibold text-slate-700">
-                    Cómo mostrar las categorías
-                  </p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        { id: 'sellos', label: 'Lista' },
-                        { id: 'circulos', label: 'Círculos' },
-                        { id: 'tarjetas', label: 'Tarjetas' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          setDraft((prev) => ({
-                            ...prev,
-                            display: { ...prev.display, categoryDisplay: opt.id },
-                          }))
-                        }
-                        className={`py-2 rounded-xl border text-[12px] font-semibold cursor-pointer ${
-                          draft.display.categoryDisplay === opt.id
-                            ? 'border-2 border-[#164e43] bg-[#ecfdf5]/40 text-[#164e43]'
-                            : 'border-slate-200 text-slate-600'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="divide-y divide-slate-100 border border-slate-200/80 rounded-2xl overflow-hidden">
-                  {draftCategories.map((cat, idx) => (
-                    <div
-                      key={cat.id}
-                      className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white"
-                    >
-                      <span className="text-[13px] font-semibold text-slate-800 truncate">
-                        {cat.name}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleMoveCategory(idx, -1)}
-                          disabled={idx === 0}
-                          className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30 cursor-pointer"
-                          title="Subir"
-                        >
-                          <IoArrowUpCircleOutline className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMoveCategory(idx, 1)}
-                          disabled={idx === draftCategories.length - 1}
-                          className="p-1 text-slate-400 hover:text-slate-700 disabled:opacity-30 cursor-pointer"
-                          title="Bajar"
-                        >
-                          <IoArrowDownCircleOutline className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDraftCategories((prev) =>
-                              prev.map((c) =>
-                                c.id === cat.id ? { ...c, isVisible: c.isVisible === false } : c
-                              )
-                            );
-                            setCategoriesDirty(true);
-                          }}
-                          className="p-1 text-slate-500 hover:text-[#164e43] cursor-pointer"
-                          title={cat.isVisible === false ? 'Mostrar' : 'Ocultar'}
-                        >
-                          {cat.isVisible === false ? (
-                            <IoEyeOffOutline className="w-4 h-4 text-slate-400" />
-                          ) : (
-                            <IoEyeOutline className="w-4 h-4 text-[#164e43]" />
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    if (drill === 'sec-nosotros') {
-      return (
-        <div>
-          {renderBackHeader('Nosotros')}
-          <div className="p-5 space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-bold text-slate-900">Texto</label>
-              <textarea
-                rows={5}
-                value={aboutTextBuf}
-                onChange={(e) => setAboutTextBuf(e.target.value)}
-                placeholder="Cuenta quién es tu tienda."
-                className="w-full px-3.5 py-3 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43] resize-y"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const prevText = draft.sections.about?.text || '';
-                const clean = aboutTextBuf.trim();
-                setDraft((prev) => ({
-                  ...prev,
-                  sections: {
-                    ...prev.sections,
-                    about: { visible: Boolean(clean), text: clean },
-                  },
-                }));
-                recordChange(
-                  'about',
-                  'Nosotros',
-                  prevText ? prevText.slice(0, 24) : 'Sin texto',
-                  clean ? clean.slice(0, 24) : 'Sin texto',
-                  () => {
-                    setDraft((prev) => ({
-                      ...prev,
-                      sections: {
-                        ...prev.sections,
-                        about: { visible: Boolean(prevText), text: prevText },
-                      },
-                    }));
-                    setAboutTextBuf(prevText);
-                  }
-                );
-                setDrill(null);
-                notifyAction('Sección Nosotros guardada');
-              }}
-              className="w-full py-3 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-sm transition-colors cursor-pointer"
-            >
-              Guardar
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (drill === 'sec-revendedor') {
-      return (
-        <div>
-          {renderBackHeader('Sé revendedor')}
-          <div className="p-5 space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-bold text-slate-900">Título</label>
-              <input
-                type="text"
-                value={resellerTitleBuf}
-                onChange={(e) => setResellerTitleBuf(e.target.value)}
-                placeholder="Sé revendedor"
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-bold text-slate-900">Texto</label>
-              <textarea
-                rows={5}
-                value={resellerTextBuf}
-                onChange={(e) => setResellerTextBuf(e.target.value)}
-                placeholder="Dile a quien quiera revender cómo funciona."
-                className="w-full px-3.5 py-3 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43] resize-y"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const prevReseller = draft.sections.reseller || { visible: false, title: 'Sé revendedor', text: '' };
-                const cleanTitle = resellerTitleBuf.trim() || 'Sé revendedor';
-                const cleanText = resellerTextBuf.trim();
-                setDraft((prev) => ({
-                  ...prev,
-                  sections: {
-                    ...prev.sections,
-                    reseller: { visible: Boolean(cleanText), title: cleanTitle, text: cleanText },
-                  },
-                }));
-                recordChange(
-                  'reseller',
-                  'Sé revendedor',
-                  prevReseller.text ? 'Configurado' : 'Sin texto',
-                  cleanText ? 'Configurado' : 'Sin texto',
-                  () => {
-                    setDraft((prev) => ({
-                      ...prev,
-                      sections: { ...prev.sections, reseller: prevReseller },
-                    }));
-                    setResellerTitleBuf(prevReseller.title);
-                    setResellerTextBuf(prevReseller.text);
-                  }
-                );
-                setDrill(null);
-                notifyAction('Sección Sé revendedor guardada');
-              }}
-              className="w-full py-3 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-sm transition-colors cursor-pointer"
-            >
-              Guardar
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (drill === 'sec-como-comprar') {
-      const renderStepIconSvg = (icon: MiWebHowToBuyIcon) => {
-        switch (icon) {
-          case 'bag':
-            return <IoBagHandleOutline className="w-4 h-4" />;
-          case 'chat':
-            return <MenuChatWebIcon className="w-4 h-4" />;
-          case 'truck':
-            return <IoCarOutline className="w-4 h-4" />;
-          case 'card':
-            return <IoShieldCheckmarkOutline className="w-4 h-4" />;
-          case 'pin':
-            return <IoLocationOutline className="w-4 h-4" />;
-          case 'search':
-          default:
-            return <IoSearchOutline className="w-4 h-4" />;
-        }
-      };
-
-      return (
-        <div>
-          {renderBackHeader('Cómo comprar', 'Muestra cómo comprar en tu tienda en hasta 8 pasos.')}
-          <div className="p-5 space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-bold text-slate-900">Título</label>
-              <input
-                type="text"
-                value={howToTitleBuf}
-                onChange={(e) => setHowToTitleBuf(e.target.value)}
-                placeholder="Cómo comprar"
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
-              />
-            </div>
-
-            <div className="space-y-3">
-              {howToStepsBuf.map((step, idx) => (
-                <div
-                  key={step.id}
-                  className="rounded-2xl border border-slate-200 p-4 space-y-3 bg-white"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[13.5px] font-bold text-slate-900">
-                      Paso {idx + 1}
-                    </span>
-                    <div className="flex items-center gap-1.5 text-slate-400">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => {
-                          if (idx === 0) return;
-                          const next = [...howToStepsBuf];
-                          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
-                          setHowToStepsBuf(next);
-                        }}
-                        className="p-1 hover:text-slate-700 disabled:opacity-30 cursor-pointer"
-                        aria-label="Subir paso"
-                      >
-                        <IoChevronUpOutline className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === howToStepsBuf.length - 1}
-                        onClick={() => {
-                          if (idx === howToStepsBuf.length - 1) return;
-                          const next = [...howToStepsBuf];
-                          [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
-                          setHowToStepsBuf(next);
-                        }}
-                        className="p-1 hover:text-slate-700 disabled:opacity-30 cursor-pointer"
-                        aria-label="Bajar paso"
-                      >
-                        <IoChevronDownOutline className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setHowToStepsBuf((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        className="p-1 hover:text-rose-600 cursor-pointer"
-                        aria-label="Quitar paso"
-                      >
-                        <IoCloseOutline className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <p className="text-[12.5px] font-bold text-slate-900">Ícono</p>
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      {HOW_TO_BUY_ICONS.map((ic) => {
-                        const isSel = step.icon === ic.id;
-                        return (
-                          <button
-                            key={ic.id}
-                            type="button"
-                            title={ic.label}
-                            onClick={() =>
-                              setHowToStepsBuf((prev) =>
-                                prev.map((s, i) => (i === idx ? { ...s, icon: ic.id } : s))
-                              )
-                            }
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all cursor-pointer ${
-                              isSel
-                                ? 'border-2 border-[#164e43] bg-[#ecfdf5]/50 text-[#164e43]'
-                                : 'border border-transparent text-slate-500 hover:bg-slate-100'
-                            }`}
-                          >
-                            {renderStepIconSvg(ic.id)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-[12.5px] font-bold text-slate-900">Título</label>
-                    <input
-                      type="text"
-                      value={step.title}
-                      onChange={(e) =>
-                        setHowToStepsBuf((prev) =>
-                          prev.map((s, i) => (i === idx ? { ...s, title: e.target.value } : s))
-                        )
-                      }
-                      placeholder="Qué hace la persona"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block text-[12.5px] font-bold text-slate-900">Explicación</label>
-                    <textarea
-                      rows={2}
-                      value={step.description}
-                      onChange={(e) =>
-                        setHowToStepsBuf((prev) =>
-                          prev.map((s, i) =>
-                            i === idx ? { ...s, description: e.target.value } : s
-                          )
-                        )
-                      }
-                      placeholder="Explícalo en una frase"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43] resize-y"
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {howToStepsBuf.length < 8 && (
-              <button
-                type="button"
-                onClick={() =>
-                  setHowToStepsBuf((prev) => [
-                    ...prev,
-                    {
-                      id: `step-${Date.now()}`,
-                      icon: prev.length % 2 === 0 ? 'bag' : 'chat',
-                      title: '',
-                      description: '',
-                    },
-                  ])
-                }
-                className="inline-flex items-center gap-1.5 text-[13.5px] font-bold text-slate-900 underline underline-offset-4 hover:text-[#164e43] cursor-pointer"
-              >
-                <span>+</span>
-                <span>Agregar un paso</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                const prevHow = draft.sections.howToBuy || { visible: false, title: 'Cómo comprar', steps: [] };
-                const cleanSteps = howToStepsBuf.filter(
-                  (s) => s.title.trim() || s.description.trim()
-                );
-                setDraft((prev) => ({
-                  ...prev,
-                  sections: {
-                    ...prev.sections,
-                    howToBuy: {
-                      visible: cleanSteps.length > 0,
-                      title: howToTitleBuf.trim() || 'Cómo comprar',
-                      steps: cleanSteps,
-                    },
-                  },
-                }));
-                recordChange(
-                  'howToBuy',
-                  'Cómo comprar',
-                  `${prevHow.steps.length} paso(s)`,
-                  `${cleanSteps.length} paso(s)`,
-                  () => {
-                    setDraft((prev) => ({
-                      ...prev,
-                      sections: { ...prev.sections, howToBuy: prevHow },
-                    }));
-                    setHowToStepsBuf(prevHow.steps);
-                  }
-                );
-                setDrill(null);
-                notifyAction('Pasos de compra guardados');
-              }}
-              className="w-full py-3 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-sm transition-colors cursor-pointer"
-            >
-              Guardar
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    if (drill === 'sec-contacto') {
-      return (
-        <div>
-          {renderBackHeader('Contacto')}
-          <div className="p-5 space-y-4">
-            <div className="space-y-1.5">
-              <label className="block text-[13px] font-bold text-slate-900">Dónde estamos</label>
-              <input
-                type="text"
-                value={contactAddressBuf}
-                onChange={(e) => setContactAddressBuf(e.target.value)}
-                placeholder="Calle, número, barrio y ciudad"
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
-              />
-              <p className="text-[12px] text-slate-500 pt-1">
-                Si tienes retiro, la tienda muestra la dirección del retiro.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const prevAddress = draft.sections.contact?.address || '';
-                const clean = contactAddressBuf.trim();
-                setDraft((prev) => ({
-                  ...prev,
-                  sections: {
-                    ...prev.sections,
-                    contact: { address: clean },
-                  },
-                }));
-                recordChange(
-                  'contactAddress',
-                  'Dirección',
-                  prevAddress || 'Sin dirección',
-                  clean || 'Sin dirección',
-                  () => {
-                    setDraft((prev) => ({
-                      ...prev,
-                      sections: { ...prev.sections, contact: { address: prevAddress } },
-                    }));
-                    setContactAddressBuf(prevAddress);
-                  }
-                );
-                setDrill(null);
-                notifyAction('Dirección guardada');
-              }}
-              className="w-full py-3 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-sm transition-colors cursor-pointer"
-            >
-              Guardar
-            </button>
           </div>
         </div>
       );
@@ -2601,6 +1459,25 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               </select>
             </div>
 
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[13.5px] font-bold text-slate-900">Ocultar decimales</p>
+                <p className="text-[12px] text-slate-500">
+                  Muestra S/ 45 en lugar de S/ 45.00
+                </p>
+              </div>
+              <EmeraldSwitch
+                checked={draft.design.hideDecimals}
+                onChange={(v) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    design: { ...prev.design, hideDecimals: v },
+                  }))
+                }
+                label="Ocultar decimales"
+              />
+            </div>
+
             <div className="pt-3 border-t border-slate-100 space-y-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div>
@@ -2658,6 +1535,36 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <div className="px-5 pt-5 pb-3 border-b border-slate-100">
             <h2 className="text-[18px] font-bold text-slate-900 tracking-tight">Diseño</h2>
           </div>
+
+          <div className="p-5 border-b border-slate-100">
+            {/* Color principal swatches */}
+            <div>
+              <label className="block font-bold text-[13px] text-slate-900 mb-2.5">
+                Color principal <span className="text-emerald-600 font-bold">*</span>
+              </label>
+              <div className="flex items-center gap-2 flex-wrap">
+                {colorPalette.map((col) => {
+                  const isSelected =
+                    (draft.design.primaryColor || '').toLowerCase() === col.hex.toLowerCase();
+                  return (
+                    <button
+                      key={col.hex}
+                      type="button"
+                      onClick={() => applyBrandColorHex(col.hex, col.name)}
+                      style={{ backgroundColor: col.hex }}
+                      className={`w-8 h-8 rounded-xl transition-all cursor-pointer relative ${
+                        isSelected
+                          ? 'ring-4 ring-[#06b6d4]/40 scale-105 border-2 border-white shadow-sm'
+                          : 'hover:scale-105 border border-black/10'
+                      }`}
+                      title={col.name}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
           <div className="divide-y divide-slate-100">
             <button
               type="button"
@@ -2667,46 +1574,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               <div>
                 <p className="text-[15px] font-semibold text-slate-900">Estilo</p>
                 <p className="text-[13px] text-slate-500 mt-0.5">
-                  {currentStyleLabel} · {currentGroupingMode === 'colapsada' ? 'Colapsada' : 'Fluida'} ·{' '}
+                  {currentGroupingMode === 'colapsada' ? 'Colapsada' : 'Fluida'} ·{' '}
                   {currentLayoutBlock === 'vertical' ? 'Vertical' : 'Horizontal'}
-                </p>
-              </div>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setDrill('diseno-colores')}
-              className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-            >
-              <div>
-                <p className="text-[15px] font-semibold text-slate-900">Colores</p>
-                <p className="text-[13px] text-slate-500 mt-0.5">{currentColorLabel}</p>
-              </div>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setDrill('diseno-letra')}
-              className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-            >
-              <div>
-                <p className="text-[15px] font-semibold text-slate-900">Letra</p>
-                <p className="text-[13px] text-slate-500 mt-0.5">{draft.design.titleFont}</p>
-              </div>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setDrill('diseno-logo')}
-              className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-            >
-              <div>
-                <p className="text-[15px] font-semibold text-slate-900">Logo</p>
-                <p className="text-[13px] text-slate-500 mt-0.5">
-                  {draft.design.logoUrl ? 'subido' : 'falta subir'}
                 </p>
               </div>
               <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
@@ -2720,31 +1589,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     // ROOT TAB 2: PORTADA
     // -----------------------------------------------------------------------
     if (tab === 'portada') {
-      const coverOptions: Array<{ id: MiWebCoverMode; title: string; desc: string }> = [
-        {
-          id: 'novedades',
-          title: 'Novedades',
-          desc: 'La portada muestra lo que llegó y cambia sola.',
-        },
-        {
-          id: 'producto',
-          title: 'Un producto',
-          desc: 'Una pieza tuya ocupa la portada.',
-        },
-        {
-          id: 'campana',
-          title: 'Campaña',
-          desc: 'Tu foto, con un título y un botón.',
-        },
-        {
-          id: 'sin_portada',
-          title: 'Sin portada',
-          desc: 'Tu tienda abre directo con tus categorías, o con el catálogo si no se muestran.',
-        },
-      ];
-
-      const coverBannerUrl =
-        draft.sections.cover.desktopBannerUrl || draft.sections.cover.mobileBannerUrl || '';
+      const headerBannerUrl = draft.design.bannerUrl || draft.design.mobileBannerUrl || '';
+      const headerLogoUrl = draft.design.logoUrl || '';
 
       return (
         <div>
@@ -2752,383 +1598,112 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <h2 className="text-[18px] font-bold text-slate-900 tracking-tight">Portada</h2>
           </div>
 
-          <div className="p-4 space-y-2">
-            {coverOptions.map((opt) => {
-              const isSelected = currentCoverMode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setCoverMode(opt.id)}
-                  className={`w-full text-left px-4 py-3.5 rounded-2xl transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-2 border-[#164e43] bg-[#ecfdf5]/30 shadow-2xs'
-                      : 'border border-transparent hover:bg-slate-50'
-                  }`}
-                >
-                  <p className="text-[15px] font-bold text-slate-900">{opt.title}</p>
-                  <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">{opt.desc}</p>
-                </button>
-              );
-            })}
+          <div className="p-5">
+            <div>
+              <label className="block font-bold text-[13px] text-slate-900 mb-3">
+                Logo e imagen de cabecera
+              </label>
 
-            {currentCoverMode === 'producto' && visibleProducts.length > 0 && (
-              <div className="pt-3 px-1 space-y-2">
-                <label className="block text-[13px] font-bold text-slate-900">
-                  Elige el producto de portada
-                </label>
-                <select
-                  value={draft.sections.cover.productId || ''}
-                  onChange={(e) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      sections: {
-                        ...prev.sections,
-                        cover: { ...prev.sections.cover, productId: e.target.value },
-                      },
-                    }))
-                  }
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-                >
-                  <option value="">Primer producto destacado o reciente</option>
-                  {visibleProducts.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {currentCoverMode === 'campana' && (
-              <div className="pt-4 px-1 space-y-4">
-                <div className="space-y-2">
-                  <p className="text-[14px] font-bold text-slate-900">Foto de portada</p>
-                  <div className="w-full h-36 rounded-2xl bg-slate-100 border border-slate-200/80 overflow-hidden flex items-center justify-center relative">
-                    {coverBannerUrl ? (
-                      <>
-                        <img
-                          src={coverBannerUrl}
-                          alt="Foto de portada"
-                          className="w-full h-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft((prev) => ({
-                              ...prev,
-                              sections: {
-                                ...prev.sections,
-                                cover: {
-                                  ...prev.sections.cover,
-                                  desktopBannerUrl: '',
-                                  mobileBannerUrl: '',
-                                },
-                              },
-                            }))
-                          }
-                          className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center cursor-pointer"
-                          title="Quitar foto"
-                        >
-                          <IoCloseOutline className="w-4 h-4" />
-                        </button>
-                      </>
+              <div className="relative mb-11">
+                {headerBannerUrl ? (
+                  <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200 bg-slate-50">
+                    <img
+                      src={headerBannerUrl}
+                      alt="Portada"
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prevDesk = draft.design.bannerUrl;
+                        const prevMob = draft.design.mobileBannerUrl;
+                        setDraft((prev) => ({
+                          ...prev,
+                          design: {
+                            ...prev.design,
+                            bannerUrl: '',
+                            mobileBannerUrl: '',
+                          },
+                        }));
+                        recordChange('coverBanner', 'Portada', 'Con imagen', 'Sin imagen', () => {
+                          setDraft((prev) => ({
+                            ...prev,
+                            design: {
+                              ...prev.design,
+                              bannerUrl: prevDesk,
+                              mobileBannerUrl: prevMob,
+                            },
+                          }));
+                        });
+                      }}
+                      className="absolute top-2 right-2 px-2.5 py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer font-medium"
+                    >
+                      Quitar portada
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => uploadingKey !== 'cover' && coverFileInputRef.current?.click()}
+                    className="w-full h-36 bg-[#edf2f7] border border-dashed border-slate-400 rounded-xl flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
+                  >
+                    {uploadingKey === 'cover' ? (
+                      <div className="w-5 h-5 border-2 border-slate-400 border-t-[#164e43] rounded-full animate-spin" />
                     ) : (
-                      <IoImageOutline className="w-7 h-7 text-slate-400" />
+                      <>
+                        <span className="text-2xl font-light mb-0.5 text-slate-800">+</span>
+                        <span className="text-xs font-normal text-slate-800">Subir imagen</span>
+                        <span className="text-[11px] text-slate-500 mt-0.5 font-normal">1120 x 224</span>
+                      </>
                     )}
                   </div>
+                )}
 
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setPhotoPickerTarget('cover')}
-                      className="py-2.5 px-3 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900 flex items-center justify-center gap-1.5 cursor-pointer"
-                    >
-                      <IoImageOutline className="w-4 h-4" />
-                      <span>Mis fotos</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={uploadingKey === 'cover'}
-                      onClick={() => coverFileInputRef.current?.click()}
-                      className="py-2.5 px-3 rounded-full border border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-[13px] font-semibold text-slate-900 hover:text-[#164e43] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
-                    >
-                      <IoCloudUploadOutline className="w-4 h-4" />
-                      <span>{uploadingKey === 'cover' ? 'Subiendo...' : 'Subir una foto'}</span>
-                    </button>
-                  </div>
-                  <input
-                    ref={coverFileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        handleUploadAsset(
-                          file,
-                          'cover',
-                          draft.sections.cover.desktopBannerUrl,
-                          (url) => {
+                {/* Overlapping circular logo uploader */}
+                <div className="absolute -bottom-7 left-5">
+                  {headerLogoUrl ? (
+                    <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-md relative bg-white">
+                      <img src={headerLogoUrl} alt="Logo" className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const prevUrl = headerLogoUrl;
+                          setDraft((prev) => ({
+                            ...prev,
+                            design: { ...prev.design, logoUrl: '' },
+                          }));
+                          recordChange('logo', 'Logo', 'Con logo', 'Sin logo', () => {
                             setDraft((prev) => ({
                               ...prev,
-                              sections: {
-                                ...prev.sections,
-                                cover: {
-                                  ...prev.sections.cover,
-                                  visible: true,
-                                  mode: 'campana',
-                                  desktopBannerUrl: url,
-                                },
-                              },
+                              design: { ...prev.design, logoUrl: prevUrl },
                             }));
-                          }
-                        );
-                      }
-                      e.target.value = '';
-                    }}
-                  />
-                </div>
-
-                <div className="space-y-2.5">
-                  <div className="space-y-1">
-                    <label className="block text-[12.5px] font-bold text-slate-900">Título</label>
-                    <input
-                      type="text"
-                      value={draft.sections.cover.title}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          sections: {
-                            ...prev.sections,
-                            cover: { ...prev.sections.cover, title: e.target.value },
-                          },
-                        }))
-                      }
-                      placeholder="Ej: Nueva colección"
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="block text-[12.5px] font-bold text-slate-900">Botón</label>
-                    <input
-                      type="text"
-                      value={draft.sections.cover.ctaText}
-                      onChange={(e) =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          sections: {
-                            ...prev.sections,
-                            cover: { ...prev.sections.cover, ctaText: e.target.value },
-                          },
-                        }))
-                      }
-                      placeholder="Ver catálogo"
-                      className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-                    />
-                  </div>
+                          });
+                        }}
+                        className="absolute inset-0 bg-black/55 text-white text-[11px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  ) : (
+                    <div
+                      onClick={() => uploadingKey !== 'logo' && logoFileInputRef.current?.click()}
+                      className="w-16 h-16 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
+                    >
+                      {uploadingKey === 'logo' ? (
+                        <div className="w-4 h-4 border-2 border-slate-400 border-t-[#164e43] rounded-full animate-spin" />
+                      ) : (
+                        <>
+                          <span className="text-sm font-light text-slate-800">+</span>
+                          <span className="text-[10px] text-slate-800 text-center leading-tight">
+                            Subir logo
+                            <br />
+                            600 x 600
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    // -----------------------------------------------------------------------
-    // ROOT TAB 3: SECCIONES DE LA TIENDA
-    // -----------------------------------------------------------------------
-    if (tab === 'secciones') {
-      const hasAnyCategory =
-        draftCategories.length > 0 || activeCategoryNames.length > 0;
-      const categoriesVisible = draft.sections.categoriesVisible !== false;
-      const bestSellersVisible = Boolean(draft.sections.bestSellersVisible);
-      const aboutText = (draft.sections.about?.text || '').trim();
-      const resellerText = (draft.sections.reseller?.text || '').trim();
-      const howToBuySteps = draft.sections.howToBuy?.steps || [];
-      const contactAddress = (draft.sections.contact?.address || '').trim();
-
-      return (
-        <div>
-          <div className="px-5 pt-5 pb-3 border-b border-slate-100">
-            <h2 className="text-[18px] font-bold text-slate-900 tracking-tight">
-              Secciones de la tienda
-            </h2>
-            <p className="text-[13px] font-semibold text-slate-800 mt-3">
-              Lo que aparece en la tienda
-            </p>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {/* Catálogo */}
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[15px] font-semibold text-slate-900">Catálogo</p>
-                <p className="text-[13px] text-slate-500 mt-0.5">siempre aparece</p>
-              </div>
-              <span className="text-[13px] text-slate-400 shrink-0">siempre</span>
-            </div>
-
-            {/* Categorías */}
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setDrill('sec-categorias')}
-                className="text-left flex-1 min-w-0 cursor-pointer"
-              >
-                <p className="text-[15px] font-semibold text-slate-900">Categorías</p>
-                <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
-                  {hasAnyCategory
-                    ? categoriesVisible
-                      ? `${Math.max(draftCategories.length, activeCategoryNames.length)} categoría(s) activas`
-                      : 'Ocultas en la tienda'
-                    : 'Aún no se ve: tus productos todavía no tienen categorías.'}
-                </p>
-              </button>
-              <EmeraldSwitch
-                checked={categoriesVisible}
-                onChange={(next) => {
-                  const prevVal = categoriesVisible;
-                  setDraft((prev) => ({
-                    ...prev,
-                    sections: { ...prev.sections, categoriesVisible: next },
-                  }));
-                  recordChange(
-                    'categoriesVisible',
-                    'Categorías',
-                    prevVal ? 'Visible' : 'Oculto',
-                    next ? 'Visible' : 'Oculto',
-                    () =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        sections: { ...prev.sections, categoriesVisible: prevVal },
-                      }))
-                  );
-                }}
-                label="Mostrar categorías"
-              />
-            </div>
-
-            {/* Más vendidos */}
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div className="flex-1 min-w-0">
-                <p className="text-[15px] font-semibold text-slate-900">Más vendidos</p>
-                <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
-                  {visibleProducts.filter((p) => p.isFeatured).length >= 3
-                    ? 'Muestra tus productos destacados arriba del catálogo.'
-                    : 'Aún no se ve: aparece sola cuando 3 productos vendan 20 o más en 90 días.'}
-                </p>
-              </div>
-              <EmeraldSwitch
-                checked={bestSellersVisible}
-                onChange={(next) => {
-                  const prevVal = bestSellersVisible;
-                  setDraft((prev) => ({
-                    ...prev,
-                    sections: { ...prev.sections, bestSellersVisible: next },
-                  }));
-                  recordChange(
-                    'bestSellersVisible',
-                    'Más vendidos',
-                    prevVal ? 'Visible' : 'Oculto',
-                    next ? 'Visible' : 'Oculto',
-                    () =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        sections: { ...prev.sections, bestSellersVisible: prevVal },
-                      }))
-                  );
-                }}
-                label="Mostrar más vendidos"
-              />
-            </div>
-
-            {/* Nosotros */}
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[15px] font-semibold text-slate-900">Nosotros</p>
-                <p className="text-[13px] text-slate-500 mt-0.5 truncate max-w-[230px]">
-                  {aboutText || 'falta escribir'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setAboutTextBuf(draft.sections.about?.text || '');
-                  setDrill('sec-nosotros');
-                }}
-                className="text-[13.5px] font-semibold text-[#164e43] underline underline-offset-4 hover:text-[#123e35] shrink-0 cursor-pointer"
-              >
-                {aboutText ? 'Editar' : 'Escribir'}
-              </button>
-            </div>
-
-            {/* Sé revendedor */}
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[15px] font-semibold text-slate-900">Sé revendedor</p>
-                <p className="text-[13px] text-slate-500 mt-0.5 truncate max-w-[230px]">
-                  {resellerText || 'abre tu WhatsApp'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setResellerTitleBuf(draft.sections.reseller?.title || 'Sé revendedor');
-                  setResellerTextBuf(draft.sections.reseller?.text || '');
-                  setDrill('sec-revendedor');
-                }}
-                className="text-[13.5px] font-semibold text-[#164e43] underline underline-offset-4 hover:text-[#123e35] shrink-0 cursor-pointer"
-              >
-                {resellerText ? 'Editar' : 'Escribir'}
-              </button>
-            </div>
-
-            {/* Cómo comprar */}
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[15px] font-semibold text-slate-900">Cómo comprar</p>
-                <p className="text-[13px] text-slate-500 mt-0.5">
-                  {howToBuySteps.length > 0
-                    ? `${howToBuySteps.length} paso(s) configurados`
-                    : 'el paso a paso de la compra'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setHowToTitleBuf(draft.sections.howToBuy?.title || 'Cómo comprar');
-                  setHowToStepsBuf(
-                    draft.sections.howToBuy?.steps?.length
-                      ? draft.sections.howToBuy.steps
-                      : [{ id: `step-${Date.now()}`, icon: 'search', title: '', description: '' }]
-                  );
-                  setDrill('sec-como-comprar');
-                }}
-                className="text-[13.5px] font-semibold text-[#164e43] underline underline-offset-4 hover:text-[#123e35] shrink-0 cursor-pointer"
-              >
-                {howToBuySteps.length > 0 ? 'Editar' : 'Escribir'}
-              </button>
-            </div>
-
-            {/* Contacto */}
-            <div className="px-5 py-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[15px] font-semibold text-slate-900">Contacto</p>
-                <p className="text-[13px] text-slate-500 mt-0.5 truncate max-w-[230px]">
-                  {contactAddress || 'WhatsApp y dirección de la tienda'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setContactAddressBuf(draft.sections.contact?.address || '');
-                  setDrill('sec-contacto');
-                }}
-                className="text-[13.5px] font-semibold text-[#164e43] underline underline-offset-4 hover:text-[#123e35] shrink-0 cursor-pointer"
-              >
-                {contactAddress ? 'Editar' : 'Escribir'}
-              </button>
             </div>
           </div>
         </div>
@@ -3278,7 +1853,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const railItems: Array<{ id: RailTab; label: string; Icon: React.FC<{ className?: string }> }> = [
     { id: 'diseno', label: 'Diseño', Icon: IoColorPaletteOutline },
     { id: 'portada', label: 'Portada', Icon: IoImageOutline },
-    { id: 'secciones', label: 'Secciones', Icon: IoLayersOutline },
     { id: 'ajustes', label: 'Ajustes', Icon: IoSettingsOutline },
   ];
 
@@ -3291,6 +1865,56 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
   return (
     <div className="flex flex-col h-[100dvh] w-full bg-white text-slate-900 overflow-hidden">
+      <input
+        ref={coverFileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            const prevDesk = draft.design.bannerUrl;
+            handleUploadAsset(file, 'cover', prevDesk, (url) => {
+              setDraft((prev) => ({
+                ...prev,
+                design: {
+                  ...prev.design,
+                  bannerUrl: url,
+                },
+              }));
+              recordChange('coverBanner', 'Portada', prevDesk ? 'Anterior' : 'Sin imagen', 'Nueva portada', () => {
+                setDraft((prev) => ({
+                  ...prev,
+                  design: {
+                    ...prev.design,
+                    bannerUrl: prevDesk,
+                  },
+                }));
+              });
+            });
+          }
+          e.target.value = '';
+        }}
+      />
+      <input
+        ref={logoFileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            const prevUrl = draft.design.logoUrl;
+            handleUploadAsset(file, 'logo', prevUrl, (url) => {
+              setDraft((prev) => ({ ...prev, design: { ...prev.design, logoUrl: url } }));
+              recordChange('logo', 'Logo', prevUrl ? 'Anterior' : 'Sin logo', 'Nuevo logo', () => {
+                setDraft((prev) => ({ ...prev, design: { ...prev.design, logoUrl: prevUrl } }));
+              });
+            });
+          }
+          e.target.value = '';
+        }}
+      />
       {/* ===================================================================
           DESKTOP STUDIO (>= md)
           =================================================================== */}
@@ -3640,79 +2264,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       </div>
 
       {/* ===================================================================
-          "MIS FOTOS" STORE GALLERY PICKER MODAL
-          =================================================================== */}
-      {photoPickerTarget && (
-        <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setPhotoPickerTarget(null)}
-        >
-          <div
-            className="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[80dvh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <div>
-                <h3 className="text-[15px] font-bold text-slate-900">Mis fotos</h3>
-                <p className="text-[12px] text-slate-500">
-                  Elige una imagen de tus productos o tienda
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPhotoPickerTarget(null)}
-                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-600 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-4 overflow-y-auto flex-1">
-              {storeGalleryImages.length === 0 ? (
-                <div className="py-10 text-center text-slate-500 text-[13px]">
-                  Todavía no tienes fotos cargadas en tus productos. Sube una imagen desde tu dispositivo.
-                </div>
-              ) : (
-                <div className="grid grid-cols-3 gap-2.5">
-                  {storeGalleryImages.map((imgUrl, idx) => (
-                    <button
-                      key={`${imgUrl}-${idx}`}
-                      type="button"
-                      onClick={() => {
-                        if (photoPickerTarget === 'cover') {
-                          setDraft((prev) => ({
-                            ...prev,
-                            sections: {
-                              ...prev.sections,
-                              cover: {
-                                ...prev.sections.cover,
-                                visible: true,
-                                mode: 'campana',
-                                desktopBannerUrl: imgUrl,
-                              },
-                            },
-                          }));
-                        } else if (photoPickerTarget === 'logo') {
-                          setDraft((prev) => ({
-                            ...prev,
-                            design: { ...prev.design, logoUrl: imgUrl },
-                          }));
-                        }
-                        setPhotoPickerTarget(null);
-                        notifyAction('Foto seleccionada');
-                      }}
-                      className="aspect-square rounded-xl border border-slate-200 overflow-hidden hover:border-2 hover:border-[#164e43] cursor-pointer bg-slate-50"
-                    >
-                      <img src={imgUrl} alt="" className="w-full h-full object-cover" />
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ===================================================================
           THEME DECK MODAL
           =================================================================== */}
       <TemplateDeckModal
@@ -3721,7 +2272,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         settings={settings}
         products={products}
         config={draft}
-        categoriesFull={draftCategories}
+        categoriesFull={resolvedCategoriesFull}
         dbContext={liveDbContext}
         onApplyTemplate={handleApplyTemplate}
         onSaveCustomTemplate={(name, desc) => handleSaveCustomTemplate(name, desc)}

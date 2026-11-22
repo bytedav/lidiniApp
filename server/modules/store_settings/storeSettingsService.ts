@@ -9,7 +9,7 @@ import {
   invalidateAllChatbotRuntimeCaches,
 } from '../chatbot/chatbotRuntime';
 import { mapDbPromotionRow } from '../promotions';
-import { serializePublicStorefront } from '../mi_web';
+import { serializePublicStorefront, stripLegacyStorefrontStyle } from '../mi_web';
 import {
   normalizeServerSchedules,
   saveStoreBusinessHoursSchedule,
@@ -403,9 +403,13 @@ export async function updateStoreSettings(
     }
   }
   if (updatedSettings.webBuilderDraft !== undefined)
-    storeUpdateData.webBuilderDraft = updatedSettings.webBuilderDraft ?? undefined;
+    storeUpdateData.webBuilderDraft = updatedSettings.webBuilderDraft
+      ? stripLegacyStorefrontStyle(updatedSettings.webBuilderDraft)
+      : undefined;
   if (updatedSettings.webBuilderPublished !== undefined)
-    storeUpdateData.webBuilderPublished = updatedSettings.webBuilderPublished ?? undefined;
+    storeUpdateData.webBuilderPublished = updatedSettings.webBuilderPublished
+      ? stripLegacyStorefrontStyle(updatedSettings.webBuilderPublished)
+      : undefined;
 
   if (updatedSettings.isDisabled !== undefined) {
     const nextDisabled = Boolean(updatedSettings.isDisabled);

@@ -264,17 +264,6 @@ export interface StoreSettings {
   }>;
 }
 
-export type MiWebSectionKey = 'announcement' | 'cover' | 'catalog' | 'promises';
-export type MiWebFontPreset =
-  | 'Moderna'
-  | 'Artesanal'
-  | 'Directa'
-  | 'Clásica'
-  | 'Limpia'
-  | 'Técnica'
-  | 'Elegante'
-  | 'Geométrica';
-export type MiWebBorderStyle = 'redondo' | 'suave' | 'recto';
 export type MiWebColorMode = 'automatico' | 'claro' | 'oscuro';
 export type MiWebProductSort =
   | 'relevancia'
@@ -289,13 +278,6 @@ export type MiWebCategoryDisplay = 'circulos' | 'sellos' | 'tarjetas';
 export type MiWebPhotoRatio = 'estandar' | 'vertical';
 export type MiWebTitleCase = 'normales' | 'mayusculas';
 export type MiWebCardSize = 'estandar' | 'compacta' | 'grande';
-
-export interface MiWebPromiseItem {
-  id: string;
-  icon: 'shipping' | 'whatsapp' | 'shield' | 'sparkles';
-  title: string;
-  description: string;
-}
 
 export interface StoreCategoryItem {
   id: string;
@@ -312,7 +294,6 @@ export type MiWebBlockType =
   | 'featured_carousel'
   | 'catalog_grid'
   | 'shipping_payments_info'
-  | 'promises_grid'
   | 'social_channels'
   | 'custom_hero';
 
@@ -354,7 +335,6 @@ export interface MiWebBlockProps {
   showStockWarning?: boolean;
   showCategoryHeaderImage?: boolean;
   allowCouponsInCart?: boolean;
-  showBanner?: boolean;
 }
 
 export interface MiWebBlock {
@@ -456,74 +436,23 @@ export interface MiWebLiveDbContext {
   };
 }
 
-export type MiWebCoverMode = 'novedades' | 'producto' | 'campana' | 'sin_portada';
-export type MiWebStorefrontStyle = 'vitrina' | 'revista';
-export type MiWebHowToBuyIcon = 'search' | 'bag' | 'chat' | 'truck' | 'card' | 'pin';
-
-export interface MiWebHowToBuyStep {
-  id: string;
-  icon: MiWebHowToBuyIcon;
-  title: string;
-  description: string;
-}
-
 export interface MiWebConfig {
-  sectionOrder: MiWebSectionKey[];
   sections: {
     announcement: {
       visible: boolean;
       text: string;
       badge?: string;
     };
-    cover: {
-      visible: boolean;
-      mode?: MiWebCoverMode;
-      productId?: string;
-      title: string;
-      subtitle: string;
-      ctaText: string;
-      desktopBannerUrl?: string;
-      mobileBannerUrl?: string;
-    };
     catalog: {
       title: string;
       searchPlaceholder: string;
     };
-    promises: {
-      visible: boolean;
-      items: MiWebPromiseItem[];
-    };
-    categoriesVisible?: boolean;
-    bestSellersVisible?: boolean;
-    about?: {
-      visible?: boolean;
-      text: string;
-    };
-    reseller?: {
-      visible?: boolean;
-      title: string;
-      text: string;
-    };
-    howToBuy?: {
-      visible?: boolean;
-      title: string;
-      steps: MiWebHowToBuyStep[];
-    };
-    contact?: {
-      address: string;
-    };
   };
   design: {
     logoUrl: string;
-    longLogoUrl: string;
-    logoPosition: 'left' | 'center';
+    bannerUrl: string;
+    mobileBannerUrl?: string;
     primaryColor: string;
-    storefrontStyle?: MiWebStorefrontStyle;
-    colorPresetId?: string;
-    surfaceTint?: string;
-    titleFont: MiWebFontPreset;
-    bodyFont: MiWebFontPreset;
-    borders: MiWebBorderStyle;
     colorMode: MiWebColorMode;
     hideDecimals: boolean;
   };

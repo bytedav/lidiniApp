@@ -3,7 +3,6 @@ import { useStorefrontContext } from './StorefrontContext';
 import { MiWebConfig, StoreSettings } from '../../types';
 import {
   createDefaultBlocks,
-  DEFAULT_PROMISES,
   DEFAULT_STOREFRONT_FIELDS,
 } from './miWebUtils';
 import { notifyAction } from '../../components/ActionToast';
@@ -21,9 +20,7 @@ import {
   IoPricetagOutline,
   IoSearchOutline,
   IoShieldCheckmarkOutline,
-  IoSparklesOutline,
   IoSunnyOutline,
-  MenuChatWebIcon,
 } from '../../components/Icons';
 
 export type StorefrontBlockPropsMap = {
@@ -112,34 +109,20 @@ const StoreHeaderBlock: React.FC<StorefrontBlockPropsMap['StoreHeader']> = ({
     titleFontCss,
     mutedText,
     setBuyerColorOverride,
-    visibleProducts,
-    featuredProducts,
-    openProductModal,
-    formatPrice,
   } = useStorefrontContext();
 
   const isMobileFrame = viewport === 'mobile';
-  const isRevista = config.design.storefrontStyle === 'revista';
-  const coverMode = config.sections.cover.mode || (config.sections.cover.visible === false ? 'sin_portada' : 'campana');
-  const spotlightProd =
-    (coverMode === 'producto' && config.sections.cover.productId
-      ? visibleProducts.find((p) => p.id === config.sections.cover.productId)
-      : undefined) ||
-    featuredProducts[0] ||
-    visibleProducts[0];
-
-  const rawBannerSrc = isMobileFrame
-    ? config.sections.cover.mobileBannerUrl || config.sections.cover.desktopBannerUrl
-    : config.sections.cover.desktopBannerUrl || config.sections.cover.mobileBannerUrl;
-
-  const bannerSrc =
-    coverMode === 'campana'
-      ? rawBannerSrc
-      : coverMode === 'producto'
-        ? spotlightProd?.imageUrl || spotlightProd?.images?.[0] || rawBannerSrc
-        : coverMode === 'novedades'
-          ? rawBannerSrc || spotlightProd?.imageUrl || spotlightProd?.images?.[0] || ''
-          : '';
+  const bannerSrc = isMobileFrame
+    ? config.design.mobileBannerUrl ||
+      config.design.bannerUrl ||
+      settings.mobileBannerUrl ||
+      settings.bannerUrl ||
+      ''
+    : config.design.bannerUrl ||
+      config.design.mobileBannerUrl ||
+      settings.bannerUrl ||
+      settings.mobileBannerUrl ||
+      '';
 
   const storeInitials = (settings.businessName || settings.username || 'LI')
     .trim()
@@ -152,23 +135,15 @@ const StoreHeaderBlock: React.FC<StorefrontBlockPropsMap['StoreHeader']> = ({
     (settings.hasBusinessHours ? 'Abierto ahora' : 'Abierto 24 horas');
   const displayTitle =
     titleOverride?.trim() || settings.businessName || settings.username || 'Mi tienda';
-  const displaySubtitle =
-    subtitleOverride?.trim() || config.sections.cover.subtitle || settings.description;
-  const bannerVisible =
-    coverMode !== 'sin_portada' && showBanner && config.sections.cover.visible !== false;
+  const displaySubtitle = subtitleOverride?.trim() || settings.description;
+  const bannerVisible = showBanner;
 
   return (
     <section className="w-full overflow-x-hidden">
       {bannerVisible && (
         <div
           className={`relative w-full overflow-hidden ${
-            isRevista
-              ? isMobileFrame
-                ? 'h-[168px]'
-                : 'h-[240px]'
-              : isMobileFrame
-                ? 'h-[116px]'
-                : 'h-[168px]'
+            isMobileFrame ? 'h-[116px]' : 'h-[168px]'
           }`}
           style={{
             background: bannerSrc
@@ -184,59 +159,6 @@ const StoreHeaderBlock: React.FC<StorefrontBlockPropsMap['StoreHeader']> = ({
               className="w-full h-full object-cover"
             />
           )}
-
-          {(coverMode === 'producto' && spotlightProd) || (coverMode === 'campana' && config.sections.cover.title) || coverMode === 'novedades' ? (
-            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent flex items-end p-4 md:p-6">
-              <div className="text-white max-w-lg space-y-1">
-                {coverMode === 'novedades' && (
-                  <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-200">
-                    Novedades de la tienda
-                  </p>
-                )}
-                {coverMode === 'producto' && spotlightProd && (
-                  <>
-                    <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-200">
-                      {spotlightProd.category || 'Producto destacado'} · {formatPrice(spotlightProd.price)}
-                    </p>
-                    <h2 style={{ fontFamily: titleFontCss }} className="text-[17px] md:text-[21px] font-extrabold leading-tight">
-                      {spotlightProd.name}
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        openProductModal(spotlightProd);
-                      }}
-                      className="mt-1 inline-flex items-center px-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold cursor-pointer hover:bg-slate-100"
-                    >
-                      Ver producto
-                    </button>
-                  </>
-                )}
-                {coverMode === 'campana' && (config.sections.cover.title || config.sections.cover.ctaText) && (
-                  <>
-                    {config.sections.cover.title && (
-                      <h2 style={{ fontFamily: titleFontCss }} className="text-[17px] md:text-[21px] font-extrabold leading-tight">
-                        {config.sections.cover.title}
-                      </h2>
-                    )}
-                    {config.sections.cover.ctaText && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          document.getElementById('storefront-catalog')?.scrollIntoView({ behavior: 'smooth' });
-                        }}
-                        className="mt-1 inline-flex items-center px-3 py-1 rounded-full bg-white text-slate-900 text-[11px] font-bold cursor-pointer hover:bg-slate-100"
-                      >
-                        {config.sections.cover.ctaText}
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-          ) : null}
 
           {showDarkModeToggle && (
             <button
@@ -270,25 +192,17 @@ const StoreHeaderBlock: React.FC<StorefrontBlockPropsMap['StoreHeader']> = ({
       >
         <div
           className={`flex gap-3 min-w-0 ${
-            config.design.logoPosition === 'center'
-              ? 'flex-col items-center text-center'
-              : isMobileFrame
-                ? 'flex-col items-start'
-                : 'items-end justify-between'
+            isMobileFrame ? 'flex-col items-start' : 'items-end justify-between'
           }`}
         >
           <div
             className={`flex gap-3.5 min-w-0 flex-1 ${
-              config.design.logoPosition === 'center'
-                ? 'flex-col items-center w-full'
-                : isMobileFrame
-                  ? 'flex-col items-start w-full'
-                  : 'items-end'
+              isMobileFrame ? 'flex-col items-start w-full' : 'items-end'
             }`}
           >
             <div
               className={`flex items-end justify-between shrink-0 ${
-                isMobileFrame && config.design.logoPosition !== 'center' ? 'w-full' : ''
+                isMobileFrame ? 'w-full' : ''
               }`}
             >
               <div
@@ -299,14 +213,7 @@ const StoreHeaderBlock: React.FC<StorefrontBlockPropsMap['StoreHeader']> = ({
                 }`}
                 style={{ backgroundColor: config.design.logoUrl ? '#ffffff' : primaryColor }}
               >
-                {config.design.longLogoUrl ? (
-                  <img
-                    src={config.design.longLogoUrl}
-                    alt={displayTitle}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-contain p-1.5 bg-white"
-                  />
-                ) : config.design.logoUrl ? (
+                {config.design.logoUrl ? (
                   <img
                     src={config.design.logoUrl}
                     alt={displayTitle}
@@ -335,11 +242,7 @@ const StoreHeaderBlock: React.FC<StorefrontBlockPropsMap['StoreHeader']> = ({
             </div>
 
             <div className="min-w-0 flex-1 pt-1 max-w-full">
-              <div
-                className={`flex items-center gap-2 flex-wrap ${
-                  config.design.logoPosition === 'center' ? 'justify-center' : ''
-                }`}
-              >
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1
                   style={{ fontFamily: titleFontCss }}
                   className={`${
@@ -640,10 +543,9 @@ const CatalogGridBlock: React.FC<StorefrontBlockPropsMap['CatalogGrid']> = ({
         })
       : filteredAndSortedProducts;
 
-  const categoriesVisible = config.sections.categoriesVisible !== false;
-  const showSearchAndCats = !blockCategoryFilter && showSearchBar && showCategoryFilter && categoriesVisible;
+  const categoriesVisible = true;
+  const showSearchAndCats = !blockCategoryFilter && showSearchBar && showCategoryFilter;
   const useAccordionGroups =
-    categoriesVisible &&
     !blockCategoryFilter &&
     !onlyDiscounted &&
     activeCategory === 'Todo' &&
@@ -1097,163 +999,15 @@ const CustomHeroBlock: React.FC<StorefrontBlockPropsMap['CustomHero']> = ({
   );
 };
 
-const PromisesGridBlock: React.FC<StorefrontBlockPropsMap['PromisesGrid']> = ({ columns, items }) => {
-  const { viewport, surfaceBg, radius, primaryColor, titleFontCss, mutedText } =
-    useStorefrontContext();
-  const isMobileFrame = viewport === 'mobile';
-  const colsClass = isMobileFrame
-    ? 'grid-cols-1 gap-2.5'
-    : columns === 1
-      ? 'grid-cols-1 gap-3'
-      : columns === 2
-        ? 'grid-cols-1 md:grid-cols-2 gap-3.5'
-        : 'grid-cols-1 md:grid-cols-3 gap-3.5';
-
-  return (
-    <section className={`w-full max-w-5xl mx-auto px-4 pb-6 ${isMobileFrame ? '' : 'md:px-6'}`}>
-      <div className={`grid ${colsClass}`}>
-        {(items || []).map((item, idx) => (
-          <div key={idx} className={`border p-3.5 flex items-start gap-3 ${surfaceBg} ${radius.card}`}>
-            <div
-              className={`w-8 h-8 flex items-center justify-center shrink-0 text-white ${radius.button}`}
-              style={{ backgroundColor: primaryColor }}
-            >
-              {item.icon === 'shipping' ? (
-                <IoCarOutline className="w-4 h-4" />
-              ) : item.icon === 'whatsapp' ? (
-                <IoLogoWhatsapp className="w-4 h-4" />
-              ) : item.icon === 'shield' ? (
-                <IoShieldCheckmarkOutline className="w-4 h-4" />
-              ) : (
-                <IoSparklesOutline className="w-4 h-4" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <h4 style={{ fontFamily: titleFontCss }} className="text-[12.5px] font-bold">
-                {item.title}
-              </h4>
-              <p className={`text-[11.5px] mt-0.5 leading-snug ${mutedText}`}>
-                {item.description}
-              </p>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-};
-
 const SocialChannelsBlock: React.FC<StorefrontBlockPropsMap['SocialChannels']> = ({
   showChannelPills,
   customFooterNote,
 }) => {
-  const { settings, config, effectiveDark, surfaceBg, radius, titleFontCss, primaryColor, mutedText } =
-    useStorefrontContext();
+  const { settings, config, effectiveDark } = useStorefrontContext();
   const cleanWaPhone = (settings.whatsappNumber || '').replace(/\D/g, '');
-  const aboutText = (config.sections.about?.text || '').trim();
-  const resellerText = (config.sections.reseller?.text || '').trim();
-  const howToBuySteps = config.sections.howToBuy?.steps || [];
-  const contactAddress = (config.sections.contact?.address || '').trim();
-
-  const renderStepIcon = (icon: string) => {
-    switch (icon) {
-      case 'bag':
-        return <IoBagHandleOutline className="w-4 h-4" />;
-      case 'chat':
-        return <MenuChatWebIcon className="w-4 h-4" />;
-      case 'truck':
-        return <IoCarOutline className="w-4 h-4" />;
-      case 'card':
-        return <IoShieldCheckmarkOutline className="w-4 h-4" />;
-      case 'pin':
-        return <IoLocationOutline className="w-4 h-4" />;
-      case 'search':
-      default:
-        return <IoSearchOutline className="w-4 h-4" />;
-    }
-  };
 
   return (
     <div className="mt-auto">
-      {(aboutText || resellerText || howToBuySteps.length > 0 || contactAddress) && (
-        <div className="max-w-5xl mx-auto px-4 md:px-6 pb-6 space-y-4">
-          {howToBuySteps.length > 0 && (
-            <div className={`border p-4 space-y-3 ${surfaceBg} ${radius.card}`}>
-              <h3 style={{ fontFamily: titleFontCss }} className="text-[14px] font-extrabold">
-                {config.sections.howToBuy?.title || 'Cómo comprar'}
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                {howToBuySteps.map((step, i) => (
-                  <div key={step.id || i} className="flex items-start gap-2.5">
-                    <span
-                      style={{ backgroundColor: `${primaryColor}15`, color: primaryColor }}
-                      className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                    >
-                      {renderStepIcon(step.icon)}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="text-[12px] font-bold leading-snug">
-                        {step.title || `Paso ${i + 1}`}
-                      </p>
-                      {step.description && (
-                        <p className={`text-[11px] leading-snug mt-0.5 ${mutedText}`}>
-                          {step.description}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {aboutText && (
-            <div className={`border p-4 space-y-1.5 ${surfaceBg} ${radius.card}`}>
-              <h3 style={{ fontFamily: titleFontCss }} className="text-[14px] font-extrabold">
-                Nosotros
-              </h3>
-              <p className={`text-[12px] leading-relaxed whitespace-pre-line ${mutedText}`}>
-                {aboutText}
-              </p>
-            </div>
-          )}
-
-          {resellerText && (
-            <div className={`border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${surfaceBg} ${radius.card}`}>
-              <div className="space-y-1 min-w-0">
-                <h3 style={{ fontFamily: titleFontCss }} className="text-[14px] font-extrabold">
-                  {config.sections.reseller?.title || 'Sé revendedor'}
-                </h3>
-                <p className={`text-[12px] leading-relaxed whitespace-pre-line ${mutedText}`}>
-                  {resellerText}
-                </p>
-              </div>
-              {cleanWaPhone && (
-                <button
-                  type="button"
-                  onClick={() => notifyAction('Abrirá WhatsApp para consultas de reventa')}
-                  style={{ backgroundColor: primaryColor }}
-                  className={`px-3.5 py-2 text-white text-[12px] font-bold flex items-center gap-1.5 shrink-0 cursor-pointer ${radius.button}`}
-                >
-                  <IoLogoWhatsapp className="w-4 h-4" />
-                  <span>Escribir por WhatsApp</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          {contactAddress && (
-            <div className={`border p-4 flex items-start gap-2.5 ${surfaceBg} ${radius.card}`}>
-              <IoLocationOutline className="w-4 h-4 shrink-0 mt-0.5" style={{ color: primaryColor }} />
-              <div className="min-w-0">
-                <p className="text-[12.5px] font-bold">Dónde estamos</p>
-                <p className={`text-[11.5px] mt-0.5 ${mutedText}`}>{contactAddress}</p>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
       <footer
         className={`border-t px-4 py-5 text-center text-[11px] ${
           effectiveDark
@@ -1341,7 +1095,7 @@ export const StorefrontBlocksView: React.FC<{
             return (
               <StoreHeaderBlock
                 key={key}
-                showBanner={bp.showBanner ?? config.sections.cover.visible !== false}
+                showBanner={true}
                 titleOverride=""
                 subtitleOverride=""
                 showStatusBadge={bp.showStatusBadge ?? fieldsCfg.showStatusBadge}
@@ -1432,22 +1186,6 @@ export const StorefrontBlocksView: React.FC<{
                 ctaHref="#storefront-catalog"
                 imageUrl={bp.imageUrl || ''}
                 styleVariant={config.design.colorMode === 'oscuro' ? 'dark' : 'brand'}
-              />
-            );
-
-          case 'promises_grid':
-            return (
-              <PromisesGridBlock
-                key={key}
-                columns={3}
-                items={(config.sections.promises.items?.length
-                  ? config.sections.promises.items
-                  : DEFAULT_PROMISES
-                ).map((it) => ({
-                  icon: it.icon,
-                  title: it.title,
-                  description: it.description,
-                }))}
               />
             );
 

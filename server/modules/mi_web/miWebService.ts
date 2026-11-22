@@ -27,6 +27,105 @@ export function sanitizeMiWebMediaUrl(val: any): string {
   return s.startsWith('blob:') || s.startsWith('data:') ? '' : s;
 }
 
+const LEGACY_MI_WEB_DESIGN_KEYS = [
+  'storefrontStyle',
+  'colorPresetId',
+  'surfaceTint',
+  'titleFont',
+  'bodyFont',
+  'borders',
+  'longLogoUrl',
+  'logoPosition',
+] as const;
+
+const LEGACY_MI_WEB_SECTION_KEYS = [
+  'cover',
+  'about',
+  'reseller',
+  'howToBuy',
+  'contact',
+  'promises',
+  'categoriesVisible',
+  'bestSellersVisible',
+] as const;
+
+export function stripLegacyMiWebConfig(rawConfig: any): any {
+  if (!rawConfig || typeof rawConfig !== 'object' || Array.isArray(rawConfig)) {
+    return rawConfig;
+  }
+  const cloned: Record<string, any> = { ...rawConfig };
+  delete cloned.sectionOrder;
+
+  const legacyCoverDesktop =
+    typeof cloned.sections?.cover?.desktopBannerUrl === 'string'
+      ? cloned.sections.cover.desktopBannerUrl
+      : undefined;
+  const legacyCoverMobile =
+    typeof cloned.sections?.cover?.mobileBannerUrl === 'string'
+      ? cloned.sections.cover.mobileBannerUrl
+      : undefined;
+
+  if (cloned.design && typeof cloned.design === 'object' && !Array.isArray(cloned.design)) {
+    const nextDesign = { ...cloned.design };
+    if (nextDesign.bannerUrl === undefined && legacyCoverDesktop !== undefined) {
+      nextDesign.bannerUrl = legacyCoverDesktop;
+    }
+    if (nextDesign.mobileBannerUrl === undefined && legacyCoverMobile !== undefined) {
+      nextDesign.mobileBannerUrl = legacyCoverMobile;
+    }
+    for (const key of LEGACY_MI_WEB_DESIGN_KEYS) {
+      delete nextDesign[key];
+    }
+    cloned.design = nextDesign;
+  }
+
+  if (cloned.sections && typeof cloned.sections === 'object' && !Array.isArray(cloned.sections)) {
+    const nextSections = { ...cloned.sections };
+    for (const key of LEGACY_MI_WEB_SECTION_KEYS) {
+      delete nextSections[key];
+    }
+    cloned.sections = nextSections;
+  }
+
+  if (
+    cloned.storefrontFields &&
+    typeof cloned.storefrontFields === 'object' &&
+    !Array.isArray(cloned.storefrontFields) &&
+    'showBanner' in cloned.storefrontFields
+  ) {
+    const { showBanner: _removedShowBanner, ...restFields } = cloned.storefrontFields;
+    cloned.storefrontFields = restFields;
+  }
+
+  if (Array.isArray(cloned.blocks)) {
+    cloned.blocks = cloned.blocks
+      .filter((b: any) => b?.type !== 'promises_grid')
+      .map((b: any) => {
+        if (b?.props && typeof b.props === 'object' && 'showBanner' in b.props) {
+          const { showBanner: _removedBlkBanner, ...restProps } = b.props;
+          return { ...b, props: restProps };
+        }
+        return b;
+      });
+  }
+
+  if (Array.isArray(cloned.savedTemplates)) {
+    cloned.savedTemplates = cloned.savedTemplates.map((tpl: any) => {
+      if (tpl?.configSnapshot && typeof tpl.configSnapshot === 'object') {
+        return {
+          ...tpl,
+          configSnapshot: stripLegacyMiWebConfig(tpl.configSnapshot),
+        };
+      }
+      return tpl;
+    });
+  }
+
+  return cloned;
+}
+
+export const stripLegacyStorefrontStyle = stripLegacyMiWebConfig;
+
 /**
  * Sanitiza el objeto completo de tienda para exposición pública (sin PII ni borradores).
  */
@@ -81,7 +180,7 @@ export function serializePublicStorefront(store: any) {
 
   return {
     ...publicStoreFields,
-    webBuilderPublished: rawPublishedBuilder || null,
+    webBuilderPublished: stripLegacyStorefrontStyle(rawPublishedBuilder) || null,
     promotions: activePublicPromotions,
     shippingZones: activePublicZones,
     paymentConfig: sanitizedPublicPaymentConfig,
@@ -120,10 +219,11 @@ export async function publishMiWebStorefront(
     }
   }
 
+  const sanitizedConfig = stripLegacyStorefrontStyle(config);
   const publishedAtDate = new Date();
   const storeUpdate: any = {
-    webBuilderDraft: config,
-    webBuilderPublished: config,
+    webBuilderDraft: sanitizedConfig,
+    webBuilderPublished: sanitizedConfig,
     lastPublishedAt: publishedAtDate,
   };
 
@@ -409,47 +509,12 @@ export async function generateMiWebAiFill(
         type: 'string',
         description: 'Texto corto (máx 65 caracteres) para la barra superior de avisos.',
       },
-      coverTitle: {
-        type: 'string',
-        description: 'Título principal de portada (máx 45 caracteres).',
-      },
-      coverSubtitle: {
-        type: 'string',
-        description: 'Subtítulo persuasivo de portada (máx 110 caracteres).',
-      },
-      coverCtaText: {
-        type: 'string',
-        description: 'Texto corto de botón CTA (máx 24 caracteres).',
-      },
       catalogTitle: {
         type: 'string',
         description: 'Título para la sección de catálogo (máx 32 caracteres).',
       },
-      promises: {
-        type: 'array',
-        description: 'Exactamente 3 promesas de valor de compra para el cliente.',
-        items: {
-          type: 'object',
-          properties: {
-            title: { type: 'string' },
-            description: { type: 'string' },
-            icon: {
-              type: 'string',
-              description: 'Uno de: shipping, whatsapp, shield, sparkles',
-            },
-          },
-          required: ['title', 'description', 'icon'],
-        },
-      },
     },
-    required: [
-      'announcementText',
-      'coverTitle',
-      'coverSubtitle',
-      'coverCtaText',
-      'catalogTitle',
-      'promises',
-    ],
+    required: ['announcementText', 'catalogTitle'],
   };
 
   const systemPrompt =

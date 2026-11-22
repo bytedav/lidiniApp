@@ -99,15 +99,7 @@ export async function fetchMiWebLiveContextApi(storeSlug: string): Promise<{
 
 export interface MiWebAiFillResult {
   announcementText: string;
-  coverTitle: string;
-  coverSubtitle: string;
-  coverCtaText: string;
   catalogTitle: string;
-  promises: Array<{
-    title: string;
-    description: string;
-    icon: 'shipping' | 'whatsapp' | 'shield' | 'sparkles';
-  }>;
 }
 
 export async function generateMiWebAiFillApi(storeSlug: string): Promise<{

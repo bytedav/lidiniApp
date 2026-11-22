@@ -3,12 +3,8 @@ import {
   LayoutBlock,
   MiWebBlock,
   MiWebBlockType,
-  MiWebBorderStyle,
   MiWebConfig,
-  MiWebFontPreset,
   MiWebLiveDbContext,
-  MiWebPromiseItem,
-  MiWebSectionKey,
   MiWebStorefrontFields,
   MiWebTemplate,
   Product,
@@ -17,155 +13,7 @@ import {
 } from '../../types';
 import { colorPalette } from '../../mockData';
 
-export const MI_WEB_FONT_OPTIONS: Array<{
-  id: MiWebFontPreset;
-  label: string;
-  fontFamily: string;
-}> = [
-  { id: 'Moderna', label: 'Moderna', fontFamily: "'Inter', 'Plus Jakarta Sans', system-ui, sans-serif" },
-  { id: 'Artesanal', label: 'Artesanal', fontFamily: "'Georgia', 'Palatino Linotype', serif" },
-  { id: 'Directa', label: 'Directa', fontFamily: "'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif" },
-  { id: 'Clásica', label: 'Clásica', fontFamily: "'Times New Roman', 'Garamond', Georgia, serif" },
-  { id: 'Limpia', label: 'Limpia', fontFamily: "'DM Sans', 'Helvetica Neue', Arial, sans-serif" },
-  { id: 'Técnica', label: 'Técnica', fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace" },
-  { id: 'Elegante', label: 'Elegante', fontFamily: "'Playfair Display', 'Georgia', serif" },
-  { id: 'Geométrica', label: 'Geométrica', fontFamily: "'Montserrat', 'Century Gothic', system-ui, sans-serif" },
-];
-
 export const MI_WEB_BRAND_COLORS: string[] = colorPalette.map((c) => c.hex);
-
-export interface MiWebColorPreset {
-  id: string;
-  name: string;
-  subtitle: string;
-  primaryColor: string;
-  surfaceTint: string;
-  cardBg: string;
-  barColor: string;
-}
-
-export const MI_WEB_COLOR_PRESETS: MiWebColorPreset[] = [
-  {
-    id: 'esmeralda',
-    name: 'Esmeralda LIDINI',
-    subtitle: 'nuestro verde insignia',
-    primaryColor: '#164e43',
-    surfaceTint: '#f6fbf9',
-    cardBg: '#ffffff',
-    barColor: '#164e43',
-  },
-  {
-    id: 'blanco-negro',
-    name: 'Blanco y negro',
-    subtitle: 'combina con todo',
-    primaryColor: '#111827',
-    surfaceTint: '#ffffff',
-    cardBg: '#ffffff',
-    barColor: '#111827',
-  },
-  {
-    id: 'arena',
-    name: 'Arena',
-    subtitle: 'fondo crema',
-    primaryColor: '#29221b',
-    surfaceTint: '#f5f0e8',
-    cardBg: '#f5f0e8',
-    barColor: '#29221b',
-  },
-  {
-    id: 'marino',
-    name: 'Marino',
-    subtitle: 'azul marino',
-    primaryColor: '#172554',
-    surfaceTint: '#f8fafc',
-    cardBg: '#ffffff',
-    barColor: '#172554',
-  },
-  {
-    id: 'cafe',
-    name: 'Café',
-    subtitle: 'terroso',
-    primaryColor: '#6b3e26',
-    surfaceTint: '#fcf9f5',
-    cardBg: '#ffffff',
-    barColor: '#6b3e26',
-  },
-  {
-    id: 'cielo',
-    name: 'Cielo',
-    subtitle: 'azul claro, suave',
-    primaryColor: '#3b6998',
-    surfaceTint: '#f4f8fc',
-    cardBg: '#ffffff',
-    barColor: '#3b6998',
-  },
-  {
-    id: 'bosque',
-    name: 'Bosque profundo',
-    subtitle: 'verde elegante',
-    primaryColor: '#1e5144',
-    surfaceTint: '#f8fafc',
-    cardBg: '#ffffff',
-    barColor: '#1e5144',
-  },
-  {
-    id: 'terracota',
-    name: 'Terracota',
-    subtitle: 'cálido y artesanal',
-    primaryColor: '#c2410c',
-    surfaceTint: '#fff9f5',
-    cardBg: '#ffffff',
-    barColor: '#c2410c',
-  },
-  {
-    id: 'purpura',
-    name: 'Púrpura',
-    subtitle: 'creativo y moderno',
-    primaryColor: '#6d28d9',
-    surfaceTint: '#faf8ff',
-    cardBg: '#ffffff',
-    barColor: '#6d28d9',
-  },
-  {
-    id: 'grafito',
-    name: 'Grafito',
-    subtitle: 'sobrio y limpio',
-    primaryColor: '#475569',
-    surfaceTint: '#f8fafc',
-    cardBg: '#ffffff',
-    barColor: '#475569',
-  },
-  {
-    id: 'turquesa',
-    name: 'Turquesa',
-    subtitle: 'fresco y cercano',
-    primaryColor: '#0f766e',
-    surfaceTint: '#f2fbfa',
-    cardBg: '#ffffff',
-    barColor: '#0f766e',
-  },
-];
-
-export const DEFAULT_PROMISES: MiWebPromiseItem[] = [
-  {
-    id: 'prom-1',
-    icon: 'shipping',
-    title: 'Envíos rápidos',
-    description: 'Despachamos tu pedido con seguimiento claro hasta tu puerta.',
-  },
-  {
-    id: 'prom-2',
-    icon: 'whatsapp',
-    title: 'Atención por WhatsApp',
-    description: 'Resolvemos tus dudas y confirmamos stock al instante.',
-  },
-  {
-    id: 'prom-3',
-    icon: 'shield',
-    title: 'Compra protegida',
-    description: 'Medios de pago verificados y atención directa con nuestra tienda.',
-  },
-];
 
 export const DEFAULT_STOREFRONT_FIELDS: MiWebStorefrontFields = {
   showStatusBadge: true,
@@ -285,17 +133,6 @@ export function createDefaultBlocks(settings: StoreSettings): MiWebBlock[] {
       },
     },
     {
-      id: 'blk-promises',
-      type: 'promises_grid',
-      label: 'Promesas y beneficios',
-      enabled: false,
-      dbBinding: {
-        source: 'custom',
-        autoHideIfEmpty: false,
-        condition: 'always',
-      },
-    },
-    {
       id: 'blk-social',
       type: 'social_channels',
       label: 'Canales de atención',
@@ -371,12 +208,6 @@ export const BLOCK_LIBRARY_CATALOG: Array<{
     description: 'Franja tintada con el mensaje destacado o aviso promocional.',
     defaultBinding: { source: 'store', autoHideIfEmpty: false, condition: 'always' },
     defaultProps: { title: '¡Envíos a todo el país!' },
-  },
-  {
-    type: 'promises_grid',
-    label: 'Beneficios y confianza',
-    description: 'Tarjetas de garantía, envíos y atención al cliente.',
-    defaultBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
   },
 ];
 
@@ -532,10 +363,6 @@ export function buildPersonalizedThemeDeck(
         design: {
           primaryColor: settings.primaryColor || '#164e43',
           colorMode: 'automatico',
-          titleFont: 'Directa',
-          bodyFont: 'Moderna',
-          borders: 'suave',
-          logoPosition: 'left',
         },
         display: {
           groupingMode: 'fluida',
@@ -586,10 +413,10 @@ export function buildPersonalizedThemeDeck(
       },
     },
 
-    // 2. Vitrina por Colecciones Reales (usa ColumnsLayout + tus categorías reales)
+    // 2. Colecciones Reales (usa ColumnsLayout + tus categorías reales)
     {
       id: 'tpl-colecciones-reales',
-      name: topCat1 ? `Colecciones: ${topCat1.name}` : 'Vitrina por Colecciones',
+      name: topCat1 ? `Colecciones: ${topCat1.name}` : 'Colecciones Reales',
       category: 'Multi-sección',
       tagline:
         topCat1 && topCat2
@@ -604,7 +431,7 @@ export function buildPersonalizedThemeDeck(
       structureSummary: [
         'Portada centrada',
         topCat1 && topCat2 ? `Columnas: ${topCat1.name} | ${topCat2.name}` : 'Columnas dobles',
-        topCat1 ? `Vitrina ${topCat1.name}` : 'Destacados',
+        topCat1 ? `Destacados: ${topCat1.name}` : 'Destacados',
         'Catálogo 3 cols',
       ],
       isBuiltIn: true,
@@ -612,10 +439,6 @@ export function buildPersonalizedThemeDeck(
         design: {
           primaryColor: '#0f766e',
           colorMode: 'automatico',
-          titleFont: 'Directa',
-          bodyFont: 'Limpia',
-          borders: 'suave',
-          logoPosition: 'center',
         },
         display: {
           groupingMode: 'fluida',
@@ -659,7 +482,7 @@ export function buildPersonalizedThemeDeck(
       category: 'Visual y Galería',
       tagline: spotlightProd
         ? `Destaca "${spotlightProd.name}" (${formatStoreCurrency(spotlightProd.price, settings, hideDec)}) arriba`
-        : 'Vitrina editorial con ficha principal de producto y envíos',
+        : 'Diseño editorial con ficha principal de producto y envíos',
       description: spotlightProd
         ? `Abre tu tienda destacando "${spotlightProd.name}" con su foto real y precio, seguido de entregas y catálogo en 3 columnas.`
         : `Portada con bloque editorial real de ${storeName}, envíos configurados y catálogo 3 columnas.`,
@@ -676,10 +499,6 @@ export function buildPersonalizedThemeDeck(
         design: {
           primaryColor: '#1e293b',
           colorMode: 'automatico',
-          titleFont: 'Elegante',
-          bodyFont: 'Limpia',
-          borders: 'suave',
-          logoPosition: 'left',
         },
         display: {
           groupingMode: 'fluida',
@@ -739,10 +558,6 @@ export function buildPersonalizedThemeDeck(
         design: {
           primaryColor: '#7c2d12',
           colorMode: 'automatico',
-          titleFont: 'Elegante',
-          bodyFont: 'Geométrica',
-          borders: 'recto',
-          logoPosition: 'center',
         },
         display: {
           groupingMode: 'fluida',
@@ -809,10 +624,6 @@ export function buildPersonalizedThemeDeck(
         design: {
           primaryColor: '#115e59',
           colorMode: 'oscuro',
-          titleFont: 'Geométrica',
-          bodyFont: 'Limpia',
-          borders: 'recto',
-          logoPosition: 'left',
         },
         display: {
           groupingMode: 'fluida',
@@ -853,13 +664,6 @@ export function buildPersonalizedThemeDeck(
             dbBinding: { source: 'products', autoHideIfEmpty: false, condition: 'always' },
           },
           {
-            id: 'blk-promises',
-            type: 'promises_grid',
-            label: 'Datos clave de atención',
-            enabled: true,
-            dbBinding: { source: 'custom', autoHideIfEmpty: false, condition: 'always' },
-          },
-          {
             id: 'blk-social',
             type: 'social_channels',
             label: 'Canales de atención',
@@ -878,7 +682,7 @@ export function buildPersonalizedThemeDeck(
           ? `Ofertas · Cupón ${activeCoupons[0]}`
           : discountedProds.length > 0
             ? `Ofertas (${discountedProds.length} rebajados)`
-            : 'Vitrina Promocional',
+            : 'Campaña Promocional',
       category: 'Ofertas y Promos',
       tagline:
         activePromos[0]?.name ||
@@ -903,10 +707,6 @@ export function buildPersonalizedThemeDeck(
         design: {
           primaryColor: '#be123c',
           colorMode: 'automatico',
-          titleFont: 'Directa',
-          bodyFont: 'Moderna',
-          borders: 'redondo',
-          logoPosition: 'left',
         },
         display: {
           groupingMode: 'fluida',
@@ -976,10 +776,6 @@ export function buildPersonalizedThemeDeck(
         design: {
           primaryColor: '#b45309',
           colorMode: 'automatico',
-          titleFont: 'Directa',
-          bodyFont: 'Limpia',
-          borders: 'redondo',
-          logoPosition: 'left',
         },
         display: {
           groupingMode: 'fluida',
@@ -1053,10 +849,6 @@ export function buildPersonalizedThemeDeck(
         design: {
           primaryColor: '#1e3a8a',
           colorMode: 'automatico',
-          titleFont: 'Directa',
-          bodyFont: 'Moderna',
-          borders: 'suave',
-          logoPosition: 'left',
         },
         display: {
           groupingMode: 'colapsada',
@@ -1074,7 +866,6 @@ export function buildPersonalizedThemeDeck(
             label: 'Cabecera de tienda',
             enabled: true,
             dbBinding: { source: 'schedules', autoHideIfEmpty: false, condition: 'always' },
-            props: { showBanner: false },
           },
           {
             id: 'blk-catalog',
@@ -1252,53 +1043,8 @@ export function evaluateBlockDbStatus(
   return { visible: true, reason: 'Activo y conectado', tone: 'emerald' };
 }
 
-export function getFontFamilyCss(preset?: MiWebFontPreset): string {
-  const found = MI_WEB_FONT_OPTIONS.find((f) => f.id === preset);
-  return found?.fontFamily || "'Inter', system-ui, sans-serif";
-}
-
-export function getBorderRadiusClasses(borders?: MiWebBorderStyle): {
-  card: string;
-  button: string;
-  input: string;
-  pill: string;
-} {
-  if (borders === 'recto') {
-    return {
-      card: 'rounded-none',
-      button: 'rounded-none',
-      input: 'rounded-none',
-      pill: 'rounded-none',
-    };
-  }
-  if (borders === 'suave') {
-    return {
-      card: 'rounded-xl',
-      button: 'rounded-lg',
-      input: 'rounded-lg',
-      pill: 'rounded-md',
-    };
-  }
-  return {
-    card: 'rounded-2xl',
-    button: 'rounded-full',
-    input: 'rounded-xl',
-    pill: 'rounded-full',
-  };
-}
-
 export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
   const stored = settings.webBuilderDraft || settings.webBuilderPublished;
-  const baseOrder: MiWebSectionKey[] = ['cover', 'announcement', 'catalog', 'promises'];
-  const existingOrder = Array.isArray(stored?.sectionOrder)
-    ? (stored!.sectionOrder.filter((k): k is MiWebSectionKey =>
-        k === 'announcement' || k === 'cover' || k === 'catalog' || k === 'promises'
-      ) as MiWebSectionKey[])
-    : [];
-  const normalizedOrder: MiWebSectionKey[] =
-    existingOrder.length === 4 ? existingOrder : baseOrder;
-
-  const hasCoverBanner = Boolean(stored?.sections?.cover?.desktopBannerUrl || settings.bannerUrl);
   const resolvedPrimaryColor = stored?.design?.primaryColor || settings.primaryColor || '#164e43';
 
   const resolvedGrouping: GroupingMode =
@@ -1312,11 +1058,10 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
 
   const storedBlocks =
     Array.isArray(stored?.blocks) && stored!.blocks.length > 0
-      ? stored!.blocks
+      ? stored!.blocks.filter((b) => (b.type as string) !== 'promises_grid')
       : createDefaultBlocks(settings);
 
   return {
-    sectionOrder: normalizedOrder,
     sections: {
       announcement: {
         visible: stored?.sections?.announcement?.visible ?? Boolean(settings.highlightMessage),
@@ -1325,76 +1070,16 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
           (settings.highlightMessage || '¡Bienvenido a nuestra tienda online!'),
         badge: stored?.sections?.announcement?.badge ?? '',
       },
-      cover: {
-        visible: stored?.sections?.cover?.visible ?? hasCoverBanner,
-        mode:
-          stored?.sections?.cover?.mode ||
-          (stored?.sections?.cover?.visible === false
-            ? 'sin_portada'
-            : hasCoverBanner
-              ? 'campana'
-              : 'novedades'),
-        productId: stored?.sections?.cover?.productId || '',
-        title:
-          stored?.sections?.cover?.title ??
-          (settings.businessName || 'Tu tienda online'),
-        subtitle:
-          stored?.sections?.cover?.subtitle ??
-          (settings.description || 'Explora nuestro catálogo y haz pedidos por WhatsApp.'),
-        ctaText: stored?.sections?.cover?.ctaText ?? 'Ver catálogo',
-        desktopBannerUrl: stored?.sections?.cover?.desktopBannerUrl ?? (settings.bannerUrl || ''),
-        mobileBannerUrl: stored?.sections?.cover?.mobileBannerUrl ?? (settings.mobileBannerUrl || ''),
-      },
       catalog: {
         title: stored?.sections?.catalog?.title ?? 'Nuestros productos',
         searchPlaceholder: stored?.sections?.catalog?.searchPlaceholder ?? 'Buscar...',
       },
-      promises: {
-        visible: stored?.sections?.promises?.visible ?? false,
-        items:
-          Array.isArray(stored?.sections?.promises?.items) &&
-          stored!.sections.promises.items.length > 0
-            ? stored!.sections.promises.items
-            : DEFAULT_PROMISES,
-      },
-      categoriesVisible: stored?.sections?.categoriesVisible ?? true,
-      bestSellersVisible: stored?.sections?.bestSellersVisible ?? false,
-      about: {
-        visible: stored?.sections?.about?.visible ?? Boolean(stored?.sections?.about?.text?.trim()),
-        text: stored?.sections?.about?.text ?? '',
-      },
-      reseller: {
-        visible: stored?.sections?.reseller?.visible ?? Boolean(stored?.sections?.reseller?.text?.trim()),
-        title: stored?.sections?.reseller?.title ?? 'Sé revendedor',
-        text: stored?.sections?.reseller?.text ?? '',
-      },
-      howToBuy: {
-        visible:
-          stored?.sections?.howToBuy?.visible ??
-          Boolean(stored?.sections?.howToBuy?.steps && stored.sections.howToBuy.steps.length > 0),
-        title: stored?.sections?.howToBuy?.title ?? 'Cómo comprar',
-        steps: Array.isArray(stored?.sections?.howToBuy?.steps)
-          ? stored!.sections.howToBuy.steps
-          : [],
-      },
-      contact: {
-        address: stored?.sections?.contact?.address ?? '',
-      },
     },
     design: {
       logoUrl: stored?.design?.logoUrl ?? (settings.logoUrl || ''),
-      longLogoUrl: stored?.design?.longLogoUrl ?? '',
-      logoPosition: stored?.design?.logoPosition === 'center' ? 'center' : 'left',
+      bannerUrl: stored?.design?.bannerUrl ?? (settings.bannerUrl || ''),
+      mobileBannerUrl: stored?.design?.mobileBannerUrl ?? (settings.mobileBannerUrl || ''),
       primaryColor: resolvedPrimaryColor,
-      storefrontStyle: stored?.design?.storefrontStyle === 'revista' ? 'revista' : 'vitrina',
-      colorPresetId:
-        stored?.design?.colorPresetId ||
-        MI_WEB_COLOR_PRESETS.find((p) => p.primaryColor.toLowerCase() === resolvedPrimaryColor.toLowerCase())?.id ||
-        'esmeralda',
-      surfaceTint: stored?.design?.surfaceTint || '#f8fafc',
-      titleFont: stored?.design?.titleFont || 'Directa',
-      bodyFont: stored?.design?.bodyFont || 'Moderna',
-      borders: stored?.design?.borders || 'suave',
       colorMode: stored?.design?.colorMode || (settings.isDarkMode ? 'oscuro' : 'automatico'),
       hideDecimals: stored?.design?.hideDecimals ?? Boolean(settings.hideDecimals),
     },
@@ -1444,7 +1129,9 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
 
 export function applyTemplateToConfig(config: MiWebConfig, template: MiWebTemplate): MiWebConfig {
   const snap = template.configSnapshot;
-  const clonedBlocks: MiWebBlock[] = JSON.parse(JSON.stringify(snap.blocks || []));
+  const clonedBlocks: MiWebBlock[] = (JSON.parse(JSON.stringify(snap.blocks || [])) as MiWebBlock[]).filter(
+    (b) => (b.type as string) !== 'promises_grid'
+  );
   const nextDisplay = {
     ...config.display,
     ...(snap.display || {}),
@@ -1454,22 +1141,17 @@ export function applyTemplateToConfig(config: MiWebConfig, template: MiWebTempla
     ...(snap.storefrontFields || {}),
   };
 
-  // Preserve merchant-uploaded logo assets while applying theme styling
+  // Preserve merchant-uploaded logo and banner assets while applying theme styling
   const snapDesign = snap.design || {};
   const nextDesign: MiWebConfig['design'] = {
     ...config.design,
     ...snapDesign,
     logoUrl: config.design.logoUrl,
-    longLogoUrl: config.design.longLogoUrl,
+    bannerUrl: config.design.bannerUrl,
+    mobileBannerUrl: config.design.mobileBannerUrl,
   };
 
   const hasAnnBlock = clonedBlocks.some((b) => b.type === 'announcement_bar' && b.enabled);
-  const hasPromisesBlock = clonedBlocks.some((b) => b.type === 'promises_grid' && b.enabled);
-  const headerBlock = clonedBlocks.find((b) => b.type === 'store_header');
-  const resolvedCoverVisible =
-    headerBlock && typeof headerBlock.props?.showBanner === 'boolean'
-      ? headerBlock.props.showBanner
-      : config.sections.cover.visible;
 
   return {
     ...config,
@@ -1480,67 +1162,10 @@ export function applyTemplateToConfig(config: MiWebConfig, template: MiWebTempla
     storefrontFields: nextFields,
     sections: {
       ...config.sections,
-      cover: {
-        ...config.sections.cover,
-        visible: resolvedCoverVisible,
-      },
       announcement: {
         ...config.sections.announcement,
         visible: hasAnnBlock,
       },
-      promises: {
-        ...config.sections.promises,
-        visible: hasPromisesBlock,
-      },
-    },
-  };
-}
-
-export function applyMiWebPreset(
-  config: MiWebConfig,
-  preset: 'editorial' | 'minimal' | 'moderno'
-): MiWebConfig {
-  if (preset === 'editorial') {
-    return {
-      ...config,
-      design: {
-        ...config.design,
-        titleFont: 'Elegante',
-        bodyFont: 'Geométrica',
-      },
-      display: {
-        ...config.display,
-        photoRatio: 'vertical',
-        titleCase: 'mayusculas',
-      },
-    };
-  }
-  if (preset === 'minimal') {
-    return {
-      ...config,
-      design: {
-        ...config.design,
-        titleFont: 'Limpia',
-        bodyFont: 'Limpia',
-      },
-      display: {
-        ...config.display,
-        photoRatio: 'vertical',
-        titleCase: 'normales',
-      },
-    };
-  }
-  return {
-    ...config,
-    design: {
-      ...config.design,
-      titleFont: 'Directa',
-      bodyFont: 'Moderna',
-    },
-    display: {
-      ...config.display,
-      photoRatio: 'estandar',
-      titleCase: 'normales',
     },
   };
 }
@@ -1553,17 +1178,8 @@ export function countMiWebPendingChanges(
 ): number {
   if (!published) return 1;
   let diffs = 0;
-  if (JSON.stringify(draft.sectionOrder) !== JSON.stringify(published.sectionOrder)) diffs++;
   if (JSON.stringify(draft.sections.announcement) !== JSON.stringify(published.sections.announcement)) diffs++;
-  if (JSON.stringify(draft.sections.cover) !== JSON.stringify(published.sections.cover)) diffs++;
   if (JSON.stringify(draft.sections.catalog) !== JSON.stringify(published.sections.catalog)) diffs++;
-  if (JSON.stringify(draft.sections.promises) !== JSON.stringify(published.sections.promises)) diffs++;
-  if (Boolean(draft.sections.categoriesVisible ?? true) !== Boolean(published.sections.categoriesVisible ?? true)) diffs++;
-  if (Boolean(draft.sections.bestSellersVisible) !== Boolean(published.sections.bestSellersVisible)) diffs++;
-  if (JSON.stringify(draft.sections.about || { visible: false, text: '' }) !== JSON.stringify(published.sections.about || { visible: false, text: '' })) diffs++;
-  if (JSON.stringify(draft.sections.reseller || { visible: false, title: 'Sé revendedor', text: '' }) !== JSON.stringify(published.sections.reseller || { visible: false, title: 'Sé revendedor', text: '' })) diffs++;
-  if (JSON.stringify(draft.sections.howToBuy || { visible: false, title: 'Cómo comprar', steps: [] }) !== JSON.stringify(published.sections.howToBuy || { visible: false, title: 'Cómo comprar', steps: [] })) diffs++;
-  if (JSON.stringify(draft.sections.contact || { address: '' }) !== JSON.stringify(published.sections.contact || { address: '' })) diffs++;
   if (JSON.stringify(draft.design) !== JSON.stringify(published.design)) diffs++;
   if (JSON.stringify(draft.channels) !== JSON.stringify(published.channels)) diffs++;
   if (JSON.stringify(draft.checkout) !== JSON.stringify(published.checkout)) diffs++;
@@ -1579,69 +1195,4 @@ export function countMiWebPendingChanges(
     if (draftExtra.whatsappNumber !== publishedExtra.whatsappNumber) diffs++;
   }
   return diffs;
-}
-
-export interface MiWebReadinessItem {
-  id: string;
-  label: string;
-  done: boolean;
-  target: { mode: 'rail'; panel: 'secciones' | 'diseno' | 'ajustes'; drill?: string };
-}
-
-export function computeMiWebReadiness(
-  config: MiWebConfig,
-  settings: StoreSettings,
-  productsCount: number
-): { items: MiWebReadinessItem[]; completedCount: number; totalCount: number } {
-  const hasProducts = productsCount > 0;
-  const hasBrand = Boolean((settings.businessName || '').trim() && (config.design.logoUrl || settings.logoUrl));
-  const hasContactChannel = Boolean(
-    config.channels.whatsapp && (settings.whatsappNumber || '').trim()
-  );
-  const hasCheckoutOrDelivery = Boolean(
-    config.checkout.enabled &&
-      (config.checkout.coordinatePayment || settings.paymentConfig?.mercadoPagoConnected)
-  );
-  const hasStorePresentation = Boolean(
-    config.sections.cover.visible || config.sections.announcement.visible || config.sections.promises.visible
-  );
-
-  const items: MiWebReadinessItem[] = [
-    {
-      id: 'products',
-      label: 'Al menos un producto visible en catálogo',
-      done: hasProducts,
-      target: { mode: 'rail', panel: 'ajustes', drill: 'product-sort' },
-    },
-    {
-      id: 'brand',
-      label: 'Logo o identidad de marca configurada',
-      done: hasBrand,
-      target: { mode: 'rail', panel: 'diseno' },
-    },
-    {
-      id: 'channel',
-      label: 'Canal de pedidos activo (WhatsApp)',
-      done: hasContactChannel,
-      target: { mode: 'rail', panel: 'ajustes', drill: 'channels' },
-    },
-    {
-      id: 'checkout',
-      label: 'Finalizar compra y forma de pago activados',
-      done: hasCheckoutOrDelivery,
-      target: { mode: 'rail', panel: 'ajustes', drill: 'checkout' },
-    },
-    {
-      id: 'presentation',
-      label: 'Secciones de portada, avisos o promesas activas',
-      done: hasStorePresentation,
-      target: { mode: 'rail', panel: 'secciones' },
-    },
-  ];
-
-  return {
-    items,
-    completedCount: items.filter((i) => i.done).length,
-    totalCount: items.length,
-  };
 }

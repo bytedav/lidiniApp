@@ -24,17 +24,9 @@ export type IntegrationsCategorySlug =
   | 'pagos'
   | 'marketing'
   | 'canal';
-export type MiWebRail = 'diseno' | 'portada' | 'secciones' | 'ajustes';
+export type MiWebRail = 'diseno' | 'portada' | 'ajustes';
 export type MiWebDrill =
   | 'diseno-estilo'
-  | 'diseno-colores'
-  | 'diseno-letra'
-  | 'diseno-logo'
-  | 'sec-categorias'
-  | 'sec-nosotros'
-  | 'sec-revendedor'
-  | 'sec-como-comprar'
-  | 'sec-contacto'
   | 'aj-enlace'
   | 'aj-entregas'
   | 'aj-pago'
@@ -183,14 +175,6 @@ const BUSINESS_CONFIG_TAB_TO_SLUG: Record<BusinessConfigTabId, string> = {
 
 const MI_WEB_DRILL_TO_SEGMENTS: Record<MiWebDrill, [MiWebRail, string]> = {
   'diseno-estilo': ['diseno', 'estilo'],
-  'diseno-colores': ['diseno', 'colores'],
-  'diseno-letra': ['diseno', 'letra'],
-  'diseno-logo': ['diseno', 'logo'],
-  'sec-categorias': ['secciones', 'categorias'],
-  'sec-nosotros': ['secciones', 'nosotros'],
-  'sec-revendedor': ['secciones', 'revendedor'],
-  'sec-como-comprar': ['secciones', 'como-comprar'],
-  'sec-contacto': ['secciones', 'contacto'],
   'aj-enlace': ['ajustes', 'enlace'],
   'aj-entregas': ['ajustes', 'entregas'],
   'aj-pago': ['ajustes', 'pago'],
@@ -202,14 +186,6 @@ const MI_WEB_DRILL_TO_SEGMENTS: Record<MiWebDrill, [MiWebRail, string]> = {
 
 const MI_WEB_SEGMENTS_TO_DRILL: Record<string, MiWebDrill> = {
   'diseno/estilo': 'diseno-estilo',
-  'diseno/colores': 'diseno-colores',
-  'diseno/letra': 'diseno-letra',
-  'diseno/logo': 'diseno-logo',
-  'secciones/categorias': 'sec-categorias',
-  'secciones/nosotros': 'sec-nosotros',
-  'secciones/revendedor': 'sec-revendedor',
-  'secciones/como-comprar': 'sec-como-comprar',
-  'secciones/contacto': 'sec-contacto',
   'ajustes/enlace': 'aj-enlace',
   'ajustes/entregas': 'aj-entregas',
   'ajustes/pago': 'aj-pago',
@@ -704,18 +680,21 @@ export function stateFromPath(pathname: string): DashboardRouteState | null {
         return { tab: 'mi-web', miWebRail: 'diseno', miWebDrill: null };
       }
       if (!seg2) {
-        if (
-          seg1 === 'diseno' ||
-          seg1 === 'portada' ||
-          seg1 === 'secciones' ||
-          seg1 === 'ajustes'
-        ) {
+        if (seg1 === 'diseno' || seg1 === 'portada' || seg1 === 'ajustes') {
           return { tab: 'mi-web', miWebRail: seg1 as MiWebRail, miWebDrill: null };
+        }
+        if (seg1 === 'secciones') {
+          return { tab: 'mi-web', miWebRail: 'diseno', miWebDrill: null };
         }
         return null;
       }
       const drill = MI_WEB_SEGMENTS_TO_DRILL[`${seg1}/${seg2}`];
-      if (!drill) return null;
+      if (!drill) {
+        if (seg1 === 'diseno' || seg1 === 'secciones') {
+          return { tab: 'mi-web', miWebRail: 'diseno', miWebDrill: null };
+        }
+        return null;
+      }
       return { tab: 'mi-web', miWebRail: seg1 as MiWebRail, miWebDrill: drill };
     }
 

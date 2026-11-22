@@ -124,23 +124,19 @@ const RealDataThemeMiniPreview: React.FC<RealDataPreviewProps> = ({
   const snap = template.configSnapshot;
   const accent = snap.design?.primaryColor || template.accentColor || '#164e43';
   const isDark = snap.design?.colorMode === 'oscuro' || template.surfaceTone === 'dark';
-  const isCentered = snap.design?.logoPosition === 'center';
+  const isCentered = false;
   const isVertical = snap.display?.layoutBlock === 'vertical';
   const isCollapsed = snap.display?.groupingMode === 'colapsada';
   const catStyle = snap.display?.categoryDisplay || 'sellos';
   const hideDec = Boolean(config.design.hideDecimals ?? settings.hideDecimals);
 
-  const radiusClass =
-    snap.design?.borders === 'recto'
-      ? 'rounded-none'
-      : snap.design?.borders === 'redondo'
-        ? 'rounded-xl'
-        : 'rounded-md';
+  const radiusClass = 'rounded-md';
 
   const storeName = (settings.businessName || settings.username || 'Tu tienda').trim();
   const logoUrl = config.design.logoUrl || settings.logoUrl || '';
   const bannerUrl =
-    config.sections.cover.desktopBannerUrl ||
+    config.design.bannerUrl ||
+    config.design.mobileBannerUrl ||
     settings.bannerUrl ||
     settings.mobileBannerUrl ||
     '';
@@ -206,7 +202,7 @@ const RealDataThemeMiniPreview: React.FC<RealDataPreviewProps> = ({
   ];
 
   const headerBlock = snap.blocks?.find((b) => b.type === 'store_header');
-  const showBanner = headerBlock ? headerBlock.enabled !== false && headerBlock.props?.showBanner !== false : true;
+  const showBanner = headerBlock ? headerBlock.enabled !== false : true;
   const colsDesktop = snap.storefrontFields?.desktopColumns || 3;
 
   const bgCanvas = isDark
@@ -1023,7 +1019,8 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
                     tpl.configSnapshot.display?.layoutBlock === 'vertical'
                       ? 'Vertical'
                       : 'Horizontal';
-                  const fontLabel = tpl.configSnapshot.design?.titleFont || 'Directa';
+                  const toneLabel =
+                    tpl.configSnapshot.design?.colorMode === 'oscuro' ? 'Oscuro' : 'Claro';
 
                   return (
                     <article
@@ -1065,7 +1062,7 @@ export const TemplateDeckModal: React.FC<TemplateDeckModalProps> = ({
                               <span aria-hidden="true">·</span>
                               <span>{layoutLabel}</span>
                               <span aria-hidden="true">·</span>
-                              <span>{fontLabel}</span>
+                              <span>{toneLabel}</span>
                             </div>
                             {isActive && (
                               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#164e43] shrink-0">
