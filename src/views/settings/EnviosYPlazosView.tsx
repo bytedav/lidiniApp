@@ -166,6 +166,8 @@ const ZoneStatusDropdown: React.FC<ZoneStatusDropdownProps> = ({ isActive, onCha
 interface DeliveryTypeCardProps {
   index: number;
   item: ShippingDeliveryType;
+  /** true: el tipo de envío se muestra resumido y se despliega con "Editar". */
+  startCollapsed?: boolean;
   onChange: (updated: ShippingDeliveryType) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -174,6 +176,7 @@ interface DeliveryTypeCardProps {
 const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
   index,
   item,
+  startCollapsed = false,
   onChange,
   onDuplicate,
   onDelete,
@@ -242,7 +245,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
   };
 
   // Note: clicking "Listo" collapses the body cleanly to preview summary, clicking again expands!
-  const [bodyCollapsed, setBodyCollapsed] = useState(false);
+  const [bodyCollapsed, setBodyCollapsed] = useState(startCollapsed);
 
   const pickupAddressMissing = isPickup && (!item.pickupAddress || !item.pickupAddress.trim());
 
@@ -1291,6 +1294,9 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   const [showTemplateBar, setShowTemplateBar] = useState(false);
   const [othersOpen, setOthersOpen] = useState(false);
   const [deptSearch, setDeptSearch] = useState('');
+  // Tipos de envío creados en esta sesión de edición: salen expandidos para configurarlos.
+  // Los ya existentes se muestran colapsados hasta que el usuario pulse "Editar".
+  const [freshDeliveryIds, setFreshDeliveryIds] = useState<string[]>([]);
   const othersAnchorRef = useRef<HTMLButtonElement>(null);
 
   const nameMissing = !zone.name.trim();
@@ -1327,6 +1333,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
 
   const handleAddDeliveryTemplate = (tpl: ShippingDeliveryTemplate) => {
     const created = createDefaultDeliveryType(tpl);
+    setFreshDeliveryIds((prev) => [...prev, created.id]);
     onUpdateZone({
       ...zone,
       deliveryTypes: [...zone.deliveryTypes, created],
@@ -1617,6 +1624,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                   key={dt.id}
                   index={idx}
                   item={dt}
+                  startCollapsed={!freshDeliveryIds.includes(dt.id)}
                   onChange={(updatedDt) =>
                     onUpdateZone({
                       ...zone,
@@ -1630,6 +1638,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                       ...JSON.parse(JSON.stringify(dt)),
                       id: `dt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                     };
+                    setFreshDeliveryIds((prev) => [...prev, cloned.id]);
                     onUpdateZone({
                       ...zone,
                       deliveryTypes: [...zone.deliveryTypes, cloned],
