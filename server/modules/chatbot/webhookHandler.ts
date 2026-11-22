@@ -1177,7 +1177,8 @@ export function createEvolutionWebhookHandler(
               const recentBotMatch = conv.messages.some(
                 (prevMsg) =>
                   prevMsg.sender === 'bot' &&
-                  (prevMsg.text.trim() === cleanText || prevMsg.text.includes(cleanText)) &&
+                  (prevMsg.text.trim() === cleanText ||
+                    (cleanText.length >= 20 && prevMsg.text.includes(cleanText))) &&
                   nowMs - new Date(prevMsg.createdAt).getTime() < 60_000
               );
               if (recentBotMatch) return;

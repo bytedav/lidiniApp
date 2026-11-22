@@ -780,7 +780,7 @@ async function postEvolutionText(
 }
 
 const OUTGOING_PENDING_TTL_MS = 60_000;
-const OUTGOING_SENT_ID_TTL_MS = 60_000;
+const OUTGOING_SENT_ID_TTL_MS = 10 * 60 * 1000;
 
 interface PendingOutgoingEchoEntry {
   id: number;
@@ -793,7 +793,6 @@ interface PendingOutgoingEchoEntry {
 
 let pendingEchoSeq = 1;
 const pendingOutgoingEchoes: PendingOutgoingEchoEntry[] = [];
-const botSentMessageIds = new Set<string>();
 const botSentMessageExpiries = new Map<string, number>();
 
 function normalizeEchoText(text: string): string {
@@ -828,7 +827,6 @@ function pruneOutgoingEchoState(now = Date.now()): void {
   for (const [k, exp] of botSentMessageExpiries.entries()) {
     if (exp <= now) {
       botSentMessageExpiries.delete(k);
-      botSentMessageIds.delete(k);
     }
   }
 }
@@ -894,16 +892,7 @@ export function registerBotSentMessageId(
     keys.push(`${inst}:${cleanId}`);
   }
   for (const key of keys) {
-    botSentMessageIds.add(key);
     botSentMessageExpiries.set(key, expiresAt);
-    const expiryTimer = setTimeout(() => {
-      const currentExp = botSentMessageExpiries.get(key);
-      if (currentExp && currentExp <= Date.now()) {
-        botSentMessageExpiries.delete(key);
-        botSentMessageIds.delete(key);
-      }
-    }, OUTGOING_SENT_ID_TTL_MS + 25);
-    expiryTimer.unref?.();
   }
 }
 
@@ -918,9 +907,9 @@ export function isBotSentMessageId(
   const inst = String(instanceName || '').trim();
   const candidates = inst ? [`${inst}:${cleanId}`, `*:${cleanId}`, cleanId] : [`*:${cleanId}`, cleanId];
   for (const key of candidates) {
-    if (botSentMessageIds.has(key)) {
-      const exp = botSentMessageExpiries.get(key) ?? 0;
-      if (exp > now) return true;
+    const exp = botSentMessageExpiries.get(key);
+    if (exp !== undefined && exp > now) {
+      return true;
     }
   }
   return false;
@@ -998,7 +987,6 @@ export function consumeOutgoingEcho(params: {
 
 export function clearOutgoingEchoTracker(): void {
   pendingOutgoingEchoes.length = 0;
-  botSentMessageIds.clear();
   botSentMessageExpiries.clear();
 }
 

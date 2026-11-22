@@ -178,14 +178,24 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       messageTimestampMs && Date.now() - messageTimestampMs > TEN_MINUTES_MS
     );
 
+    const isDirectToOwnerMedia = Boolean(
+      !isSimulated &&
+        (mediaType === 'audio' || mediaType === 'image' || mediaType === 'video')
+    );
+
     let reopenedFromCompleted = false;
     const convPatch: Record<string, any> = {};
     if (conv.completed) {
-      const reopenedMode: 'IA' | 'PERSONAL' = isExcluded ? 'PERSONAL' : 'IA';
+      const reopenedMode: 'IA' | 'PERSONAL' =
+        isExcluded || isDirectToOwnerMedia ? 'PERSONAL' : 'IA';
       reopenedFromCompleted = true;
       conv.completed = false;
       conv.mode = reopenedMode;
       conv.autoResumeAt = null;
+      if (isDirectToOwnerMedia && !isExcluded) {
+        conv.pauseReason = 'handoff';
+        convPatch.pauseReason = 'handoff';
+      }
       conv.cartData = preserveCartCrmMeta(conv.cartData, createEmptyCartState());
       conv.cartUpdatedAt = null;
       convPatch.completed = false;
@@ -198,6 +208,18 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       conv.autoResumeAt = null;
       convPatch.mode = 'PERSONAL';
       convPatch.autoResumeAt = null;
+    } else if (isDirectToOwnerMedia && !isStaleIncoming) {
+      if (conv.mode !== 'PERSONAL') {
+        conv.mode = 'PERSONAL';
+        conv.pauseReason = 'handoff';
+        conv.autoResumeAt = null;
+        convPatch.mode = 'PERSONAL';
+        convPatch.pauseReason = 'handoff';
+        convPatch.autoResumeAt = null;
+      } else if (conv.autoResumeAt) {
+        conv.autoResumeAt = null;
+        convPatch.autoResumeAt = null;
+      }
     } else if (
       cfg.isEnabled &&
       cfg.sellerActive &&
@@ -270,6 +292,12 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     }
 
     if (isExcluded) {
+      cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
+      const updated = (await getConversationById(prisma, conv.id)) || conv;
+      return { shouldReply: false, conversation: updated };
+    }
+
+    if (isDirectToOwnerMedia) {
       cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
       return { shouldReply: false, conversation: updated };
@@ -1376,12 +1404,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     if (params.mediaType) {
       if (params.mediaType === 'audio') {
         if (!aiInputText) {
-          if (params.mediaUrl || (params.mediaBuffer && params.mediaBuffer.length > 0)) {
-            aiInputText = '[El cliente envió una nota de voz que no se pudo transcribir claramente]';
-            isUnreadableMedia = false;
-          } else {
-            isUnreadableMedia = true;
-          }
+          isUnreadableMedia = true;
         }
       } else if (
         params.mediaType === 'image' ||
@@ -1411,9 +1434,6 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         } else if (!aiInputText) {
           if (params.mediaType === 'sticker') {
             aiInputText = '[Sticker del cliente]: reacción casual sin texto';
-            isUnreadableMedia = false;
-          } else if (params.mediaUrl || (params.mediaBuffer && params.mediaBuffer.length > 0)) {
-            aiInputText = `${prefix}: archivo visual recibido (sin descripción automática disponible)`;
             isUnreadableMedia = false;
           } else {
             isUnreadableMedia = true;
