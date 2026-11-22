@@ -104,10 +104,17 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   };
 
   const handlePublish = async () => {
+    const prevPublished = catalogConfig.publishedItems;
     persistDraftItems(items, items);
     markSellerDraftDirty(slug, false);
     const ts = new Date().toISOString();
-    await publishAgentSnapshot(slug, ts, settings.id);
+    const ok = await publishAgentSnapshot(slug, ts, settings.id);
+    if (!ok) {
+      persistDraftItems(items, prevPublished);
+      markSellerDraftDirty(slug, true);
+      notifyAction('No se pudo publicar el catálogo visual en el servidor. Inténtalo de nuevo.', 'error');
+      return;
+    }
     notifyAction('Catálogo visual publicado para tu vendedor IA', 'success');
   };
 

@@ -487,9 +487,7 @@ export async function updateStoreSettings(
   // Zonas de envío y plazos normalizadas (Envíos y plazos)
   if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones) && hasDatabase) {
     tasks.push(
-      saveStoreShippingZones(prisma, store.id, updatedSettings.shippingZones).catch((e: any) =>
-        console.warn('Error saving normalized shipping_zones:', e?.message)
-      )
+      saveStoreShippingZones(prisma, store.id, updatedSettings.shippingZones)
     );
   }
 
@@ -502,11 +500,9 @@ export async function updateStoreSettings(
     hasDatabase
   ) {
     tasks.push(
-      saveStorePaymentConfig(prisma, store.id, updatedSettings.paymentConfig)
-        .then((res) => {
-          removedPaymentQrUrls = res.removedPaymentQrUrls;
-        })
-        .catch((e: any) => console.warn('Error saving normalized payment config:', e?.message))
+      saveStorePaymentConfig(prisma, store.id, updatedSettings.paymentConfig).then((res) => {
+        removedPaymentQrUrls = res.removedPaymentQrUrls;
+      })
     );
   }
 
@@ -610,6 +606,19 @@ export async function saveStoreWorkspaceSettings(params: {
   }
   if (typeof payload.moduleAsesores === 'boolean') {
     storePatch.moduleAsesores = payload.moduleAsesores;
+  }
+  if (typeof payload.currency === 'string' && payload.currency.trim()) {
+    const cleanCurr = payload.currency
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z]/g, '')
+      .slice(0, 3);
+    if (cleanCurr.length === 3) {
+      storePatch.currency = cleanCurr;
+    }
+  }
+  if (typeof payload.country === 'string' && payload.country.trim()) {
+    storePatch.country = payload.country.trim().slice(0, 80);
   }
   if (typeof payload.notifySoundEnabled === 'boolean') {
     storePatch.notifySoundEnabled = payload.notifySoundEnabled;

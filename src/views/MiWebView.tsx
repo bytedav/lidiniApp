@@ -293,6 +293,38 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [isAiFilling, setIsAiFilling] = useState<boolean>(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
+  // Keep external updates in sync (e.g. changes from TuNegocioView or LiveSync) when no local edits are pending
+  useEffect(() => {
+    if (storeIdRef.current !== settings.id || isPublishing) return;
+    if (changeHistory.length === 0) {
+      setDraftSlug(settings.username || '');
+      setDraftBusinessName(settings.businessName || '');
+      setDraftWhatsapp(settings.whatsappNumber || '');
+      setDraftCountry(settings.country || 'Perú');
+      setDraftInstagram(settings.instagramUser || '');
+      setDraftTiktok(settings.tiktokUser || '');
+      setDraftIsDisabled(Boolean(settings.isDisabled));
+      setDraftDisabledReason(settings.disabledReason || '');
+    }
+    if (!categoriesDirty) {
+      setDraftCategories(buildInitialCategories());
+    }
+  }, [
+    settings.username,
+    settings.businessName,
+    settings.whatsappNumber,
+    settings.country,
+    settings.instagramUser,
+    settings.tiktokUser,
+    settings.isDisabled,
+    settings.disabledReason,
+    settings.categoriesFull,
+    categories,
+    changeHistory.length,
+    categoriesDirty,
+    isPublishing,
+  ]);
+
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -614,8 +646,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       }
 
       if (categoriesDirty) {
-        await saveMiWebCategoriesApi(res.newUsername || targetSlug, draftCategories);
-        setCategoriesDirty(false);
+        const catRes = await saveMiWebCategoriesApi(res.newUsername || targetSlug, draftCategories);
+        if (!catRes.success) {
+          notifyAction(catRes.error || 'Se publicó la web, pero hubo un error al guardar categorías.', 'error');
+        } else {
+          setCategoriesDirty(false);
+        }
       }
 
       const publishedConfig = res.webBuilderPublished || draft;

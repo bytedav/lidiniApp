@@ -200,14 +200,6 @@ const CategoryDropdown: React.FC<CategoryDropdownProps> = ({ value, onChange }) 
   );
 };
 
-const readFileAsDataUrl = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
-    reader.readAsDataURL(file);
-  });
-
 export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   config,
   setConfig,
@@ -349,8 +341,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
         if (res.success && res.url) {
           uploadedUrls.push(res.url);
         } else {
-          const dataUrl = await readFileAsDataUrl(file);
-          if (dataUrl) uploadedUrls.push(dataUrl);
+          notifyAction(res.error || `No se pudo subir "${file.name}".`, 'error');
         }
       }
       if (uploadedUrls.length > 0) {

@@ -2944,6 +2944,9 @@ export async function saveAgentConfigForStore(
     flows: nextFlowsPatch,
     reminders: patch.reminders ? { ...cur.reminders, ...patch.reminders } : cur.reminders,
     faqs: Array.isArray(patch.faqs) ? patch.faqs : cur.faqs,
+    faqCategories: Array.isArray((patch as any).faqCategories)
+      ? (patch as any).faqCategories
+      : cur.faqCategories,
     visualCatalog: patch.visualCatalog
       ? { ...cur.visualCatalog, ...patch.visualCatalog }
       : cur.visualCatalog,
@@ -3006,6 +3009,7 @@ export async function saveAgentConfigForStore(
       flows: bundle.flows,
       reminders: bundle.reminders,
       faqs: bundle.faqs,
+      ...(bundle.faqCategories ? { faqCategories: bundle.faqCategories } : {}),
       visualCatalog: bundle.visualCatalog,
       sellerOverview: bundle.sellerOverview,
     };
@@ -3055,6 +3059,7 @@ export async function saveAgentConfigForStore(
         });
       } catch (err: any) {
         console.warn('[Chatbot Repo] Error persistiendo chatbot_agent_configs:', err?.message || err);
+        throw err;
       }
     }
 

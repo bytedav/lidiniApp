@@ -203,6 +203,7 @@ export interface ReminderStepConfig {
   writingStyle: string;
   fixedMessage: string;
   attachmentName?: string;
+  attachmentUrl?: string;
   sendCases: ReminderSendCases;
   customRules: ReminderCustomRule[];
 }
@@ -229,6 +230,7 @@ export interface SellerReminderRule {
   sendCases?: ReminderSendCases;
   customRules?: ReminderCustomRule[];
   attachmentName?: string;
+  attachmentUrl?: string;
 }
 
 export interface SellerRemindersConfig {
@@ -302,6 +304,7 @@ export interface AgentConfigBundle {
   flows: SellerFlowsConfig;
   reminders: SellerRemindersConfig;
   faqs: SellerFaqItem[];
+  faqCategories?: string[];
   visualCatalog: VisualCatalogConfig;
   sellerOverview: SellerOverviewConfig;
   publishedSnapshot: AgentPublishedSnapshot | null;
@@ -703,6 +706,24 @@ export function sanitizeAgentConfigBundle(
       ...(typeof r?.attachmentName === 'string' && r.attachmentName.trim()
         ? { attachmentName: r.attachmentName.trim() }
         : {}),
+      ...(typeof r?.attachmentUrl === 'string' &&
+      r.attachmentUrl.trim() &&
+      !r.attachmentUrl.trim().startsWith('blob:') &&
+      !r.attachmentUrl.trim().startsWith('data:')
+        ? { attachmentUrl: r.attachmentUrl.trim() }
+        : {}),
+    };
+  };
+
+  const sanitizeStep = (step: any, forceDisabled = false): any => {
+    if (!step || typeof step !== 'object') return step;
+    const rawUrl = typeof step.attachmentUrl === 'string' ? step.attachmentUrl.trim() : '';
+    const safeUrl =
+      rawUrl && !rawUrl.startsWith('blob:') && !rawUrl.startsWith('data:') ? rawUrl : undefined;
+    return {
+      ...step,
+      ...(forceDisabled ? { enabled: false } : {}),
+      ...(safeUrl ? { attachmentUrl: safeUrl } : { attachmentUrl: undefined }),
     };
   };
 
@@ -711,20 +732,16 @@ export function sanitizeAgentConfigBundle(
     rawRemSteps && typeof rawRemSteps === 'object'
       ? {
           frio: {
-            first: rawRemSteps.frio?.first,
-            second: rawRemSteps.frio?.second
-              ? { ...rawRemSteps.frio.second, enabled: false }
-              : rawRemSteps.frio?.second,
+            first: sanitizeStep(rawRemSteps.frio?.first),
+            second: sanitizeStep(rawRemSteps.frio?.second, true),
           },
           tibio: {
-            first: rawRemSteps.tibio?.first,
-            second: rawRemSteps.tibio?.second
-              ? { ...rawRemSteps.tibio.second, enabled: false }
-              : rawRemSteps.tibio?.second,
+            first: sanitizeStep(rawRemSteps.tibio?.first),
+            second: sanitizeStep(rawRemSteps.tibio?.second, true),
           },
           caliente: {
-            first: rawRemSteps.caliente?.first,
-            second: rawRemSteps.caliente?.second,
+            first: sanitizeStep(rawRemSteps.caliente?.first),
+            second: sanitizeStep(rawRemSteps.caliente?.second),
           },
         }
       : undefined;
@@ -878,12 +895,23 @@ export function sanitizeAgentConfigBundle(
     };
   }
 
+  const faqCategories: string[] | undefined = Array.isArray(obj.faqCategories)
+    ? Array.from(
+        new Set<string>(
+          obj.faqCategories
+            .map((c: any) => String(c || '').trim().slice(0, 60))
+            .filter((c: string) => Boolean(c))
+        )
+      ).slice(0, 40)
+    : undefined;
+
   return {
     personality,
     messages,
     flows,
     reminders,
     faqs,
+    ...(faqCategories ? { faqCategories } : {}),
     visualCatalog,
     sellerOverview,
     publishedSnapshot,

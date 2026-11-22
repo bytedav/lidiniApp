@@ -69,7 +69,11 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
 
   const handlePublishSeller = async () => {
     const ts = new Date().toISOString();
-    await publishAgentSnapshot(slug, ts, settings.id);
+    const ok = await publishAgentSnapshot(slug, ts, settings.id);
+    if (!ok) {
+      notifyAction('No se pudo publicar el vendedor en el servidor. Inténtalo de nuevo.', 'error');
+      return;
+    }
     setBundle(
       loadWorkspaceConfig(slug, {
         storeName: settings.businessName,

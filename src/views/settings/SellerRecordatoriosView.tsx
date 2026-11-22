@@ -18,6 +18,7 @@ import {
 } from '../../services/chatbotService';
 import { SellerPageHeader, SaveSyncStatus } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
+import { deleteImageFromR2, uploadImageToR2 } from '../../services/r2Service';
 import {
   IoAddOutline,
   IoChevronForwardOutline,
@@ -269,7 +270,13 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
       saveWorkspaceConfigSection(settings.username, 'reminders', next);
       return next;
     });
-    await publishAgentSnapshot(settings.username, stamp, settings.id);
+    const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
+    if (!ok) {
+      setHasPendingChanges(true);
+      setSaveStatus('unsaved');
+      notifyAction('No se pudo publicar en el servidor. Inténtalo de nuevo.', 'error');
+      return;
+    }
     setHasPendingChanges(false);
     setSaveStatus('saved-now');
     notifyAction('Configuración de recordatorios publicada', 'success');
@@ -601,12 +608,17 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 type="file"
                 accept="image/*,video/*,application/pdf"
                 className="sr-only"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const file = e.target.files?.[0];
-                  if (file) {
-                    updateStep(stepKey, { attachmentName: file.name });
-                    notifyAction(`Adjunto "${file.name}" cargado`, 'success');
+                  e.currentTarget.value = '';
+                  if (!file) return;
+                  const res = await uploadImageToR2(file, 'faq-media', step.attachmentUrl);
+                  if (!res.success || !res.url) {
+                    notifyAction(res.error || 'No se pudo subir el archivo adjunto.', 'error');
+                    return;
                   }
+                  updateStep(stepKey, { attachmentName: file.name, attachmentUrl: res.url });
+                  notifyAction(`Adjunto "${file.name}" cargado`, 'success');
                 }}
               />
               {step.attachmentName && (
@@ -614,7 +626,10 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                   type="button"
                   onClick={(e) => {
                     e.preventDefault();
-                    updateStep(stepKey, { attachmentName: undefined });
+                    if (step.attachmentUrl && step.attachmentUrl.startsWith('http')) {
+                      void deleteImageFromR2(step.attachmentUrl);
+                    }
+                    updateStep(stepKey, { attachmentName: undefined, attachmentUrl: undefined });
                   }}
                   className="text-slate-400 hover:text-rose-600 cursor-pointer"
                 >

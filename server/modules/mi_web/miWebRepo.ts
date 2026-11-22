@@ -16,6 +16,7 @@ export async function updateCategoriesBatchForMiWeb(
   storeId: string,
   updates: Array<{
     id: string;
+    name?: string;
     sortOrder: number;
     isVisible: boolean;
     imageUrl: string | null;
@@ -23,16 +24,28 @@ export async function updateCategoriesBatchForMiWeb(
   ignoreErrors = false
 ) {
   await Promise.all(
-    updates.map((u) => {
-      const op = prisma.category.updateMany({
-        where: { id: u.id, storeId },
-        data: {
-          sortOrder: u.sortOrder,
-          isVisible: u.isVisible,
-          imageUrl: u.imageUrl,
-        },
-      });
-      return ignoreErrors ? op.catch(() => null) : op;
+    updates.map(async (u) => {
+      const data = {
+        sortOrder: u.sortOrder,
+        isVisible: u.isVisible,
+        imageUrl: u.imageUrl,
+      };
+      const run = async () => {
+        const res = await prisma.category.updateMany({
+          where: { id: u.id, storeId },
+          data,
+        });
+        if (res.count === 0 && u.name && u.name.trim()) {
+          await prisma.category.updateMany({
+            where: {
+              storeId,
+              name: { equals: u.name.trim(), mode: 'insensitive' },
+            },
+            data,
+          });
+        }
+      };
+      return ignoreErrors ? run().catch(() => null) : run();
     })
   );
 }

@@ -178,9 +178,16 @@ export async function publishMiWebStorefront(
     storeUpdate.isDisabled = nextDisabled;
     if (!isAdmin) {
       storeUpdate.disabledReason = nextDisabled ? selfPauseReason : null;
+      storeUpdate.suspensionReason = nextDisabled ? 'owner_pause' : null;
     } else {
-      storeUpdate.disabledReason = nextDisabled
+      const resolvedReason = nextDisabled
         ? String(storePatch.disabledReason || selfPauseReason)
+        : null;
+      storeUpdate.disabledReason = resolvedReason;
+      storeUpdate.suspensionReason = nextDisabled
+        ? resolvedReason && resolvedReason.toLowerCase() === selfPauseReason.toLowerCase()
+          ? 'owner_pause'
+          : 'admin_suspension'
         : null;
     }
   }
@@ -197,9 +204,10 @@ export async function publishMiWebStorefront(
   if (Array.isArray(incomingCategories) && incomingCategories.length > 0) {
     const validUpdates = incomingCategories
       .map((cat: any, idx: number) =>
-        cat?.id
+        cat?.id || cat?.name
           ? {
-              id: String(cat.id),
+              id: String(cat.id || ''),
+              ...(typeof cat?.name === 'string' && cat.name.trim() ? { name: cat.name.trim() } : {}),
               sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : idx,
               isVisible: cat.isVisible !== false,
               imageUrl: cat.imageUrl ? sanitizeMiWebMediaUrl(cat.imageUrl) || null : null,
@@ -209,7 +217,7 @@ export async function publishMiWebStorefront(
       .filter((x): x is NonNullable<typeof x> => Boolean(x));
 
     if (validUpdates.length > 0) {
-      await updateCategoriesBatchForMiWeb(prisma, store.id, validUpdates, true);
+      await updateCategoriesBatchForMiWeb(prisma, store.id, validUpdates, false);
     }
   }
 
@@ -236,9 +244,10 @@ export async function updateMiWebCategories(
 
   const validUpdates = categories
     .map((cat: any, idx: number) =>
-      cat?.id
+      cat?.id || cat?.name
         ? {
-            id: String(cat.id),
+            id: String(cat.id || ''),
+            ...(typeof cat?.name === 'string' && cat.name.trim() ? { name: cat.name.trim() } : {}),
             sortOrder: typeof cat.sortOrder === 'number' ? cat.sortOrder : idx,
             isVisible: cat.isVisible !== false,
             imageUrl:
@@ -548,6 +557,7 @@ export async function updateMiWebAppearanceForAgent(
   if (typeof params.isDisabled === 'boolean') {
     updateData.isDisabled = params.isDisabled;
     updateData.disabledReason = params.isDisabled ? selfPauseReason : null;
+    updateData.suspensionReason = params.isDisabled ? 'owner_pause' : null;
   }
 
   if (Object.keys(updateData).length === 0) {

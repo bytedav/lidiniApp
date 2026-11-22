@@ -153,6 +153,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [saveSyncStatus, setSaveSyncStatus] = useState<SaveSyncStatus>('synced');
   const savedNowTimerRef = useRef<number | null>(null);
   const autoSaveTimerRef = useRef<number | null>(null);
+  const inFlightSavePromiseRef = useRef<Promise<boolean> | null>(null);
 
   const [category, setCategory] = useState(settings.category);
   const [keywords, setKeywords] = useState(settings.keywords);
@@ -338,95 +339,122 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     buttonId: string = 'unsaved-modal',
     options?: { silent?: boolean; publishTimestamp?: string }
   ): Promise<boolean> => {
-    if (savingButtonId !== null) return false;
-    setSavingButtonId(buttonId);
-    setSaveSyncStatus('saving');
-    try {
-      const scheduleJson = JSON.stringify(businessHoursSchedule);
-      const shippingZonesJson = JSON.stringify(shippingZones);
-      const paymentConfigJson = JSON.stringify(paymentConfig);
-      const nextPublishedAt = options?.publishTimestamp || lastPublishedAt;
-
-      const settingsPayload: Partial<StoreSettings> = {};
-      if (businessName !== (settings.businessName || '')) settingsPayload.businessName = businessName;
-      if (username !== (settings.username || '')) settingsPayload.username = username;
-      if (description !== (settings.description || '')) settingsPayload.description = description;
-      if (targetAudience !== (settings.targetAudience || '')) settingsPayload.targetAudience = targetAudience;
-      if (websiteUrl !== (settings.websiteUrl || '')) settingsPayload.websiteUrl = websiteUrl;
-      if (nextPublishedAt && nextPublishedAt !== (settings.lastPublishedAt || '')) {
-        settingsPayload.lastPublishedAt = nextPublishedAt;
+    if (buttonId !== 'auto-save' && autoSaveTimerRef.current !== null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    if (inFlightSavePromiseRef.current) {
+      if (buttonId === 'auto-save') return false;
+      try {
+        await inFlightSavePromiseRef.current;
+      } catch {
+        // continuar con el guardado explícito
       }
-      if (whatsappNumber !== (settings.whatsappNumber || '')) settingsPayload.whatsappNumber = whatsappNumber;
-      if (isWhatsappVerified !== (settings.isWhatsappVerified ?? false)) settingsPayload.isWhatsappVerified = isWhatsappVerified;
-      if (personalPhone !== (settings.personalPhone || '')) settingsPayload.personalPhone = personalPhone;
-      if (isPersonalPhoneVerified !== (settings.isPersonalPhoneVerified ?? false)) settingsPayload.isPersonalPhoneVerified = isPersonalPhoneVerified;
-      if (address !== (settings.address || '')) settingsPayload.address = address;
-      if (highlightMessage !== (settings.highlightMessage || '')) settingsPayload.highlightMessage = highlightMessage;
-      if (category !== (settings.category || 'Moda y accesorios')) settingsPayload.category = category;
-      if (keywords !== (settings.keywords || '')) settingsPayload.keywords = keywords;
-      if (country !== (settings.country || 'Perú')) settingsPayload.country = country;
-      if (currency !== (settings.currency || 'PEN')) settingsPayload.currency = currency;
-      if (hasBusinessHours !== (settings.hasBusinessHours ?? false)) settingsPayload.hasBusinessHours = hasBusinessHours;
-      if (businessHoursTimezone !== (settings.businessHoursTimezone || 'America/Lima')) settingsPayload.businessHoursTimezone = businessHoursTimezone;
-      if (facebookPage !== (settings.facebookPage || '')) settingsPayload.facebookPage = facebookPage;
-      if (instagramUser !== (settings.instagramUser || '')) settingsPayload.instagramUser = instagramUser;
-      if (twitterUser !== (settings.twitterUser || '')) settingsPayload.twitterUser = twitterUser;
-      if (tiktokUser !== (settings.tiktokUser || '')) settingsPayload.tiktokUser = tiktokUser;
-      if (email !== (settings.email || 'asoranaperu@gmail.com')) settingsPayload.email = email;
+    }
+    if (savingRef.current !== null) return false;
 
-      if (scheduleJson !== savedRelationalSnapshotRef.current.schedule) {
-        settingsPayload.businessHoursSchedule = businessHoursSchedule;
-      }
-      if (shippingZonesJson !== savedRelationalSnapshotRef.current.shippingZones) {
-        settingsPayload.shippingZones = shippingZones;
-      }
-      if (paymentConfigJson !== savedRelationalSnapshotRef.current.paymentConfig) {
-        settingsPayload.paymentConfig = paymentConfig;
-      }
+    const runSave = async (): Promise<boolean> => {
+      savingRef.current = buttonId;
+      setSavingButtonId(buttonId);
+      setSaveSyncStatus('saving');
+      try {
+        const scheduleJson = JSON.stringify(businessHoursSchedule);
+        const shippingZonesJson = JSON.stringify(shippingZones);
+        const paymentConfigJson = JSON.stringify(paymentConfig);
+        const nextPublishedAt = options?.publishTimestamp || lastPublishedAt;
 
-      if (Object.keys(settingsPayload).length > 0) {
-        const res: any = await Promise.resolve(onUpdateSettings(settingsPayload));
+        const settingsPayload: Partial<StoreSettings> = {};
+        if (businessName !== (settings.businessName || '')) settingsPayload.businessName = businessName;
+        if (username !== (settings.username || '')) settingsPayload.username = username;
+        if (description !== (settings.description || '')) settingsPayload.description = description;
+        if (targetAudience !== (settings.targetAudience || '')) settingsPayload.targetAudience = targetAudience;
+        if (websiteUrl !== (settings.websiteUrl || '')) settingsPayload.websiteUrl = websiteUrl;
+        if (nextPublishedAt && nextPublishedAt !== (settings.lastPublishedAt || '')) {
+          settingsPayload.lastPublishedAt = nextPublishedAt;
+        }
+        if (whatsappNumber !== (settings.whatsappNumber || '')) settingsPayload.whatsappNumber = whatsappNumber;
+        if (isWhatsappVerified !== (settings.isWhatsappVerified ?? false)) settingsPayload.isWhatsappVerified = isWhatsappVerified;
+        if (personalPhone !== (settings.personalPhone || '')) settingsPayload.personalPhone = personalPhone;
+        if (isPersonalPhoneVerified !== (settings.isPersonalPhoneVerified ?? false)) settingsPayload.isPersonalPhoneVerified = isPersonalPhoneVerified;
+        if (address !== (settings.address || '')) settingsPayload.address = address;
+        if (highlightMessage !== (settings.highlightMessage || '')) settingsPayload.highlightMessage = highlightMessage;
+        if (category !== (settings.category || 'Moda y accesorios')) settingsPayload.category = category;
+        if (keywords !== (settings.keywords || '')) settingsPayload.keywords = keywords;
+        if (country !== (settings.country || 'Perú')) settingsPayload.country = country;
+        if (currency !== (settings.currency || 'PEN')) settingsPayload.currency = currency;
+        if (hasBusinessHours !== (settings.hasBusinessHours ?? false)) settingsPayload.hasBusinessHours = hasBusinessHours;
+        if (businessHoursTimezone !== (settings.businessHoursTimezone || 'America/Lima')) settingsPayload.businessHoursTimezone = businessHoursTimezone;
+        if (facebookPage !== (settings.facebookPage || '')) settingsPayload.facebookPage = facebookPage;
+        if (instagramUser !== (settings.instagramUser || '')) settingsPayload.instagramUser = instagramUser;
+        if (twitterUser !== (settings.twitterUser || '')) settingsPayload.twitterUser = twitterUser;
+        if (tiktokUser !== (settings.tiktokUser || '')) settingsPayload.tiktokUser = tiktokUser;
+        if (email !== (settings.email || 'asoranaperu@gmail.com')) settingsPayload.email = email;
 
-        if (res && res.success === false) {
-          setSaveSyncStatus('unsaved');
-          if (!options?.silent) {
-            notifyAction(res.error || 'No se pudieron guardar los cambios.', 'error', {
-              title: 'Error al guardar',
-            });
+        if (scheduleJson !== savedRelationalSnapshotRef.current.schedule) {
+          settingsPayload.businessHoursSchedule = businessHoursSchedule;
+        }
+        if (shippingZonesJson !== savedRelationalSnapshotRef.current.shippingZones) {
+          settingsPayload.shippingZones = shippingZones;
+        }
+        if (paymentConfigJson !== savedRelationalSnapshotRef.current.paymentConfig) {
+          settingsPayload.paymentConfig = paymentConfig;
+        }
+
+        if (Object.keys(settingsPayload).length > 0) {
+          const res: any = await Promise.resolve(onUpdateSettings(settingsPayload));
+
+          if (res && res.success === false) {
+            setSaveSyncStatus('unsaved');
+            if (!options?.silent) {
+              notifyAction(res.error || 'No se pudieron guardar los cambios.', 'error', {
+                title: 'Error al guardar',
+              });
+            }
+            return false;
           }
-          return false;
+
+          if (res?.newUsername) {
+            setUsername(res.newUsername);
+          }
         }
 
-        if (res?.newUsername) {
-          setUsername(res.newUsername);
+        if (options?.publishTimestamp) {
+          setLastPublishedAt(options.publishTimestamp);
         }
-      }
 
-      if (options?.publishTimestamp) {
-        setLastPublishedAt(options.publishTimestamp);
+        savedRelationalSnapshotRef.current = {
+          schedule: scheduleJson,
+          shippingZones: shippingZonesJson,
+          paymentConfig: paymentConfigJson,
+        };
+        dirtyRef.current = false;
+        setHasUnsavedFieldChanges(false);
+        setSaveSyncStatus('saved-now');
+        if (savedNowTimerRef.current !== null) window.clearTimeout(savedNowTimerRef.current);
+        savedNowTimerRef.current = window.setTimeout(() => {
+          setSaveSyncStatus('synced');
+        }, 3500);
+        if (!options?.silent) {
+          notifyAction(
+            options?.publishTimestamp ? 'Cambios publicados correctamente' : 'Cambios guardados con éxito',
+            'success'
+          );
+        }
+        return true;
+      } finally {
+        savingRef.current = null;
+        setSavingButtonId(null);
       }
+    };
 
-      savedRelationalSnapshotRef.current = {
-        schedule: scheduleJson,
-        shippingZones: shippingZonesJson,
-        paymentConfig: paymentConfigJson,
-      };
-      dirtyRef.current = false;
-      setHasUnsavedFieldChanges(false);
-      setSaveSyncStatus('saved-now');
-      if (savedNowTimerRef.current !== null) window.clearTimeout(savedNowTimerRef.current);
-      savedNowTimerRef.current = window.setTimeout(() => {
-        setSaveSyncStatus('synced');
-      }, 3500);
-      if (!options?.silent) {
-        notifyAction(
-          options?.publishTimestamp ? 'Cambios publicados correctamente' : 'Cambios guardados con éxito',
-          'success'
-        );
-      }
-      return true;
+    const promise = runSave();
+    inFlightSavePromiseRef.current = promise;
+    try {
+      return await promise;
     } finally {
-      setSavingButtonId(null);
+      if (inFlightSavePromiseRef.current === promise) {
+        inFlightSavePromiseRef.current = null;
+      }
     }
   };
 

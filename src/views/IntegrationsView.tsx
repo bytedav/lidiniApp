@@ -14,6 +14,7 @@ import {
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
 import { StoreSettings } from '../types';
+import { submitFeedbackToSupabase } from '../services/storeService';
 import { loadWorkspaceConfig, saveWorkspaceConfigSection } from '../services/workspaceConfigService';
 import {
   INTEGRATIONS_CAT_LABEL_TO_SLUG,
@@ -158,6 +159,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [suggestName, setSuggestName] = useState('');
   const [suggestNote, setSuggestNote] = useState('');
+  const [suggestSubmitting, setSuggestSubmitting] = useState(false);
 
   const [detailItem, setDetailItem] = useState<IntegrationCatalogItem | null>(null);
   const [connectModalItem, setConnectModalItem] = useState<IntegrationCatalogItem | null>(null);
@@ -176,11 +178,27 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     return wsBundle.integrations.connectedIds.includes(id);
   };
 
-  const toggleConnection = (id: string, connect: boolean) => {
+  const toggleConnection = (id: string, connect: boolean, externalLabel?: string) => {
     const nextIds = connect
       ? Array.from(new Set([...wsBundle.integrations.connectedIds, id]))
       : wsBundle.integrations.connectedIds.filter((x) => x !== id);
-    const nextIntegrations = { ...wsBundle.integrations, connectedIds: nextIds };
+    const prevDetails = wsBundle.integrations.details || {};
+    const nextDetails = { ...prevDetails };
+    if (connect) {
+      const cleanLabel = externalLabel?.trim();
+      nextDetails[id] = {
+        ...prevDetails[id],
+        ...(cleanLabel ? { externalLabel: cleanLabel } : {}),
+        connectedAt: prevDetails[id]?.connectedAt || new Date().toISOString(),
+      };
+    } else {
+      delete nextDetails[id];
+    }
+    const nextIntegrations = {
+      ...wsBundle.integrations,
+      connectedIds: nextIds,
+      details: nextDetails,
+    };
     setWsBundle((prev) => ({ ...prev, integrations: nextIntegrations }));
     saveWorkspaceConfigSection(settings.username, 'integrations', nextIntegrations);
   };
@@ -207,7 +225,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
       onNavigateToTab(item.routeTarget.tab, item.routeTarget.subTab);
       return;
     }
-    setConnectFieldValue('');
+    setConnectFieldValue(wsBundle.integrations.details?.[item.id]?.externalLabel || '');
     setConnectModalItem(item);
   };
 
@@ -505,7 +523,12 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      toggleConnection(connectModalItem.id, true);
+                      const cleanVal = connectFieldValue.trim();
+                      if (!cleanVal) {
+                        notifyAction(`Ingresa el dominio o identificador de ${connectModalItem.name}`, 'error');
+                        return;
+                      }
+                      toggleConnection(connectModalItem.id, true, cleanVal);
                       setConnectModalItem(null);
                       notifyAction(`${connectModalItem.name} conectado correctamente`, 'success');
                     }}
@@ -574,19 +597,33 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
+                  disabled={suggestSubmitting}
+                  onClick={async () => {
                     if (!suggestName.trim()) {
                       notifyAction('Indica el nombre de la integración', 'error');
                       return;
                     }
-                    setSuggestOpen(false);
-                    setSuggestName('');
-                    setSuggestNote('');
-                    notifyAction('Sugerencia enviada al equipo de LIDINI', 'success');
+                    setSuggestSubmitting(true);
+                    try {
+                      const msg = `[Sugerencia integración] ${suggestName.trim()}${
+                        suggestNote.trim() ? `: ${suggestNote.trim()}` : ''
+                      }`;
+                      const ok = await submitFeedbackToSupabase(settings.username, msg);
+                      if (!ok) {
+                        notifyAction('No se pudo enviar la sugerencia. Inténtalo de nuevo.', 'error');
+                        return;
+                      }
+                      setSuggestOpen(false);
+                      setSuggestName('');
+                      setSuggestNote('');
+                      notifyAction('Sugerencia enviada al equipo de LIDINI', 'success');
+                    } finally {
+                      setSuggestSubmitting(false);
+                    }
                   }}
-                  className="px-5 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-60"
                 >
-                  Enviar sugerencia
+                  {suggestSubmitting ? 'Enviando...' : 'Enviar sugerencia'}
                 </button>
               </div>
             </div>

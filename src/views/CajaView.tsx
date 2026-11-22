@@ -302,13 +302,21 @@ export const CajaView: React.FC<CajaViewProps> = ({
     });
   }, [settings.cajaAskName, settings.cajaAskEmail, settings.cajaAskNote]);
 
-  const updateFieldsConfig = (patch: Partial<CajaOrderFieldsConfig>) => {
+  const updateFieldsConfig = async (patch: Partial<CajaOrderFieldsConfig>) => {
+    const prev = fieldsConfig;
     const next: CajaOrderFieldsConfig = {
-      ...fieldsConfig,
+      ...prev,
       ...patch,
     };
     setFieldsConfig(next);
-    void onSaveFieldsConfig?.(next);
+    if (!next.nombre) setCheckoutName('');
+    if (!next.correo) setCheckoutEmail('');
+    if (!next.observacion) setCheckoutNotes('');
+    if (!next.correo && !next.observacion) setShowCustomerExtraAccordion(false);
+    const res = await onSaveFieldsConfig?.(next);
+    if (res && res.success === false) {
+      setFieldsConfig(prev);
+    }
   };
 
   // Active right-pane anchored popover ('customer' | 'payment' | null)
@@ -917,12 +925,14 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
     setIsSavingCustomer(true);
     try {
+      const allowedEmail = fieldsConfig.correo ? checkoutEmail.trim() : '';
+      const allowedNotes = fieldsConfig.observacion ? checkoutNotes.trim() : '';
       const res = await createContactApi(storeKey, {
         name: cleanName || undefined,
         phone: cleanPhone || undefined,
         countryCode: newCustomerDial,
-        email: checkoutEmail.trim() || undefined,
-        notes: checkoutNotes.trim() || undefined,
+        email: allowedEmail || undefined,
+        notes: allowedNotes || undefined,
         upsertIfExists: true,
         allowWithoutPhone: true,
         source: 'caja',
@@ -938,8 +948,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
         name: cleanName,
         phone: cleanPhone ? `${newCustomerDial.replace(/\D/g, '')}${cleanPhone.replace(/\D/g, '')}` : '',
         countryCode: newCustomerDial,
-        email: checkoutEmail.trim() || undefined,
-        notes: checkoutNotes.trim() || undefined,
+        email: allowedEmail || undefined,
+        notes: allowedNotes || undefined,
         ordersCount: 0,
       };
       setContactsSource((prev) => {
@@ -983,10 +993,22 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
     const now = new Date();
     const genNumber = String(Math.floor(100000 + Math.random() * 899999));
-    const finalName = (extra?.customerName ?? selectedCustomer?.name ?? '').trim();
+    const finalName = (
+      fieldsConfig.nombre
+        ? (extra?.customerName ?? selectedCustomer?.name ?? '')
+        : (selectedCustomer?.name ?? '')
+    ).trim();
     const finalPhone = (selectedCustomer?.phone ?? '').trim();
-    const finalEmail = (extra?.customerEmail ?? (checkoutEmail || selectedCustomer?.email || '')).trim();
-    const finalNotes = (extra?.notes ?? checkoutNotes ?? '').trim();
+    const finalEmail = (
+      fieldsConfig.correo
+        ? (extra?.customerEmail ?? (checkoutEmail || selectedCustomer?.email || ''))
+        : (selectedCustomer?.email || '')
+    ).trim();
+    const finalNotes = (
+      fieldsConfig.observacion
+        ? (extra?.notes ?? checkoutNotes ?? '')
+        : ''
+    ).trim();
 
     const orderItems: OrderItem[] = cartItems.map((it, idx) => ({
       id: `ci_${Date.now()}_${idx}`,
@@ -1110,8 +1132,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
       return;
     }
     void executeSale({
-      customerEmail: checkoutEmail || selectedCustomer?.email || '',
-      notes: checkoutNotes,
+      customerEmail: fieldsConfig.correo ? (checkoutEmail || selectedCustomer?.email || '') : (selectedCustomer?.email || ''),
+      notes: fieldsConfig.observacion ? checkoutNotes : '',
     });
   };
 
@@ -1952,60 +1974,66 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="pt-2.5 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => setShowCustomerExtraAccordion((v) => !v)}
-                      className="w-full flex items-center justify-between py-1 text-[13px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
-                    >
-                      <span>Correo y observación</span>
-                      <IoChevronDownOutline
-                        className={`w-4 h-4 text-slate-400 transition-transform ${
-                          showCustomerExtraAccordion ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
+                  {(fieldsConfig.correo || fieldsConfig.observacion) && (
+                    <div className="pt-2.5 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomerExtraAccordion((v) => !v)}
+                        className="w-full flex items-center justify-between py-1 text-[13px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                      >
+                        <span>
+                          {fieldsConfig.correo && fieldsConfig.observacion
+                            ? 'Correo y observación'
+                            : fieldsConfig.correo
+                              ? 'Correo'
+                              : 'Observación'}
+                        </span>
+                        <IoChevronDownOutline
+                          className={`w-4 h-4 text-slate-400 transition-transform ${
+                            showCustomerExtraAccordion ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
 
-                    {showCustomerExtraAccordion && (
-                      <div className="mt-2.5 space-y-3">
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-[13px] font-semibold text-slate-900">
-                              Correo
-                            </label>
-                            {!fieldsConfig.correo && (
-                              <span className="text-xs text-slate-400">Opcional</span>
-                            )}
-                          </div>
-                          <input
-                            type="email"
-                            value={checkoutEmail}
-                            onChange={(e) => setCheckoutEmail(e.target.value)}
-                            placeholder="Ej: ana@email.com"
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none"
-                          />
-                        </div>
+                      {showCustomerExtraAccordion && (
+                        <div className="mt-2.5 space-y-3">
+                          {fieldsConfig.correo && (
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="text-[13px] font-semibold text-slate-900">
+                                  Correo
+                                </label>
+                              </div>
+                              <input
+                                type="email"
+                                value={checkoutEmail}
+                                onChange={(e) => setCheckoutEmail(e.target.value)}
+                                placeholder="Ej: ana@email.com"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                              />
+                            </div>
+                          )}
 
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-[13px] font-semibold text-slate-900">
-                              Observación
-                            </label>
-                            {!fieldsConfig.observacion && (
-                              <span className="text-xs text-slate-400">Opcional</span>
-                            )}
-                          </div>
-                          <textarea
-                            rows={2}
-                            value={checkoutNotes}
-                            onChange={(e) => setCheckoutNotes(e.target.value)}
-                            placeholder="Ej: envolver para regalo"
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none"
-                          />
+                          {fieldsConfig.observacion && (
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="text-[13px] font-semibold text-slate-900">
+                                  Observación
+                                </label>
+                              </div>
+                              <textarea
+                                rows={2}
+                                value={checkoutNotes}
+                                onChange={(e) => setCheckoutNotes(e.target.value)}
+                                placeholder="Ej: envolver para regalo"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none"
+                              />
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleSaveNewCustomer} className="space-y-3.5">
@@ -2075,60 +2103,66 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="pt-2.5 border-t border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => setShowCustomerExtraAccordion((v) => !v)}
-                      className="w-full flex items-center justify-between py-1 text-[13px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
-                    >
-                      <span>Correo y observación</span>
-                      <IoChevronDownOutline
-                        className={`w-4 h-4 text-slate-400 transition-transform ${
-                          showCustomerExtraAccordion ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
+                  {(fieldsConfig.correo || fieldsConfig.observacion) && (
+                    <div className="pt-2.5 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={() => setShowCustomerExtraAccordion((v) => !v)}
+                        className="w-full flex items-center justify-between py-1 text-[13px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                      >
+                        <span>
+                          {fieldsConfig.correo && fieldsConfig.observacion
+                            ? 'Correo y observación'
+                            : fieldsConfig.correo
+                              ? 'Correo'
+                              : 'Observación'}
+                        </span>
+                        <IoChevronDownOutline
+                          className={`w-4 h-4 text-slate-400 transition-transform ${
+                            showCustomerExtraAccordion ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
 
-                    {showCustomerExtraAccordion && (
-                      <div className="mt-2.5 space-y-3">
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-[13px] font-semibold text-slate-900">
-                              Correo
-                            </label>
-                            {!fieldsConfig.correo && (
-                              <span className="text-xs text-slate-400">Opcional</span>
-                            )}
-                          </div>
-                          <input
-                            type="email"
-                            value={checkoutEmail}
-                            onChange={(e) => setCheckoutEmail(e.target.value)}
-                            placeholder="Ej: ana@email.com"
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none"
-                          />
-                        </div>
+                      {showCustomerExtraAccordion && (
+                        <div className="mt-2.5 space-y-3">
+                          {fieldsConfig.correo && (
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="text-[13px] font-semibold text-slate-900">
+                                  Correo
+                                </label>
+                              </div>
+                              <input
+                                type="email"
+                                value={checkoutEmail}
+                                onChange={(e) => setCheckoutEmail(e.target.value)}
+                                placeholder="Ej: ana@email.com"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                              />
+                            </div>
+                          )}
 
-                        <div>
-                          <div className="flex items-center justify-between mb-1">
-                            <label className="text-[13px] font-semibold text-slate-900">
-                              Observación
-                            </label>
-                            {!fieldsConfig.observacion && (
-                              <span className="text-xs text-slate-400">Opcional</span>
-                            )}
-                          </div>
-                          <textarea
-                            rows={2}
-                            value={checkoutNotes}
-                            onChange={(e) => setCheckoutNotes(e.target.value)}
-                            placeholder="Ej: envolver para regalo"
-                            className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none"
-                          />
+                          {fieldsConfig.observacion && (
+                            <div>
+                              <div className="flex items-center justify-between mb-1">
+                                <label className="text-[13px] font-semibold text-slate-900">
+                                  Observación
+                                </label>
+                              </div>
+                              <textarea
+                                rows={2}
+                                value={checkoutNotes}
+                                onChange={(e) => setCheckoutNotes(e.target.value)}
+                                placeholder="Ej: envolver para regalo"
+                                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none"
+                              />
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  )}
                 </form>
               )}
             </div>

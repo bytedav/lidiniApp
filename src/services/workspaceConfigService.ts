@@ -1,6 +1,7 @@
 // Persistent workspace configuration service for Seller AI, Business Settings,
 // Integrations, Channels, and Metrics Dashboard customization.
 
+import { notifyAction } from '../components/ActionToast';
 import { AgentDbSummaryDTO, saveAgentConfigApi } from './chatbotService';
 import { saveWorkspaceSettingsToBackend } from './storeService';
 import type { StoreSettings } from '../types';
@@ -213,6 +214,7 @@ export interface ReminderStepConfig {
   writingStyle: string;
   fixedMessage: string;
   attachmentName?: string;
+  attachmentUrl?: string;
   sendCases: {
     noPago: boolean;
     hizoPregunta: boolean;
@@ -348,8 +350,15 @@ export function filterActiveIntegrationIds(ids: unknown): string[] {
   );
 }
 
+export interface IntegrationConnectionDetail {
+  externalLabel?: string;
+  configJson?: Record<string, any>;
+  connectedAt?: string;
+}
+
 export interface IntegrationsWorkspaceConfig {
   connectedIds: string[];
+  details?: Record<string, IntegrationConnectionDetail>;
 }
 
 export interface MetricsPanelConfig {
@@ -467,6 +476,7 @@ export interface WorkspaceConfigBundle {
   flows: SellerFlowsConfig;
   reminders: SellerRemindersConfig;
   faqs: CustomFaqItem[];
+  faqCategories?: string[];
   business: BusinessWorkspaceConfig;
   integrations: IntegrationsWorkspaceConfig;
   metrics: MetricsWorkspaceConfig;
@@ -843,6 +853,7 @@ export function buildDefaultWorkspaceConfig(
       lastPublishedAt: undefined,
     },
     faqs: [],
+    faqCategories: [],
     business: {
       country: country || 'Perú',
       currency: 'PEN - Sol Peruano',
@@ -1018,6 +1029,11 @@ export function loadWorkspaceConfig(
         },
       },
       faqs: Array.isArray(parsed.faqs) ? parsed.faqs : defaults.faqs,
+      faqCategories: Array.isArray(parsed.faqCategories)
+        ? parsed.faqCategories
+            .map((c: any) => String(c || '').trim())
+            .filter(Boolean)
+        : defaults.faqCategories,
       business: {
         ...defaults.business,
         ...(parsed.business || {}),
@@ -1038,6 +1054,10 @@ export function loadWorkspaceConfig(
             ? parsed.integrations!.connectedIds
             : defaults.integrations.connectedIds
         ),
+        details:
+          parsed.integrations?.details && typeof parsed.integrations.details === 'object'
+            ? parsed.integrations.details
+            : {},
       },
       metrics: {
         ...defaults.metrics,
@@ -1085,6 +1105,7 @@ const BACKEND_SYNC_SECTIONS = new Set<keyof WorkspaceConfigBundle>([
   'flows',
   'reminders',
   'faqs',
+  'faqCategories',
   'visualCatalog',
   'sellerOverview',
 ]);
@@ -1098,7 +1119,180 @@ const WORKSPACE_SETTINGS_SYNC_SECTIONS = new Set<keyof WorkspaceConfigBundle>([
 const dbSummaryBySlug = new Map<string, AgentDbSummaryDTO>();
 const syncTimersBySlug = new Map<string, number>();
 const workspaceSyncTimersBySlug = new Map<string, number>();
+const inFlightAgentWritesBySlug = new Set<string>();
+const inFlightWorkspaceWritesBySlug = new Set<string>();
+const lastWriteFinishedAtBySlug = new Map<string, number>();
 const transientRawApiKeysById = new Map<string, string>();
+let flushListenersAttached = false;
+
+export function hasPendingWorkspaceWrites(slug?: string): boolean {
+  const clean = (slug || '').toLowerCase().trim();
+  if (!clean) {
+    return (
+      syncTimersBySlug.size > 0 ||
+      workspaceSyncTimersBySlug.size > 0 ||
+      inFlightAgentWritesBySlug.size > 0 ||
+      inFlightWorkspaceWritesBySlug.size > 0
+    );
+  }
+  if (
+    syncTimersBySlug.has(clean) ||
+    workspaceSyncTimersBySlug.has(clean) ||
+    inFlightAgentWritesBySlug.has(clean) ||
+    inFlightWorkspaceWritesBySlug.has(clean)
+  ) {
+    return true;
+  }
+  const lastFinished = lastWriteFinishedAtBySlug.get(clean) || 0;
+  return Date.now() - lastFinished < 2200;
+}
+
+function executeAgentBackendSync(cleanSlug: string): void {
+  if (!cleanSlug || cleanSlug === 'default') return;
+  const latest = loadWorkspaceConfig(cleanSlug);
+  inFlightAgentWritesBySlug.add(cleanSlug);
+  void saveAgentConfigApi({ patch: serializeAgentBundleForBackend(latest), publish: false }, cleanSlug)
+    .then((res) => {
+      if (!res?.success) {
+        notifyAction(res?.error || 'No se pudieron guardar los cambios del vendedor.', 'error');
+      }
+    })
+    .finally(() => {
+      inFlightAgentWritesBySlug.delete(cleanSlug);
+      lastWriteFinishedAtBySlug.set(cleanSlug, Date.now());
+    });
+}
+
+function executeWorkspaceBackendSync(cleanSlug: string): void {
+  if (!cleanSlug || cleanSlug === 'default') return;
+  const latest = loadWorkspaceConfig(cleanSlug);
+  const rawKeyIdsUsed: string[] = [];
+  const apiKeysPayload = (latest.business.apiKeys || []).map((ak) => {
+    const rawKey = transientRawApiKeysById.get(ak.id);
+    if (rawKey) rawKeyIdsUsed.push(ak.id);
+    return {
+      id: ak.id,
+      name: ak.name,
+      prefix: ak.prefix,
+      secretPreview: ak.secretPreview,
+      ...(rawKey ? { rawKey } : {}),
+      scope: ak.scope,
+      active: ak.active,
+    };
+  });
+  const activeIntegrationIds = filterActiveIntegrationIds(latest.integrations.connectedIds || []);
+  const integrationDetails = latest.integrations.details || {};
+  const knownProviderKeys = Array.from(
+    new Set([...activeIntegrationIds, ...Object.keys(integrationDetails)])
+  ).filter((id) => filterActiveIntegrationIds([id]).length > 0);
+  const activeSet = new Set(activeIntegrationIds);
+
+  inFlightWorkspaceWritesBySlug.add(cleanSlug);
+  void saveWorkspaceSettingsToBackend(cleanSlug, {
+    moduleMayoristas: latest.business.modules.mayoristas,
+    moduleAsesores: latest.business.modules.asesores,
+    notifySoundEnabled: latest.business.notifications.soundEnabled,
+    notifyEmailNewOrder: latest.business.notifications.emailNewOrder,
+    notifyEmailLowStock: latest.business.notifications.emailLowStock,
+    notifyEmailDailySummary: latest.business.notifications.emailDailySummary,
+    notifyRecipientEmails: latest.business.notifications.recipientEmails,
+    metricsConfigJson: latest.metrics,
+    members: [
+      ...(latest.business.members || []).map((m) => ({
+        id: m.id,
+        name: m.name,
+        email: m.email,
+        phone: m.phone || '',
+        role: m.role,
+        status: 'active',
+        isOwner: Boolean(m.isOwner),
+      })),
+      ...(latest.business.pendingInvites || []).map((inv) => ({
+        id: inv.id,
+        name: inv.email.split('@')[0] || 'Invitado',
+        email: inv.email,
+        phone: '',
+        role: inv.role,
+        status: 'pending',
+        isOwner: false,
+      })),
+    ],
+    mayaNumbers: (latest.business.mayaNumbers || []).map((mn) => ({
+      id: mn.id,
+      label: mn.label,
+      phone: mn.phone,
+      permissions: [mn.permissions],
+      active: mn.active,
+    })),
+    billingCards: (latest.business.billingCards || []).map((bc) => ({
+      id: bc.id,
+      brand: bc.brand,
+      last4: bc.last4,
+      expiry: bc.expiry,
+      holderName: bc.holderName,
+      isDefault: bc.isDefault,
+    })),
+    apiKeys: apiKeysPayload,
+    integrations: knownProviderKeys.map((id) => {
+      const detail = integrationDetails[id];
+      const isConnected = activeSet.has(id);
+      return {
+        providerKey: id,
+        isConnected,
+        ...(detail?.externalLabel ? { externalLabel: detail.externalLabel } : {}),
+        ...(detail?.configJson ? { configJson: detail.configJson } : {}),
+        ...(detail?.connectedAt ? { connectedAt: detail.connectedAt } : {}),
+      };
+    }),
+  })
+    .then((res) => {
+      if (res.success) {
+        for (const usedId of rawKeyIdsUsed) {
+          transientRawApiKeysById.delete(usedId);
+        }
+      } else {
+        notifyAction(res.error || 'No se pudo guardar la configuración en el servidor.', 'error');
+      }
+    })
+    .finally(() => {
+      inFlightWorkspaceWritesBySlug.delete(cleanSlug);
+      lastWriteFinishedAtBySlug.set(cleanSlug, Date.now());
+    });
+}
+
+export function flushPendingWorkspaceSyncs(slug?: string): void {
+  if (typeof window === 'undefined') return;
+  const targetClean = slug ? slug.toLowerCase().trim() : null;
+  for (const [s, timerId] of Array.from(syncTimersBySlug.entries())) {
+    if (!targetClean || s === targetClean) {
+      window.clearTimeout(timerId);
+      syncTimersBySlug.delete(s);
+      executeAgentBackendSync(s);
+    }
+  }
+  for (const [s, timerId] of Array.from(workspaceSyncTimersBySlug.entries())) {
+    if (!targetClean || s === targetClean) {
+      window.clearTimeout(timerId);
+      workspaceSyncTimersBySlug.delete(s);
+      executeWorkspaceBackendSync(s);
+    }
+  }
+}
+
+function ensureFlushListeners(): void {
+  if (flushListenersAttached || typeof window === 'undefined') return;
+  flushListenersAttached = true;
+  window.addEventListener('beforeunload', () => {
+    flushPendingWorkspaceSyncs();
+  });
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingWorkspaceSyncs();
+      }
+    });
+  }
+}
 
 export function getStoredAgentDbSummary(slug?: string): AgentDbSummaryDTO | null {
   const clean = (slug || '').toLowerCase().trim();
@@ -1148,6 +1342,7 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
     sendCases: ReminderStepConfig['sendCases'];
     customRules: ReminderCustomRule[];
     attachmentName?: string;
+    attachmentUrl?: string;
   }> = [];
   (['frio', 'tibio', 'caliente'] as const).forEach((temp) => {
     (['first', 'second'] as const).forEach((stepKey) => {
@@ -1167,6 +1362,9 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
         sendCases: st.sendCases,
         customRules: st.customRules || [],
         ...(st.attachmentName ? { attachmentName: st.attachmentName } : {}),
+        ...(st.attachmentUrl && !st.attachmentUrl.startsWith('blob:') && !st.attachmentUrl.startsWith('data:')
+          ? { attachmentUrl: st.attachmentUrl }
+          : {}),
       });
     });
   });
@@ -1320,6 +1518,7 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
       lastPublishedAt: ws.reminders.lastPublishedAt,
     },
     faqs: ws.faqs || [],
+    ...(Array.isArray(ws.faqCategories) ? { faqCategories: ws.faqCategories } : {}),
     visualCatalog: {
       draftItems: (ws.visualCatalog.draftItems || []).map((it) => ({
         ...it,
@@ -1354,6 +1553,9 @@ export function hydrateWorkspaceConfigFromServer(
     dbSummaryBySlug.set(cleanSlug, dbSummary);
   }
   const current = loadWorkspaceConfig(slug);
+  if (cleanSlug && hasPendingWorkspaceWrites(cleanSlug)) {
+    return current;
+  }
   if (!backendBundle || typeof backendBundle !== 'object') {
     if (typeof window !== 'undefined' && dbSummary) {
       window.dispatchEvent(new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'dbSummary' } }));
@@ -1633,6 +1835,11 @@ export function hydrateWorkspaceConfigFromServer(
     flows: nextFlows,
     reminders: nextReminders,
     faqs: Array.isArray(backendBundle.faqs) ? backendBundle.faqs : current.faqs,
+    faqCategories: Array.isArray(backendBundle.faqCategories)
+      ? backendBundle.faqCategories
+          .map((c: any) => String(c || '').trim())
+          .filter(Boolean)
+      : current.faqCategories,
     visualCatalog: nextVisualCatalog,
     sellerOverview: nextOverview,
     publishedAgent: backendBundle.publishedSnapshot?.publishedAt
@@ -1666,7 +1873,7 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
     phone: settings.whatsappNumber || settings.personalPhone,
     country: settings.country,
   });
-  if (!slug) return current;
+  if (!slug || hasPendingWorkspaceWrites(slug)) return current;
 
   const hasMembersInDb = Array.isArray(settings.members) && settings.members.length > 0;
   const activeMembers: BusinessMemberItem[] = hasMembersInDb
@@ -1774,11 +1981,26 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
   };
 
   const nextIntegrations: IntegrationsWorkspaceConfig = Array.isArray(settings.integrations)
-    ? {
-        connectedIds: filterActiveIntegrationIds(
-          settings.integrations.filter((i) => i.isConnected).map((i) => i.providerKey)
-        ),
-      }
+    ? (() => {
+        const details: Record<string, IntegrationConnectionDetail> = {};
+        for (const item of settings.integrations) {
+          const key = String(item?.providerKey || '').trim().toLowerCase();
+          if (!key || filterActiveIntegrationIds([key]).length === 0) continue;
+          if (item.externalLabel || item.configJson || item.connectedAt) {
+            details[key] = {
+              ...(item.externalLabel ? { externalLabel: String(item.externalLabel) } : {}),
+              ...(item.configJson && typeof item.configJson === 'object' ? { configJson: item.configJson } : {}),
+              ...(item.connectedAt ? { connectedAt: String(item.connectedAt) } : {}),
+            };
+          }
+        }
+        return {
+          connectedIds: filterActiveIntegrationIds(
+            settings.integrations.filter((i) => i.isConnected).map((i) => i.providerKey)
+          ),
+          details,
+        };
+      })()
     : {
         ...current.integrations,
         connectedIds: filterActiveIntegrationIds(current.integrations.connectedIds),
@@ -1811,6 +2033,11 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
       window.localStorage.setItem(storageKey(slug), JSON.stringify(nextBundle));
       if (settings.notifySoundEnabled !== undefined) {
         window.localStorage.setItem('lidini_notif_sound', String(Boolean(settings.notifySoundEnabled)));
+        window.dispatchEvent(
+          new CustomEvent('lidini:notif-sound-changed', {
+            detail: { enabled: Boolean(settings.notifySoundEnabled) },
+          })
+        );
       }
       window.dispatchEvent(
         new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'workspaceHydration' } })
@@ -1830,6 +2057,7 @@ export function saveWorkspaceConfigSection<K extends keyof WorkspaceConfigBundle
 ): void {
   if (typeof window === 'undefined') return;
   try {
+    ensureFlushListeners();
     let sanitizedValue = value;
     if (section === 'business' && value && typeof value === 'object') {
       const bizVal = value as BusinessWorkspaceConfig;
@@ -1842,6 +2070,19 @@ export function saveWorkspaceConfigSection<K extends keyof WorkspaceConfigBundle
         ...bizVal,
         apiKeys: (bizVal.apiKeys || []).map(({ rawKey: _omit, ...rest }) => rest),
       } as WorkspaceConfigBundle[K];
+      try {
+        window.localStorage.setItem(
+          'lidini_notif_sound',
+          String(Boolean(bizVal.notifications?.soundEnabled ?? true))
+        );
+        window.dispatchEvent(
+          new CustomEvent('lidini:notif-sound-changed', {
+            detail: { enabled: Boolean(bizVal.notifications?.soundEnabled ?? true) },
+          })
+        );
+      } catch {
+        // ignore
+      }
     }
 
     const existing = loadWorkspaceConfig(slug);
@@ -1858,8 +2099,7 @@ export function saveWorkspaceConfigSection<K extends keyof WorkspaceConfigBundle
       if (existingTimer) window.clearTimeout(existingTimer);
       const timerId = window.setTimeout(() => {
         syncTimersBySlug.delete(cleanSlug);
-        const latest = loadWorkspaceConfig(cleanSlug);
-        void saveAgentConfigApi({ patch: serializeAgentBundleForBackend(latest), publish: false }, cleanSlug);
+        executeAgentBackendSync(cleanSlug);
       }, 550);
       syncTimersBySlug.set(cleanSlug, timerId);
     }
@@ -1869,77 +2109,7 @@ export function saveWorkspaceConfigSection<K extends keyof WorkspaceConfigBundle
       if (existingWsTimer) window.clearTimeout(existingWsTimer);
       const timerId = window.setTimeout(() => {
         workspaceSyncTimersBySlug.delete(cleanSlug);
-        const latest = loadWorkspaceConfig(cleanSlug);
-        const rawKeyIdsUsed: string[] = [];
-        const apiKeysPayload = (latest.business.apiKeys || []).map((ak) => {
-          const rawKey = transientRawApiKeysById.get(ak.id);
-          if (rawKey) rawKeyIdsUsed.push(ak.id);
-          return {
-            id: ak.id,
-            name: ak.name,
-            prefix: ak.prefix,
-            secretPreview: ak.secretPreview,
-            ...(rawKey ? { rawKey } : {}),
-            scope: ak.scope,
-            active: ak.active,
-          };
-        });
-        void saveWorkspaceSettingsToBackend(cleanSlug, {
-          moduleMayoristas: latest.business.modules.mayoristas,
-          moduleAsesores: latest.business.modules.asesores,
-          notifySoundEnabled: latest.business.notifications.soundEnabled,
-          notifyEmailNewOrder: latest.business.notifications.emailNewOrder,
-          notifyEmailLowStock: latest.business.notifications.emailLowStock,
-          notifyEmailDailySummary: latest.business.notifications.emailDailySummary,
-          notifyRecipientEmails: latest.business.notifications.recipientEmails,
-          metricsConfigJson: latest.metrics,
-          members: [
-            ...(latest.business.members || []).map((m) => ({
-              id: m.id,
-              name: m.name,
-              email: m.email,
-              phone: m.phone || '',
-              role: m.role,
-              status: 'active',
-              isOwner: Boolean(m.isOwner),
-            })),
-            ...(latest.business.pendingInvites || []).map((inv) => ({
-              id: inv.id,
-              name: inv.email.split('@')[0] || 'Invitado',
-              email: inv.email,
-              phone: '',
-              role: inv.role,
-              status: 'pending',
-              isOwner: false,
-            })),
-          ],
-          mayaNumbers: (latest.business.mayaNumbers || []).map((mn) => ({
-            id: mn.id,
-            label: mn.label,
-            phone: mn.phone,
-            permissions: [mn.permissions],
-            active: mn.active,
-          })),
-          billingCards: (latest.business.billingCards || []).map((bc) => ({
-            id: bc.id,
-            brand: bc.brand,
-            last4: bc.last4,
-            expiry: bc.expiry,
-            holderName: bc.holderName,
-            isDefault: bc.isDefault,
-          })),
-          apiKeys: apiKeysPayload,
-          integrations: filterActiveIntegrationIds(latest.integrations.connectedIds || []).map((id) => ({
-            providerKey: id,
-            isConnected: true,
-          })),
-        }).then((res) => {
-          if (res.success) {
-            for (const usedId of rawKeyIdsUsed) {
-              transientRawApiKeysById.delete(usedId);
-            }
-          }
-        });
+        executeWorkspaceBackendSync(cleanSlug);
       }, 450);
       workspaceSyncTimersBySlug.set(cleanSlug, timerId);
     }

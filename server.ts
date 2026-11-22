@@ -314,6 +314,7 @@ app.use(
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
     isStoreAdminSuspended,
+    invalidateStoreLookupCache,
   })
 );
 

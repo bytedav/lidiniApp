@@ -31,6 +31,7 @@ import {
   FaqStatus,
   loadWorkspaceConfig,
   markSellerDraftDirty,
+  publishAgentSnapshot,
   saveWorkspaceConfigSection,
 } from '../../services/workspaceConfigService';
 import { uploadImageToR2 } from '../../services/r2Service';
@@ -231,9 +232,29 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
         country: settings.country,
       }).personality.sellerName || 'Maya'
   );
-  const [customCategories, setCustomCategories] = useState<string[]>(() =>
-    loadSavedCustomCategories(settings.username)
+  const [customCategories, setCustomCategories] = useState<string[]>(() => {
+    const local = loadSavedCustomCategories(settings.username);
+    const wsCats =
+      loadWorkspaceConfig(settings.username, {
+        storeName: settings.businessName,
+        email: settings.email,
+        phone: settings.whatsappNumber,
+        country: settings.country,
+      }).faqCategories || [];
+    return Array.from(new Set([...local, ...wsCats].map((c) => String(c || '').trim()).filter(Boolean)));
+  });
+  const [hasPendingFaqChanges, setHasPendingFaqChanges] = useState<boolean>(
+    () =>
+      Boolean(
+        loadWorkspaceConfig(settings.username, {
+          storeName: settings.businessName,
+          email: settings.email,
+          phone: settings.whatsappNumber,
+          country: settings.country,
+        }).sellerOverview?.hasUnpublishedDraft
+      )
   );
+  const [isPublishingFaqs, setIsPublishingFaqs] = useState(false);
 
   // Filters & table state
   const [searchQuery, setSearchQuery] = useState('');
@@ -305,9 +326,17 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
       });
       setFaqs(ws.faqs);
       setSellerName(ws.personality.sellerName || 'Maya');
+      setHasPendingFaqChanges(Boolean(ws.sellerOverview?.hasUnpublishedDraft));
+      const mergedCats = Array.from(
+        new Set(
+          [...loadSavedCustomCategories(settings.username), ...(ws.faqCategories || [])]
+            .map((c) => String(c || '').trim())
+            .filter(Boolean)
+        )
+      );
+      setCustomCategories(mergedCats);
     };
     sync();
-    setCustomCategories(loadSavedCustomCategories(settings.username));
     window.addEventListener('lidini:workspace-cfg-changed', sync);
     return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
   }, [
@@ -388,6 +417,24 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
     setFaqs(next);
     saveWorkspaceConfigSection(settings.username, 'faqs', next);
     markSellerDraftDirty(settings.username, true);
+    setHasPendingFaqChanges(true);
+  };
+
+  const handlePublishFaqs = async () => {
+    if (isPublishingFaqs) return;
+    setIsPublishingFaqs(true);
+    try {
+      const stamp = new Date().toISOString();
+      const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
+      if (!ok) {
+        notifyAction('No se pudieron publicar los cambios en el servidor. Inténtalo de nuevo.', 'error');
+        return;
+      }
+      setHasPendingFaqChanges(false);
+      notifyAction('Preguntas frecuentes publicadas para tu vendedor', 'success');
+    } finally {
+      setIsPublishingFaqs(false);
+    }
   };
 
   // Auto-generated shipping FAQ reference list strictly derived from real active shippingZones
@@ -682,6 +729,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
       const nextCustom = Array.from(new Set([...customCategories, clean]));
       setCustomCategories(nextCustom);
       persistSavedCustomCategories(settings.username, nextCustom);
+      saveWorkspaceConfigSection(settings.username, 'faqCategories', nextCustom);
       setFormCategory(clean);
     }
     setNewCategoryName('');
@@ -892,14 +940,26 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openAddModal}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs cursor-pointer transition-colors"
-        >
-          <Plus className="w-4 h-4" strokeWidth={2.2} />
-          <span>Agregar instrucción</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {hasPendingFaqChanges && (
+            <button
+              type="button"
+              disabled={isPublishingFaqs}
+              onClick={handlePublishFaqs}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#164e43]/30 bg-[#ecfdf5] hover:bg-[#d1fae5]/70 text-[#164e43] text-[13.5px] font-semibold cursor-pointer transition-colors disabled:opacity-60"
+            >
+              <span>{isPublishingFaqs ? 'Publicando...' : 'Publicar cambios'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={openAddModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs cursor-pointer transition-colors"
+          >
+            <Plus className="w-4 h-4" strokeWidth={2.2} />
+            <span>Agregar instrucción</span>
+          </button>
+        </div>
       </div>
 
       {/* Search Bar */}

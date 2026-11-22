@@ -52,7 +52,10 @@ import {
   submitFeedbackToSupabase,
   saveCajaFieldsToDB
 } from './services/storeService';
-import { hydrateStoreWorkspaceFromSettings } from './services/workspaceConfigService';
+import {
+  hasPendingWorkspaceWrites,
+  hydrateStoreWorkspaceFromSettings,
+} from './services/workspaceConfigService';
 import { deleteImageFromR2 } from './services/r2Service';
 import { supabase } from './utils/supabase';
 import { DashboardLayout } from './components/Header';
@@ -964,7 +967,10 @@ export default function App() {
         return;
       }
       // Configuración (datos del negocio, horarios, medios de pago, campos del pedido, cupones, apariencia)
-      if (!(activeTabRef.current === 'configuracion' && settingsDirtyRef.current)) {
+      const skipWorkspaceHydration =
+        (activeTabRef.current === 'configuracion' && settingsDirtyRef.current) ||
+        hasPendingWorkspaceWrites(slug);
+      if (!skipWorkspaceHydration) {
         hydrateStoreWorkspaceFromSettings(fresh.settings);
         setSettings((prev) => {
           const strip = (s: StoreSettings) => ({ ...s, balance: 0, transactions: [] });
@@ -1808,6 +1814,11 @@ export default function App() {
           }}
           onSaveFieldsConfig={async (nextFields: CajaOrderFieldsConfig) => {
             const targetSlug = settings.username || getActiveSession()?.slug || '';
+            const prevFields = {
+              cajaAskName: settings.cajaAskName,
+              cajaAskEmail: settings.cajaAskEmail,
+              cajaAskNote: settings.cajaAskNote,
+            };
             setSettings((prev) => ({
               ...prev,
               cajaAskName: nextFields.nombre,
@@ -1816,6 +1827,12 @@ export default function App() {
             }));
             const res = await trackWrite(() => saveCajaFieldsToDB(targetSlug, nextFields));
             if (!res.success) {
+              setSettings((prev) => ({
+                ...prev,
+                cajaAskName: prevFields.cajaAskName,
+                cajaAskEmail: prevFields.cajaAskEmail,
+                cajaAskNote: prevFields.cajaAskNote,
+              }));
               notifyAction(res.error || 'No se pudo guardar la configuración de Caja', 'error');
             }
             return res;

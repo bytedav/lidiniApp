@@ -172,14 +172,15 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
       return next;
     });
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
+    if (!ok) {
+      setHasPendingChanges(true);
+      setSaveStatus('unsaved');
+      notifyAction('No se pudo publicar en el servidor. Inténtalo de nuevo.', 'error');
+      return;
+    }
     setHasPendingChanges(false);
     setSaveStatus('saved-now');
-    notifyAction(
-      ok
-        ? 'Personalidad del vendedor publicada en vivo'
-        : 'Personalidad guardada localmente (reintenta publicar al reconectar)',
-      ok ? 'success' : 'info'
-    );
+    notifyAction('Personalidad del vendedor publicada en vivo', 'success');
   };
 
   const toneOptions: Array<{
@@ -630,14 +631,15 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
       return next;
     });
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
+    if (!ok) {
+      setHasPendingChanges(true);
+      setSaveStatus('unsaved');
+      notifyAction('No se pudo publicar en el servidor. Inténtalo de nuevo.', 'error');
+      return;
+    }
     setHasPendingChanges(false);
     setSaveStatus('saved-now');
-    notifyAction(
-      ok
-        ? 'Reglas y mensajes publicados en vivo'
-        : 'Mensajes guardados localmente (reintenta publicar al reconectar)',
-      ok ? 'success' : 'info'
-    );
+    notifyAction('Reglas y mensajes publicados en vivo', 'success');
   };
 
   const toggleSituation = (label: string) => {
@@ -1761,15 +1763,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     const stamp = new Date().toISOString();
     updateFlows((prev) => ({ ...prev, lastPublishedAt: stamp }), false);
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
+    if (!ok) {
+      setHasUnsaved(true);
+      setRelativeSaveLabel('Sin publicar en servidor');
+      notifyAction('No se pudo publicar el flujo en el servidor. Inténtalo de nuevo.', 'error');
+      return;
+    }
     setHasUnsaved(false);
     setLastSavedAt(Date.now());
     setRelativeSaveLabel('Guardado ahora');
-    notifyAction(
-      ok
-        ? 'Flujos y reglas publicados en vivo'
-        : 'Flujo guardado localmente (reintenta publicar al reconectar)',
-      ok ? 'success' : 'info'
-    );
+    notifyAction('Flujos y reglas publicados en vivo', 'success');
   };
 
   const handleUndo = () => {

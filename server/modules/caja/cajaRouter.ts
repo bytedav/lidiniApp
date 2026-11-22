@@ -22,6 +22,7 @@ export interface CajaRouterDeps {
   } | null>;
   isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
+  invalidateStoreLookupCache?: (keyOrId?: string) => void;
 }
 
 export function createCajaRouter(deps: CajaRouterDeps): express.Router {
@@ -32,6 +33,7 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
     isStoreAdminSuspended,
+    invalidateStoreLookupCache,
   } = deps;
 
   async function resolveStoreAndAuth(
@@ -89,6 +91,9 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
         cajaAskEmail,
         cajaAskNote,
       });
+
+      invalidateStoreLookupCache?.(ctx.store.id);
+      invalidateStoreLookupCache?.(ctx.store.username);
 
       return res.json({
         success: true,

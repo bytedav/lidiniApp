@@ -9,6 +9,8 @@ export const updateWorkspaceSettingsRequestSchema = z.object({
   storeSlug: z.string().trim().min(1, 'Faltan parámetros requeridos'),
   moduleMayoristas: z.boolean().optional(),
   moduleAsesores: z.boolean().optional(),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
+  country: z.string().trim().min(1).max(80).optional(),
   notifySoundEnabled: z.boolean().optional(),
   notifyEmailNewOrder: z.boolean().optional(),
   notifyEmailLowStock: z.boolean().optional(),

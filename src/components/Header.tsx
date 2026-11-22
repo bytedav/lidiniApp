@@ -75,6 +75,7 @@ import {
   isPlainLeftClick,
   pathFromState,
 } from '../routing/dashboardRoutes';
+import { loadWorkspaceConfig, saveWorkspaceConfigSection } from '../services/workspaceConfigService';
 
 export interface HeaderProps {
   activeTab: any;
@@ -1136,19 +1137,27 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   }));
 
   const toggleNotificationSound = () => {
-    setNotificationSoundEnabled((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('lidini_notif_sound', String(next));
-        window.dispatchEvent(new Event('lidini:notif-sound-changed'));
-      } catch {
-        // ignore
-      }
-      if (next) {
-        playNotificationSound('success', true);
-      }
-      return next;
-    });
+    const next = !notificationSoundEnabled;
+    setNotificationSoundEnabled(next);
+    try {
+      localStorage.setItem('lidini_notif_sound', String(next));
+      window.dispatchEvent(new CustomEvent('lidini:notif-sound-changed', { detail: { enabled: next } }));
+    } catch {
+      // ignore
+    }
+    if (storeSlug) {
+      const ws = loadWorkspaceConfig(storeSlug, { storeName });
+      saveWorkspaceConfigSection(storeSlug, 'business', {
+        ...ws.business,
+        notifications: {
+          ...ws.business.notifications,
+          soundEnabled: next,
+        },
+      });
+    }
+    if (next) {
+      playNotificationSound('success', true);
+    }
   };
 
   const refreshPushState = async () => {
