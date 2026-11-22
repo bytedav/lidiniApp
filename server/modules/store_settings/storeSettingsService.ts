@@ -191,8 +191,26 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
     const fallbackStore = await findFullStoreBySlugPrismaFallback(prisma, cleanSlug);
     if (!fallbackStore) return null;
     const { adminNotes: _omitAdminNotes, ...safeFallbackStore } = fallbackStore as any;
+    const visitDayCounts = new Map<string, number>();
+    for (const v of fallbackStore.visits || []) {
+      const dt = v.visitedAt instanceof Date ? v.visitedAt : new Date(String(v.visitedAt));
+      if (!Number.isNaN(dt.getTime())) {
+        const dayStr = dt.toISOString().slice(0, 10);
+        visitDayCounts.set(dayStr, (visitDayCounts.get(dayStr) || 0) + 1);
+      }
+    }
+    const aggregatedVisits = Array.from(visitDayCounts.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([dayStr, count]) => ({
+        id: `day_${dayStr}`,
+        day: dayStr,
+        visitedAt: `${dayStr}T12:00:00.000Z`,
+        count,
+      }));
     return {
       ...safeFallbackStore,
+      visits: aggregatedVisits,
+      customers: [],
       schedules: normalizeServerSchedules(fallbackStore.schedules || []),
       products: fallbackStore.products.map((pr: any) => ({
         ...pr,

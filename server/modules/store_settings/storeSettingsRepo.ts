@@ -228,60 +228,30 @@ export const FULL_STORE_SUBQUERIES_SQL = `
           FROM order_items oi
           LEFT JOIN products pr ON pr.id = oi."productId"
           WHERE oi."orderId" = o.id
-        ), '[]'::json),
-        'history', COALESCE((
-          SELECT json_agg(
-            json_build_object(
-              'id', oh.id,
-              'orderId', oh."orderId",
-              'action', oh.action,
-              'fromStage', oh."fromStage",
-              'toStage', oh."toStage",
-              'title', oh.title,
-              'details', oh.details,
-              'actor', oh.actor,
-              'createdAt', to_char(oh."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-            ) ORDER BY oh."createdAt" DESC
-          )
-          FROM order_history oh
-          WHERE oh."orderId" = o.id
         ), '[]'::json)
       ) ORDER BY o."createdAt" DESC
     )
-    FROM (SELECT * FROM orders WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 200) o
+    FROM (SELECT * FROM orders WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 30) o
   ), '[]'::json) AS orders,
   COALESCE((
     SELECT json_agg(
       json_build_object(
-        'id', sv.id,
-        'visitedAt', to_char(sv."visitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-      ) ORDER BY sv."visitedAt" DESC
+        'id', 'day_' || d.day_str,
+        'day', d.day_str,
+        'visitedAt', d.day_str || 'T12:00:00.000Z',
+        'count', d.visit_count
+      ) ORDER BY d.day_str DESC
     )
-    FROM (SELECT id, "visitedAt" FROM store_visits WHERE "storeId" = s.id ORDER BY "visitedAt" DESC LIMIT 10000) sv
+    FROM (
+      SELECT to_char(sv."visitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day_str,
+             COUNT(*)::int AS visit_count
+      FROM store_visits sv
+      WHERE sv."storeId" = s.id
+        AND sv."visitedAt" >= NOW() - INTERVAL '90 days'
+      GROUP BY 1
+    ) d
   ), '[]'::json) AS visits,
-  COALESCE((
-    SELECT json_agg(
-      json_build_object(
-        'id', sc.id,
-        'storeId', sc."storeId",
-        'name', sc.name,
-        'phone', sc.phone,
-        'countryCode', sc."countryCode",
-        'email', sc.email,
-        'docType', sc."docType",
-        'docNumber', sc."docNumber",
-        'notes', sc.notes,
-        'optInStatus', sc."optInStatus"::text,
-        'optInSource', sc."optInSource",
-        'lastActivityAt', CASE WHEN sc."lastActivityAt" IS NOT NULL THEN to_char(sc."lastActivityAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
-        'ordersCount', sc."ordersCount",
-        'totalSpent', sc."totalSpent",
-        'lastOrderAt', CASE WHEN sc."lastOrderAt" IS NOT NULL THEN to_char(sc."lastOrderAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
-        'createdAt', to_char(sc."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-      ) ORDER BY sc."ordersCount" DESC, sc."updatedAt" DESC
-    )
-    FROM (SELECT * FROM store_customers WHERE "storeId" = s.id ORDER BY "ordersCount" DESC, "updatedAt" DESC LIMIT 500) sc
-  ), '[]'::json) AS customers,
+  '[]'::json AS customers,
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -547,14 +517,16 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
       transactions: { orderBy: { createdAt: 'desc' }, take: 50 },
       orders: {
         orderBy: { createdAt: 'desc' },
-        take: 200,
+        take: 30,
         include: {
           items: true,
-          history: { orderBy: { createdAt: 'desc' } },
         },
       },
-      visits: { orderBy: { visitedAt: 'desc' }, take: 10000, select: { id: true, visitedAt: true } },
-      customers: { orderBy: [{ ordersCount: 'desc' }, { updatedAt: 'desc' }], take: 500 },
+      visits: {
+        where: { visitedAt: { gte: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) } },
+        orderBy: { visitedAt: 'desc' },
+        select: { id: true, visitedAt: true },
+      },
       shippingZones: {
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         include: {

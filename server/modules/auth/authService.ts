@@ -961,6 +961,50 @@ export async function loginUserAndLoadStore(params: {
   };
 }
 
+function buildLiteBootstrapStorePayload(rawStore: any) {
+  if (!rawStore) return undefined;
+  const sub = rawStore.subscription;
+  const normalizedPlanKey = String(sub?.planConfig?.planKey || 'gratuito').toLowerCase();
+  const normalizedSub = sub
+    ? {
+        id: sub.id,
+        storeId: sub.storeId,
+        planName: `PLAN_${normalizedPlanKey.toUpperCase()}`,
+        billingCycle: sub.billingCycle ? String(sub.billingCycle) : undefined,
+        planExpiryDate:
+          normalizedPlanKey === 'gratuito' || !sub.planExpiryDate
+            ? null
+            : sub.planExpiryDate instanceof Date
+              ? sub.planExpiryDate.toISOString()
+              : String(sub.planExpiryDate),
+        planIsActive: sub.planIsActive,
+        isCancelled: sub.isCancelled,
+        productLimit: sub.planConfig?.productLimit ?? null,
+        planConfigId: sub.planConfig?.id || sub.planConfigId,
+        planConfigName: sub.planConfig?.name,
+        planKey: sub.planConfig?.planKey,
+      }
+    : null;
+
+  return {
+    ...rawStore,
+    balance: rawStore.balance != null ? Number(rawStore.balance) : 15,
+    minOrderGeneral: rawStore.minOrderGeneral != null ? Number(rawStore.minOrderGeneral) : 0,
+    minOrderPickup: rawStore.minOrderPickup != null ? Number(rawStore.minOrderPickup) : null,
+    minOrderDelivery: rawStore.minOrderDelivery != null ? Number(rawStore.minOrderDelivery) : null,
+    lastPublishedAt:
+      rawStore.lastPublishedAt instanceof Date
+        ? rawStore.lastPublishedAt.toISOString()
+        : rawStore.lastPublishedAt || '',
+    lastSeenNewsAt:
+      rawStore.lastSeenNewsAt instanceof Date
+        ? rawStore.lastSeenNewsAt.toISOString()
+        : rawStore.lastSeenNewsAt || null,
+    subscription: normalizedSub,
+    isLiteBootstrap: true,
+  };
+}
+
 export async function getCurrentAuthSession(params: {
   prisma: PrismaClient;
   user: any;
@@ -969,29 +1013,27 @@ export async function getCurrentAuthSession(params: {
   const { prisma, user, includeStore } = params;
   const cleanEmail = (user.email || '').toLowerCase().trim();
 
-  let [dbUser, fullStore, liteStore] = await Promise.all([
+  let [dbUser, liteStore] = await Promise.all([
     findDbUserByIdOrEmail(prisma, user.id, cleanEmail),
-    includeStore ? fetchFullStoreByOwner(prisma, user.id, cleanEmail) : Promise.resolve(null),
-    includeStore ? Promise.resolve(null) : findLiteStoreForAuthMe(prisma, user.id, cleanEmail),
+    findLiteStoreForAuthMe(prisma, user.id, cleanEmail, { includeBootstrap: includeStore }),
   ]);
 
   if (!dbUser) {
     dbUser = await upsertDbUserSafe(prisma, user.id, cleanEmail);
   }
 
-  if (includeStore && !fullStore && dbUser && dbUser.id !== user.id) {
-    fullStore = await fetchFullStoreByOwner(prisma, user.id, cleanEmail, dbUser.id);
-  } else if (!includeStore && !liteStore && dbUser && dbUser.id !== user.id) {
-    liteStore = await findLiteStoreByUserId(prisma, dbUser.id);
+  if (!liteStore && dbUser && dbUser.id !== user.id) {
+    liteStore = await findLiteStoreByUserId(prisma, dbUser.id, { includeBootstrap: includeStore });
   }
 
   if (dbUser) {
     primeUserCache(dbUser);
   }
 
-  const store = fullStore
-    ? { id: fullStore.id, username: fullStore.username, businessName: fullStore.businessName }
-    : liteStore;
+  const store = liteStore
+    ? { id: liteStore.id, username: liteStore.username, businessName: liteStore.businessName }
+    : null;
+  const fullStore = includeStore && liteStore ? buildLiteBootstrapStorePayload(liteStore) : undefined;
 
   const isAdmin = dbUser?.role === 'admin' || dbUser?.role === 'superadmin';
 
@@ -999,7 +1041,7 @@ export async function getCurrentAuthSession(params: {
     authenticated: true,
     user: dbUser || { id: user.id, email: user.email, role: 'user' },
     store,
-    ...(includeStore && fullStore ? { fullStore } : {}),
+    ...(fullStore ? { fullStore } : {}),
     isAdmin,
   };
 }

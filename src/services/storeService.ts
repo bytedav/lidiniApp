@@ -532,7 +532,7 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
     let res = await fetch(url, {
       credentials: 'include',
       cache: 'no-store',
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(4000),
       headers: {
         'Accept': 'application/json',
         ...(authHeader ? { 'Authorization': authHeader } : {}),
@@ -544,7 +544,7 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
         res = await fetch(url, {
           credentials: 'include',
           cache: 'no-store',
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(4000),
           headers: {
             'Accept': 'application/json',
             'Authorization': refreshed,
@@ -1123,9 +1123,12 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
 
   const orders: Order[] = (storeRow.orders || []).map(mapRawOrder);
 
-  const visits: StoreVisit[] = (storeRow.visits || []).map((v: any) => ({
-    id: v.id,
-    visitedAt: v.visitedAt ? (v.visitedAt instanceof Date ? v.visitedAt.toISOString() : String(v.visitedAt)) : new Date().toISOString(),
+  const visits: StoreVisit[] = (storeRow.visits || []).map((v: any, idx: number) => ({
+    id: String(v.id || `day_${v.day || idx}`),
+    visitedAt: v.visitedAt
+      ? (v.visitedAt instanceof Date ? v.visitedAt.toISOString() : String(v.visitedAt))
+      : (v.day ? `${v.day}T12:00:00.000Z` : new Date().toISOString()),
+    ...(v.count != null ? { count: Number(v.count) || 0 } : {}),
   }));
 
   const customers: StoreCustomer[] = Array.isArray(storeRow.customers)
@@ -1190,10 +1193,11 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     customers,
     visits,
     subscription,
+    isLite: Boolean(storeRow.isLiteBootstrap),
   };
 }
 
-const inFlightStoreLoad = new Map<string, Promise<{
+type LoadedStoreData = {
   settings: StoreSettings;
   products: Product[];
   categories: string[];
@@ -1203,51 +1207,41 @@ const inFlightStoreLoad = new Map<string, Promise<{
   customers?: StoreCustomer[];
   visits?: StoreVisit[];
   subscription?: any;
-} | null>>();
+  isLite?: boolean;
+};
 
-export async function loadStoreData(slug: string): Promise<{
-  settings: StoreSettings;
-  products: Product[];
-  categories: string[];
-  balance: number;
-  transactions: BalanceTransaction[];
-  orders: Order[];
-  customers?: StoreCustomer[];
-  visits?: StoreVisit[];
-  subscription?: any;
-} | null> {
+const inFlightStoreLoad = new Map<string, Promise<LoadedStoreData | null>>();
+
+export async function loadStoreData(
+  slug: string,
+  options?: { forceFull?: boolean }
+): Promise<LoadedStoreData | null> {
   const cleanSlug = sanitizeSlug(slug);
   if (!cleanSlug) return null;
 
-  const inFlight = inFlightStoreLoad.get(cleanSlug);
+  const cacheKey = `${cleanSlug}:${options?.forceFull ? 'full' : 'any'}`;
+  const inFlight = inFlightStoreLoad.get(cacheKey);
   if (inFlight) return inFlight;
 
   const promise = (async () => {
     try {
-      return await internalLoadStoreData(cleanSlug);
+      return await internalLoadStoreData(cleanSlug, options);
     } finally {
-      inFlightStoreLoad.delete(cleanSlug);
+      inFlightStoreLoad.delete(cacheKey);
     }
   })();
 
-  inFlightStoreLoad.set(cleanSlug, promise);
+  inFlightStoreLoad.set(cacheKey, promise);
   return promise;
 }
 
-async function internalLoadStoreData(cleanSlug: string): Promise<{
-  settings: StoreSettings;
-  products: Product[];
-  categories: string[];
-  balance: number;
-  transactions: BalanceTransaction[];
-  orders: Order[];
-  customers?: StoreCustomer[];
-  visits?: StoreVisit[];
-  subscription?: any;
-} | null> {
+async function internalLoadStoreData(
+  cleanSlug: string,
+  options?: { forceFull?: boolean }
+): Promise<LoadedStoreData | null> {
   // 0. Reutilizar datos precargados del login o /api/auth/me (consumo único)
   const prefetched = prefetchedStoreCache.get(cleanSlug);
-  if (prefetched) {
+  if (prefetched && !(options?.forceFull && prefetched.rawStore?.isLiteBootstrap)) {
     prefetchedStoreCache.delete(cleanSlug);
     if (prefetched.expiresAt > Date.now() && prefetched.rawStore) {
       return transformPrismaStoreToStoreData(prefetched.rawStore, cleanSlug);

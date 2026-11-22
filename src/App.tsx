@@ -69,9 +69,14 @@ import {
 import { BalanceModal } from './components/BalanceModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
-import { AdminShellSkeleton, DashboardShellSkeleton, Skeleton } from './components/Skeleton';
+import {
+  AdminShellSkeleton,
+  ChatbotSplitSkeleton,
+  DashboardShellSkeleton,
+  Skeleton,
+  TabContentSkeleton,
+} from './components/Skeleton';
 import { HomeView } from './views/HomeView';
-import { CajaView } from './views/CajaView';
 import {
   getEffectiveWorkflowStage,
   OrderBoardTab,
@@ -103,17 +108,6 @@ import {
   resolveAccessibleDashboardState,
   stateFromPath,
 } from './routing/dashboardRoutes';
-import { ProductsView } from './views/ProductsView';
-import { PromotionsView } from './views/PromotionsView';
-import { ContactsView } from './views/ContactsView';
-import { PlansView } from './views/PlansView';
-import { ReportsView } from './views/ReportsView';
-import { SettingsView } from './views/SettingsView';
-import { PromoteView } from './views/PromoteView';
-import { ChatbotView } from './views/ChatbotView';
-import { MiWebView } from './views/MiWebView';
-import { IntegrationsView } from './views/IntegrationsView';
-import { CatalogoVisualView } from './views/ExtraChannelsAndCatalogView';
 import { LoginView } from './views/LoginView';
 import { SignupView } from './views/SignupView';
 import { WelcomeView } from './views/WelcomeView';
@@ -128,6 +122,42 @@ import {
 } from './services/workspaceConfigService';
 import { syncExistingPushSubscription } from './services/pushNotificationService';
 
+const ProductsView = React.lazy(() =>
+  import('./views/ProductsView').then((m) => ({ default: m.ProductsView }))
+);
+const PromotionsView = React.lazy(() =>
+  import('./views/PromotionsView').then((m) => ({ default: m.PromotionsView }))
+);
+const ContactsView = React.lazy(() =>
+  import('./views/ContactsView').then((m) => ({ default: m.ContactsView }))
+);
+const PlansView = React.lazy(() =>
+  import('./views/PlansView').then((m) => ({ default: m.PlansView }))
+);
+const ReportsView = React.lazy(() =>
+  import('./views/ReportsView').then((m) => ({ default: m.ReportsView }))
+);
+const SettingsView = React.lazy(() =>
+  import('./views/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const PromoteView = React.lazy(() =>
+  import('./views/PromoteView').then((m) => ({ default: m.PromoteView }))
+);
+const ChatbotView = React.lazy(() =>
+  import('./views/ChatbotView').then((m) => ({ default: m.ChatbotView }))
+);
+const MiWebView = React.lazy(() =>
+  import('./views/MiWebView').then((m) => ({ default: m.MiWebView }))
+);
+const IntegrationsView = React.lazy(() =>
+  import('./views/IntegrationsView').then((m) => ({ default: m.IntegrationsView }))
+);
+const CatalogoVisualView = React.lazy(() =>
+  import('./views/ExtraChannelsAndCatalogView').then((m) => ({ default: m.CatalogoVisualView }))
+);
+const CajaView = React.lazy(() =>
+  import('./views/CajaView').then((m) => ({ default: m.CajaView }))
+);
 const AdminPortalView = React.lazy(() =>
   import('./views/admin/AdminPortalView').then((m) => ({ default: m.AdminPortalView }))
 );
@@ -432,9 +462,15 @@ export default function App() {
   settingsRef.current = settings;
 
   const lastStoreLoadedAtRef = useRef(0);
+  const hasFullStoreRef = useRef(false);
+  const customersLoadedRef = useRef(false);
+  const isFetchingCustomersRef = useRef(false);
 
   const resetStoreState = () => {
     lastStoreLoadedAtRef.current = 0;
+    hasFullStoreRef.current = false;
+    customersLoadedRef.current = false;
+    isFetchingCustomersRef.current = false;
     setProducts([]);
     setCategories([]);
     setTransactions([]);
@@ -450,6 +486,27 @@ export default function App() {
     });
   };
 
+  const loadCustomersOnDemand = async (slug: string, force = false) => {
+    const clean = (slug || '').toLowerCase().trim();
+    if (!clean || isFetchingCustomersRef.current) return;
+    if (!force && customersLoadedRef.current) return;
+    isFetchingCustomersRef.current = true;
+    try {
+      const { fetchContactsData } = await import('./services/contactService');
+      const res = await fetchContactsData(clean);
+      if (res.success && res.data) {
+        customersLoadedRef.current = true;
+        setCustomers((prev) =>
+          sameJson(prev, res.data!.contacts) ? prev : res.data!.contacts
+        );
+      }
+    } catch {
+      // silent background/on-demand failure
+    } finally {
+      isFetchingCustomersRef.current = false;
+    }
+  };
+
   // Carga los datos del negocio. NO toca la URL ni la pantalla: eso lo decide quien llama.
   const loadDataForSlug = async (slug: string): Promise<boolean> => {
     const targetSlug = (slug || '').toLowerCase().trim();
@@ -458,17 +515,32 @@ export default function App() {
     const data = await loadStoreData(targetSlug);
     if (!data) return false;
 
-    lastStoreLoadedAtRef.current = Date.now();
+    const isLite = Boolean(data.isLite);
+    hasFullStoreRef.current = !isLite;
+    lastStoreLoadedAtRef.current = isLite ? 0 : Date.now();
+
     hydrateStoreWorkspaceFromSettings(data.settings);
     setSettings(data.settings);
-    setProducts(data.products || []);
-    setCategories(data.categories || []);
-    setBalance(data.balance || 0);
-    setTransactions(data.transactions || []);
-    setOrders(data.orders || []);
-    setCustomers(data.customers || []);
-    setVisits(data.visits || []);
     setSubscription(data.subscription || null);
+    setBalance(data.balance || 0);
+
+    if (!isLite) {
+      setProducts(data.products || []);
+      setCategories(data.categories || []);
+      setTransactions(data.transactions || []);
+      setOrders(data.orders || []);
+      setVisits(data.visits || []);
+      if (Array.isArray(data.customers) && data.customers.length > 0) {
+        customersLoadedRef.current = true;
+        setCustomers(data.customers);
+      }
+    } else {
+      // Arranque con datos mínimos: hidratar catálogo, pedidos y visitas en segundo plano
+      window.setTimeout(() => {
+        void syncCatalog();
+      }, 0);
+    }
+
     void fetchTeamModulesApi(targetSlug).then((tmRes) => {
       if (tmRes.success && tmRes.teamModules) {
         teamModulesRef.current = tmRes.teamModules;
@@ -956,7 +1028,7 @@ export default function App() {
     isSyncingCatalogRef.current = true;
     const startedAt = Date.now();
     try {
-      const fresh = await loadStoreData(slug);
+      const fresh = await loadStoreData(slug, { forceFull: true });
       // Si durante la consulta empezó o terminó otra escritura, se descarta este resultado para no revertir cambios recién guardados
       if (
         !fresh ||
@@ -966,6 +1038,8 @@ export default function App() {
       ) {
         return;
       }
+      hasFullStoreRef.current = true;
+      lastStoreLoadedAtRef.current = Date.now();
       // Configuración (datos del negocio, horarios, medios de pago, campos del pedido, cupones, apariencia)
       const skipWorkspaceHydration =
         (activeTabRef.current === 'configuracion' && settingsDirtyRef.current) ||
@@ -995,7 +1069,10 @@ export default function App() {
       setProducts((prev) => (sameJson(prev, fresh.products || []) ? prev : fresh.products || []));
       setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
       setOrders((prev) => (sameJson(prev, fresh.orders || []) ? prev : fresh.orders || []));
-      setCustomers((prev) => (sameJson(prev, fresh.customers || []) ? prev : fresh.customers || []));
+      if (Array.isArray(fresh.customers) && fresh.customers.length > 0) {
+        customersLoadedRef.current = true;
+        setCustomers((prev) => (sameJson(prev, fresh.customers!) ? prev : fresh.customers!));
+      }
       setVisits((prev) => (sameJson(prev, fresh.visits || []) ? prev : fresh.visits || []));
       setSubscription((prev: any) => (sameJson(prev, fresh.subscription || null) ? prev : fresh.subscription || null));
       if (typeof fresh.balance === 'number') setBalance((prev) => (prev === fresh.balance ? prev : fresh.balance));
@@ -1082,9 +1159,13 @@ export default function App() {
 
   // Al cambiar de pestaña del panel o volver desde /admin, se refresca al instante lo que se va a mostrar
   useEffect(() => {
-    if (screen === 'dashboard' && Date.now() - lastStoreLoadedAtRef.current >= 4000) {
+    if (screen !== 'dashboard') return;
+    if (!hasFullStoreRef.current || Date.now() - lastStoreLoadedAtRef.current >= 4000) {
       syncCatalog();
       syncBalance();
+    }
+    if (activeTab === 'chatbot' && !customersLoadedRef.current && settingsRef.current.username) {
+      void loadCustomersOnDemand(settingsRef.current.username);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, screen]);
@@ -1536,12 +1617,18 @@ export default function App() {
     const savedOrder = res.order || newOrder;
     setOrders((prev) => prev.map((o) => (o.id === newOrder.id ? savedOrder : o)));
     if (settings.username) {
-      void loadStoreData(settings.username)
+      void loadStoreData(settings.username, { forceFull: true })
         .then((refreshed) => {
           if (refreshed?.orders) setOrders(refreshed.orders);
           if (refreshed?.products) setProducts(refreshed.products);
-          if (refreshed?.customers) setCustomers(refreshed.customers);
+          if (refreshed?.customers && refreshed.customers.length > 0) {
+            customersLoadedRef.current = true;
+            setCustomers(refreshed.customers);
+          }
           setContactsSyncTick((t) => t + 1);
+          if (customersLoadedRef.current) {
+            void loadCustomersOnDemand(settings.username, true);
+          }
         })
         .catch(() => {});
     }
@@ -1761,51 +1848,54 @@ export default function App() {
       )}
 
       {screen === 'dashboard' && !isSystemSuspended && activeTab === 'caja' && (
-        <CajaView
-          settings={settings}
-          products={products}
-          orders={orders}
-          customers={customers}
-          pendingOrdersCount={
-            orders.filter(
-              (o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')
-            ).length
-          }
-          onClose={() => {
-            handleNavigateToTab('inicio', 'pedidos');
-          }}
-          onEditPaymentMethods={() => {
-            handleNavigateToTab('configuracion', 'metodos-pago');
-          }}
-          onOpenPlans={() => handleOpenUpgradePlanFromBanner()}
-          onOpenHelp={() => setIsHelpModalOpen(true)}
-          onOpenMaya={() => handleNavigateToTab('chatbot', 'inbox')}
-          onOpenPendingOrders={() => {
-            navigateDashboardRoute(
-              {
-                tab: 'inicio',
-                subtab: 'pedidos',
-                ordersView: 'table',
-                ordersTab: 'por-confirmar',
-              },
-              'push'
-            );
-          }}
-          onCreateOrder={(newOrder) => handleCreateOrder(newOrder, { silentToast: true })}
-          onLocalStockDeduct={handleLocalStockDeduct}
-          onCustomerSaved={(savedCust) => {
-            setCustomers((prev) => {
-              const idx = prev.findIndex((c) => c.id === savedCust.id);
-              if (idx >= 0) return prev.map((c, i) => (i === idx ? savedCust : c));
-              return [savedCust, ...prev];
-            });
-            setContactsSyncTick((t) => t + 1);
-          }}
-          onContactsSynced={(syncedContacts) => {
-            setCustomers((prev) =>
-              sameJson(prev, syncedContacts) ? prev : syncedContacts
-            );
-          }}
+        <Suspense fallback={<TabContentSkeleton fullPage />}>
+          <CajaView
+            settings={settings}
+            products={products}
+            orders={orders}
+            customers={customers}
+            pendingOrdersCount={
+              orders.filter(
+                (o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')
+              ).length
+            }
+            onClose={() => {
+              handleNavigateToTab('inicio', 'pedidos');
+            }}
+            onEditPaymentMethods={() => {
+              handleNavigateToTab('configuracion', 'metodos-pago');
+            }}
+            onOpenPlans={() => handleOpenUpgradePlanFromBanner()}
+            onOpenHelp={() => setIsHelpModalOpen(true)}
+            onOpenMaya={() => handleNavigateToTab('chatbot', 'inbox')}
+            onOpenPendingOrders={() => {
+              navigateDashboardRoute(
+                {
+                  tab: 'inicio',
+                  subtab: 'pedidos',
+                  ordersView: 'table',
+                  ordersTab: 'por-confirmar',
+                },
+                'push'
+              );
+            }}
+            onCreateOrder={(newOrder) => handleCreateOrder(newOrder, { silentToast: true })}
+            onLocalStockDeduct={handleLocalStockDeduct}
+            onCustomerSaved={(savedCust) => {
+              customersLoadedRef.current = true;
+              setCustomers((prev) => {
+                const idx = prev.findIndex((c) => c.id === savedCust.id);
+                if (idx >= 0) return prev.map((c, i) => (i === idx ? savedCust : c));
+                return [savedCust, ...prev];
+              });
+              setContactsSyncTick((t) => t + 1);
+            }}
+            onContactsSynced={(syncedContacts) => {
+              customersLoadedRef.current = true;
+              setCustomers((prev) =>
+                sameJson(prev, syncedContacts) ? prev : syncedContacts
+              );
+            }}
           onOpenInContacts={(cid) => {
             navigateDashboardRoute(
               { tab: 'contactos', contactId: cid || null },
@@ -1849,7 +1939,8 @@ export default function App() {
               'push'
             );
           }}
-        />
+          />
+        </Suspense>
       )}
 
       {screen === 'dashboard' && !isSystemSuspended && activeTab !== 'caja' && (
@@ -2135,253 +2226,264 @@ export default function App() {
                 }}
               />
             )}
-            {activeTab === 'productos' && productsSubTab === 'catalogo-visual' && (
-              <CatalogoVisualView
-                products={products}
-                categories={categories}
-                settings={settings}
-                onBackToProducts={() => handleNavigateToTab('productos', 'mis-productos')}
-                onOpenMiWeb={() => handleNavigateToTab('mi-web')}
-              />
-            )}
-            {activeTab === 'productos' && productsSubTab !== 'catalogo-visual' && (
-              <ProductsView
-                products={products}
-                categories={categories}
-                subscription={subscription}
-                storeSlug={settings.username || getActiveSession()?.slug || ''}
-                onOpenPlanModal={() => {
-                  setAutoOpenPlanModal(true);
-                  handleNavigateToTab('inicio', 'general');
-                }}
-                onAddProduct={handleAddProduct}
-                onUpdateProduct={handleUpdateProduct}
-                onDeleteProduct={handleDeleteProduct}
-                onUpdateProducts={handleUpdateProducts}
-                onRenameCategory={handleRenameCategory}
-                onAddCategory={handleAddCategory}
-                onSaveCatalogOrder={handleSaveCatalogOrder}
-              />
-            )}
-            {activeTab === 'reportes' && (
-              <ReportsView
-                orders={orders}
-                visits={visits}
-                products={products}
-                categories={categories}
-                storeSlug={settings.username}
-              />
-            )}
-            {activeTab === 'configuracion' && (
-              <SettingsView
-                settings={settings}
-                onUpdateSettings={handleUpdateSettings}
-                defaultSubTab={settingsSubTab}
-                onActiveSubTabChange={(sub) => {
-                  if (sub === 'cuenta-api-keys') {
+            <Suspense
+              fallback={
+                activeTab === 'chatbot' && chatbotSubTab === 'inbox' ? (
+                  <ChatbotSplitSkeleton />
+                ) : (
+                  <TabContentSkeleton />
+                )
+              }
+            >
+              {activeTab === 'productos' && productsSubTab === 'catalogo-visual' && (
+                <CatalogoVisualView
+                  products={products}
+                  categories={categories}
+                  settings={settings}
+                  onBackToProducts={() => handleNavigateToTab('productos', 'mis-productos')}
+                  onOpenMiWeb={() => handleNavigateToTab('mi-web')}
+                />
+              )}
+              {activeTab === 'productos' && productsSubTab !== 'catalogo-visual' && (
+                <ProductsView
+                  products={products}
+                  categories={categories}
+                  subscription={subscription}
+                  storeSlug={settings.username || getActiveSession()?.slug || ''}
+                  onOpenPlanModal={() => {
+                    setAutoOpenPlanModal(true);
+                    handleNavigateToTab('inicio', 'general');
+                  }}
+                  onAddProduct={handleAddProduct}
+                  onUpdateProduct={handleUpdateProduct}
+                  onDeleteProduct={handleDeleteProduct}
+                  onUpdateProducts={handleUpdateProducts}
+                  onRenameCategory={handleRenameCategory}
+                  onAddCategory={handleAddCategory}
+                  onSaveCatalogOrder={handleSaveCatalogOrder}
+                />
+              )}
+              {activeTab === 'reportes' && (
+                <ReportsView
+                  orders={orders}
+                  visits={visits}
+                  products={products}
+                  categories={categories}
+                  storeSlug={settings.username}
+                />
+              )}
+              {activeTab === 'configuracion' && (
+                <SettingsView
+                  settings={settings}
+                  onUpdateSettings={handleUpdateSettings}
+                  defaultSubTab={settingsSubTab}
+                  onActiveSubTabChange={(sub) => {
+                    if (sub === 'cuenta-api-keys') {
+                      navigateDashboardRoute({
+                        tab: 'configuracion',
+                        subtab: 'cuenta-api-keys',
+                        businessConfigTab: 'api_keys',
+                      });
+                    } else if (sub === 'cuenta') {
+                      navigateDashboardRoute({
+                        tab: 'configuracion',
+                        subtab: 'cuenta',
+                        businessConfigTab: businessConfigTab === 'api_keys' ? 'cuenta' : businessConfigTab,
+                      });
+                    } else {
+                      navigateDashboardRoute({ tab: 'configuracion', subtab: sub });
+                    }
+                  }}
+                  businessConfigTab={businessConfigTab}
+                  onBusinessConfigTabChange={(bcTab) =>
                     navigateDashboardRoute({
                       tab: 'configuracion',
-                      subtab: 'cuenta-api-keys',
-                      businessConfigTab: 'api_keys',
-                    });
-                  } else if (sub === 'cuenta') {
+                      subtab: bcTab === 'api_keys' ? 'cuenta-api-keys' : 'cuenta',
+                      businessConfigTab: bcTab,
+                    })
+                  }
+                  productsCount={products.length}
+                  products={products}
+                  sellerActive={teamModules.sellerActive}
+                  onToggleSellerActive={(next) => void handleUpdateTeamModules({ sellerActive: next })}
+                  onLogout={handleLogout}
+                  onOpenWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
+                />
+              )}
+              {activeTab === 'promocionar' && (
+                <PromoteView
+                  settings={settings}
+                  subTab={promoteSubTab}
+                  onSubTabChange={(sub) =>
+                    navigateDashboardRoute({ tab: 'promocionar', subtab: sub })
+                  }
+                />
+              )}
+              {activeTab === 'promociones' && (
+                <PromotionsView
+                  settings={settings}
+                  products={products}
+                  categories={categories}
+                  statusTab={promoFilter}
+                  onStatusTabChange={(st) =>
                     navigateDashboardRoute({
-                      tab: 'configuracion',
-                      subtab: 'cuenta',
-                      businessConfigTab: businessConfigTab === 'api_keys' ? 'cuenta' : businessConfigTab,
+                      tab: 'promociones',
+                      promoFilter: st,
+                      promoAction: null,
+                      promoId: null,
+                    })
+                  }
+                  routeAction={promoAction}
+                  routePromoId={promoId}
+                  onRouteActionChange={(act, pId) =>
+                    navigateDashboardRoute({
+                      tab: 'promociones',
+                      promoFilter,
+                      promoAction: act,
+                      promoId: pId ?? null,
+                    })
+                  }
+                />
+              )}
+              {activeTab === 'contactos' && (
+                <ContactsView
+                  settings={settings}
+                  balance={balance}
+                  externalSyncTick={contactsSyncTick}
+                  onContactsSynced={(syncedContacts) => {
+                    customersLoadedRef.current = true;
+                    setCustomers((prev) =>
+                      sameJson(prev, syncedContacts) ? prev : syncedContacts
+                    );
+                  }}
+                  selectedContactId={contactId}
+                  onSelectedContactChange={(cid) =>
+                    navigateDashboardRoute({ tab: 'contactos', contactId: cid })
+                  }
+                  onMobileDetailOpenChange={setHideMobileBottomNav}
+                  onOpenConversation={(phoneOrId) => {
+                    setTargetChatPhone(phoneOrId);
+                    handleNavigateToTab('chatbot', 'inbox');
+                  }}
+                  onOpenWhatsAppChannel={() => {
+                    handleNavigateToTab('chatbot', 'canal-whatsapp');
+                  }}
+                  onOpenOrderFromContact={(ord) => {
+                    const stage = (ord.workflowStage || '').toLowerCase();
+                    const targetTab: OrderTableTab =
+                      stage === 'entregado' ||
+                      stage === 'finalizado' ||
+                      stage === 'cancelado' ||
+                      stage === 'rechazado'
+                        ? 'terminados'
+                        : stage === 'en_preparacion' ||
+                            stage === 'listo_para_envio' ||
+                            stage === 'enviado'
+                          ? 'en-curso'
+                          : 'por-confirmar';
+                    setFocusOrderId(ord.id);
+                    navigateDashboardRoute({
+                      tab: 'inicio',
+                      subtab: 'pedidos',
+                      ordersView: 'table',
+                      ordersTab: targetTab,
                     });
-                  } else {
-                    navigateDashboardRoute({ tab: 'configuracion', subtab: sub });
+                  }}
+                />
+              )}
+              {activeTab === 'planes' && (
+                <PlansView
+                  settings={settings}
+                  subscription={subscription}
+                  products={products}
+                  userBalance={balance}
+                  showComparison={plansCompare}
+                  onShowComparisonChange={(open) =>
+                    navigateDashboardRoute({ tab: 'planes', plansCompare: open })
                   }
-                }}
-                businessConfigTab={businessConfigTab}
-                onBusinessConfigTabChange={(bcTab) =>
-                  navigateDashboardRoute({
-                    tab: 'configuracion',
-                    subtab: bcTab === 'api_keys' ? 'cuenta-api-keys' : 'cuenta',
-                    businessConfigTab: bcTab,
-                  })
-                }
-                productsCount={products.length}
-                products={products}
-                sellerActive={teamModules.sellerActive}
-                onToggleSellerActive={(next) => void handleUpdateTeamModules({ sellerActive: next })}
-                onLogout={handleLogout}
-                onOpenWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
-              />
-            )}
-            {activeTab === 'promocionar' && (
-              <PromoteView
-                settings={settings}
-                subTab={promoteSubTab}
-                onSubTabChange={(sub) =>
-                  navigateDashboardRoute({ tab: 'promocionar', subtab: sub })
-                }
-              />
-            )}
-            {activeTab === 'promociones' && (
-              <PromotionsView
-                settings={settings}
-                products={products}
-                categories={categories}
-                statusTab={promoFilter}
-                onStatusTabChange={(st) =>
-                  navigateDashboardRoute({
-                    tab: 'promociones',
-                    promoFilter: st,
-                    promoAction: null,
-                    promoId: null,
-                  })
-                }
-                routeAction={promoAction}
-                routePromoId={promoId}
-                onRouteActionChange={(act, pId) =>
-                  navigateDashboardRoute({
-                    tab: 'promociones',
-                    promoFilter,
-                    promoAction: act,
-                    promoId: pId ?? null,
-                  })
-                }
-              />
-            )}
-            {activeTab === 'contactos' && (
-              <ContactsView
-                settings={settings}
-                balance={balance}
-                externalSyncTick={contactsSyncTick}
-                onContactsSynced={(syncedContacts) => {
-                  setCustomers((prev) =>
-                    sameJson(prev, syncedContacts) ? prev : syncedContacts
-                  );
-                }}
-                selectedContactId={contactId}
-                onSelectedContactChange={(cid) =>
-                  navigateDashboardRoute({ tab: 'contactos', contactId: cid })
-                }
-                onMobileDetailOpenChange={setHideMobileBottomNav}
-                onOpenConversation={(phoneOrId) => {
-                  setTargetChatPhone(phoneOrId);
-                  handleNavigateToTab('chatbot', 'inbox');
-                }}
-                onOpenWhatsAppChannel={() => {
-                  handleNavigateToTab('chatbot', 'canal-whatsapp');
-                }}
-                onOpenOrderFromContact={(ord) => {
-                  const stage = (ord.workflowStage || '').toLowerCase();
-                  const targetTab: OrderTableTab =
-                    stage === 'entregado' ||
-                    stage === 'finalizado' ||
-                    stage === 'cancelado' ||
-                    stage === 'rechazado'
-                      ? 'terminados'
-                      : stage === 'en_preparacion' ||
-                          stage === 'listo_para_envio' ||
-                          stage === 'enviado'
-                        ? 'en-curso'
-                        : 'por-confirmar';
-                  setFocusOrderId(ord.id);
-                  navigateDashboardRoute({
-                    tab: 'inicio',
-                    subtab: 'pedidos',
-                    ordersView: 'table',
-                    ordersTab: targetTab,
-                  });
-                }}
-              />
-            )}
-            {activeTab === 'planes' && (
-              <PlansView
-                settings={settings}
-                subscription={subscription}
-                products={products}
-                userBalance={balance}
-                showComparison={plansCompare}
-                onShowComparisonChange={(open) =>
-                  navigateDashboardRoute({ tab: 'planes', plansCompare: open })
-                }
-                onAddTransaction={handleAddTransaction}
-                onDeductBalance={handleDeductBalance}
-                onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
-                onOpenHelp={() => setIsHelpModalOpen(true)}
-                onUpdateSubscription={(newSub) => {
-                  setSubscription(newSub);
-                  if (settings.username) {
-                    void loadStoreData(settings.username)
-                      .then((refreshed) => {
-                        if (!refreshed) return;
-                        setProducts(refreshed.products || []);
-                        setSubscription(refreshed.subscription || newSub);
-                        if (typeof refreshed.balance === 'number') {
-                          setBalance(refreshed.balance);
-                        }
-                        if (refreshed.transactions) {
-                          setTransactions(refreshed.transactions);
-                        }
-                      })
-                      .catch(() => {});
+                  onAddTransaction={handleAddTransaction}
+                  onDeductBalance={handleDeductBalance}
+                  onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
+                  onOpenHelp={() => setIsHelpModalOpen(true)}
+                  onUpdateSubscription={(newSub) => {
+                    setSubscription(newSub);
+                    if (settings.username) {
+                      void loadStoreData(settings.username, { forceFull: true })
+                        .then((refreshed) => {
+                          if (!refreshed) return;
+                          setProducts(refreshed.products || []);
+                          setSubscription(refreshed.subscription || newSub);
+                          if (typeof refreshed.balance === 'number') {
+                            setBalance(refreshed.balance);
+                          }
+                          if (refreshed.transactions) {
+                            setTransactions(refreshed.transactions);
+                          }
+                        })
+                        .catch(() => {});
+                    }
+                  }}
+                />
+              )}
+              {activeTab === 'chatbot' && (
+                <ChatbotView
+                  settings={settings}
+                  products={products}
+                  orders={orders}
+                  customers={customers}
+                  sellerActive={teamModules.sellerActive}
+                  onCreateOrder={handleCreateOrder}
+                  viewMode={chatbotSubTab}
+                  onViewModeChange={(mode) =>
+                    navigateDashboardRoute({
+                      tab: 'chatbot',
+                      subtab: mode,
+                      ...(mode === 'inbox' ? { chatbotFilter } : {}),
+                    })
                   }
-                }}
-              />
-            )}
-            {activeTab === 'chatbot' && (
-              <ChatbotView
-                settings={settings}
-                products={products}
-                orders={orders}
-                customers={customers}
-                sellerActive={teamModules.sellerActive}
-                onCreateOrder={handleCreateOrder}
-                viewMode={chatbotSubTab}
-                onViewModeChange={(mode) =>
-                  navigateDashboardRoute({
-                    tab: 'chatbot',
-                    subtab: mode,
-                    ...(mode === 'inbox' ? { chatbotFilter } : {}),
-                  })
-                }
-                inboxFilter={chatbotFilter}
-                onInboxFilterChange={handleChatbotFilterChange}
-                onMobileThreadOpenChange={setHideMobileBottomNav}
-                onOrderCreated={() => void syncCatalog()}
-                onNavigateToProducts={() => handleNavigateToTab('productos')}
-                onNavigateToAgentSection={(subTab) => handleNavigateToTab('configuracion', subTab)}
-                initialConversationPhone={targetChatPhone}
-                onConsumeInitialConversationPhone={() => setTargetChatPhone(null)}
-              />
-            )}
-            {activeTab === 'integraciones' && (
-              <IntegrationsView
-                settings={settings}
-                category={integrationsCategory}
-                onCategoryChange={(cat) =>
-                  navigateDashboardRoute({ tab: 'integraciones', integrationsCategory: cat })
-                }
-                onNavigateToTab={(t, st) => handleNavigateToTab(t, st)}
-                onOpenHelp={() => setIsHelpModalOpen(true)}
-              />
-            )}
-            {activeTab === 'mi-web' && (
-              <MiWebView
-                settings={settings}
-                products={products}
-                categories={categories}
-                activeRail={miWebRail}
-                drill={miWebDrill}
-                onRouteChange={(rail, drill) =>
-                  navigateDashboardRoute({ tab: 'mi-web', miWebRail: rail, miWebDrill: drill })
-                }
-                onUpdateSettings={(nextSettings) => {
-                  setSettings(nextSettings);
-                  if (nextSettings.categoriesFull) {
-                    setCategories(nextSettings.categoriesFull.map((c) => c.name));
+                  inboxFilter={chatbotFilter}
+                  onInboxFilterChange={handleChatbotFilterChange}
+                  onMobileThreadOpenChange={setHideMobileBottomNav}
+                  onOrderCreated={() => void syncCatalog()}
+                  onNavigateToProducts={() => handleNavigateToTab('productos')}
+                  onNavigateToAgentSection={(subTab) => handleNavigateToTab('configuracion', subTab)}
+                  initialConversationPhone={targetChatPhone}
+                  onConsumeInitialConversationPhone={() => setTargetChatPhone(null)}
+                />
+              )}
+              {activeTab === 'integraciones' && (
+                <IntegrationsView
+                  settings={settings}
+                  category={integrationsCategory}
+                  onCategoryChange={(cat) =>
+                    navigateDashboardRoute({ tab: 'integraciones', integrationsCategory: cat })
                   }
-                }}
-                onBackToHome={() => handleNavigateToTab('inicio')}
-                onNavigateToSettings={(subTab) => handleNavigateToTab('configuracion', subTab)}
-                onOpenHelp={() => setIsHelpModalOpen(true)}
-              />
-            )}
+                  onNavigateToTab={(t, st) => handleNavigateToTab(t, st)}
+                  onOpenHelp={() => setIsHelpModalOpen(true)}
+                />
+              )}
+              {activeTab === 'mi-web' && (
+                <MiWebView
+                  settings={settings}
+                  products={products}
+                  categories={categories}
+                  activeRail={miWebRail}
+                  drill={miWebDrill}
+                  onRouteChange={(rail, drill) =>
+                    navigateDashboardRoute({ tab: 'mi-web', miWebRail: rail, miWebDrill: drill })
+                  }
+                  onUpdateSettings={(nextSettings) => {
+                    setSettings(nextSettings);
+                    if (nextSettings.categoriesFull) {
+                      setCategories(nextSettings.categoriesFull.map((c) => c.name));
+                    }
+                  }}
+                  onBackToHome={() => handleNavigateToTab('inicio')}
+                  onNavigateToSettings={(subTab) => handleNavigateToTab('configuracion', subTab)}
+                  onOpenHelp={() => setIsHelpModalOpen(true)}
+                />
+              )}
+            </Suspense>
           </main>
         </DashboardLayout>
       )}

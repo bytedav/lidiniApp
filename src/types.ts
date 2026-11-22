@@ -901,6 +901,7 @@ export interface Order {
 export interface StoreVisit {
   id: string;
   visitedAt: string | Date;
+  count?: number;
 }
 
 export type Role = 'user' | 'admin' | 'superadmin';

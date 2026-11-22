@@ -508,23 +508,93 @@ export async function createPendingStoreOnLogin(
   return createdRows?.[0] || null;
 }
 
+const LITE_BOOTSTRAP_STORE_SELECT = {
+  id: true,
+  userId: true,
+  username: true,
+  businessName: true,
+  description: true,
+  category: true,
+  whatsappNumber: true,
+  personalPhone: true,
+  country: true,
+  email: true,
+  address: true,
+  highlightMessage: true,
+  keywords: true,
+  hasBusinessHours: true,
+  businessHoursTimezone: true,
+  facebookPage: true,
+  instagramUser: true,
+  twitterUser: true,
+  tiktokUser: true,
+  primaryColor: true,
+  isDarkMode: true,
+  hideDecimals: true,
+  groupingMode: true,
+  layoutBlock: true,
+  logoUrl: true,
+  bannerUrl: true,
+  mobileBannerUrl: true,
+  balance: true,
+  minOrderGeneral: true,
+  minOrderPickup: true,
+  minOrderDelivery: true,
+  isDisabled: true,
+  isPersonalPhoneVerified: true,
+  isWhatsappVerified: true,
+  disabledReason: true,
+  suspensionReason: true,
+  cajaAskName: true,
+  cajaAskEmail: true,
+  cajaAskNote: true,
+  targetAudience: true,
+  websiteUrl: true,
+  lastPublishedAt: true,
+  currency: true,
+  showMiWebModule: true,
+  moduleMayoristas: true,
+  moduleAsesores: true,
+  notifySoundEnabled: true,
+  notifyEmailNewOrder: true,
+  notifyEmailLowStock: true,
+  notifyEmailDailySummary: true,
+  notifyRecipientEmails: true,
+  metricsConfigJson: true,
+  lastSeenNewsAt: true,
+  subscription: {
+    include: {
+      planConfig: true,
+    },
+  },
+} as const;
+
 export async function findLiteStoreForAuthMe(
   prisma: PrismaClient,
   userId: string,
-  cleanEmail: string
+  cleanEmail: string,
+  opts?: { includeBootstrap?: boolean }
 ) {
   return prisma.store.findFirst({
     where: {
       OR: [{ userId }, { email: { equals: cleanEmail, mode: 'insensitive' } }],
     },
-    select: { id: true, username: true, businessName: true },
+    select: opts?.includeBootstrap
+      ? LITE_BOOTSTRAP_STORE_SELECT
+      : { id: true, username: true, businessName: true },
   });
 }
 
-export async function findLiteStoreByUserId(prisma: PrismaClient, userId: string) {
+export async function findLiteStoreByUserId(
+  prisma: PrismaClient,
+  userId: string,
+  opts?: { includeBootstrap?: boolean }
+) {
   return prisma.store.findFirst({
     where: { userId },
-    select: { id: true, username: true, businessName: true },
+    select: opts?.includeBootstrap
+      ? LITE_BOOTSTRAP_STORE_SELECT
+      : { id: true, username: true, businessName: true },
   });
 }
 

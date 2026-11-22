@@ -901,18 +901,22 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return ymd >= homeBounds.prev.start && ymd <= homeBounds.prev.end;
   });
 
-  const periodVisitsCount = visits.filter((v) => {
+  const periodVisitsCount = visits.reduce((sum, v) => {
     const dt = parseHomeDate(v.visitedAt);
-    if (!dt) return false;
+    if (!dt) return sum;
     const ymd = toHomeLocalYMD(dt);
-    return ymd >= homeBounds.curr.start && ymd <= homeBounds.curr.end;
-  }).length;
-  const prevPeriodVisitsCount = visits.filter((v) => {
+    return ymd >= homeBounds.curr.start && ymd <= homeBounds.curr.end
+      ? sum + (v.count != null ? Number(v.count) || 0 : 1)
+      : sum;
+  }, 0);
+  const prevPeriodVisitsCount = visits.reduce((sum, v) => {
     const dt = parseHomeDate(v.visitedAt);
-    if (!dt) return false;
+    if (!dt) return sum;
     const ymd = toHomeLocalYMD(dt);
-    return ymd >= homeBounds.prev.start && ymd <= homeBounds.prev.end;
-  }).length;
+    return ymd >= homeBounds.prev.start && ymd <= homeBounds.prev.end
+      ? sum + (v.count != null ? Number(v.count) || 0 : 1)
+      : sum;
+  }, 0);
 
   const reportSalesCount = periodOrders.length;
   const reportTotalAmount = periodOrders.reduce((sum, o) => sum + (Number(o.amount) || 0), 0);

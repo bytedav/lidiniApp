@@ -323,13 +323,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     });
   }, [visits, dateBounds]);
 
+  const filteredVisitsCount = useMemo(
+    () =>
+      filteredVisits.reduce(
+        (sum, v) => sum + (v.count != null ? Number(v.count) || 0 : 1),
+        0
+      ),
+    [filteredVisits]
+  );
+
   const prevVisitsCount = useMemo(() => {
-    return visits.filter((v) => {
+    return visits.reduce((sum, v) => {
       const dt = parseVisitDate(v);
-      if (!dt) return false;
+      if (!dt) return sum;
       const ymd = toYMD(dt);
-      return ymd >= prevDateBounds.from && ymd <= prevDateBounds.to;
-    }).length;
+      return ymd >= prevDateBounds.from && ymd <= prevDateBounds.to
+        ? sum + (v.count != null ? Number(v.count) || 0 : 1)
+        : sum;
+    }, 0);
   }, [visits, prevDateBounds]);
 
   const totalOrderAmount = useMemo(
@@ -343,7 +354,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const ventasCount = validOrders.length;
   const pedidosCount = filteredOrders.length;
-  const conversacionesCount = Math.max(filteredVisits.length, ventasCount);
+  const conversacionesCount = Math.max(filteredVisitsCount, ventasCount);
   const conversionPct =
     conversacionesCount > 0 ? Math.min(100, (ventasCount / conversacionesCount) * 100) : 0;
   const avgTicket = ventasCount > 0 ? totalOrderAmount / ventasCount : 0;
@@ -426,7 +437,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         customers: new Set<string>(),
         visits: 0,
       };
-      entry.visits += 1;
+      entry.visits += v.count != null ? Number(v.count) || 0 : 1;
       map.set(key, entry);
     });
 
@@ -461,20 +472,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const hourRows = [21, 12, 3, 15, 9, 18, 6];
     const grid = hourRows.map(() => [0, 0, 0, 0, 0, 0]);
     const useSalesOnly = metricsCfg.heatmapMetric === 'ventas';
-    const sourceDates: Date[] = [];
+    const sourcePoints: Array<{ dt: Date; weight: number }> = [];
 
     if (!useSalesOnly) {
       filteredVisits.forEach((v) => {
         const dt = parseVisitDate(v);
-        if (dt) sourceDates.push(dt);
+        if (dt) sourcePoints.push({ dt, weight: v.count != null ? Number(v.count) || 0 : 1 });
       });
     }
     validOrders.forEach((o) => {
       const dt = parseOrderDate(o);
-      if (dt) sourceDates.push(dt);
+      if (dt) sourcePoints.push({ dt, weight: 1 });
     });
 
-    sourceDates.forEach((dt) => {
+    sourcePoints.forEach(({ dt, weight }) => {
       const hr = dt.getHours();
       let closestRow = 0;
       let bestDist = 999;
@@ -487,7 +498,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       });
       const dayOfWeek = (dt.getDay() + 6) % 7;
       const colIdx = Math.min(5, dayOfWeek);
-      grid[closestRow][colIdx] += 1;
+      grid[closestRow][colIdx] += weight;
     });
 
     const maxVal = Math.max(1, ...grid.flat());

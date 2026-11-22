@@ -272,3 +272,63 @@ export const TableRowsSkeleton: React.FC<{ rows?: number; cols: number }> = ({
     ))}
   </>
 );
+
+export const TabContentSkeleton: React.FC<{ fullPage?: boolean }> = ({ fullPage = false }) => (
+  <div
+    aria-busy="true"
+    aria-label="Cargando contenido"
+    className={
+      fullPage
+        ? 'min-h-screen bg-[#f8fafc] p-4 sm:p-6 lg:p-8 space-y-5'
+        : 'flex-1 min-w-0 p-4 sm:p-6 lg:p-8 space-y-5 pb-24 md:pb-8'
+    }
+  >
+    <div className="flex items-center justify-between gap-3">
+      <div className="space-y-2">
+        <Skeleton className="w-40 h-7 rounded-lg" />
+        <Skeleton className="w-64 h-3.5 rounded" />
+      </div>
+      <div className="flex items-center gap-2">
+        <Skeleton className="w-24 h-9 rounded-xl" />
+        <Skeleton className="w-28 h-9 rounded-xl bg-emerald-200/60" />
+      </div>
+    </div>
+
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      {[0, 1, 2, 3].map((i) => (
+        <div
+          key={i}
+          className="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-2.5 shadow-2xs"
+        >
+          <Skeleton className="w-20 h-3 rounded" />
+          <Skeleton className="w-28 h-7 rounded-lg" />
+          <Skeleton className="w-16 h-2.5 rounded" />
+        </div>
+      ))}
+    </div>
+
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 space-y-3.5 shadow-2xs">
+      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
+        <Skeleton className="w-48 h-9 rounded-xl" />
+        <div className="flex items-center gap-2">
+          <Skeleton className="w-20 h-9 rounded-xl" />
+          <Skeleton className="w-20 h-9 rounded-xl" />
+        </div>
+      </div>
+      {[0, 1, 2, 3, 4].map((row) => (
+        <div key={row} className="flex items-center justify-between gap-4 py-2">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <Skeleton className="w-10 h-10 rounded-xl shrink-0" />
+            <div className="space-y-1.5 flex-1 max-w-xs">
+              <Skeleton className="w-3/4 h-3.5 rounded" />
+              <Skeleton className="w-1/2 h-3 rounded" />
+            </div>
+          </div>
+          <Skeleton className="hidden sm:block w-20 h-6 rounded-full" />
+          <Skeleton className="w-16 h-4 rounded" />
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
