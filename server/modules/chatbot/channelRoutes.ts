@@ -1,4 +1,6 @@
 import express from 'express';
+import { gzip } from 'node:zlib';
+import { promisify } from 'node:util';
 import {
   getEvolutionConfig,
   normalizeEvolutionInstanceName,
@@ -43,6 +45,8 @@ import {
   isSameQrPayload,
   type ChatbotRuntime,
 } from './chatbotRuntime';
+
+const gzipAsync = promisify(gzip);
 
 export function registerChatbotChannelRoutes(router: express.Router, runtime: ChatbotRuntime) {
   const {
@@ -91,32 +95,27 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         listTagsForStore(prisma, store.id),
       ]);
 
-      if (cfg.isEnabled && cfg.sellerActive && cfg.channels.whatsapp) {
-        const autoResumedIds = await autoResumeExpiredConversations(
-          prisma,
-          store.id,
-          cfg.excludedPhones
+      // Ambas operaciones son independientes: se ejecutan en paralelo para no sumar latencias.
+      const shouldAutoResume = cfg.isEnabled && cfg.sellerActive && cfg.channels.whatsapp;
+      const [autoResumedIds, syncedIds] = await Promise.all([
+        shouldAutoResume
+          ? autoResumeExpiredConversations(prisma, store.id, cfg.excludedPhones)
+          : Promise.resolve([] as string[]),
+        cfg.excludedPhones.length > 0
+          ? syncExcludedConversationsToPersonal(prisma, store.id, cfg.excludedPhones)
+          : Promise.resolve([] as string[]),
+      ]);
+      if (autoResumedIds.length > 0) {
+        const resumedSet = new Set(autoResumedIds);
+        conversations = conversations.map((c) =>
+          resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
         );
-        if (autoResumedIds.length > 0) {
-          const resumedSet = new Set(autoResumedIds);
-          conversations = conversations.map((c) =>
-            resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
-          );
-        }
       }
-
-      if (cfg.excludedPhones.length > 0) {
-        const syncedIds = await syncExcludedConversationsToPersonal(
-          prisma,
-          store.id,
-          cfg.excludedPhones
+      if (syncedIds.length > 0) {
+        const syncedSet = new Set(syncedIds);
+        conversations = conversations.map((c) =>
+          syncedSet.has(c.id) ? { ...c, mode: 'PERSONAL' } : c
         );
-        if (syncedIds.length > 0) {
-          const syncedSet = new Set(syncedIds);
-          conversations = conversations.map((c) =>
-            syncedSet.has(c.id) ? { ...c, mode: 'PERSONAL' } : c
-          );
-        }
       }
 
       if (
@@ -219,7 +218,8 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         }
       }
 
-      return res.json({
+      // La respuesta incluye hasta 60 chats con sus mensajes: se comprime con gzip (reduce ~10x el peso).
+      const body = JSON.stringify({
         success: true,
         evolutionConfigured: evoCfg.isConfigured,
         config: cfg,
@@ -227,6 +227,15 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         tags,
         typingConversationIds: getActiveTypingConversationIds(store.id),
       });
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Vary', 'Accept-Encoding');
+      if (body.length > 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+        const zipped = await gzipAsync(body);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Content-Length', String(zipped.length));
+        return res.end(zipped);
+      }
+      return res.end(body);
     } catch (err: any) {
       console.error('[Chatbot /status]', err);
       return res

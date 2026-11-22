@@ -1283,6 +1283,14 @@ export default function App() {
     } catch (e) {
       console.warn('Error cerrando sesión:', e);
     } finally {
+      try {
+        // Limpiar la caché persistente de conversaciones (datos personales de clientes).
+        Object.keys(window.sessionStorage)
+          .filter((k) => k.startsWith('lidini:chatbot-inbox:'))
+          .forEach((k) => window.sessionStorage.removeItem(k));
+      } catch {
+        /* storage no disponible */
+      }
       welcomeStoreRef.current = null;
       setIsUserAdmin(false);
       setIsPasswordRecoveryMode(false);

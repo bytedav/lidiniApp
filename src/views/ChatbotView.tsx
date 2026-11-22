@@ -415,6 +415,54 @@ const chatbotViewSwrCache = new Map<
   }
 >();
 
+// Caché persistente (sessionStorage): al recargar la página las conversaciones se pintan al instante
+// y se revalidan en segundo plano. Se recortan los mensajes para no exceder la cuota del navegador.
+const CHATBOT_PERSIST_PREFIX = 'lidini:chatbot-inbox:v1:';
+const CHATBOT_PERSIST_MAX_CONVS = 40;
+const CHATBOT_PERSIST_MAX_MSGS = 30;
+
+function readPersistedChatbotCache(key: string) {
+  try {
+    if (typeof window === 'undefined') return undefined;
+    const raw = window.sessionStorage.getItem(CHATBOT_PERSIST_PREFIX + key);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.conversations)) return undefined;
+    return parsed as {
+      evolutionConfigured: boolean;
+      config: ChatbotConfigDTO | null;
+      conversations: ChatbotConversationDTO[];
+      storeTags: ChatbotTagDTO[];
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function writePersistedChatbotCache(
+  key: string,
+  data: {
+    evolutionConfigured: boolean;
+    config: ChatbotConfigDTO | null;
+    conversations: ChatbotConversationDTO[];
+    storeTags: ChatbotTagDTO[];
+  }
+) {
+  try {
+    if (typeof window === 'undefined') return;
+    const trimmed = {
+      ...data,
+      conversations: data.conversations.slice(0, CHATBOT_PERSIST_MAX_CONVS).map((c) => ({
+        ...c,
+        messages: Array.isArray(c.messages) ? c.messages.slice(-CHATBOT_PERSIST_MAX_MSGS) : [],
+      })),
+    };
+    window.sessionStorage.setItem(CHATBOT_PERSIST_PREFIX + key, JSON.stringify(trimmed));
+  } catch {
+    // cuota llena o storage bloqueado: la caché persistente es solo una mejora
+  }
+}
+
 export const ChatbotView: React.FC<ChatbotViewProps> = ({
   settings,
   products = [],
@@ -436,7 +484,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const storeSlug = settings.username?.trim() || '';
   const storeId = settings.id || '';
   const chatbotCacheKey = storeId || storeSlug || 'default';
-  const cachedChatbot = chatbotViewSwrCache.get(chatbotCacheKey);
+  let cachedChatbot = chatbotViewSwrCache.get(chatbotCacheKey);
+  if (!cachedChatbot) {
+    cachedChatbot = readPersistedChatbotCache(chatbotCacheKey);
+    if (cachedChatbot) chatbotViewSwrCache.set(chatbotCacheKey, cachedChatbot);
+  }
 
   const [loading, setLoading] = useState(() => !cachedChatbot);
   const [evolutionConfigured, setEvolutionConfigured] = useState(
@@ -915,12 +967,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   useEffect(() => {
     if (!loading && (config !== null || conversations.length > 0)) {
-      chatbotViewSwrCache.set(chatbotCacheKey, {
-        evolutionConfigured,
-        config,
-        conversations,
-        storeTags,
-      });
+      const snapshot = { evolutionConfigured, config, conversations, storeTags };
+      chatbotViewSwrCache.set(chatbotCacheKey, snapshot);
+      // Persistir con debounce: los eventos en tiempo real cambian `conversations` muy seguido.
+      const persistTimer = window.setTimeout(
+        () => writePersistedChatbotCache(chatbotCacheKey, snapshot),
+        1500
+      );
+      return () => window.clearTimeout(persistTimer);
     }
   }, [chatbotCacheKey, loading, evolutionConfigured, config, conversations, storeTags]);
 
