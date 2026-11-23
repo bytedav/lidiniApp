@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { getAiProvider, getAiRequestOptions } from '../../chatbot/aiProvider';
 import { extractFirstJsonObject } from '../../chatbot/aiEngine';
+import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import { saveStoreBusinessHoursSchedule } from '../shipping_payments/shippingPaymentsService';
 import {
   fetchMiWebLiveContextSnapshot,
@@ -361,6 +362,7 @@ export async function publishMiWebStorefront(
 
   invalidateStoreLookupCache(cleanSlug);
   invalidateStoreLookupCache(store.id);
+  invalidateStoreContextCache(store.id);
   if (targetUsername) invalidateStoreLookupCache(targetUsername);
 
   return {

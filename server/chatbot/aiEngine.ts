@@ -738,8 +738,13 @@ function buildSellerStylePromptBlock(
     );
   }
 
+  if (ctx.description && ctx.description.trim()) {
+    lines.push(`Descripción del negocio: ${ctx.description.trim()}.`);
+  }
   if (ctx.targetAudience && ctx.targetAudience.trim()) {
-    lines.push(`Público objetivo del negocio: ${ctx.targetAudience.trim()}.`);
+    lines.push(
+      `Público objetivo del negocio ("¿A quién le vendes?"): ${ctx.targetAudience.trim()}. Adapta tu enfoque a ese público y úsalo si preguntan a quién atienden.`
+    );
   }
 
   if (activeNode) {
@@ -2243,10 +2248,36 @@ function normalizeUrlForCompare(raw: string): string {
   try {
     const withProto = /^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`;
     const u = new URL(withProto);
-    return `${u.protocol.toLowerCase()}//${u.host.toLowerCase()}${u.pathname.replace(/\/+$/, '')}${u.search}`;
+    const normHost = u.host.toLowerCase().replace(/^www\./, '');
+    return `${u.protocol.toLowerCase()}//${normHost}${u.pathname.replace(/\/+$/, '')}${u.search}`;
   } catch {
     return cleaned.toLowerCase().replace(/\/+$/, '');
   }
+}
+
+function resolveCanonicalSocialUrls(
+  rawValue: string | undefined,
+  network: 'instagram' | 'facebook' | 'tiktok' | 'twitter'
+): string[] {
+  const v = String(rawValue || '').trim();
+  if (!v) return [];
+  const results: string[] = [];
+  if (/^https?:\/\//i.test(v) || /\.(com|pe|mx|co|es|org|net)\b/i.test(v)) {
+    results.push(v);
+    return results;
+  }
+  const cleanHandle = v.replace(/^@+/, '').replace(/^\/+|\/+$/g, '');
+  if (!cleanHandle) return [];
+  if (network === 'instagram') {
+    results.push(`https://instagram.com/${cleanHandle}`);
+  } else if (network === 'facebook') {
+    results.push(`https://facebook.com/${cleanHandle}`);
+  } else if (network === 'tiktok') {
+    results.push(`https://tiktok.com/@${cleanHandle}`, `https://tiktok.com/${cleanHandle}`);
+  } else if (network === 'twitter') {
+    results.push(`https://x.com/${cleanHandle}`, `https://twitter.com/${cleanHandle}`);
+  }
+  return results;
 }
 
 function sanitizeAnswerUrls(
@@ -2281,10 +2312,28 @@ function sanitizeAnswerUrls(
 
 export function collectAllowedContextUrls(
   ctx: Pick<ChatbotStoreContext, 'agentConfig'> &
-    Partial<Pick<ChatbotStoreContext, 'websiteUrl' | 'products' | 'shippingZones' | 'paymentConfig'>>
+    Partial<
+      Pick<
+        ChatbotStoreContext,
+        | 'websiteUrl'
+        | 'instagramUser'
+        | 'facebookPage'
+        | 'tiktokUser'
+        | 'twitterUser'
+        | 'products'
+        | 'shippingZones'
+        | 'paymentConfig'
+      >
+    >
 ): string[] {
   const urls: string[] = [];
   if (ctx.websiteUrl) urls.push(ctx.websiteUrl);
+  urls.push(
+    ...resolveCanonicalSocialUrls(ctx.instagramUser, 'instagram'),
+    ...resolveCanonicalSocialUrls(ctx.facebookPage, 'facebook'),
+    ...resolveCanonicalSocialUrls(ctx.tiktokUser, 'tiktok'),
+    ...resolveCanonicalSocialUrls(ctx.twitterUser, 'twitter')
+  );
   for (const faq of ctx.agentConfig?.faqs || []) {
     if (isActiveFaqItem(faq) && faq.mediaUrl) urls.push(faq.mediaUrl);
   }
@@ -2318,7 +2367,19 @@ export function collectAllowedContextUrls(
 export function parseAndValidateAiResponse(
   rawText: string,
   ctx: Pick<ChatbotStoreContext, 'products' | 'storeUrl'> &
-    Partial<Pick<ChatbotStoreContext, 'agentConfig' | 'websiteUrl' | 'shippingZones' | 'paymentConfig'>>
+    Partial<
+      Pick<
+        ChatbotStoreContext,
+        | 'agentConfig'
+        | 'websiteUrl'
+        | 'instagramUser'
+        | 'facebookPage'
+        | 'tiktokUser'
+        | 'twitterUser'
+        | 'shippingZones'
+        | 'paymentConfig'
+      >
+    >
 ): ParsedUserIntent | null {
   const obj = extractFirstJsonObject(rawText);
   if (!obj) return null;
@@ -3159,7 +3220,7 @@ async function classifyWithAi(
     `1. SALUDO (intent="greeting"): SOLO cuando recentHistory NO tenga respuestas previas del bot o el cliente salude por primera vez sin haber iniciado atención (${`activeNodeId="${greetingIdHint}"`}). Si recentHistory ya tiene conversación activa, NUNCA vuelvas a saludar con "Hola" ni regreses al nodo Saludo; continúa el flujo activo con intent="flow_step" o el intent correspondiente. Pon attachCatalogMedia=false y NO lances listas de productos salvo que el cliente las haya pedido.`,
     `2. PASO DE FLUJO PERSONALIZADO / ASESORÍA / ENVÍO (intent="flow_step"): Cuando ejecutas cualquier nodo del flujo (asesoría, calificación, envío/flete, recopilación de dataSlots o nodos personalizados), siguiendo su Objetivo/pasos/responseExample o procesando respuestas breves del cliente a tu pregunta anterior en recentHistory.`,
     `3. DERIVACIÓN HUMANA (intent="talk_to_human"): Si pide hablar con una persona/humano/asesor, está molesto/reclama (isAngryOrComplaint=true) o aplica una situación de derivación configurada. Incluye activeNodeId="${handoffIdHint}".`,
-    `4. INFORMACIÓN DE LA TIENDA (intent="store_info"): Si pide horarios, dirección, teléfono, redes o info general usando solo storeInfo, shippingZones, faqs y paymentMethods activos.`,
+    `4. INFORMACIÓN DE LA TIENDA (intent="store_info"): Si pide horarios, dirección, teléfono, correo, sitio web, redes sociales (Instagram, Facebook, TikTok, X), qué vende (description), a quién vende (targetAudience) o info general usando ÚNICAMENTE los datos exactos de storeInfo, shippingZones, faqs y paymentMethods activos. Si una red social o enlace no aparece en storeInfo.socialLinks/websiteUrl, NO la inventes ni deduzcas usuarios.`,
     `5. CATÁLOGO VISUAL Y RECOMENDACIÓN (intent="view_catalog"): Cuando el cliente pide ver catálogo/menú/qué productos venden. Si tu flujo tiene un nodo previo de Asesoría pendiente, enruta a "${advisoryIdHint}" con attachCatalogMedia=false. CRÍTICO ANTI-BUCLE: Consulta DATOS.state.alreadySentMedia.visualCatalogIds — si ya enviaste el catálogo visual en esta sesión, pon attachCatalogMedia=false y resendCatalogMedia=false (NUNCA lo reenvíes en bucle), salvo que el cliente pida explícitamente volver a enviarlo (entonces resendCatalogMedia=true y attachCatalogMedia=true). Si NO se ha enviado aún y existe contenido en DATOS.visualCatalog (PDF, imágenes o enlaces con su description en orden) y no hay un nodo previo obligatorio pendiente, pon attachCatalogMedia=true y activeNodeId="${catalogIdHint}" (el sistema adjuntará todos los elementos de visualCatalog en su orden y con su descripción configurada).`,
     `6. INICIAR PEDIDO (intent="start_order"): Si dice "quiero comprar" / "quiero pedir" sin elegir producto aún -> responde conversacionalmente según el flujo/personalidad preguntando qué busca o guiándolo brevemente; NUNCA arrojes catálogo ni múltiples productos si no preguntó por ellos.`,
     `7. CONSULTAS, FAQS Y ASESORÍA PUNTUAL (intent="ask_product_detail"): Si pregunta por FAQs, detalles/medidas/stock/precio de productos específicos, promociones/cupones, envíos o métodos de pago activos. Solo adjunta producto en attachProductIds/productPresentations si la pregunta trata de productos puntuales.`,
@@ -3176,6 +3237,20 @@ async function classifyWithAi(
   ].join('\n');
 
   const compactStoreSummary = buildCompactStoreSummaryForPrompt(ctx);
+  const socialLinksObj: Record<string, string> = {
+    ...(ctx.instagramUser
+      ? { instagram: resolveCanonicalSocialUrls(ctx.instagramUser, 'instagram')[0] || ctx.instagramUser }
+      : {}),
+    ...(ctx.facebookPage
+      ? { facebook: resolveCanonicalSocialUrls(ctx.facebookPage, 'facebook')[0] || ctx.facebookPage }
+      : {}),
+    ...(ctx.tiktokUser
+      ? { tiktok: resolveCanonicalSocialUrls(ctx.tiktokUser, 'tiktok')[0] || ctx.tiktokUser }
+      : {}),
+    ...(ctx.twitterUser
+      ? { twitter: resolveCanonicalSocialUrls(ctx.twitterUser, 'twitter')[0] || ctx.twitterUser }
+      : {}),
+  };
   const storeInfoPayload = {
     businessName: ctx.businessName,
     language: ctx.language,
@@ -3190,12 +3265,7 @@ async function classifyWithAi(
     ...(ctx.whatsappNumber || ctx.personalPhone
       ? { phone: ctx.whatsappNumber || ctx.personalPhone }
       : {}),
-    socialLinks: {
-      ...(ctx.instagramUser ? { instagram: ctx.instagramUser } : {}),
-      ...(ctx.facebookPage ? { facebook: ctx.facebookPage } : {}),
-      ...(ctx.tiktokUser ? { tiktok: ctx.tiktokUser } : {}),
-      ...(ctx.twitterUser ? { twitter: ctx.twitterUser } : {}),
-    },
+    ...(Object.keys(socialLinksObj).length > 0 ? { socialLinks: socialLinksObj } : {}),
     currencyCode: ctx.currencyCode,
     currencySymbol: ctx.currencySymbol,
     ...(ctx.categories.length > 0 ? { categories: ctx.categories } : {}),
@@ -5102,12 +5172,41 @@ async function runChatbotAiTurnCore(params: {
       customerName,
     });
     if (!multi.replyText.trim() && outboundMedia.length === 0) {
+      const storeSocialLinks: Record<string, string> = {
+        ...(ctx.instagramUser
+          ? { instagram: resolveCanonicalSocialUrls(ctx.instagramUser, 'instagram')[0] || ctx.instagramUser }
+          : {}),
+        ...(ctx.facebookPage
+          ? { facebook: resolveCanonicalSocialUrls(ctx.facebookPage, 'facebook')[0] || ctx.facebookPage }
+          : {}),
+        ...(ctx.tiktokUser
+          ? { tiktok: resolveCanonicalSocialUrls(ctx.tiktokUser, 'tiktok')[0] || ctx.tiktokUser }
+          : {}),
+        ...(ctx.twitterUser
+          ? { twitter: resolveCanonicalSocialUrls(ctx.twitterUser, 'twitter')[0] || ctx.twitterUser }
+          : {}),
+      };
+      const activeVarForInfo = resolveActiveCheckoutVariation(state, ctx);
+      const activePayLabels = getCanonicalPaymentLabels(
+        ctx,
+        activeVarForInfo ? Boolean(activeVarForInfo.onlinePaymentEnabled) : undefined
+      );
       const composed = await composeContextualReplyWithAi({
-        task: 'Responde la consulta sobre información de la tienda (horarios, envíos o métodos de pago) usando únicamente DATOS de la tienda.',
+        task: 'Responde la consulta sobre información de la tienda (horarios, dirección, contacto, redes sociales, sitio web, descripción, público objetivo, envíos o métodos de pago) usando ÚNICAMENTE los datos reales presentes en DATOS.facts.',
         facts: {
           customerMessage: text,
+          businessName: ctx.businessName,
+          description: ctx.description || null,
+          targetAudience: ctx.targetAudience || null,
+          address: ctx.address || null,
+          email: ctx.email || null,
+          phone: ctx.whatsappNumber || ctx.personalPhone || null,
+          websiteUrl: ctx.websiteUrl || null,
+          storeUrl: ctx.storeUrl,
+          socialLinks: Object.keys(storeSocialLinks).length > 0 ? storeSocialLinks : null,
           openStatus: ctx.openStatus,
           shippingZones: ctx.shippingZones,
+          paymentMethods: activePayLabels,
         },
         ctx,
         state,
