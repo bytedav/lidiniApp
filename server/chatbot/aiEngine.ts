@@ -5237,8 +5237,9 @@ async function runChatbotAiTurnCore(params: {
     state.step = 'browsing';
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
-      [effectiveParsedActiveNodeId || 'recomendacion', 'recomendacion', 'asesoria'],
-      'Recomendación de productos'
+      [effectiveParsedActiveNodeId || 'catalogo', 'catalogo', 'recomendacion', 'asesoria'],
+      'Catálogo',
+      'catalog'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
     const executedNode = activeFlowNodes.find((nd) => nd.id === nodeMeta.activeNodeId);
@@ -5347,8 +5348,9 @@ async function runChatbotAiTurnCore(params: {
     }
     const nodeMeta = resolveFlowNodeMeta(
       ctx,
-      [effectiveParsedActiveNodeId || 'recomendacion', 'asesoria', 'recomendacion'],
-      'Recomendación de productos'
+      [effectiveParsedActiveNodeId || 'catalogo', 'catalogo', 'recomendacion', 'asesoria'],
+      'Catálogo',
+      'catalog'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
     let multi = buildMultiBubbleTurnOutput({ parsed, aiReply, ctx, customerName });

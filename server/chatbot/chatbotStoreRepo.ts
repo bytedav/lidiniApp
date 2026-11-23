@@ -2381,10 +2381,6 @@ async function syncNormalizedAgentFlowsToDb(
             prompt: String(n.prompt || ''),
             stepsInstructions: String(n.stepsInstructions || ''),
             additionalInstructions: String(n.additionalInstructions || ''),
-            responseExample:
-              n.responseExample !== undefined && n.responseExample !== null && String(n.responseExample).trim()
-                ? String(n.responseExample)
-                : null,
             sendMode: String(n.sendMode || 'texto'),
             greetingSendMode: String(n.greetingSendMode || 'adapted'),
             greetingFallbackMessage:
