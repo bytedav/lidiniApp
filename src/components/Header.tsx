@@ -2261,24 +2261,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Bottom Footer */}
         <div className={`mt-auto shrink-0 border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-1.5' : 'px-2.5 py-2'}`}>
-          {!isAdminMode && onOpenHelp && (
-            <button
-              type="button"
-              onMouseEnter={(e) => showCollapsedTooltip('Ayuda', e.currentTarget)}
-              onMouseLeave={hideCollapsedTooltip}
-              onClick={() => {
-                hideCollapsedTooltip();
-                onOpenHelp();
-              }}
-              aria-label="Ayuda"
-              className={`flex items-center rounded-xl text-[13.5px] transition-colors cursor-pointer text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium ${
-                sidebarCollapsed ? 'w-9 h-8 mx-auto justify-center' : 'w-full gap-2.5 px-2.5 py-1.5'
-              }`}
-            >
-              <IoHelpCircleOutline className="w-[21px] h-[21px] shrink-0 text-slate-500" />
-              {!sidebarCollapsed && <span className="truncate">Ayuda</span>}
-            </button>
-          )}
           {!isAdminMode && (
             <a
               href={pathFromState({ tab: 'planes' })}
