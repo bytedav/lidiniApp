@@ -28,6 +28,8 @@ export type MiWebRail = 'diseno' | 'portada' | 'ajustes';
 export type MiWebDrill =
   | 'diseno-color'
   | 'diseno-estilo'
+  | 'portada-cabecera'
+  | 'portada-comunicado'
   | 'aj-enlace'
   | 'aj-entregas'
   | 'aj-pago'
@@ -176,6 +178,8 @@ const BUSINESS_CONFIG_TAB_TO_SLUG: Record<BusinessConfigTabId, string> = {
 const MI_WEB_DRILL_TO_SEGMENTS: Record<MiWebDrill, [MiWebRail, string]> = {
   'diseno-color': ['diseno', 'color'],
   'diseno-estilo': ['diseno', 'estilo'],
+  'portada-cabecera': ['portada', 'cabecera'],
+  'portada-comunicado': ['portada', 'comunicado'],
   'aj-enlace': ['ajustes', 'enlace'],
   'aj-entregas': ['ajustes', 'entregas'],
   'aj-pago': ['ajustes', 'pago'],
@@ -187,6 +191,8 @@ const MI_WEB_DRILL_TO_SEGMENTS: Record<MiWebDrill, [MiWebRail, string]> = {
 const MI_WEB_SEGMENTS_TO_DRILL: Record<string, MiWebDrill> = {
   'diseno/color': 'diseno-color',
   'diseno/estilo': 'diseno-estilo',
+  'portada/cabecera': 'portada-cabecera',
+  'portada/comunicado': 'portada-comunicado',
   'ajustes/enlace': 'aj-enlace',
   'ajustes/entregas': 'aj-entregas',
   'ajustes/pago': 'aj-pago',

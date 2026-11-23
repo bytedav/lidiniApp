@@ -214,6 +214,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const railForDrill = (d: InspectorDrill, fallback: RailTab): RailTab => {
     if (!d) return fallback;
     if (d.startsWith('diseno-')) return 'diseno';
+    if (d.startsWith('portada-')) return 'portada';
     if (d.startsWith('aj-')) return 'ajustes';
     return fallback;
   };
@@ -927,6 +928,163 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               <p className="text-[12px] text-slate-500 leading-relaxed mt-2.5">
                 El diseño vertical está pensado para rubros donde la imagen es central; el horizontal para rubros con muchos productos o donde la descripción es importante.
               </p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. PORTADA DRILL-INS
+    // -----------------------------------------------------------------------
+    if (drill === 'portada-cabecera') {
+      const headerBannerUrl = draft.design.bannerUrl || draft.design.mobileBannerUrl || '';
+      const headerLogoUrl = draft.design.logoUrl || '';
+
+      return (
+        <div>
+          {renderBackHeader(
+            'Logo e imagen de cabecera',
+            'Personaliza el logo y la portada principal de tu tienda.'
+          )}
+          <div className="p-5">
+            <div className="relative mb-10">
+              {headerBannerUrl ? (
+                <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200 bg-slate-50">
+                  <img
+                    src={headerBannerUrl}
+                    alt="Portada"
+                    className="w-full h-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft((prev) => ({
+                        ...prev,
+                        design: {
+                          ...prev.design,
+                          bannerUrl: '',
+                          mobileBannerUrl: '',
+                        },
+                      }));
+                    }}
+                    className="absolute top-2 right-2 px-2.5 py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer font-medium"
+                  >
+                    Quitar portada
+                  </button>
+                </div>
+              ) : (
+                <div
+                  onClick={() => uploadingKey !== 'cover' && coverFileInputRef.current?.click()}
+                  className="w-full h-36 bg-[#edf2f7] border border-dashed border-slate-400 rounded-xl flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
+                >
+                  {uploadingKey === 'cover' ? (
+                    <div className="w-5 h-5 border-2 border-slate-400 border-t-[#164e43] rounded-full animate-spin" />
+                  ) : (
+                    <>
+                      <span className="text-2xl font-light mb-0.5 text-slate-800">+</span>
+                      <span className="text-xs font-normal text-slate-800">Subir imagen</span>
+                      <span className="text-[11px] text-slate-500 mt-0.5 font-normal">1120 x 224</span>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Overlapping circular logo uploader */}
+              <div className="absolute -bottom-7 left-5">
+                {headerLogoUrl ? (
+                  <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-md relative bg-white">
+                    <img src={headerLogoUrl} alt="Logo" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraft((prev) => ({
+                          ...prev,
+                          design: { ...prev.design, logoUrl: '' },
+                        }));
+                      }}
+                      className="absolute inset-0 bg-black/55 text-white text-[11px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                ) : (
+                  <div
+                    onClick={() => uploadingKey !== 'logo' && logoFileInputRef.current?.click()}
+                    className="w-16 h-16 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
+                  >
+                    {uploadingKey === 'logo' ? (
+                      <div className="w-4 h-4 border-2 border-slate-400 border-t-[#164e43] rounded-full animate-spin" />
+                    ) : (
+                      <>
+                        <span className="text-sm font-light text-slate-800">+</span>
+                        <span className="text-[10px] text-slate-800 text-center leading-tight">
+                          Subir logo
+                          <br />
+                          600 x 600
+                        </span>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (drill === 'portada-comunicado') {
+      return (
+        <div>
+          {renderBackHeader(
+            'Comunicado',
+            'Mensaje destacado en la parte superior de tu tienda.'
+          )}
+          <div className="p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[14px] font-semibold text-slate-900">
+                  Mostrar comunicado
+                </p>
+                <p className="text-[12.5px] text-slate-500">
+                  Muestra una barra de aviso fija encima de tu portada.
+                </p>
+              </div>
+              <EmeraldSwitch
+                checked={draft.sections.announcement.visible}
+                onChange={(v) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    sections: {
+                      ...prev.sections,
+                      announcement: { ...prev.sections.announcement, visible: v },
+                    },
+                  }))
+                }
+                label="Mostrar comunicado"
+              />
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 space-y-1.5">
+              <label className="block text-[13px] font-bold text-slate-900">
+                Texto del comunicado
+              </label>
+              <input
+                type="text"
+                value={draft.sections.announcement.text}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    sections: {
+                      ...prev.sections,
+                      announcement: { ...prev.sections.announcement, text: e.target.value },
+                    },
+                  }))
+                }
+                placeholder="Ej: Envíos gratis desde S/ 120"
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+              />
             </div>
           </div>
         </div>
@@ -1688,45 +1846,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     if (drill === 'aj-textos') {
       return (
         <div>
-          {renderBackHeader('Textos guardados', 'Aviso superior, orden de catálogo y herramientas de edición.')}
+          {renderBackHeader('Textos guardados', 'Orden de catálogo y herramientas de edición.')}
           <div className="p-5 space-y-5">
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-[13.5px] font-bold text-slate-900">
-                  Barra de aviso superior
-                </label>
-                <EmeraldSwitch
-                  checked={draft.sections.announcement.visible}
-                  onChange={(v) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      sections: {
-                        ...prev.sections,
-                        announcement: { ...prev.sections.announcement, visible: v },
-                      },
-                    }))
-                  }
-                  label="Mostrar aviso superior"
-                />
-              </div>
-              <input
-                type="text"
-                value={draft.sections.announcement.text}
-                onChange={(e) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    sections: {
-                      ...prev.sections,
-                      announcement: { ...prev.sections.announcement, text: e.target.value },
-                    },
-                  }))
-                }
-                placeholder="Ej: Envíos gratis desde S/ 120"
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-              />
-            </div>
-
-            <div className="space-y-2 pt-3 border-t border-slate-100">
               <label className="block text-[13.5px] font-bold text-slate-900">
                 Orden del catálogo
               </label>
@@ -1894,6 +2016,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     if (tab === 'portada') {
       const headerBannerUrl = draft.design.bannerUrl || draft.design.mobileBannerUrl || '';
       const headerLogoUrl = draft.design.logoUrl || '';
+      const cabeceraSummary = `${headerLogoUrl ? 'Logo cargado' : 'Sin logo'} · ${
+        headerBannerUrl ? 'Portada cargada' : 'Sin portada'
+      }`;
+      const comunicadoSummary = draft.sections.announcement.visible
+        ? draft.sections.announcement.text.trim() || 'Activo · sin mensaje'
+        : 'Oculto';
 
       return (
         <div>
@@ -1901,94 +2029,36 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <h2 className="text-[18px] font-bold text-slate-900 tracking-tight">Portada</h2>
           </div>
 
-          <div className="p-5">
-            <div>
-              <label className="block font-bold text-[13px] text-slate-900 mb-3">
-                Logo e imagen de cabecera
-              </label>
-
-              <div className="relative mb-11">
-                {headerBannerUrl ? (
-                  <div className="w-full h-36 rounded-xl overflow-hidden relative border border-slate-200 bg-slate-50">
-                    <img
-                      src={headerBannerUrl}
-                      alt="Portada"
-                      className="w-full h-full object-cover"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraft((prev) => ({
-                          ...prev,
-                          design: {
-                            ...prev.design,
-                            bannerUrl: '',
-                            mobileBannerUrl: '',
-                          },
-                        }));
-                      }}
-                      className="absolute top-2 right-2 px-2.5 py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer font-medium"
-                    >
-                      Quitar portada
-                    </button>
-                  </div>
-                ) : (
-                  <div
-                    onClick={() => uploadingKey !== 'cover' && coverFileInputRef.current?.click()}
-                    className="w-full h-36 bg-[#edf2f7] border border-dashed border-slate-400 rounded-xl flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
-                  >
-                    {uploadingKey === 'cover' ? (
-                      <div className="w-5 h-5 border-2 border-slate-400 border-t-[#164e43] rounded-full animate-spin" />
-                    ) : (
-                      <>
-                        <span className="text-2xl font-light mb-0.5 text-slate-800">+</span>
-                        <span className="text-xs font-normal text-slate-800">Subir imagen</span>
-                        <span className="text-[11px] text-slate-500 mt-0.5 font-normal">1120 x 224</span>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {/* Overlapping circular logo uploader */}
-                <div className="absolute -bottom-7 left-5">
-                  {headerLogoUrl ? (
-                    <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-md relative bg-white">
-                      <img src={headerLogoUrl} alt="Logo" className="w-full h-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDraft((prev) => ({
-                            ...prev,
-                            design: { ...prev.design, logoUrl: '' },
-                          }));
-                        }}
-                        className="absolute inset-0 bg-black/55 text-white text-[11px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
-                      >
-                        Quitar
-                      </button>
-                    </div>
-                  ) : (
-                    <div
-                      onClick={() => uploadingKey !== 'logo' && logoFileInputRef.current?.click()}
-                      className="w-16 h-16 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
-                    >
-                      {uploadingKey === 'logo' ? (
-                        <div className="w-4 h-4 border-2 border-slate-400 border-t-[#164e43] rounded-full animate-spin" />
-                      ) : (
-                        <>
-                          <span className="text-sm font-light text-slate-800">+</span>
-                          <span className="text-[10px] text-slate-800 text-center leading-tight">
-                            Subir logo
-                            <br />
-                            600 x 600
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
+          <div className="divide-y divide-slate-100">
+            <button
+              type="button"
+              onClick={() => setDrill('portada-cabecera')}
+              className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+            >
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-slate-900">
+                  Logo e imagen de cabecera
+                </p>
+                <p className="text-[13px] text-slate-500 truncate mt-0.5">
+                  {cabeceraSummary}
+                </p>
               </div>
-            </div>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDrill('portada-comunicado')}
+              className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
+            >
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-slate-900">Comunicado</p>
+                <p className="text-[13px] text-slate-500 truncate mt-0.5">
+                  {comunicadoSummary}
+                </p>
+              </div>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+            </button>
           </div>
         </div>
       );
@@ -2098,7 +2168,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-slate-900">Textos guardados</p>
               <p className="text-[13px] text-slate-500 truncate mt-0.5">
-                aviso, orden e IA
+                orden, decimales e IA
               </p>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
