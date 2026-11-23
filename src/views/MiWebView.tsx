@@ -6,7 +6,6 @@ import {
   GroupingMode,
   LayoutBlock,
   MiWebConfig,
-  MiWebProductSort,
   PaymentPageConfig,
   StoreSettings,
 } from '../types';
@@ -16,10 +15,7 @@ import {
   DEFAULT_STOREFRONT_FIELDS,
 } from './miweb/miWebUtils';
 import { colorPalette, normalizeBusinessHoursSchedule } from '../mockData';
-import {
-  generateMiWebAiFillApi,
-  publishMiWebApi,
-} from '../services/miWebService';
+import { publishMiWebApi } from '../services/miWebService';
 import { uploadImageToR2 } from '../services/r2Service';
 import { notifyAction } from '../components/ActionToast';
 import {
@@ -39,7 +35,6 @@ import {
   IoOpenOutline,
   IoPhonePortraitOutline,
   IoSettingsOutline,
-  IoSparklesOutline,
   IoTimeOutline,
   IoTrashOutline,
 } from '../components/Icons';
@@ -121,16 +116,6 @@ const EmeraldSwitch: React.FC<{
     />
   </button>
 );
-
-const PRODUCT_SORT_OPTIONS: Array<{ id: MiWebProductSort; label: string }> = [
-  { id: 'relevancia', label: 'Relevancia' },
-  { id: 'mas_recientes', label: 'Más recientes' },
-  { id: 'mas_vendidos', label: 'Más vendidos' },
-  { id: 'manual', label: 'Ordenar a mano' },
-  { id: 'menor_precio', label: 'Menor precio' },
-  { id: 'mayor_precio', label: 'Mayor precio' },
-  { id: 'nombre', label: 'Por nombre (A-Z)' },
-];
 
 export const MiWebView: React.FC<MiWebViewProps> = ({
   settings,
@@ -242,7 +227,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   // Publishing & asset upload state
   const [isPublishing, setIsPublishing] = useState<boolean>(false);
   const [isSavingPaymentConfig, setIsSavingPaymentConfig] = useState<boolean>(false);
-  const [isAiFilling, setIsAiFilling] = useState<boolean>(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
   const [previewRefreshKey, setPreviewRefreshKey] = useState<number>(0);
 
@@ -459,38 +443,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       notifyAction('Error al subir imagen.', 'error');
     } finally {
       setUploadingKey(null);
-    }
-  };
-
-  const handleAiFill = async () => {
-    const targetSlug = settings.username || draftSlug;
-    if (!targetSlug) return;
-    setIsAiFilling(true);
-    try {
-      const res = await generateMiWebAiFillApi(targetSlug);
-      if (!res.success || !res.generated) {
-        notifyAction(res.error || 'No se pudo rellenar con IA.', 'error');
-        return;
-      }
-      const g = res.generated;
-      setDraft((prev) => ({
-        ...prev,
-        sections: {
-          ...prev.sections,
-          announcement: {
-            ...prev.sections.announcement,
-            visible: true,
-            text: g.announcementText,
-          },
-          catalog: {
-            ...prev.sections.catalog,
-            title: g.catalogTitle,
-          },
-        },
-      }));
-      notifyAction('Textos generados con IA. Revisa y pulsa Publicar.');
-    } finally {
-      setIsAiFilling(false);
     }
   };
 
@@ -1843,52 +1795,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       );
     }
 
-    if (drill === 'aj-textos') {
-      return (
-        <div>
-          {renderBackHeader('Textos guardados', 'Orden de catálogo y herramientas de edición.')}
-          <div className="p-5 space-y-5">
-            <div className="space-y-2">
-              <label className="block text-[13.5px] font-bold text-slate-900">
-                Orden del catálogo
-              </label>
-              <select
-                value={draft.display.productSort}
-                onChange={(e) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    display: {
-                      ...prev.display,
-                      productSort: e.target.value as MiWebProductSort,
-                    },
-                  }))
-                }
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-              >
-                {PRODUCT_SORT_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                disabled={isAiFilling}
-                onClick={handleAiFill}
-                className="w-full py-2.5 rounded-full bg-[#ecfdf5] border border-[#164e43]/25 text-[#164e43] hover:bg-[#d1fae5] text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-              >
-                <IoSparklesOutline className="w-4 h-4" />
-                <span>{isAiFilling ? 'Generando textos...' : 'Completar textos con IA'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
     // -----------------------------------------------------------------------
     // ROOT TAB 1: DISEÑO
     // -----------------------------------------------------------------------
@@ -2027,9 +1933,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       <div>
         <div className="px-5 pt-5 pb-3 border-b border-slate-100">
           <h2 className="text-[18px] font-bold text-slate-900 tracking-tight">Ajustes</h2>
-          <p className="text-[13px] text-slate-500 mt-1.5 leading-snug">
-            Estos cambios valen al instante, en la tienda y en WhatsApp.
-          </p>
         </div>
 
         <div className="divide-y divide-slate-100">
@@ -2139,20 +2042,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               <p className="text-[15px] font-semibold text-slate-900">Horario de atención</p>
               <p className="text-[13px] text-slate-500 truncate mt-0.5">
                 {draftHasBusinessHours ? 'Horarios configurados' : 'Abierto las 24 horas'}
-              </p>
-            </div>
-            <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setDrill('aj-textos')}
-            className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
-          >
-            <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-slate-900">Textos guardados</p>
-              <p className="text-[13px] text-slate-500 truncate mt-0.5">
-                orden e IA
               </p>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />

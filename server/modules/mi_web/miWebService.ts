@@ -1,13 +1,10 @@
 import { PrismaClient } from '@prisma/client';
-import { getAiProvider, getAiRequestOptions } from '../../chatbot/aiProvider';
-import { extractFirstJsonObject } from '../../chatbot/aiEngine';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import { saveStoreBusinessHoursSchedule } from '../shipping_payments/shippingPaymentsService';
 import {
   fetchMiWebLiveContextSnapshot,
   findCategoriesOrderedByStoreId,
   findCategoryByIdentifierForMiWeb,
-  findStoreAndSampleProductsForAiFill,
   findStoreBasicForLiveContext,
   findStoreThemeSummaryById,
   findStoreUsernameById,
@@ -127,6 +124,17 @@ export function stripLegacyMiWebConfig(rawConfig: any): any {
       });
   }
 
+  if (
+    cloned.display &&
+    typeof cloned.display === 'object' &&
+    !Array.isArray(cloned.display) &&
+    'productSort' in cloned.display
+  ) {
+    const { productSort: _removedProductSort, ...restDisplay } = cloned.display;
+    cloned.display = restDisplay;
+  }
+
+  delete cloned.marketplaceEnabled;
   delete cloned.savedTemplates;
   delete cloned.activeTemplateId;
 
@@ -502,98 +510,6 @@ export async function getMiWebLiveContext(prisma: PrismaClient, storeId: string)
       hasTwitter: Boolean((store.twitterUser || '').trim()),
     },
   };
-}
-
-export async function generateMiWebAiFill(
-  deps: MiWebServiceDeps,
-  store: { id: string; username: string; businessName?: string },
-  cleanSlug: string
-): Promise<
-  | { ok: true; generated: any }
-  | { ok: false; statusCode: number; error: string }
-> {
-  const provider = getAiProvider();
-  if (!provider) {
-    return {
-      ok: false,
-      statusCode: 503,
-      error: 'La IA no está configurada en el servidor (falta AI_API_KEY o AI_MODEL).',
-    };
-  }
-
-  let fullStore: any = null;
-  if (deps.fetchFullStoreBySlug) {
-    fullStore = await deps.fetchFullStoreBySlug(cleanSlug);
-  } else {
-    const [storeRow, prods] = await findStoreAndSampleProductsForAiFill(deps.prisma, store.id);
-    fullStore = storeRow
-      ? {
-          ...storeRow,
-          products: prods.map((p) => ({
-            ...p,
-            categoryName: p.category?.name || 'General',
-          })),
-        }
-      : null;
-  }
-
-  const sampleProducts = (fullStore?.products || [])
-    .filter((p: any) => !p.isArchived && p.isAvailable !== false)
-    .slice(0, 12)
-    .map((p: any) => `${p.name} (${p.categoryName || 'General'})`)
-    .join(', ');
-
-  const miWebSchema = {
-    type: 'object',
-    properties: {
-      announcementText: {
-        type: 'string',
-        description: 'Texto corto (máx 65 caracteres) para la barra superior de avisos.',
-      },
-      catalogTitle: {
-        type: 'string',
-        description: 'Título para la sección de catálogo (máx 32 caracteres).',
-      },
-    },
-    required: ['announcementText', 'catalogTitle'],
-  };
-
-  const systemPrompt =
-    'Eres copywriter especialista en ecommerce. Responde únicamente con un objeto JSON válido que cumpla el esquema solicitado.';
-
-  const prompt = [
-    `Negocio: "${fullStore?.businessName || store.businessName || store.username}"`,
-    `Rubro: "${fullStore?.category || 'General'}"`,
-    fullStore?.description ? `Descripción: "${fullStore.description}"` : '',
-    fullStore?.targetAudience ? `Público objetivo: "${fullStore.targetAudience}"` : '',
-    sampleProducts ? `Productos destacados: ${sampleProducts}` : '',
-    '',
-    'Genera textos claros, atractivos, naturales y breves en el idioma de la tienda para las secciones de la tienda online (sin emojis excesivos y sin mencionar ninguna marca externa).',
-    `Esquema JSON requerido: ${JSON.stringify(miWebSchema)}`,
-  ]
-    .filter(Boolean)
-    .join('\n');
-
-  const rawText = (
-    await provider.completeJson(
-      {
-        system: systemPrompt,
-        user: prompt,
-        jsonSchema: miWebSchema,
-      },
-      getAiRequestOptions()
-    )
-  ).trim();
-
-  if (!rawText) {
-    return {
-      ok: false,
-      statusCode: 502,
-      error: 'El proveedor de IA no devolvió contenido.',
-    };
-  }
-  const generated = extractFirstJsonObject(rawText) ?? JSON.parse(rawText);
-  return { ok: true, generated };
 }
 
 // ---------------------------------------------------------------------------

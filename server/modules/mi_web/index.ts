@@ -1,6 +1,5 @@
 import type { PlatformModule } from '../../core';
 import {
-  generateMiWebAiFill,
   getMiWebLiveContext,
   getMiWebSummaryForAgent,
   publishMiWebStorefront,
@@ -13,7 +12,6 @@ import {
   updateMiWebCategories,
 } from './miWebService';
 import {
-  miWebAiFillRequestSchema,
   miWebGetStatusToolArgsSchema,
   miWebToggleCategoryVisibilityToolArgsSchema,
   miWebUpdateSettingsToolArgsSchema,
@@ -24,10 +22,8 @@ import { createMiWebRouter, type MiWebRouterDeps } from './miWebRouter';
 
 export {
   createMiWebRouter,
-  generateMiWebAiFill,
   getMiWebLiveContext,
   getMiWebSummaryForAgent,
-  miWebAiFillRequestSchema,
   miWebGetStatusToolArgsSchema,
   miWebToggleCategoryVisibilityToolArgsSchema,
   miWebUpdateSettingsToolArgsSchema,
@@ -48,7 +44,7 @@ export const miWebModule: PlatformModule = {
   key: 'mi_web',
   name: 'Mi Web / Storefront',
   description:
-    'Administra la tienda web pública, publicación del constructor visual por bloques, apariencia/tema, visibilidad de categorías en web, contexto en vivo del storefront y generación de textos con IA.',
+    'Administra la tienda web pública, publicación del constructor visual por bloques, apariencia/tema, visibilidad de categorías en web y contexto en vivo del storefront.',
   version: '1.0.0',
   requiresPlan: null,
   featureFlagKey: 'showMiWebModule',
@@ -59,7 +55,6 @@ export const miWebModule: PlatformModule = {
     publishMiWebStorefront,
     updateMiWebCategories,
     getMiWebLiveContext,
-    generateMiWebAiFill,
     getMiWebSummaryForAgent,
     updateMiWebAppearanceForAgent,
     toggleMiWebCategoryVisibilityForAgent,

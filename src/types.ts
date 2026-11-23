@@ -265,14 +265,6 @@ export interface StoreSettings {
 }
 
 export type MiWebColorMode = 'automatico' | 'claro' | 'oscuro';
-export type MiWebProductSort =
-  | 'relevancia'
-  | 'mas_recientes'
-  | 'mas_vendidos'
-  | 'manual'
-  | 'menor_precio'
-  | 'mayor_precio'
-  | 'nombre';
 export type MiWebCategorySort = 'mas_productos' | 'az' | 'manual';
 export type MiWebCategoryDisplay = 'circulos' | 'sellos' | 'tarjetas';
 export type MiWebPhotoRatio = 'estandar' | 'vertical';
@@ -445,7 +437,6 @@ export interface MiWebConfig {
     minShippingAmount: number | null;
   };
   display: {
-    productSort: MiWebProductSort;
     categorySort: MiWebCategorySort;
     categoryDisplay: MiWebCategoryDisplay;
     photoRatio: MiWebPhotoRatio;

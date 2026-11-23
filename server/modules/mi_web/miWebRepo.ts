@@ -114,23 +114,6 @@ export async function fetchMiWebLiveContextSnapshot(prisma: PrismaClient, storeI
   ]);
 }
 
-export async function findStoreAndSampleProductsForAiFill(
-  prisma: PrismaClient,
-  storeId: string
-) {
-  return Promise.all([
-    prisma.store.findUnique({
-      where: { id: storeId },
-      select: { businessName: true, category: true, description: true, targetAudience: true },
-    }),
-    prisma.product.findMany({
-      where: { storeId, isArchived: false, isAvailable: true },
-      take: 12,
-      include: { category: { select: { name: true } } },
-    }),
-  ]);
-}
-
 export async function findStoreThemeSummaryById(prisma: PrismaClient, storeId: string) {
   return prisma.store.findUnique({
     where: { id: storeId },

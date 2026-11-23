@@ -1,13 +1,11 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import {
-  generateMiWebAiFill,
   getMiWebLiveContext,
   publishMiWebStorefront,
   updateMiWebCategories,
 } from './miWebService';
 import {
-  miWebAiFillRequestSchema,
   publishMiWebRequestSchema,
   updateMiWebCategoriesRequestSchema,
 } from './miWebSchemas';
@@ -182,39 +180,6 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
     } catch (err: any) {
       console.error('Error in GET /api/mi-web/live-context:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al consultar contexto de BD' });
-    }
-  });
-
-  // Mi web: Rellenar secciones con el proveedor de IA configurado (server-side)
-  router.post('/api/mi-web/ai-fill', async (req: Request, res: Response) => {
-    try {
-      const parsed = miWebAiFillRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: 'Datos inválidos' });
-      }
-      const cleanSlug = String(parsed.data.storeSlug || '').toLowerCase().trim();
-      if (!cleanSlug) {
-        const auth = await getVerifiedAuth(req, res);
-        if (!auth.authenticated || !auth.user) {
-          return res.status(401).json({ success: false, error: 'No autenticado' });
-        }
-        return res.status(400).json({ success: false, error: 'Falta storeSlug' });
-      }
-
-      const ctx = await resolveAuthAndStore(req, res, cleanSlug);
-      if (!ctx) return;
-
-      const result = await generateMiWebAiFill(serviceDeps, ctx.store, cleanSlug);
-      if (!result.ok) {
-        return res.status(result.statusCode).json({ success: false, error: result.error });
-      }
-      return res.json({ success: true, generated: result.generated });
-    } catch (err: any) {
-      console.error('Error in POST /api/mi-web/ai-fill:', err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || 'Error al generar textos con IA',
-      });
     }
   });
 

@@ -264,7 +264,6 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
         (settings.minOrder?.delivery != null ? Number(settings.minOrder.delivery) : null),
     },
     display: {
-      productSort: stored?.display?.productSort || 'relevancia',
       categorySort: stored?.display?.categorySort || 'mas_productos',
       categoryDisplay: stored?.display?.categoryDisplay || 'sellos',
       photoRatio: stored?.display?.photoRatio || 'estandar',

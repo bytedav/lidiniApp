@@ -16,12 +16,6 @@ export const updateMiWebCategoriesRequestSchema = z
   })
   .passthrough();
 
-export const miWebAiFillRequestSchema = z
-  .object({
-    storeSlug: z.any().optional(),
-  })
-  .passthrough();
-
 // Tool schemas (ModuleTools)
 
 export const miWebGetStatusToolArgsSchema = z.object({});

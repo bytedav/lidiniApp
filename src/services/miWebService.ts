@@ -103,29 +103,3 @@ export async function fetchMiWebLiveContextApi(storeSlug: string): Promise<{
     return { success: false, error: err?.message || 'Error de conexión.' };
   }
 }
-
-export interface MiWebAiFillResult {
-  announcementText: string;
-  catalogTitle: string;
-}
-
-export async function generateMiWebAiFillApi(storeSlug: string): Promise<{
-  success: boolean;
-  generated?: MiWebAiFillResult;
-  error?: string;
-}> {
-  try {
-    const res = await fetchWithAuthRetry('/api/mi-web/ai-fill', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ storeSlug }),
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data?.success || !data?.generated) {
-      return { success: false, error: data?.error || 'No se pudo generar el contenido con IA.' };
-    }
-    return { success: true, generated: data.generated };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error de conexión con la IA.' };
-  }
-}
