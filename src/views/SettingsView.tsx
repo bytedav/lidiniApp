@@ -248,9 +248,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setTwitterUser(settings.twitterUser || '');
     setTiktokUser(settings.tiktokUser || '');
     setEmail(settings.email || 'asoranaperu@gmail.com');
-    setIsAccountDisabled(
-      Boolean((settings.webBuilderPublished ?? settings.webBuilderDraft)?.webStatus?.isPaused)
-    );
+    setIsAccountDisabled(Boolean(settings.isDisabled));
     setTargetAudience(settings.targetAudience || '');
     setWebsiteUrl(settings.websiteUrl || '');
     setLastPublishedAt(settings.lastPublishedAt || '');
@@ -293,14 +291,12 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [showEnableAccountModal, setShowEnableAccountModal] = useState(false);
   const [showDisableAccountModal, setShowDisableAccountModal] = useState(false);
   const [isAccountDisabled, setIsAccountDisabled] = useState(
-    Boolean((settings.webBuilderPublished ?? settings.webBuilderDraft)?.webStatus?.isPaused)
+    Boolean(settings.isDisabled)
   );
   const [isTogglingAccount, setIsTogglingAccount] = useState(false);
   useEffect(() => {
-    setIsAccountDisabled(
-      Boolean((settings.webBuilderPublished ?? settings.webBuilderDraft)?.webStatus?.isPaused)
-    );
-  }, [settings.webBuilderPublished, settings.webBuilderDraft]);
+    setIsAccountDisabled(Boolean(settings.isDisabled));
+  }, [settings.isDisabled]);
   const [emailChangeNew, setEmailChangeNew] = useState(settings.email || 'asoranaperu@gmail.com');
   const [emailChangePassword, setEmailChangePassword] = useState('');
   const [emailChangeError, setEmailChangeError] = useState<string | null>(null);
@@ -922,36 +918,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       if (isTogglingAccount) return;
                       setIsTogglingAccount(true);
                       try {
-                        const baseBuilder = settings.webBuilderPublished || settings.webBuilderDraft;
-                        const nextDraft = settings.webBuilderDraft
-                          ? {
-                              ...settings.webBuilderDraft,
-                              webStatus: {
-                                isPaused: false,
-                                pausedMessage: settings.webBuilderDraft.webStatus?.pausedMessage || '',
-                              },
-                            }
-                          : baseBuilder
-                            ? {
-                                ...baseBuilder,
-                                webStatus: {
-                                  isPaused: false,
-                                  pausedMessage: baseBuilder.webStatus?.pausedMessage || '',
-                                },
-                              }
-                            : undefined;
-                        const nextPublished = settings.webBuilderPublished
-                          ? {
-                              ...settings.webBuilderPublished,
-                              webStatus: {
-                                isPaused: false,
-                                pausedMessage: settings.webBuilderPublished.webStatus?.pausedMessage || '',
-                              },
-                            }
-                          : nextDraft;
                         const res = await onUpdateSettings({
-                          ...(nextDraft ? { webBuilderDraft: nextDraft } : {}),
-                          ...(nextPublished ? { webBuilderPublished: nextPublished } : {}),
+                          isDisabled: false,
+                          disabledReason: '',
+                          suspensionReason: null,
                         });
                         if (res && res.success === false) {
                           setShowEnableAccountModal(false);
@@ -1020,28 +990,11 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       if (isTogglingAccount) return;
                       setIsTogglingAccount(true);
                       try {
-                        const baseBuilder = settings.webBuilderPublished || settings.webBuilderDraft;
-                        const existingMsg = baseBuilder?.webStatus?.pausedMessage || '';
-                        const nextDraft = settings.webBuilderDraft
-                          ? {
-                              ...settings.webBuilderDraft,
-                              webStatus: { isPaused: true, pausedMessage: existingMsg },
-                            }
-                          : baseBuilder
-                            ? {
-                                ...baseBuilder,
-                                webStatus: { isPaused: true, pausedMessage: existingMsg },
-                              }
-                            : ({ webStatus: { isPaused: true, pausedMessage: '' } } as any);
-                        const nextPublished = settings.webBuilderPublished
-                          ? {
-                              ...settings.webBuilderPublished,
-                              webStatus: { isPaused: true, pausedMessage: existingMsg },
-                            }
-                          : nextDraft;
                         const res = await onUpdateSettings({
-                          webBuilderDraft: nextDraft,
-                          webBuilderPublished: nextPublished,
+                          isDisabled: true,
+                          disabledReason:
+                            (settings.disabledReason || '').trim() || 'Tienda pausada temporalmente',
+                          suspensionReason: 'owner_pause',
                         });
                         if (res && res.success === false) {
                           setShowDisableAccountModal(false);

@@ -83,7 +83,7 @@ export const miWebModule: PlatformModule = {
         return {
           success: true,
           data,
-          summary: `Web "/${data.storefront.slug}": ${data.storefront.isWebPaused ? 'pausada (oculta al público)' : 'activa'}, ${data.liveContext?.products.total ?? 0} producto(s) visible(s), ${data.liveContext?.promotions.activeCount ?? 0} promoción(es) activa(s).`,
+          summary: `Web "/${data.storefront.slug}": ${data.storefront.isOwnerPaused ? 'pausada (oculta al público)' : data.storefront.isAdminSuspended ? 'suspendida administrativamente' : 'activa'}, ${data.liveContext?.products.total ?? 0} producto(s) visible(s), ${data.liveContext?.promotions.activeCount ?? 0} promoción(es) activa(s).`,
         };
       },
     },
@@ -98,8 +98,8 @@ export const miWebModule: PlatformModule = {
           isDarkMode: { type: 'boolean', description: 'Activa o desactiva el tema oscuro.' },
           hideDecimals: { type: 'boolean', description: 'Oculta decimales en precios enteros.' },
           highlightMessage: { type: 'string', description: 'Texto del cintillo o aviso destacado.' },
-          isWebPaused: { type: 'boolean', description: 'true para ocultar temporalmente el catálogo web público; false para reactivarlo.' },
-          pausedMessage: { type: 'string', description: 'Mensaje opcional para mostrar mientras la tienda web esté pausada.' },
+          isDisabled: { type: 'boolean', description: 'true para pausar/ocultar temporalmente la tienda web pública; false para reactivarla.' },
+          disabledReason: { type: 'string', description: 'Mensaje opcional para mostrar mientras la tienda web esté pausada.' },
         },
       },
       inputSchema: miWebUpdateSettingsToolArgsSchema,
@@ -118,8 +118,8 @@ export const miWebModule: PlatformModule = {
             isDarkMode: args.isDarkMode,
             hideDecimals: args.hideDecimals,
             highlightMessage: args.highlightMessage,
-            isWebPaused: args.isWebPaused,
-            pausedMessage: args.pausedMessage,
+            isDisabled: args.isDisabled,
+            disabledReason: args.disabledReason,
           }
         );
         if (!updated) {

@@ -16,6 +16,7 @@ export interface SyncStoreAndProductLookup {
     userId: string;
     isDisabled: boolean;
     disabledReason: string | null;
+    suspensionReason: string | null;
   } | null;
   existingProdOwner: ExistingProductOwnerInfo | null;
 }
@@ -30,7 +31,9 @@ export async function findProductForDeleteInRepo(prisma: PrismaClient, productId
     select: {
       storeId: true,
       images: true,
-      store: { select: { userId: true, isDisabled: true, disabledReason: true } },
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true },
+      },
     },
   });
 }
@@ -43,7 +46,7 @@ export async function findStoreAndExistingProductForSyncInRepo(
   const combinedRows = hasDatabaseUrl()
     ? await prisma.$queryRawUnsafe<any[]>(
         `SELECT
-           s.id, s."userId", s."isDisabled", s."disabledReason",
+           s.id, s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason",
            p.id AS "existingProdId", p."storeId" AS "existingProdStoreId",
            p."sortOrder" AS "existingSortOrder", p."images" AS "existingImages",
            p."price" AS "existingPrice", p."stockQuantity" AS "existingStockQuantity"
@@ -57,7 +60,13 @@ export async function findStoreAndExistingProductForSyncInRepo(
     : await Promise.all([
         prisma.store.findFirst({
           where: { OR: [{ username: cleanSlug }, { id: cleanSlug }] },
-          select: { id: true, userId: true, isDisabled: true, disabledReason: true },
+          select: {
+            id: true,
+            userId: true,
+            isDisabled: true,
+            disabledReason: true,
+            suspensionReason: true,
+          },
         }),
         prisma.product.findUnique({
           where: { id: productId },
@@ -97,6 +106,7 @@ export async function findStoreAndExistingProductForSyncInRepo(
       userId: row.userId,
       isDisabled: Boolean(row.isDisabled),
       disabledReason: row.disabledReason || null,
+      suspensionReason: row.suspensionReason || null,
     },
     existingProdOwner: row.existingProdId
       ? {

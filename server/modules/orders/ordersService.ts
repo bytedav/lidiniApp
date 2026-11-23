@@ -1728,7 +1728,11 @@ export async function deleteAuthorizedOrder(
     }
     if (
       !auth.isAdmin &&
-      isStoreAdminSuspended({ isDisabled: r.isDisabled, disabledReason: r.disabledReason })
+      isStoreAdminSuspended({
+        isDisabled: r.isDisabled,
+        disabledReason: r.disabledReason,
+        suspensionReason: r.suspensionReason,
+      })
     ) {
       return { ok: false, httpStatus: 403, error: 'Cuenta suspendida por el administrador.' };
     }

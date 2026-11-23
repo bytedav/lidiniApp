@@ -82,6 +82,7 @@ export interface AgentRouterDeps {
   isStoreAdminSuspended: (store: {
     isDisabled?: boolean | null;
     disabledReason?: string | null;
+    suspensionReason?: string | null;
   }) => boolean;
 }
 
@@ -117,6 +118,7 @@ export function createAgentRouter(deps: AgentRouterDeps) {
           businessName: true,
           isDisabled: true,
           disabledReason: true,
+          suspensionReason: true,
         },
       });
     } else {
@@ -135,6 +137,7 @@ export function createAgentRouter(deps: AgentRouterDeps) {
           businessName: true,
           isDisabled: true,
           disabledReason: true,
+          suspensionReason: true,
         },
       });
     }

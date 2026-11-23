@@ -28,6 +28,8 @@ export interface PublishMiWebPayload {
     minOrderGeneral?: number;
     minOrderPickup?: number | null;
     minOrderDelivery?: number | null;
+    isDisabled?: boolean;
+    disabledReason?: string;
   };
   categories?: StoreCategoryItem[];
 }
@@ -36,9 +38,11 @@ export async function publishMiWebApi(payload: PublishMiWebPayload): Promise<{
   success: boolean;
   newUsername?: string;
   lastPublishedAt?: string;
+  isDisabled?: boolean;
+  disabledReason?: string;
+  suspensionReason?: string | null;
   webBuilderDraft?: MiWebConfig;
   webBuilderPublished?: MiWebConfig;
-  clearedLegacyPause?: boolean;
   error?: string;
 }> {
   try {
@@ -55,9 +59,11 @@ export async function publishMiWebApi(payload: PublishMiWebPayload): Promise<{
       success: true,
       newUsername: data.newUsername,
       lastPublishedAt: data.lastPublishedAt,
+      isDisabled: data.isDisabled !== undefined ? Boolean(data.isDisabled) : undefined,
+      disabledReason: data.disabledReason !== undefined ? String(data.disabledReason || '') : undefined,
+      suspensionReason: data.suspensionReason !== undefined ? (data.suspensionReason || null) : undefined,
       webBuilderDraft: data.webBuilderDraft,
       webBuilderPublished: data.webBuilderPublished,
-      clearedLegacyPause: Boolean(data.clearedLegacyPause),
     };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error de conexión al publicar.' };

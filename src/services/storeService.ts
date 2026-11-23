@@ -1312,6 +1312,7 @@ async function internalLoadStoreData(
     highlightMessage: storeRow.highlightMessage ?? '',
     isDisabled: storeRow.isDisabled ?? false,
     disabledReason: storeRow.disabledReason ?? '',
+    suspensionReason: storeRow.suspensionReason ?? null,
     cajaAskName: storeRow.cajaAskName !== undefined ? Boolean(storeRow.cajaAskName) : true,
     cajaAskEmail: Boolean(storeRow.cajaAskEmail),
     cajaAskNote: Boolean(storeRow.cajaAskNote),
@@ -1733,7 +1734,14 @@ async function internalLoadStoreData(
 export async function syncStoreSettingsToSupabase(
   username: string,
   updatedSettings: Partial<StoreSettings>
-): Promise<{ success: boolean; error?: string; newUsername?: string }> {
+): Promise<{
+  success: boolean;
+  error?: string;
+  newUsername?: string;
+  isDisabled?: boolean;
+  disabledReason?: string;
+  suspensionReason?: string | null;
+}> {
   try {
     const currentSlug = username.toLowerCase().trim();
     let targetUsername = currentSlug;
@@ -1790,6 +1798,13 @@ export async function syncStoreSettingsToSupabase(
           return {
             success: true,
             newUsername: srvData.newUsername || targetUsername,
+            ...(srvData.isDisabled !== undefined ? { isDisabled: Boolean(srvData.isDisabled) } : {}),
+            ...(srvData.disabledReason !== undefined
+              ? { disabledReason: String(srvData.disabledReason || '') }
+              : {}),
+            ...(srvData.suspensionReason !== undefined
+              ? { suspensionReason: srvData.suspensionReason || null }
+              : {}),
           };
         }
         if (srvData?.error) {
@@ -1840,6 +1855,21 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.lastPublishedAt !== undefined) payload.lastPublishedAt = String(updatedSettings.lastPublishedAt || '');
     if (updatedSettings.webBuilderDraft !== undefined) payload.webBuilderDraft = updatedSettings.webBuilderDraft ?? null;
     if (updatedSettings.webBuilderPublished !== undefined) payload.webBuilderPublished = updatedSettings.webBuilderPublished ?? null;
+    if (updatedSettings.isDisabled !== undefined) {
+      const nextDisabled = Boolean(updatedSettings.isDisabled);
+      const cleanReason =
+        typeof updatedSettings.disabledReason === 'string'
+          ? updatedSettings.disabledReason.trim()
+          : '';
+      payload.isDisabled = nextDisabled;
+      payload.disabledReason = nextDisabled
+        ? cleanReason || 'Tienda pausada temporalmente'
+        : null;
+      payload.suspensionReason = nextDisabled ? 'owner_pause' : null;
+    } else if (updatedSettings.disabledReason !== undefined) {
+      const cleanReason = String(updatedSettings.disabledReason || '').trim();
+      payload.disabledReason = cleanReason || null;
+    }
     if (updatedSettings.logoUrl !== undefined) {
       const clean = (updatedSettings.logoUrl || '').trim();
       payload.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;

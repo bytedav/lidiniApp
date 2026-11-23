@@ -108,13 +108,9 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
         return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
       }
 
-      const clearLegacyOwnerPause = Boolean(store.isDisabled && !isStoreAdminSuspended(store));
-
       const result = await publishMiWebStorefront(serviceDeps, {
         store,
         cleanSlug,
-        isAdmin: auth.isAdmin,
-        clearLegacyOwnerPause,
         config,
         storePatch,
         categories: incomingCategories,

@@ -447,10 +447,6 @@ export interface MiWebConfig {
   };
   blocks?: MiWebBlock[];
   storefrontFields?: MiWebStorefrontFields;
-  webStatus?: {
-    isPaused: boolean;
-    pausedMessage?: string;
-  };
 }
 
 export type ShippingDeliveryTemplate =

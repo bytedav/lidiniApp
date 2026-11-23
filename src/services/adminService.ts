@@ -37,6 +37,7 @@ export interface AdminStoreItem {
   balance: number;
   isDisabled: boolean;
   disabledReason?: string;
+  suspensionReason?: string | null;
   adminNotes?: string;
   planName: string;
   billingCycle?: string;
@@ -51,18 +52,43 @@ export interface AdminStoreItem {
 export const CLIENT_SELF_DISABLE_REASON = 'Tienda pausada temporalmente';
 
 export function isClientDisabledStore(
-  store: { isDisabled?: boolean | null; disabledReason?: string | null } | null | undefined
+  store:
+    | {
+        isDisabled?: boolean | null;
+        disabledReason?: string | null;
+        suspensionReason?: string | null;
+      }
+    | null
+    | undefined
 ): boolean {
+  if (!store?.isDisabled) return false;
+  if (store.suspensionReason) {
+    return store.suspensionReason === 'owner_pause';
+  }
   return (
-    Boolean(store?.isDisabled) &&
-    String(store?.disabledReason || '').trim().toLowerCase() === CLIENT_SELF_DISABLE_REASON.toLowerCase()
+    String(store?.disabledReason || '').trim().toLowerCase() ===
+    CLIENT_SELF_DISABLE_REASON.toLowerCase()
   );
 }
 
 export function isAdminSuspendedStore(
-  store: { isDisabled?: boolean | null; disabledReason?: string | null } | null | undefined
+  store:
+    | {
+        isDisabled?: boolean | null;
+        disabledReason?: string | null;
+        suspensionReason?: string | null;
+      }
+    | null
+    | undefined
 ): boolean {
-  return Boolean(store?.isDisabled) && !isClientDisabledStore(store);
+  if (!store?.isDisabled) return false;
+  if (store.suspensionReason) {
+    return (
+      store.suspensionReason === 'admin_suspension' ||
+      store.suspensionReason === 'admin_deleted'
+    );
+  }
+  return !isClientDisabledStore(store);
 }
 
 export interface AdminPlanItem {
@@ -236,7 +262,7 @@ export async function fetchSaaSMetrics(): Promise<SaaSMetrics> {
   try {
     const { data: stores } = await supabase
       .from('stores')
-      .select('id, balance, isDisabled, disabledReason')
+      .select('id, balance, isDisabled, disabledReason, suspensionReason')
       .is('deletedAt', null);
 
     const totalStores = stores?.length || 0;
@@ -329,6 +355,7 @@ export async function fetchAllStoresForAdmin(
         balance,
         isDisabled,
         disabledReason,
+        suspensionReason,
         adminNotes,
         createdAt,
         subscriptions(billingCycle, planExpiryDate, planIsActive, isCancelled, planConfigId, plans(planKey, name, productLimit)),
@@ -392,6 +419,7 @@ export async function fetchAllStoresForAdmin(
         balance: Number(st.balance) || 0,
         isDisabled: st.isDisabled ?? false,
         disabledReason: st.disabledReason || '',
+        suspensionReason: st.suspensionReason || null,
         adminNotes: st.adminNotes || '',
         planName: rawPlanName,
         billingCycle: sub?.billingCycle || 'mensual',

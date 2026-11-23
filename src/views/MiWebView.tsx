@@ -151,6 +151,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [draftMinOrderPickup, setDraftMinOrderPickup] = useState<number | null>(
     settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null
   );
+  const [draftIsDisabled, setDraftIsDisabled] = useState<boolean>(
+    Boolean(settings.isDisabled)
+  );
+  const [draftDisabledReason, setDraftDisabledReason] = useState<string>(
+    settings.disabledReason || ''
+  );
 
   // Sync if active store changes
   const storeIdRef = useRef<string | undefined>(settings.id);
@@ -175,6 +181,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftMinOrderPickup(
         settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null
       );
+      setDraftIsDisabled(Boolean(settings.isDisabled));
+      setDraftDisabledReason(settings.disabledReason || '');
     }
   }, [settings]);
 
@@ -303,30 +311,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       });
     }
 
-    const prevWebPaused = Boolean(
-      (prev.webBuilderDraft || prev.webBuilderPublished)?.webStatus?.isPaused
-    );
-    const nextWebPaused = Boolean(
-      (settings.webBuilderDraft || settings.webBuilderPublished)?.webStatus?.isPaused
-    );
-    const prevPausedMsg = String(
-      (prev.webBuilderDraft || prev.webBuilderPublished)?.webStatus?.pausedMessage || ''
-    );
-    const nextPausedMsg = String(
-      (settings.webBuilderDraft || settings.webBuilderPublished)?.webStatus?.pausedMessage || ''
-    );
-    if (prevWebPaused !== nextWebPaused || prevPausedMsg !== nextPausedMsg) {
-      setDraft((cur) => {
-        const curPaused = Boolean(cur.webStatus?.isPaused);
-        const curMsg = String(cur.webStatus?.pausedMessage || '');
-        if (curPaused === prevWebPaused && curMsg === prevPausedMsg) {
-          return {
-            ...cur,
-            webStatus: { isPaused: nextWebPaused, pausedMessage: nextPausedMsg },
-          };
-        }
-        return cur;
-      });
+    const prevIsDisabled = Boolean(prev.isDisabled);
+    const nextIsDisabled = Boolean(settings.isDisabled);
+    if (prevIsDisabled !== nextIsDisabled) {
+      setDraftIsDisabled((cur) => (cur === prevIsDisabled ? nextIsDisabled : cur));
+    }
+
+    const prevDisabledReason = prev.disabledReason || '';
+    const nextDisabledReason = settings.disabledReason || '';
+    if (prevDisabledReason !== nextDisabledReason) {
+      setDraftDisabledReason((cur) => (cur === prevDisabledReason ? nextDisabledReason : cur));
     }
 
     const prevMinGeneral = Number(prev.minOrder?.general || 0);
@@ -387,7 +381,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       draftCountry !== (settings.country || 'Perú') ||
       draftMinOrderGeneral !== Number(settings.minOrder?.general || 0) ||
       draftMinOrderPickup !==
-        (settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null);
+        (settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null) ||
+      draftIsDisabled !== Boolean(settings.isDisabled) ||
+      (draftIsDisabled &&
+        draftDisabledReason.trim() !== (settings.disabledReason || '').trim());
     return baseDiff + (extraDirty ? 1 : 0);
   }, [
     draft,
@@ -405,6 +402,8 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     draftCountry,
     draftMinOrderGeneral,
     draftMinOrderPickup,
+    draftIsDisabled,
+    draftDisabledReason,
   ]);
 
   const activeSlug = (draftSlug || settings.username || 'tienda').trim().toLowerCase();
@@ -493,6 +492,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           minOrderDelivery: draft.checkout.minShippingOrderEnabled
             ? draft.checkout.minShippingAmount ?? 0
             : null,
+          isDisabled: draftIsDisabled,
+          disabledReason: draftIsDisabled
+            ? draftDisabledReason.trim() || 'Tienda pausada temporalmente'
+            : '',
         },
       });
 
@@ -542,9 +545,19 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             ? draft.checkout.minShippingAmount ?? 0
             : undefined,
         },
-        ...(res.clearedLegacyPause
-          ? { isDisabled: false, disabledReason: undefined, suspensionReason: null }
-          : {}),
+        isDisabled: res.isDisabled !== undefined ? res.isDisabled : draftIsDisabled,
+        disabledReason:
+          res.disabledReason !== undefined
+            ? res.disabledReason
+            : draftIsDisabled
+              ? draftDisabledReason.trim() || 'Tienda pausada temporalmente'
+              : '',
+        suspensionReason:
+          res.suspensionReason !== undefined
+            ? res.suspensionReason
+            : draftIsDisabled
+              ? 'owner_pause'
+              : null,
         lastPublishedAt: res.lastPublishedAt || new Date().toISOString(),
         webBuilderDraft: res.webBuilderDraft || draft,
         webBuilderPublished: publishedConfig,
@@ -557,7 +570,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       }
       setPreviewRefreshKey((k) => k + 1);
       notifyAction(
-        draft.webStatus?.isPaused
+        draftIsDisabled
           ? 'Tu tienda web se pausó y quedó oculta del público.'
           : 'Tu tienda se publicó en línea correctamente.'
       );
@@ -2005,32 +2018,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 </p>
               </div>
               <EmeraldSwitch
-                checked={Boolean(draft.webStatus?.isPaused)}
-                onChange={(v) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    webStatus: {
-                      isPaused: v,
-                      pausedMessage: prev.webStatus?.pausedMessage || '',
-                    },
-                  }))
-                }
+                checked={draftIsDisabled}
+                onChange={(v) => setDraftIsDisabled(v)}
                 label="Pausar tienda web"
               />
             </div>
-            {draft.webStatus?.isPaused && (
+            {draftIsDisabled && (
               <input
                 type="text"
-                value={draft.webStatus?.pausedMessage || ''}
-                onChange={(e) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    webStatus: {
-                      isPaused: true,
-                      pausedMessage: e.target.value,
-                    },
-                  }))
-                }
+                value={draftDisabledReason}
+                onChange={(e) => setDraftDisabledReason(e.target.value)}
                 placeholder="Mensaje para tus clientas mientras vuelve"
                 className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
               />
@@ -2232,18 +2229,19 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
         {/* Center Preview Stage */}
         <main className="flex-1 bg-[#f8fafc] flex flex-col items-center overflow-y-auto px-6 py-5 min-w-0 gap-3">
-          {draft.webStatus?.isPaused && (
+          {draftIsDisabled && (
             <div className="w-full max-w-[960px] rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 flex items-center justify-between gap-3">
               <div>
                 <span className="font-bold">Tienda web pausada:</span>{' '}
                 <span>
                   El catálogo público está oculto temporalmente. Tu panel, caja y pedidos internos siguen activos.
                 </span>
-                {draft.webStatus?.pausedMessage?.trim() && (
-                  <span className="block text-[11px] text-amber-800 mt-0.5">
-                    Mensaje: “{draft.webStatus.pausedMessage.trim()}”
-                  </span>
-                )}
+                {draftDisabledReason.trim() &&
+                  draftDisabledReason.trim().toLowerCase() !== 'tienda pausada temporalmente' && (
+                    <span className="block text-[11px] text-amber-800 mt-0.5">
+                      Mensaje: “{draftDisabledReason.trim()}”
+                    </span>
+                  )}
               </div>
             </div>
           )}

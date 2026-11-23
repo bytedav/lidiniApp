@@ -357,21 +357,8 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
           error: 'No se pudo identificar la tienda (falta storeSlug o storeId válido)',
         });
       }
-      if (targetStore.isDisabled) {
-        return res.status(403).json({
-          success: false,
-          error: 'Esta tienda no está recibiendo pedidos en este momento.',
-        });
-      }
-
-      if (!items || !Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({
-          success: false,
-          error: 'El pedido debe contener al menos un producto (items)',
-        });
-      }
-
       let isOwnerOrAdminCaller = false;
+      let isAdminCaller = false;
       const hasAuthHints = Boolean(
         req.headers.authorization ||
           Object.keys(req.cookies || {}).some((k) => k.startsWith('sb-'))
@@ -383,7 +370,28 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
           dbUser: null,
           isAdmin: false,
         }));
+        isAdminCaller = Boolean(auth.authenticated && auth.isAdmin);
         isOwnerOrAdminCaller = auth.authenticated && isStoreOwnerOrAdmin(auth, targetStore.userId);
+      }
+
+      if (!isAdminCaller && isStoreAdminSuspended(targetStore)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Cuenta suspendida por el administrador.',
+        });
+      }
+      if (targetStore.isDisabled && !isOwnerOrAdminCaller) {
+        return res.status(403).json({
+          success: false,
+          error: 'Esta tienda no está recibiendo pedidos en este momento.',
+        });
+      }
+
+      if (!items || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: 'El pedido debe contener al menos un producto (items)',
+        });
       }
 
       const result = await createFullOrder(prisma, {

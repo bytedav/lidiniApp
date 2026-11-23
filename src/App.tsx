@@ -1078,7 +1078,8 @@ export default function App() {
         setSettings((prev) => {
           if (
             prev.isDisabled === fresh.settings.isDisabled &&
-            (prev.disabledReason || '') === (fresh.settings.disabledReason || '')
+            (prev.disabledReason || '') === (fresh.settings.disabledReason || '') &&
+            (prev.suspensionReason || null) === (fresh.settings.suspensionReason || null)
           ) {
             return prev;
           }
@@ -1086,6 +1087,7 @@ export default function App() {
             ...prev,
             isDisabled: fresh.settings.isDisabled,
             disabledReason: fresh.settings.disabledReason,
+            suspensionReason: fresh.settings.suspensionReason ?? null,
           };
         });
       }
@@ -1354,7 +1356,14 @@ export default function App() {
 
   const handleUpdateSettings = async (
     newSettings: Partial<StoreSettings>
-  ): Promise<{ success: boolean; error?: string; newUsername?: string }> => {
+  ): Promise<{
+    success: boolean;
+    error?: string;
+    newUsername?: string;
+    isDisabled?: boolean;
+    disabledReason?: string;
+    suspensionReason?: string | null;
+  }> => {
     const editRevisionAtStart = settingsEditRevisionRef.current;
     const res = await trackWrite(() => syncStoreSettingsToSupabase(settings.username, newSettings));
     if (!res.success) {
@@ -1368,6 +1377,9 @@ export default function App() {
     setSettings((prev) => ({
       ...prev,
       ...newSettings,
+      ...(res.isDisabled !== undefined ? { isDisabled: res.isDisabled } : {}),
+      ...(res.disabledReason !== undefined ? { disabledReason: res.disabledReason } : {}),
+      ...(res.suspensionReason !== undefined ? { suspensionReason: res.suspensionReason } : {}),
       username: finalUsername,
     }));
     return res;

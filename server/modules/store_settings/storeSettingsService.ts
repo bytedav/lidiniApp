@@ -410,12 +410,20 @@ export async function updateStoreSettings(
       ? stripLegacyStorefrontStyle(updatedSettings.webBuilderPublished)
       : undefined;
 
-  const touchesAdminSuspensionFields =
+  const touchesSuspensionFields =
     updatedSettings.isDisabled !== undefined ||
     updatedSettings.disabledReason !== undefined ||
     updatedSettings.suspensionReason !== undefined;
 
-  if (touchesAdminSuspensionFields && !auth.isAdmin) {
+  const requestedSuspensionReason =
+    typeof updatedSettings.suspensionReason === 'string'
+      ? updatedSettings.suspensionReason.trim()
+      : '';
+
+  if (
+    !auth.isAdmin &&
+    (requestedSuspensionReason === 'admin_suspension' || requestedSuspensionReason === 'admin_deleted')
+  ) {
     return {
       status: 403,
       body: {
@@ -425,29 +433,39 @@ export async function updateStoreSettings(
     };
   }
 
-  if (auth.isAdmin && updatedSettings.isDisabled !== undefined) {
-    const nextDisabled = Boolean(updatedSettings.isDisabled);
-    storeUpdateData.isDisabled = nextDisabled;
-    const incomingReason =
-      updatedSettings.disabledReason !== undefined
-        ? String(updatedSettings.disabledReason || '').trim()
-        : '';
-    const resolvedReason = nextDisabled
-      ? incomingReason ||
-        (store.disabledReason && isStoreAdminSuspended(store)
-          ? store.disabledReason
-          : 'Cuenta suspendida por administración')
-      : null;
-    storeUpdateData.disabledReason = resolvedReason;
-    storeUpdateData.suspensionReason = nextDisabled
-      ? updatedSettings.suspensionReason === 'admin_deleted'
-        ? 'admin_deleted'
-        : 'admin_suspension'
-      : null;
-  } else if (auth.isAdmin && updatedSettings.disabledReason !== undefined) {
-    storeUpdateData.disabledReason = updatedSettings.disabledReason
-      ? String(updatedSettings.disabledReason)
-      : null;
+  if (touchesSuspensionFields) {
+    if (updatedSettings.isDisabled !== undefined) {
+      const nextDisabled = Boolean(updatedSettings.isDisabled);
+      storeUpdateData.isDisabled = nextDisabled;
+      const incomingReason =
+        updatedSettings.disabledReason !== undefined
+          ? String(updatedSettings.disabledReason || '').trim()
+          : '';
+      if (nextDisabled) {
+        const useAdminReason =
+          auth.isAdmin &&
+          (requestedSuspensionReason === 'admin_suspension' ||
+            requestedSuspensionReason === 'admin_deleted');
+        storeUpdateData.suspensionReason = useAdminReason
+          ? requestedSuspensionReason
+          : 'owner_pause';
+        storeUpdateData.disabledReason =
+          incomingReason ||
+          (useAdminReason
+            ? store.disabledReason && isStoreAdminSuspended(store)
+              ? store.disabledReason
+              : 'Cuenta suspendida por administración'
+            : params.selfPauseReason);
+      } else {
+        storeUpdateData.disabledReason = null;
+        storeUpdateData.suspensionReason = null;
+      }
+    } else if (updatedSettings.disabledReason !== undefined) {
+      const cleanReason = String(updatedSettings.disabledReason || '').trim();
+      if (auth.isAdmin || !isStoreAdminSuspended(store)) {
+        storeUpdateData.disabledReason = cleanReason || null;
+      }
+    }
   }
 
   const isUpdatingMedia =

@@ -548,7 +548,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       setStores((prev) =>
         prev.map((st) =>
           st.id === targetStore.id
-            ? { ...st, isDisabled: newDisabled, disabledReason: finalReason }
+            ? {
+                ...st,
+                isDisabled: newDisabled,
+                disabledReason: finalReason,
+                suspensionReason: newDisabled ? 'admin_suspension' : null,
+              }
             : st
         )
       );

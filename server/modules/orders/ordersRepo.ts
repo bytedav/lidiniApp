@@ -21,7 +21,9 @@ export async function findOrderWithStoreForStatusInRepo(prisma: PrismaClient, or
   return prisma.order.findUnique({
     where: { id: orderId },
     include: {
-      store: { select: { userId: true, isDisabled: true, disabledReason: true } },
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true },
+      },
     },
   });
 }
@@ -30,7 +32,9 @@ export async function findOrdersWithStoreByIdsInRepo(prisma: PrismaClient, order
   return prisma.order.findMany({
     where: { id: { in: orderIds } },
     include: {
-      store: { select: { userId: true, isDisabled: true, disabledReason: true } },
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true },
+      },
     },
   });
 }
@@ -43,7 +47,15 @@ export async function findOrderWithItemsAndStoreByIdInRepo(
     where: { id: orderId },
     include: {
       items: true,
-      store: { select: { id: true, userId: true, isDisabled: true, disabledReason: true } },
+      store: {
+        select: {
+          id: true,
+          userId: true,
+          isDisabled: true,
+          disabledReason: true,
+          suspensionReason: true,
+        },
+      },
     },
   });
 }
@@ -327,7 +339,7 @@ export async function deleteOrderAtomicSqlInRepo(
 ) {
   const rows = await prisma.$queryRawUnsafe<any[]>(
     `WITH target AS (
-       SELECT o.id, o."workflowStage", s."userId", s."isDisabled", s."disabledReason"
+       SELECT o.id, o."workflowStage", s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason"
        FROM "orders" o
        JOIN "stores" s ON s.id = o."storeId"
        WHERE o.id = $1
@@ -338,7 +350,16 @@ export async function deleteOrderAtomicSqlInRepo(
        WHERE o.id = t.id
          AND t."workflowStage" <> 'finalizado'
          AND ($2::boolean OR t."userId" = $3 OR t."userId" = $5)
-         AND ($2::boolean OR NOT (t."isDisabled" = true AND LOWER(COALESCE(t."disabledReason", '')) <> $4))
+         AND (
+           $2::boolean
+           OR NOT (
+             t."isDisabled" = true
+             AND (
+               t."suspensionReason" IN ('admin_suspension', 'admin_deleted')
+               OR (t."suspensionReason" IS NULL AND LOWER(COALESCE(t."disabledReason", '')) <> $4)
+             )
+           )
+         )
        RETURNING o.id
      )
      SELECT
@@ -347,6 +368,7 @@ export async function deleteOrderAtomicSqlInRepo(
        (SELECT "userId" FROM target LIMIT 1) AS "userId",
        (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
        (SELECT "disabledReason" FROM target LIMIT 1) AS "disabledReason",
+       (SELECT "suspensionReason" FROM target LIMIT 1) AS "suspensionReason",
        (SELECT id FROM del LIMIT 1) AS "deletedId"`,
     params.orderId,
     params.isAdmin,
@@ -363,7 +385,9 @@ export async function findOrderForDeleteFallbackInRepo(prisma: PrismaClient, ord
     select: {
       id: true,
       workflowStage: true,
-      store: { select: { userId: true, isDisabled: true, disabledReason: true } },
+      store: {
+        select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true },
+      },
     },
   });
 }
@@ -394,11 +418,23 @@ export async function findOrderForPublicTrackingInRepo(prisma: PrismaClient, ord
 export async function resolveTargetStoreForOrderInRepo(
   prisma: PrismaClient,
   params: { storeId?: unknown; storeSlug?: unknown }
-): Promise<{ id: string; userId: string; isDisabled: boolean } | null> {
+): Promise<{
+  id: string;
+  userId: string;
+  isDisabled: boolean;
+  disabledReason: string | null;
+  suspensionReason: string | null;
+} | null> {
   if (params.storeId) {
     return prisma.store.findUnique({
       where: { id: String(params.storeId) },
-      select: { id: true, userId: true, isDisabled: true },
+      select: {
+        id: true,
+        userId: true,
+        isDisabled: true,
+        disabledReason: true,
+        suspensionReason: true,
+      },
     });
   }
   if (params.storeSlug) {
@@ -411,7 +447,13 @@ export async function resolveTargetStoreForOrderInRepo(
         deletedAt: null,
         OR: [{ username: cleanSlug }, { id: cleanSlug }],
       },
-      select: { id: true, userId: true, isDisabled: true },
+      select: {
+        id: true,
+        userId: true,
+        isDisabled: true,
+        disabledReason: true,
+        suspensionReason: true,
+      },
     });
   }
   return null;
