@@ -8,6 +8,7 @@ export const REMOVED_INTEGRATION_PROVIDER_KEYS = [
   'chatgpt-mcp',
   'chatgpt',
   'shopify',
+  'mercadopago',
 ] as const;
 
 export const REMOVED_INTEGRATION_PROVIDER_SET = new Set<string>(REMOVED_INTEGRATION_PROVIDER_KEYS);
@@ -335,10 +336,25 @@ export const FULL_STORE_SUBQUERIES_SQL = `
   (
     SELECT json_build_object(
       'id', spc.id,
-      'onlinePaymentEnabled', spc."onlinePaymentEnabled",
-      'mercadoPagoConnected', spc."mercadoPagoConnected",
-      'mercadoPagoAccountLabel', spc."mercadoPagoAccountLabel",
-      'mercadoPagoConnectedAt', CASE WHEN spc."mercadoPagoConnectedAt" IS NOT NULL THEN to_char(spc."mercadoPagoConnectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+      'onlinePaymentEnabled', CASE WHEN EXISTS (
+        SELECT 1 FROM store_mercadopago_credentials mpc
+        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
+      ) THEN spc."onlinePaymentEnabled" ELSE FALSE END,
+      'mercadoPagoConnected', EXISTS (
+        SELECT 1 FROM store_mercadopago_credentials mpc
+        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
+      ),
+      'mercadoPagoAccountLabel', COALESCE((
+        SELECT mpc."accountLabel" FROM store_mercadopago_credentials mpc
+        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
+        LIMIT 1
+      ), ''),
+      'mercadoPagoConnectedAt', (
+        SELECT CASE WHEN mpc."connectedAt" IS NOT NULL THEN to_char(mpc."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END
+        FROM store_mercadopago_credentials mpc
+        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
+        LIMIT 1
+      ),
       'paymentTiming', spc."paymentTiming"::text,
       'qrAttachmentEnabled', spc."qrAttachmentEnabled",
       'qrImages', COALESCE(spc."qrImages", ARRAY[]::TEXT[]),
@@ -433,7 +449,7 @@ export const FULL_STORE_SUBQUERIES_SQL = `
     )
     FROM store_integrations si
     WHERE si."storeId" = s.id
-      AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify')
+      AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify', 'mercadopago')
   ), '[]'::json) AS integrations
 `;
 
@@ -545,6 +561,13 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
       paymentConfig: {
         include: {
           manualMethods: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
+        },
+      },
+      mercadoPagoCredential: {
+        select: {
+          status: true,
+          accountLabel: true,
+          connectedAt: true,
         },
       },
       members: { orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }] },

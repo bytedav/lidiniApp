@@ -19,3 +19,18 @@ export const shippingUpdateMinOrderToolArgsSchema = z.object({
   pickup: z.coerce.number().min(0).nullable().optional(),
   delivery: z.coerce.number().min(0).nullable().optional(),
 });
+
+// HTTP request schemas (Mercado Pago OAuth)
+
+export const mercadoPagoStatusQuerySchema = z.object({
+  storeSlug: z.string().trim().min(1).max(120),
+});
+
+export const mercadoPagoOAuthStartSchema = z.object({
+  storeSlug: z.string().trim().min(1).max(120),
+  origin: z.string().trim().max(300).optional(),
+});
+
+export const mercadoPagoDisconnectSchema = z.object({
+  storeSlug: z.string().trim().min(1).max(120),
+});

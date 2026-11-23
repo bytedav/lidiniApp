@@ -2173,10 +2173,7 @@ export async function syncStoreSettingsToSupabase(
                 {
                   id: cfgId,
                   storeId,
-                  onlinePaymentEnabled: Boolean(pc.onlinePaymentEnabled),
-                  mercadoPagoConnected: Boolean(pc.mercadoPagoConnected),
-                  mercadoPagoAccountLabel: String(pc.mercadoPagoAccountLabel || ''),
-                  mercadoPagoConnectedAt: pc.mercadoPagoConnectedAt ? String(pc.mercadoPagoConnectedAt) : null,
+                  onlinePaymentEnabled: pc.mercadoPagoConnected ? Boolean(pc.onlinePaymentEnabled) : false,
                   paymentTiming,
                   qrAttachmentEnabled: Boolean(pc.qrAttachmentEnabled),
                   qrImages,
@@ -4148,6 +4145,101 @@ export async function updateTeamModulesApi(
       return { success: false, error: json?.error || 'No se pudo actualizar Tu equipo.' };
     }
     return { success: true, teamModules: json.teamModules };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de red' };
+  }
+}
+
+export interface MercadoPagoConnectionStatus {
+  connected: boolean;
+  onlinePaymentEnabled: boolean;
+  accountLabel: string;
+  connectedAt: string | null;
+  siteId: string | null;
+  status: 'active' | 'revoked' | 'expired' | 'disconnected';
+  needsReconnect: boolean;
+  lastError: string | null;
+}
+
+export async function fetchMercadoPagoStatusApi(storeSlug: string): Promise<{
+  success: boolean;
+  status?: MercadoPagoConnectionStatus;
+  error?: string;
+}> {
+  try {
+    const resp = await fetchWithAuthRetry(
+      `/api/payments/mercadopago/status?storeSlug=${encodeURIComponent(storeSlug)}`,
+      { method: 'GET' }
+    );
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json?.success) {
+      return {
+        success: false,
+        error: json?.error || 'No se pudo consultar el estado de Mercado Pago.',
+      };
+    }
+    return { success: true, status: json.status };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de red' };
+  }
+}
+
+export async function startMercadoPagoOAuthApi(
+  storeSlug: string,
+  origin?: string
+): Promise<{
+  success: boolean;
+  authUrl?: string;
+  redirectUri?: string;
+  code?: string;
+  error?: string;
+}> {
+  try {
+    const resp = await fetchWithAuthRetry('/api/payments/mercadopago/oauth/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        storeSlug,
+        origin: origin || (typeof window !== 'undefined' ? window.location.origin : undefined),
+      }),
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json?.success || !json?.authUrl) {
+      return {
+        success: false,
+        code: json?.code,
+        error: json?.error || 'No se pudo iniciar la conexión con Mercado Pago.',
+      };
+    }
+    return {
+      success: true,
+      authUrl: String(json.authUrl),
+      redirectUri: json.redirectUri ? String(json.redirectUri) : undefined,
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de red' };
+  }
+}
+
+export async function disconnectMercadoPagoApi(storeSlug: string): Promise<{
+  success: boolean;
+  status?: MercadoPagoConnectionStatus;
+  error?: string;
+}> {
+  try {
+    const resp = await fetchWithAuthRetry('/api/payments/mercadopago/disconnect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeSlug }),
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json?.success) {
+      return {
+        success: false,
+        error: json?.error || 'No se pudo desconectar Mercado Pago.',
+      };
+    }
+    return { success: true, status: json.status };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error de red' };
   }

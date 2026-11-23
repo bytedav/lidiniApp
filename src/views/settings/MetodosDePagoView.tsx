@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { notifyAction } from '../../components/ActionToast';
 import {
@@ -13,6 +13,11 @@ import {
 } from '../../components/Icons';
 import { uploadImageToR2, deleteImageFromR2 } from '../../services/r2Service';
 import {
+  disconnectMercadoPagoApi,
+  fetchMercadoPagoStatusApi,
+  startMercadoPagoOAuthApi,
+} from '../../services/storeService';
+import {
   ConfiguracionSubTab,
   ManualPaymentCategory,
   ManualPaymentMethod,
@@ -21,6 +26,13 @@ import {
   StoreSettings,
 } from '../../types';
 import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
+
+export interface MercadoPagoStatusSyncPatch {
+  mercadoPagoConnected: boolean;
+  mercadoPagoAccountLabel: string;
+  mercadoPagoConnectedAt: string | null;
+  onlinePaymentEnabled?: boolean;
+}
 
 interface MetodosDePagoViewProps {
   config: PaymentPageConfig;
@@ -32,6 +44,7 @@ interface MetodosDePagoViewProps {
   settings: StoreSettings;
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
   markDirty: () => void;
+  onMercadoPagoStatusSync?: (patch: MercadoPagoStatusSyncPatch) => void;
 }
 
 const PAYMENT_CATEGORIES: ManualPaymentCategory[] = [
@@ -78,15 +91,21 @@ const GreenSwitch: React.FC<{
   checked: boolean;
   onChange: (next: boolean) => void;
   ariaLabel: string;
-}> = ({ checked, onChange, ariaLabel }) => (
+  disabled?: boolean;
+}> = ({ checked, onChange, ariaLabel, disabled = false }) => (
   <button
     type="button"
     role="switch"
     aria-checked={checked}
     aria-label={ariaLabel}
+    aria-disabled={disabled}
     onClick={() => onChange(!checked)}
-    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-      checked ? 'bg-[#164e43]' : 'bg-slate-200 hover:bg-slate-300/80'
+    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+      disabled
+        ? 'bg-slate-200 opacity-60 cursor-not-allowed'
+        : checked
+          ? 'bg-[#164e43] cursor-pointer'
+          : 'bg-slate-200 hover:bg-slate-300/80 cursor-pointer'
     }`}
   >
     <span
@@ -199,9 +218,26 @@ const CategoryDropdown: React.FC<CategoryDropdownProps> = ({ value, onChange }) 
   );
 };
 
+function isAllowedOAuthOrigin(origin: string): boolean {
+  if (!origin) return false;
+  if (typeof window !== 'undefined' && origin === window.location.origin) return true;
+  try {
+    const u = new URL(origin);
+    const host = u.hostname.toLowerCase();
+    return (
+      host.endsWith('.run.app') ||
+      host === 'lidini.com' ||
+      host.endsWith('.lidini.com') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   config,
-  setConfig,
   lastPublishedAt,
   saveStatus,
   hasPendingChanges,
@@ -209,11 +245,16 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   settings,
   onNavigateSubTab,
   markDirty,
+  setConfig,
+  onMercadoPagoStatusSync,
 }) => {
   const [mpDetailsOpen, setMpDetailsOpen] = useState(false);
   const [mpConnecting, setMpConnecting] = useState(false);
-  const [mpModalOpen, setMpModalOpen] = useState(false);
-  const [mpAccountInput, setMpAccountInput] = useState(config.mercadoPagoAccountLabel || '');
+  const [mpDisconnecting, setMpDisconnecting] = useState(false);
+  const [mpManageModalOpen, setMpManageModalOpen] = useState(false);
+  const [mpError, setMpError] = useState<string | null>(null);
+  const [mpNeedsReconnectBanner, setMpNeedsReconnectBanner] = useState<string | null>(null);
+  const [blockedPopupAuthUrl, setBlockedPopupAuthUrl] = useState<string | null>(null);
   const [timingModalOpen, setTimingModalOpen] = useState(false);
 
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
@@ -221,6 +262,135 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [isUploadingQr, setIsUploadingQr] = useState(false);
   const qrInputRef = useRef<HTMLInputElement>(null);
+
+  const popupRef = useRef<Window | null>(null);
+  const popupPollTimerRef = useRef<number | null>(null);
+  const fallbackPollTimerRef = useRef<number | null>(null);
+  const mpAttemptActiveRef = useRef(false);
+
+  const applyServerMpSync = (patch: MercadoPagoStatusSyncPatch) => {
+    if (onMercadoPagoStatusSync) {
+      onMercadoPagoStatusSync(patch);
+      return;
+    }
+    setConfig((prev) => ({
+      ...prev,
+      mercadoPagoConnected: patch.mercadoPagoConnected,
+      mercadoPagoAccountLabel: patch.mercadoPagoAccountLabel,
+      mercadoPagoConnectedAt: patch.mercadoPagoConnectedAt,
+      onlinePaymentEnabled:
+        patch.onlinePaymentEnabled !== undefined
+          ? patch.onlinePaymentEnabled
+          : patch.mercadoPagoConnected
+            ? prev.onlinePaymentEnabled
+            : false,
+    }));
+  };
+
+  const cleanupOAuthWatchers = () => {
+    mpAttemptActiveRef.current = false;
+    if (popupPollTimerRef.current !== null) {
+      window.clearInterval(popupPollTimerRef.current);
+      popupPollTimerRef.current = null;
+    }
+    if (fallbackPollTimerRef.current !== null) {
+      window.clearInterval(fallbackPollTimerRef.current);
+      fallbackPollTimerRef.current = null;
+    }
+    if (popupRef.current && !popupRef.current.closed) {
+      try {
+        popupRef.current.close();
+      } catch {
+        // ignore cross-origin close errors
+      }
+    }
+    popupRef.current = null;
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!settings.username) return;
+    void fetchMercadoPagoStatusApi(settings.username).then((res) => {
+      if (cancelled || !res.success || !res.status) return;
+      const st = res.status;
+      if (st.needsReconnect && !st.connected) {
+        setMpNeedsReconnectBanner(
+          st.lastError ||
+            'La sesión con Mercado Pago venció o fue revocada. Vuelve a conectar tu cuenta.'
+        );
+      } else {
+        setMpNeedsReconnectBanner(null);
+      }
+      if (
+        st.connected !== Boolean(config.mercadoPagoConnected) ||
+        st.accountLabel !== String(config.mercadoPagoAccountLabel || '') ||
+        st.onlinePaymentEnabled !== Boolean(config.onlinePaymentEnabled)
+      ) {
+        applyServerMpSync({
+          mercadoPagoConnected: st.connected,
+          mercadoPagoAccountLabel: st.accountLabel,
+          mercadoPagoConnectedAt: st.connectedAt,
+          onlinePaymentEnabled: st.onlinePaymentEnabled,
+        });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.username]);
+
+  useEffect(() => {
+    const handleOAuthMessage = async (event: MessageEvent) => {
+      if (!isAllowedOAuthOrigin(event.origin)) return;
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type !== 'MP_OAUTH_SUCCESS' && data.type !== 'MP_OAUTH_ERROR') return;
+
+      cleanupOAuthWatchers();
+      setBlockedPopupAuthUrl(null);
+      setMpConnecting(false);
+
+      if (data.type === 'MP_OAUTH_ERROR') {
+        const errMsg = String(
+          data.message || 'No se pudo completar la conexión con Mercado Pago.'
+        );
+        setMpError(errMsg);
+        notifyAction(errMsg, 'error');
+        return;
+      }
+
+      setMpError(null);
+      setMpNeedsReconnectBanner(null);
+
+      const statusRes = settings.username
+        ? await fetchMercadoPagoStatusApi(settings.username)
+        : { success: false };
+
+      if (statusRes.success && statusRes.status?.connected) {
+        applyServerMpSync({
+          mercadoPagoConnected: true,
+          mercadoPagoAccountLabel: statusRes.status.accountLabel,
+          mercadoPagoConnectedAt: statusRes.status.connectedAt,
+          onlinePaymentEnabled: statusRes.status.onlinePaymentEnabled,
+        });
+      } else {
+        applyServerMpSync({
+          mercadoPagoConnected: true,
+          mercadoPagoAccountLabel: String(data.accountLabel || 'Mercado Pago'),
+          mercadoPagoConnectedAt: String(data.connectedAt || new Date().toISOString()),
+          onlinePaymentEnabled: true,
+        });
+      }
+
+      notifyAction('Mercado Pago conectado correctamente', 'success');
+    };
+
+    window.addEventListener('message', handleOAuthMessage);
+    return () => {
+      window.removeEventListener('message', handleOAuthMessage);
+      cleanupOAuthWatchers();
+    };
+  }, [settings.username]);
 
   const updateConfig = (updater: (prev: PaymentPageConfig) => PaymentPageConfig) => {
     setConfig((prev) => updater(prev));
@@ -235,39 +405,135 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
     setExpandedIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
   };
 
-  const handleStartMpConnect = () => {
+  const startStatusFallbackPolling = (maxTicks = 40) => {
+    if (fallbackPollTimerRef.current !== null) {
+      window.clearInterval(fallbackPollTimerRef.current);
+    }
+    let ticks = 0;
+    fallbackPollTimerRef.current = window.setInterval(async () => {
+      ticks += 1;
+      if (ticks > maxTicks || !settings.username) {
+        cleanupOAuthWatchers();
+        setMpConnecting(false);
+        return;
+      }
+      const res = await fetchMercadoPagoStatusApi(settings.username);
+      if (res.success && res.status?.connected) {
+        cleanupOAuthWatchers();
+        setBlockedPopupAuthUrl(null);
+        setMpConnecting(false);
+        setMpError(null);
+        setMpNeedsReconnectBanner(null);
+        applyServerMpSync({
+          mercadoPagoConnected: true,
+          mercadoPagoAccountLabel: res.status.accountLabel,
+          mercadoPagoConnectedAt: res.status.connectedAt,
+          onlinePaymentEnabled: res.status.onlinePaymentEnabled,
+        });
+        notifyAction('Mercado Pago conectado correctamente', 'success');
+      }
+    }, 1500);
+  };
+
+  const handleStartMpConnect = async () => {
+    if (mpConnecting || !settings.username) return;
+    setMpError(null);
+    setBlockedPopupAuthUrl(null);
     setMpConnecting(true);
-    window.setTimeout(() => {
+
+    const startRes = await startMercadoPagoOAuthApi(settings.username, window.location.origin);
+    if (!startRes.success || !startRes.authUrl) {
       setMpConnecting(false);
-      setMpAccountInput(config.mercadoPagoAccountLabel || settings.email || settings.businessName || '');
-      setMpModalOpen(true);
-    }, 650);
+      const errMsg = startRes.error || 'No se pudo iniciar la autorización con Mercado Pago.';
+      setMpError(errMsg);
+      notifyAction(errMsg, 'error');
+      return;
+    }
+
+    const width = 620;
+    const height = 720;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+    const features = `popup=yes,width=${width},height=${height},left=${left},top=${top},noopener=no,resizable=yes,scrollbars=yes`;
+
+    let popup: Window | null = null;
+    try {
+      popup = window.open(startRes.authUrl, 'lidini_mp_oauth', features);
+    } catch {
+      popup = null;
+    }
+
+    if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+      setMpConnecting(false);
+      setBlockedPopupAuthUrl(startRes.authUrl);
+      notifyAction('Tu navegador bloqueó la ventana emergente. Usa el botón para abrir Mercado Pago.', 'info');
+      return;
+    }
+
+    popupRef.current = popup;
+    mpAttemptActiveRef.current = true;
+    try {
+      popup.focus();
+    } catch {
+      // ignore focus restriction
+    }
+
+    if (popupPollTimerRef.current !== null) {
+      window.clearInterval(popupPollTimerRef.current);
+    }
+
+    popupPollTimerRef.current = window.setInterval(async () => {
+      const currentPopup = popupRef.current;
+      if (!currentPopup || !currentPopup.closed) return;
+
+      if (popupPollTimerRef.current !== null) {
+        window.clearInterval(popupPollTimerRef.current);
+        popupPollTimerRef.current = null;
+      }
+
+      if (!mpAttemptActiveRef.current) return;
+      mpAttemptActiveRef.current = false;
+      popupRef.current = null;
+
+      window.setTimeout(async () => {
+        const res = await fetchMercadoPagoStatusApi(settings.username);
+        setMpConnecting(false);
+        if (res.success && res.status?.connected) {
+          setMpError(null);
+          setMpNeedsReconnectBanner(null);
+          applyServerMpSync({
+            mercadoPagoConnected: true,
+            mercadoPagoAccountLabel: res.status.accountLabel,
+            mercadoPagoConnectedAt: res.status.connectedAt,
+            onlinePaymentEnabled: res.status.onlinePaymentEnabled,
+          });
+          notifyAction('Mercado Pago conectado correctamente', 'success');
+        }
+      }, 400);
+    }, 500);
   };
 
-  const handleConfirmMpConnect = (e: React.FormEvent) => {
-    e.preventDefault();
-    const label = mpAccountInput.trim() || settings.businessName || 'Cuenta Mercado Pago';
-    updateConfig((prev) => ({
-      ...prev,
-      mercadoPagoConnected: true,
-      mercadoPagoAccountLabel: label,
-      mercadoPagoConnectedAt: new Date().toISOString(),
-      onlinePaymentEnabled: true,
-    }));
-    setMpModalOpen(false);
-    notifyAction('Mercado Pago conectado correctamente', 'success');
-  };
-
-  const handleDisconnectMp = () => {
-    updateConfig((prev) => ({
-      ...prev,
-      mercadoPagoConnected: false,
-      mercadoPagoAccountLabel: '',
-      mercadoPagoConnectedAt: null,
-      onlinePaymentEnabled: false,
-    }));
-    setMpModalOpen(false);
-    notifyAction('Se desconectó tu cuenta de Mercado Pago', 'info');
+  const handleDisconnectMp = async () => {
+    if (mpDisconnecting || !settings.username) return;
+    setMpDisconnecting(true);
+    try {
+      const res = await disconnectMercadoPagoApi(settings.username);
+      if (!res.success) {
+        notifyAction(res.error || 'No se pudo desconectar Mercado Pago.', 'error');
+        return;
+      }
+      applyServerMpSync({
+        mercadoPagoConnected: false,
+        mercadoPagoAccountLabel: '',
+        mercadoPagoConnectedAt: null,
+        onlinePaymentEnabled: false,
+      });
+      setMpNeedsReconnectBanner(null);
+      setMpManageModalOpen(false);
+      notifyAction('Se desconectó tu cuenta de Mercado Pago', 'info');
+    } finally {
+      setMpDisconnecting(false);
+    }
   };
 
   const handleAddManualMethod = (preset?: { name: string; category: ManualPaymentCategory }) => {
@@ -370,6 +636,17 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
     (p) => !existingMethodNames.has(p.name.toLowerCase())
   );
 
+  const formattedConnectedDate = (() => {
+    if (!config.mercadoPagoConnectedAt) return null;
+    const d = new Date(config.mercadoPagoConnectedAt);
+    if (Number.isNaN(d.getTime())) return null;
+    return d.toLocaleDateString('es-PE', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  })();
+
   return (
     <div className="max-w-[920px] space-y-7 animate-fade-in">
       <SellerPageHeader
@@ -411,12 +688,81 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
             </p>
           </div>
 
-          <div className="p-4 sm:p-5">
+          <div className="p-4 sm:p-5 space-y-3">
+            {mpNeedsReconnectBanner && !config.mercadoPagoConnected && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-[12.5px] text-amber-900 flex items-start justify-between gap-2">
+                <span>{mpNeedsReconnectBanner}</span>
+                <button
+                  type="button"
+                  onClick={() => setMpNeedsReconnectBanner(null)}
+                  className="text-amber-700 hover:text-amber-900 p-0.5 cursor-pointer"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {mpError && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-[12.5px] text-rose-800 flex items-start justify-between gap-2">
+                <span>{mpError}</span>
+                <button
+                  type="button"
+                  onClick={() => setMpError(null)}
+                  className="text-rose-700 hover:text-rose-900 p-0.5 cursor-pointer"
+                >
+                  <IoCloseOutline className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {blockedPopupAuthUrl && (
+              <div className="rounded-xl border border-sky-200 bg-sky-50/80 p-3.5 text-[12.5px] text-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-slate-900">Ventana emergente bloqueada</p>
+                  <p className="text-slate-600 mt-0.5">
+                    Haz clic en el botón para autorizar tu cuenta de Mercado Pago en una pestaña nueva.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={blockedPopupAuthUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      setMpConnecting(true);
+                      startStatusFallbackPolling(40);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#009EE3] hover:bg-[#0089c7] text-white text-[12.5px] font-semibold transition-colors"
+                  >
+                    <IoLinkOutline className="w-4 h-4" />
+                    <span>Abrir Mercado Pago</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setBlockedPopupAuthUrl(null)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <IoCloseOutline className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
               {mpConnecting ? (
-                <div className="min-h-[82px] px-4 py-6 flex items-center justify-center gap-2.5 text-[13.5px] font-medium text-slate-700">
+                <div className="min-h-[82px] px-4 py-6 flex flex-col sm:flex-row items-center justify-center gap-2.5 text-[13.5px] font-medium text-slate-700">
                   <span className="w-4 h-4 border-2 border-slate-200 border-t-slate-600 rounded-full animate-spin" />
-                  <span>Procesando conexión...</span>
+                  <span>Esperando autorización en Mercado Pago...</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      cleanupOAuthWatchers();
+                      setMpConnecting(false);
+                    }}
+                    className="text-[12px] text-slate-500 underline hover:text-slate-800 cursor-pointer sm:ml-2"
+                  >
+                    Cancelar
+                  </button>
                 </div>
               ) : (
                 <>
@@ -438,7 +784,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                         <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
                           {config.mercadoPagoConnected
                             ? `Cuenta vinculada: ${config.mercadoPagoAccountLabel || 'Mercado Pago'}. Los links de pago se generan automáticamente.`
-                            : 'Tu vendedor genera links de pago para tarjeta automáticamente.'}
+                            : 'Conecta tu cuenta de Mercado Pago Perú con un clic para generar links de pago.'}
                         </p>
                       </div>
                     </div>
@@ -446,10 +792,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                     {config.mercadoPagoConnected ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setMpAccountInput(config.mercadoPagoAccountLabel || '');
-                          setMpModalOpen(true);
-                        }}
+                        onClick={() => setMpManageModalOpen(true)}
                         className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-700 transition-colors cursor-pointer shrink-0"
                       >
                         <span>Administrar</span>
@@ -457,8 +800,9 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                     ) : (
                       <button
                         type="button"
-                        onClick={handleStartMpConnect}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
+                        disabled={mpConnecting}
+                        onClick={() => void handleStartMpConnect()}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white text-[13px] font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
                       >
                         <IoLinkOutline className="w-4 h-4 shrink-0" />
                         <span>Conectar</span>
@@ -482,9 +826,9 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
                     {mpDetailsOpen && (
                       <div className="px-4 pb-4 pt-1 text-[12.5px] text-slate-600 space-y-1.5 border-t border-slate-100 bg-slate-50/40">
-                        <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago.</p>
+                        <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago (en soles PEN).</p>
                         <p>• Confirmación automática del estado del pago sin necesidad de revisar capturas manualmente.</p>
-                        <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago según sus comisiones vigentes.</p>
+                        <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago Perú según sus comisiones vigentes.</p>
                       </div>
                     )}
                   </div>
@@ -497,8 +841,16 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
         {/* Toggle Pago en línea */}
         <div className="rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 flex items-center gap-3.5">
           <GreenSwitch
-            checked={config.onlinePaymentEnabled}
+            checked={Boolean(config.mercadoPagoConnected && config.onlinePaymentEnabled)}
+            disabled={!config.mercadoPagoConnected}
             onChange={(next) => {
+              if (!config.mercadoPagoConnected) {
+                notifyAction(
+                  'Primero conecta tu cuenta de Mercado Pago para activar los pagos en línea.',
+                  'info'
+                );
+                return;
+              }
               updateConfig((prev) => ({ ...prev, onlinePaymentEnabled: next }));
             }}
             ariaLabel="Activar Pago en línea"
@@ -511,10 +863,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                   Conectado con {config.mercadoPagoAccountLabel || 'Mercado Pago'} ·{' '}
                   <button
                     type="button"
-                    onClick={() => {
-                      setMpAccountInput(config.mercadoPagoAccountLabel || '');
-                      setMpModalOpen(true);
-                    }}
+                    onClick={() => setMpManageModalOpen(true)}
                     className="underline decoration-[#164e43]/60 text-[#164e43] hover:text-[#123e35] font-medium cursor-pointer"
                   >
                     Configurar cuenta
@@ -525,7 +874,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                   Cuenta sin conexión ·{' '}
                   <button
                     type="button"
-                    onClick={handleStartMpConnect}
+                    onClick={() => void handleStartMpConnect()}
                     className="underline decoration-[#164e43]/60 text-[#164e43] hover:text-[#123e35] font-medium cursor-pointer"
                   >
                     Conectar cuenta
@@ -951,15 +1300,16 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
       )}
 
       {/* ======================================================
-          MODAL: CONECTAR MERCADO PAGO
+          MODAL: ADMINISTRAR CUENTA MERCADO PAGO (SOLO LECTURA + DESCONECTAR)
           ====================================================== */}
-      {mpModalOpen && (
+      {mpManageModalOpen && config.mercadoPagoConnected && (
         <div
           className="fixed inset-0 z-[160] bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setMpModalOpen(false)}
+          onClick={() => {
+            if (!mpDisconnecting) setMpManageModalOpen(false);
+          }}
         >
-          <form
-            onSubmit={handleConfirmMpConnect}
+          <div
             className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
@@ -968,66 +1318,65 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                 <MercadoPagoLogo className="w-9 h-9 shrink-0" />
                 <div>
                   <h3 className="text-[17px] font-bold text-slate-900">
-                    {config.mercadoPagoConnected ? 'Cuenta de Mercado Pago' : 'Conectar Mercado Pago'}
+                    Cuenta de Mercado Pago
                   </h3>
                   <p className="text-[12.5px] text-slate-500 mt-0.5">
-                    Genera links de pago con tarjeta automáticamente.
+                    Conexión verificada mediante OAuth de Mercado Pago Perú.
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => setMpModalOpen(false)}
+                disabled={mpDisconnecting}
+                onClick={() => setMpManageModalOpen(false)}
                 className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <IoCloseOutline className="w-5 h-5" />
               </button>
             </div>
 
-            <div>
-              <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                Correo o alias de tu cuenta Mercado Pago
-              </label>
-              <input
-                type="text"
-                value={mpAccountInput}
-                data-dirty-ignore
-                onChange={(e) => setMpAccountInput(e.target.value)}
-                placeholder="Ej: pagos@mitienda.com"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"
-              />
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2 text-[13px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500">Cuenta vinculada</span>
+                <span className="font-semibold text-slate-900 truncate">
+                  {config.mercadoPagoAccountLabel || 'Mercado Pago'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500">País / Moneda</span>
+                <span className="font-medium text-slate-800">Perú (PEN)</span>
+              </div>
+              {formattedConnectedDate && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">Conectada el</span>
+                  <span className="font-medium text-slate-800">{formattedConnectedDate}</span>
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between gap-2 pt-1">
-              {config.mercadoPagoConnected ? (
-                <button
-                  type="button"
-                  onClick={handleDisconnectMp}
-                  className="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-[13px] font-semibold cursor-pointer"
-                >
-                  Desconectar
-                </button>
-              ) : (
-                <span />
-              )}
+              <button
+                type="button"
+                disabled={mpDisconnecting}
+                onClick={() => void handleDisconnectMp()}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60 text-[13px] font-semibold cursor-pointer"
+              >
+                {mpDisconnecting && (
+                  <span className="w-3.5 h-3.5 border-2 border-rose-200 border-t-rose-600 rounded-full animate-spin" />
+                )}
+                <span>{mpDisconnecting ? 'Desconectando...' : 'Desconectar'}</span>
+              </button>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMpModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold cursor-pointer"
-                >
-                  {config.mercadoPagoConnected ? 'Guardar cuenta' : 'Confirmar conexión'}
-                </button>
-              </div>
+              <button
+                type="button"
+                disabled={mpDisconnecting}
+                onClick={() => setMpManageModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold cursor-pointer"
+              >
+                Cerrar
+              </button>
             </div>
-          </form>
+          </div>
         </div>
       )}
     </div>

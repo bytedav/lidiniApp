@@ -48,6 +48,10 @@ import {
   invalidateStoreLookupCache,
   registerStoreCacheInvalidator,
 } from './server/modules/store_settings';
+import {
+  createShippingPaymentsRouter,
+  validateMpEncryptionConfig,
+} from './server/modules/shipping_payments';
 import { registerAllPlatformModules } from './server/modules';
 import { createAgentRouter } from './server/agent';
 import { publishStoreEvent } from './server/chatbot/chatbotRealtime';
@@ -453,6 +457,16 @@ app.use(
     isStoreOwnerOrAdmin,
   })
 );
+app.use(
+  createShippingPaymentsRouter({
+    prisma,
+    getVerifiedAuth,
+    getCachedStoreSummary,
+    isStoreOwnerOrAdmin,
+    isStoreAdminSuspended,
+    invalidateStoreLookupCache,
+  })
+);
 
 app.all('/api/{*splat}', (_req, res) => {
   res.status(404).json({ success: false, error: 'Ruta API no encontrada' });
@@ -467,6 +481,11 @@ async function startServer() {
     validatePrivateMediaSecretConfig();
   } catch (err: any) {
     console.warn('[AI Studio] Private media secret validation warning:', err?.message || err);
+  }
+  try {
+    validateMpEncryptionConfig();
+  } catch (err: any) {
+    console.error('[MercadoPago CRITICAL]', err?.message || err);
   }
   void getCachedJwks().catch(() => {});
   void migrateLegacyPublicPrivateAssets(prisma)

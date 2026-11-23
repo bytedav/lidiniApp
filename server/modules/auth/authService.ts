@@ -285,7 +285,9 @@ export function createApiAuthContextMiddleware(): express.RequestHandler {
       p === '/rubros' ||
       p.startsWith('/store/') ||
       p.startsWith('/orders/track') ||
-      p.startsWith('/chatbot/webhook')
+      p.startsWith('/chatbot/webhook') ||
+      p === '/payments/mercadopago/oauth/callback' ||
+      p === '/payments/mercadopago/oauth/callback/'
     ) {
       return next();
     }

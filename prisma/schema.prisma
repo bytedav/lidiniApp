@@ -96,6 +96,8 @@ model Store {
   customers                  StoreCustomer[]
   products                   Product[]
   paymentConfig              StorePaymentConfig?
+  mercadoPagoCredential      StoreMercadoPagoCredential?
+  mercadoPagoOAuthStates     MercadoPagoOAuthState[]
   manualPaymentMethods       StoreManualPaymentMethod[]
   shippingZones              ShippingZone[]
   visits                     StoreVisit[]
@@ -1295,6 +1297,57 @@ model StoreManualPaymentMethod {
   @@index([storeId, sortOrder])
   @@index([paymentConfigId, sortOrder])
   @@map("store_manual_payment_methods")
+}
+
+enum MercadoPagoCredentialStatus {
+  active
+  revoked
+  expired
+}
+
+/// TENANT (acceso exclusivo backend; RLS sin acceso para anon/authenticated): Credenciales OAuth cifradas de Mercado Pago por tienda.
+model StoreMercadoPagoCredential {
+  id              String                      @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId         String                      @unique
+  mpUserId        String
+  mpPublicKey     String?
+  siteId          String                      @default("MPE")
+  accountEmail    String?
+  accountLabel    String                      @default("")
+  scope           String?
+  tokenType       String?
+  accessTokenEnc  String
+  refreshTokenEnc String?
+  keyVersion      Int                         @default(1)
+  expiresAt       DateTime?                   @db.Timestamptz(6)
+  lastRefreshedAt DateTime?                   @db.Timestamptz(6)
+  status          MercadoPagoCredentialStatus @default(active)
+  lastError       String?
+  connectedAt     DateTime                    @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime                    @default(now()) @updatedAt @db.Timestamptz(6)
+  store           Store                       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([status, expiresAt])
+  @@index([mpUserId])
+  @@map("store_mercadopago_credentials")
+}
+
+/// TENANT (acceso exclusivo backend; RLS sin acceso para anon/authenticated): Estados criptográficos de un solo uso para OAuth de Mercado Pago.
+model MercadoPagoOAuthState {
+  id                String    @id @default(dbgenerated("(gen_random_uuid())::text"))
+  stateHash         String    @unique
+  storeId           String
+  initiatedByUserId String
+  redirectUri       String
+  returnOrigin      String?
+  expiresAt         DateTime  @db.Timestamptz(6)
+  usedAt            DateTime? @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+  store             Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+  @@index([expiresAt])
+  @@map("mercadopago_oauth_states")
 }
 
 /// TENANT: Configuración del Agente IA del Chatbot (borrador, snapshot publicado y preferencias de Flujos/Copiloto).

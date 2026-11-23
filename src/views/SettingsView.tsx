@@ -13,7 +13,7 @@ import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
 import { TuNegocioView } from './settings/TuNegocioView';
 import { EnviosYPlazosView } from './settings/EnviosYPlazosView';
-import { MetodosDePagoView } from './settings/MetodosDePagoView';
+import { MetodosDePagoView, MercadoPagoStatusSyncPatch } from './settings/MetodosDePagoView';
 import {
   AgentePersonalidadView,
   AgenteMensajesView,
@@ -45,6 +45,7 @@ interface SettingsViewProps {
   onToggleSellerActive?: (next: boolean) => void;
   onLogout?: () => Promise<void> | void;
   onOpenWhatsAppChannel?: () => void;
+  onMercadoPagoStatusSync?: (patch: MercadoPagoStatusSyncPatch) => void;
 }
 
 interface SettingsViewInnerProps extends SettingsViewProps {
@@ -100,6 +101,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onToggleSellerActive,
   onLogout,
   onOpenWhatsAppChannel,
+  onMercadoPagoStatusSync,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(
     normalizeSettingsSubTab(defaultSubTab)
@@ -213,12 +215,79 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     noteUserEdit();
   };
 
+  const handleMercadoPagoStatusSync = (patch: MercadoPagoStatusSyncPatch) => {
+    setPaymentConfig((prev) => {
+      const nextOnline =
+        patch.onlinePaymentEnabled !== undefined
+          ? patch.onlinePaymentEnabled
+          : patch.mercadoPagoConnected
+            ? prev.onlinePaymentEnabled
+            : false;
+      const next: PaymentPageConfig = {
+        ...prev,
+        mercadoPagoConnected: patch.mercadoPagoConnected,
+        mercadoPagoAccountLabel: patch.mercadoPagoAccountLabel,
+        mercadoPagoConnectedAt: patch.mercadoPagoConnectedAt,
+        onlinePaymentEnabled: nextOnline,
+      };
+      try {
+        const prevSaved = JSON.parse(savedRelationalSnapshotRef.current.paymentConfig || '{}');
+        savedRelationalSnapshotRef.current.paymentConfig = JSON.stringify({
+          ...prevSaved,
+          mercadoPagoConnected: next.mercadoPagoConnected,
+          mercadoPagoAccountLabel: next.mercadoPagoAccountLabel,
+          mercadoPagoConnectedAt: next.mercadoPagoConnectedAt,
+          onlinePaymentEnabled: next.onlinePaymentEnabled,
+        });
+      } catch {
+        savedRelationalSnapshotRef.current.paymentConfig = JSON.stringify(next);
+      }
+      return next;
+    });
+    onMercadoPagoStatusSync?.(patch);
+  };
+
   // Sincronizar estados locales cuando settings se cargan desde Supabase/BD
   useEffect(() => {
     const storeIdentity = settings.id || settings.username || '';
     const isSameStore = storeIdentity === lastStoreIdentityRef.current;
     lastStoreIdentityRef.current = storeIdentity;
     if (isSameStore && (dirtyRef.current || savingRef.current !== null)) {
+      if (settings.paymentConfig) {
+        const srvConnected = Boolean(settings.paymentConfig.mercadoPagoConnected);
+        const srvLabel = String(settings.paymentConfig.mercadoPagoAccountLabel || '');
+        const srvConnectedAt = settings.paymentConfig.mercadoPagoConnectedAt || null;
+        setPaymentConfig((prev) => {
+          if (
+            prev.mercadoPagoConnected === srvConnected &&
+            prev.mercadoPagoAccountLabel === srvLabel &&
+            (prev.mercadoPagoConnectedAt || null) === srvConnectedAt &&
+            (srvConnected || !prev.onlinePaymentEnabled)
+          ) {
+            return prev;
+          }
+          const nextOnline = srvConnected ? prev.onlinePaymentEnabled : false;
+          try {
+            const prevSaved = JSON.parse(savedRelationalSnapshotRef.current.paymentConfig || '{}');
+            savedRelationalSnapshotRef.current.paymentConfig = JSON.stringify({
+              ...prevSaved,
+              mercadoPagoConnected: srvConnected,
+              mercadoPagoAccountLabel: srvLabel,
+              mercadoPagoConnectedAt: srvConnectedAt,
+              onlinePaymentEnabled: nextOnline,
+            });
+          } catch {
+            // ignore
+          }
+          return {
+            ...prev,
+            mercadoPagoConnected: srvConnected,
+            mercadoPagoAccountLabel: srvLabel,
+            mercadoPagoConnectedAt: srvConnectedAt,
+            onlinePaymentEnabled: nextOnline,
+          };
+        });
+      }
       return;
     }
     // Justo después de guardar, una recarga del servidor puede traer datos todavía incompletos
@@ -1041,6 +1110,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           settings={{ ...settings, paymentConfig }}
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}
+          onMercadoPagoStatusSync={handleMercadoPagoStatusSync}
         />
       )}
 

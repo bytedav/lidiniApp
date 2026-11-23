@@ -1074,20 +1074,47 @@ export default function App() {
           return sameJson(strip(prev), strip(fresh.settings)) ? prev : { ...fresh.settings, balance: prev.balance };
         });
       } else {
-        // Incluso con el formulario sucio, sincronizar estado de suspensión/pausa del servidor
+        // Incluso con el formulario sucio, sincronizar estado de suspensión/pausa y OAuth de Mercado Pago del servidor
         setSettings((prev) => {
-          if (
-            prev.isDisabled === fresh.settings.isDisabled &&
-            (prev.disabledReason || '') === (fresh.settings.disabledReason || '') &&
-            (prev.suspensionReason || null) === (fresh.settings.suspensionReason || null)
-          ) {
+          const prevMpConnected = Boolean(prev.paymentConfig?.mercadoPagoConnected);
+          const freshMpConnected = Boolean(fresh.settings.paymentConfig?.mercadoPagoConnected);
+          const prevMpLabel = String(prev.paymentConfig?.mercadoPagoAccountLabel || '');
+          const freshMpLabel = String(fresh.settings.paymentConfig?.mercadoPagoAccountLabel || '');
+          const prevMpAt = prev.paymentConfig?.mercadoPagoConnectedAt || null;
+          const freshMpAt = fresh.settings.paymentConfig?.mercadoPagoConnectedAt || null;
+          const mpChanged =
+            prevMpConnected !== freshMpConnected ||
+            prevMpLabel !== freshMpLabel ||
+            prevMpAt !== freshMpAt ||
+            (!freshMpConnected && Boolean(prev.paymentConfig?.onlinePaymentEnabled));
+
+          const suspensionChanged =
+            prev.isDisabled !== fresh.settings.isDisabled ||
+            (prev.disabledReason || '') !== (fresh.settings.disabledReason || '') ||
+            (prev.suspensionReason || null) !== (fresh.settings.suspensionReason || null);
+
+          if (!suspensionChanged && !mpChanged) {
             return prev;
           }
+
           return {
             ...prev,
             isDisabled: fresh.settings.isDisabled,
             disabledReason: fresh.settings.disabledReason,
             suspensionReason: fresh.settings.suspensionReason ?? null,
+            ...(mpChanged && prev.paymentConfig
+              ? {
+                  paymentConfig: {
+                    ...prev.paymentConfig,
+                    mercadoPagoConnected: freshMpConnected,
+                    mercadoPagoAccountLabel: freshMpLabel,
+                    mercadoPagoConnectedAt: freshMpAt,
+                    onlinePaymentEnabled: freshMpConnected
+                      ? prev.paymentConfig.onlinePaymentEnabled
+                      : false,
+                  },
+                }
+              : {}),
           };
         });
       }
@@ -2361,6 +2388,38 @@ export default function App() {
                   onToggleSellerActive={(next) => void handleUpdateTeamModules({ sellerActive: next })}
                   onLogout={handleLogout}
                   onOpenWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
+                  onMercadoPagoStatusSync={(patch) => {
+                    setSettings((prev) => {
+                      const baseCfg = prev.paymentConfig || {
+                        onlinePaymentEnabled: false,
+                        mercadoPagoConnected: false,
+                        mercadoPagoAccountLabel: '',
+                        mercadoPagoConnectedAt: null,
+                        paymentTiming: 'al_confirmar' as const,
+                        manualMethods: [],
+                        qrAttachmentEnabled: false,
+                        qrImages: [],
+                        notifyNewReceipts: false,
+                        notifyBuyerRejection: true,
+                      };
+                      return {
+                        ...prev,
+                        paymentConfig: {
+                          ...baseCfg,
+                          mercadoPagoConnected: patch.mercadoPagoConnected,
+                          mercadoPagoAccountLabel: patch.mercadoPagoAccountLabel,
+                          mercadoPagoConnectedAt: patch.mercadoPagoConnectedAt,
+                          onlinePaymentEnabled:
+                            patch.onlinePaymentEnabled !== undefined
+                              ? patch.onlinePaymentEnabled
+                              : patch.mercadoPagoConnected
+                                ? baseCfg.onlinePaymentEnabled
+                                : false,
+                        },
+                      };
+                    });
+                    void syncCatalog();
+                  }}
                 />
               )}
               {activeTab === 'promocionar' && (

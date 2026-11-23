@@ -174,7 +174,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   ];
 
   const isConnected = (id: string) => {
-    if (id === 'mercadopago' && settings.paymentConfig?.mercadoPagoConnected) return true;
+    if (id === 'mercadopago') return Boolean(settings.paymentConfig?.mercadoPagoConnected);
     return wsBundle.integrations.connectedIds.includes(id);
   };
 

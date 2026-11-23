@@ -20,22 +20,44 @@ import {
   createShippingPaymentsRouter,
   type ShippingPaymentsRouterDeps,
 } from './shippingPaymentsRouter';
+import { validateMpEncryptionConfig } from './mercadoPagoCrypto';
+import {
+  disconnectMercadoPago,
+  getMercadoPagoConnectionStatus,
+  getStoreAccessToken,
+  handleMercadoPagoOAuthCallback,
+  MercadoPagoAuthError,
+  refreshExpiringTokens,
+  startMercadoPagoOAuth,
+  type MpAccessTokenResult,
+  type MpConnectionStatusDto,
+} from './mercadoPagoService';
 
 export {
   ALL_DB_DAYS,
   createShippingPaymentsRouter,
+  disconnectMercadoPago,
+  getMercadoPagoConnectionStatus,
   getShippingAndPaymentsSummaryForAgent,
+  getStoreAccessToken,
+  handleMercadoPagoOAuthCallback,
+  MercadoPagoAuthError,
   normalizeServerSchedules,
   paymentsToggleManualMethodToolArgsSchema,
+  refreshExpiringTokens,
   saveStoreBusinessHoursSchedule,
   saveStorePaymentConfig,
   saveStoreShippingZones,
   shippingPaymentsSummaryToolArgsSchema,
   shippingToggleZoneToolArgsSchema,
   shippingUpdateMinOrderToolArgsSchema,
+  startMercadoPagoOAuth,
   toggleManualPaymentMethodForAgent,
   toggleShippingZoneStatusForAgent,
   updateMinOrderSettingsForAgent,
+  validateMpEncryptionConfig,
+  type MpAccessTokenResult,
+  type MpConnectionStatusDto,
   type ShippingPaymentsRouterDeps,
 };
 

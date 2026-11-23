@@ -220,10 +220,7 @@ export async function upsertStorePaymentConfigInTx(
   params: {
     storeId: string;
     configData: {
-      onlinePaymentEnabled: boolean;
-      mercadoPagoConnected: boolean;
-      mercadoPagoAccountLabel: string;
-      mercadoPagoConnectedAt: Date | null;
+      requestedOnlinePaymentEnabled: boolean;
       paymentTiming: string;
       qrAttachmentEnabled: boolean;
       qrImages: string[];
@@ -249,13 +246,30 @@ export async function upsertStorePaymentConfigInTx(
   const { storeId, configData, rawManualMethods, buildMethods } = params;
 
   await prisma.$transaction(async (tx) => {
+    const cred = await tx.storeMercadoPagoCredential.findUnique({
+      where: { storeId },
+      select: {
+        status: true,
+        accountLabel: true,
+        connectedAt: true,
+        accessTokenEnc: true,
+      },
+    });
+    const hasActiveCred = Boolean(cred && cred.status === 'active' && cred.accessTokenEnc);
+    const mercadoPagoConnected = hasActiveCred;
+    const mercadoPagoAccountLabel = hasActiveCred ? cred!.accountLabel : '';
+    const mercadoPagoConnectedAt = hasActiveCred ? cred!.connectedAt : null;
+    const onlinePaymentEnabled = hasActiveCred ? configData.requestedOnlinePaymentEnabled : false;
+
+    await tx.$executeRawUnsafe(`SELECT set_config('app.allow_mp_payment_sync', 'true', true)`);
+
     const upsertedCfg = await tx.storePaymentConfig.upsert({
       where: { storeId },
       update: {
-        onlinePaymentEnabled: configData.onlinePaymentEnabled,
-        mercadoPagoConnected: configData.mercadoPagoConnected,
-        mercadoPagoAccountLabel: configData.mercadoPagoAccountLabel,
-        mercadoPagoConnectedAt: configData.mercadoPagoConnectedAt,
+        onlinePaymentEnabled,
+        mercadoPagoConnected,
+        mercadoPagoAccountLabel,
+        mercadoPagoConnectedAt,
         paymentTiming: configData.paymentTiming as any,
         qrAttachmentEnabled: configData.qrAttachmentEnabled,
         qrImages: configData.qrImages,
@@ -265,10 +279,10 @@ export async function upsertStorePaymentConfigInTx(
       create: {
         id: `paycfg_${storeId}`,
         storeId,
-        onlinePaymentEnabled: configData.onlinePaymentEnabled,
-        mercadoPagoConnected: configData.mercadoPagoConnected,
-        mercadoPagoAccountLabel: configData.mercadoPagoAccountLabel,
-        mercadoPagoConnectedAt: configData.mercadoPagoConnectedAt,
+        onlinePaymentEnabled,
+        mercadoPagoConnected,
+        mercadoPagoAccountLabel,
+        mercadoPagoConnectedAt,
         paymentTiming: configData.paymentTiming as any,
         qrAttachmentEnabled: configData.qrAttachmentEnabled,
         qrImages: configData.qrImages,
@@ -336,6 +350,10 @@ export async function fetchShippingAndPaymentsSummaryRecords(
           orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         },
       },
+    }),
+    prisma.storeMercadoPagoCredential.findUnique({
+      where: { storeId },
+      select: { status: true, accessTokenEnc: true },
     }),
   ]);
 }

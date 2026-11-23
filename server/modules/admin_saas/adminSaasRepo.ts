@@ -510,6 +510,8 @@ export async function hardDeleteStoreGraphInTransaction(
       await tx.promotion.deleteMany({ where: { storeId: params.storeId } });
       await tx.shippingZone.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeManualPaymentMethod.deleteMany({ where: { storeId: params.storeId } });
+      await tx.mercadoPagoOAuthState.deleteMany({ where: { storeId: params.storeId } });
+      await tx.storeMercadoPagoCredential.deleteMany({ where: { storeId: params.storeId } });
       await tx.storePaymentConfig.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeMember.deleteMany({ where: { storeId: params.storeId } });
       await tx.storeMayaNumber.deleteMany({ where: { storeId: params.storeId } });

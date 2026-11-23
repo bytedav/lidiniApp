@@ -271,13 +271,7 @@ export async function saveStorePaymentConfig(
   await upsertStorePaymentConfigInTx(prisma, {
     storeId,
     configData: {
-      onlinePaymentEnabled: Boolean(pc.onlinePaymentEnabled),
-      mercadoPagoConnected: Boolean(pc.mercadoPagoConnected),
-      mercadoPagoAccountLabel: String(pc.mercadoPagoAccountLabel || ''),
-      mercadoPagoConnectedAt:
-        pc.mercadoPagoConnectedAt && !Number.isNaN(Date.parse(String(pc.mercadoPagoConnectedAt)))
-          ? new Date(pc.mercadoPagoConnectedAt)
-          : null,
+      requestedOnlinePaymentEnabled: Boolean(pc.onlinePaymentEnabled),
       paymentTiming,
       qrAttachmentEnabled: Boolean(pc.qrAttachmentEnabled),
       qrImages: nextQrImages,
@@ -319,10 +313,13 @@ export async function getShippingAndPaymentsSummaryForAgent(
   prisma: PrismaClient,
   storeId: string
 ) {
-  const [store, schedules, zones, paymentConfig] =
+  const [store, schedules, zones, paymentConfig, mpCredential] =
     await fetchShippingAndPaymentsSummaryRecords(prisma, storeId);
 
   if (!store) return null;
+  const hasActiveMpCred = Boolean(
+    mpCredential && mpCredential.status === 'active' && mpCredential.accessTokenEnc
+  );
 
   return {
     currency: store.currency,
@@ -360,8 +357,8 @@ export async function getShippingAndPaymentsSummaryForAgent(
       })),
     })),
     payments: {
-      onlinePaymentEnabled: Boolean(paymentConfig?.onlinePaymentEnabled),
-      mercadoPagoConnected: Boolean(paymentConfig?.mercadoPagoConnected),
+      onlinePaymentEnabled: hasActiveMpCred && Boolean(paymentConfig?.onlinePaymentEnabled),
+      mercadoPagoConnected: hasActiveMpCred,
       paymentTiming: paymentConfig?.paymentTiming || 'al_confirmar',
       qrAttachmentEnabled: Boolean(paymentConfig?.qrAttachmentEnabled),
       manualMethods: (paymentConfig?.manualMethods || []).map((m) => ({

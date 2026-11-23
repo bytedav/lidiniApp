@@ -69,7 +69,7 @@ BEGIN
     ('key-a', s_a, 'Key A', '****1111', 'hash-a'), ('key-b', s_b, 'Key B', '****2222', 'hash-b');
 
   INSERT INTO public.store_integrations (id, "storeId", "providerKey", "isConnected") VALUES
-    ('int-a', s_a, 'mercadopago', true), ('int-b', s_b, 'mercadopago', true);
+    ('int-a', s_a, 'woocommerce', true), ('int-b', s_b, 'woocommerce', true);
 
   -- Sesión autenticada de la empresa A
   PERFORM set_config('request.jwt.claims', json_build_object('sub', u_a, 'role', 'authenticated')::text, true);
@@ -129,6 +129,20 @@ BEGIN
     RAISE NOTICE '❌ A pudo cambiar campos administrativos de su tienda';
   EXCEPTION WHEN OTHERS THEN
     RAISE NOTICE '✅ A no puede cambiar campos administrativos (%)', SQLERRM;
+  END;
+
+  BEGIN
+    SELECT count(*) INTO n FROM public.store_mercadopago_credentials;
+    RAISE NOTICE '❌ authenticated pudo leer store_mercadopago_credentials (%)', n;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '✅ authenticated no puede leer store_mercadopago_credentials (%)', SQLERRM;
+  END;
+
+  BEGIN
+    SELECT count(*) INTO n FROM public.mercadopago_oauth_states;
+    RAISE NOTICE '❌ authenticated pudo leer mercadopago_oauth_states (%)', n;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '✅ authenticated no puede leer mercadopago_oauth_states (%)', SQLERRM;
   END;
 
   SELECT count(*) INTO n FROM public.plans;

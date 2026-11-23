@@ -288,6 +288,67 @@ BEGIN
     v_failed := v_failed + 1;
   END;
 
+  -- -----------------------------------------------------------------------
+  -- CASO 10: RLS y REVOKE ALL en store_mercadopago_credentials y mercadopago_oauth_states
+  -- -----------------------------------------------------------------------
+  BEGIN
+    IF EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'store_mercadopago_credentials' AND c.relrowsecurity = true
+    ) AND EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'mercadopago_oauth_states' AND c.relrowsecurity = true
+    ) AND NOT has_table_privilege('anon', 'public.store_mercadopago_credentials', 'SELECT')
+      AND NOT has_table_privilege('authenticated', 'public.store_mercadopago_credentials', 'SELECT')
+      AND NOT has_table_privilege('anon', 'public.mercadopago_oauth_states', 'SELECT')
+      AND NOT has_table_privilege('authenticated', 'public.mercadopago_oauth_states', 'SELECT') THEN
+      RAISE NOTICE '✅ PASÓ Caso 10: RLS activo y privilegios anon/authenticated revocados en tablas OAuth de Mercado Pago.';
+      v_passed := v_passed + 1;
+    ELSE
+      RAISE NOTICE '❌ FALLÓ Caso 10: Tablas OAuth de Mercado Pago accesibles por anon o authenticated.';
+      v_failed := v_failed + 1;
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '❌ FALLÓ Caso 10: Error verificando privilegios OAuth (% - %)', SQLSTATE, SQLERRM;
+    v_failed := v_failed + 1;
+  END;
+
+  -- -----------------------------------------------------------------------
+  -- CASO 11: protect_store_payment_config_mp_fields bloquea falsificación de MP / onlinePaymentEnabled
+  -- -----------------------------------------------------------------------
+  BEGIN
+    PERFORM set_config('app.allow_mp_payment_sync', 'false', true);
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_test_owner_id, 'role', 'authenticated')::text, true);
+
+    BEGIN
+      INSERT INTO public.store_payment_configs (id, "storeId", "mercadoPagoConnected", "mercadoPagoAccountLabel")
+      VALUES ('paycfg_hack_01', v_store_id, true, 'attacker@mp.com')
+      ON CONFLICT ("storeId") DO UPDATE
+        SET "mercadoPagoConnected" = true,
+            "mercadoPagoAccountLabel" = 'attacker@mp.com';
+      RAISE NOTICE '❌ FALLÓ Caso 11A: Se permitió fijar mercadoPagoConnected=true sin app.allow_mp_payment_sync.';
+      v_failed := v_failed + 1;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE '✅ PASÓ Caso 11A: Trigger bloqueó falsificación de mercadoPagoConnected (%).', SQLERRM;
+      v_passed := v_passed + 1;
+    END;
+
+    BEGIN
+      INSERT INTO public.store_payment_configs (id, "storeId", "onlinePaymentEnabled", "mercadoPagoConnected")
+      VALUES ('paycfg_hack_02', v_store_id, true, false)
+      ON CONFLICT ("storeId") DO UPDATE
+        SET "onlinePaymentEnabled" = true;
+      RAISE NOTICE '❌ FALLÓ Caso 11B: Se permitió activar onlinePaymentEnabled=true sin credencial activa.';
+      v_failed := v_failed + 1;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE '✅ PASÓ Caso 11B: Trigger bloqueó onlinePaymentEnabled=true sin credencial activa (%).', SQLERRM;
+      v_passed := v_passed + 1;
+    END;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '❌ FALLÓ Caso 11: Error inesperado (% - %)', SQLSTATE, SQLERRM;
+    v_failed := v_failed + 1;
+  END;
+
   -- Limpieza de pruebas
   DELETE FROM public.stores WHERE id = v_store_id;
 

@@ -190,7 +190,22 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
     console.warn('SQL fullStore lookup failed, using Prisma fallback:', err);
     const fallbackStore = await findFullStoreBySlugPrismaFallback(prisma, cleanSlug);
     if (!fallbackStore) return null;
-    const { adminNotes: _omitAdminNotes, ...safeFallbackStore } = fallbackStore as any;
+    const {
+      adminNotes: _omitAdminNotes,
+      mercadoPagoCredential: mpCred,
+      ...safeFallbackStore
+    } = fallbackStore as any;
+    const hasActiveMpCred = Boolean(mpCred && mpCred.status === 'active');
+    const normalizedFallbackPaymentConfig = safeFallbackStore.paymentConfig
+      ? {
+          ...safeFallbackStore.paymentConfig,
+          onlinePaymentEnabled:
+            hasActiveMpCred && Boolean(safeFallbackStore.paymentConfig.onlinePaymentEnabled),
+          mercadoPagoConnected: hasActiveMpCred,
+          mercadoPagoAccountLabel: hasActiveMpCred ? String(mpCred.accountLabel || '') : '',
+          mercadoPagoConnectedAt: hasActiveMpCred && mpCred.connectedAt ? mpCred.connectedAt : null,
+        }
+      : null;
     const visitDayCounts = new Map<string, number>();
     for (const v of fallbackStore.visits || []) {
       const dt = v.visitedAt instanceof Date ? v.visitedAt : new Date(String(v.visitedAt));
@@ -209,6 +224,7 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
       }));
     return {
       ...safeFallbackStore,
+      paymentConfig: normalizedFallbackPaymentConfig,
       visits: aggregatedVisits,
       customers: [],
       schedules: normalizeServerSchedules(fallbackStore.schedules || []),
