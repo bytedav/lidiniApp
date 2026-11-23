@@ -1066,26 +1066,28 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               />
             </div>
 
-            <div className="pt-3 border-t border-slate-100 space-y-1.5">
-              <label className="block text-[13px] font-bold text-slate-900">
-                Texto del comunicado
-              </label>
-              <input
-                type="text"
-                value={draft.sections.announcement.text}
-                onChange={(e) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    sections: {
-                      ...prev.sections,
-                      announcement: { ...prev.sections.announcement, text: e.target.value },
-                    },
-                  }))
-                }
-                placeholder="Ej: Envíos gratis desde S/ 120"
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-              />
-            </div>
+            {draft.sections.announcement.visible && (
+              <div className="pt-3 border-t border-slate-100 space-y-1.5">
+                <label className="block text-[13px] font-bold text-slate-900">
+                  Texto del comunicado
+                </label>
+                <input
+                  type="text"
+                  value={draft.sections.announcement.text}
+                  onChange={(e) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      sections: {
+                        ...prev.sections,
+                        announcement: { ...prev.sections.announcement, text: e.target.value },
+                      },
+                    }))
+                  }
+                  placeholder="Ej: Envíos gratis desde S/ 120"
+                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+                />
+              </div>
+            )}
           </div>
         </div>
       );
