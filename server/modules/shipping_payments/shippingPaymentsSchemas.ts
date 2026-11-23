@@ -20,6 +20,12 @@ export const shippingUpdateMinOrderToolArgsSchema = z.object({
   delivery: z.coerce.number().min(0).nullable().optional(),
 });
 
+export const paymentsSendOrderPaymentLinkToolArgsSchema = z.object({
+  orderIdentifier: z.string().trim().min(1).max(128),
+  customMessage: z.string().trim().max(800).optional(),
+  sendToChatbot: z.boolean().optional().default(true),
+});
+
 // HTTP request schemas (Mercado Pago OAuth)
 
 export const mercadoPagoStatusQuerySchema = z.object({

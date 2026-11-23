@@ -52,7 +52,7 @@ function buildSystemInstruction(
     `Herramientas autorizadas para esta tienda y plan: ${Array.from(allowedToolNames).join(', ')}.`,
     `Reglas críticas de operación:`,
     `1. Para consultar dudas sobre cómo usar módulos o qué incluye el plan, usa "${PLATFORM_HELP_TOOL_NAME}".`,
-    `2. Cuando invoques una herramienta que requiere confirmación (ej. cambiar precios, activar/pausar promos, cambiar estado de pedido, editar Mi Web), el sistema detendrá la ejecución y devolverá pendingConfirmation=true con un resumen (previewSummary).`,
+    `2. Cuando invoques una herramienta que requiere confirmación (ej. cambiar precios, activar/pausar promos, cambiar estado de pedido, generar y enviar un link de pago, editar Mi Web), el sistema detendrá la ejecución y devolverá pendingConfirmation=true con un resumen (previewSummary).`,
     `3. Cuando recibas pendingConfirmation=true en el toolResponse, NUNCA digas que el cambio ya se realizó: presenta exactamente el resumen del impacto y solicita confirmación explícita al dueño.`,
     `4. Responde siempre en el idioma del usuario, de forma clara, concisa y basada únicamente en los resultados reales de las herramientas.`,
   ].join('\n');

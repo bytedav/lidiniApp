@@ -208,8 +208,9 @@ export async function invokeBridgedTool(params: {
   }
 
   // En modo administración, toda herramienta mutante con requiresConfirmation=true
-  // DEBE detenerse en vista previa y generar token de confirmación explícita (salvo dryRun explícito).
-  const isExplicitDryRun = Boolean(rawArgs?.dryRun === true);
+  // DEBE detenerse en vista previa y generar token de confirmación explícita (salvo dryRun explícito en tools que lo declaran).
+  const supportsDryRun = Boolean(manifestEntry.parameters?.properties?.dryRun);
+  const isExplicitDryRun = supportsDryRun && Boolean(rawArgs?.dryRun === true);
   if (manifestEntry.requiresConfirmation && !isExplicitDryRun) {
     if (turnParams.mode !== ('administracion' as AgentExecutionMode) || !turnParams.userId) {
       return {

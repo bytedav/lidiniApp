@@ -11,6 +11,7 @@ import {
   updateMinOrderSettingsForAgent,
 } from './shippingPaymentsService';
 import {
+  paymentsSendOrderPaymentLinkToolArgsSchema,
   paymentsToggleManualMethodToolArgsSchema,
   shippingPaymentsSummaryToolArgsSchema,
   shippingToggleZoneToolArgsSchema,
@@ -29,8 +30,10 @@ import {
   MercadoPagoAuthError,
   refreshExpiringTokens,
   startMercadoPagoOAuth,
+  startMercadoPagoTokenRefreshMonitor,
   type MpAccessTokenResult,
   type MpConnectionStatusDto,
+  type RefreshExpiringTokensResult,
 } from './mercadoPagoService';
 
 import {
@@ -48,6 +51,12 @@ import {
   type SignatureVerificationResult,
 } from './mercadoPagoWebhookService';
 
+import {
+  sendOrderPaymentLinkViaChatbotForAgent,
+  type SendOrderPaymentLinkAgentParams,
+  type SendOrderPaymentLinkAgentResult,
+} from './mercadoPagoAgentToolService';
+
 export {
   ALL_DB_DAYS,
   createMercadoPagoOrderPaymentLink,
@@ -63,16 +72,19 @@ export {
   MercadoPagoAuthError,
   MercadoPagoOrderError,
   normalizeServerSchedules,
+  paymentsSendOrderPaymentLinkToolArgsSchema,
   paymentsToggleManualMethodToolArgsSchema,
   processMercadoPagoOrderWebhook,
   refreshExpiringTokens,
   saveStoreBusinessHoursSchedule,
   saveStorePaymentConfig,
   saveStoreShippingZones,
+  sendOrderPaymentLinkViaChatbotForAgent,
   shippingPaymentsSummaryToolArgsSchema,
   shippingToggleZoneToolArgsSchema,
   shippingUpdateMinOrderToolArgsSchema,
   startMercadoPagoOAuth,
+  startMercadoPagoTokenRefreshMonitor,
   toggleManualPaymentMethodForAgent,
   toggleShippingZoneStatusForAgent,
   updateMinOrderSettingsForAgent,
@@ -82,6 +94,9 @@ export {
   type MpAccessTokenResult,
   type MpConnectionStatusDto,
   type MpOrderPaymentLinkResult,
+  type RefreshExpiringTokensResult,
+  type SendOrderPaymentLinkAgentParams,
+  type SendOrderPaymentLinkAgentResult,
   type ShippingPaymentsRouterDeps,
   type SignatureVerificationResult,
 };
@@ -94,7 +109,14 @@ export const shippingPaymentsModule: PlatformModule = {
   version: '1.0.0',
   requiresPlan: null,
   defaultEnabled: true,
-  permissions: ['shipping:read', 'shipping:write', 'payments:read', 'payments:write'],
+  permissions: [
+    'shipping:read',
+    'shipping:write',
+    'payments:read',
+    'payments:write',
+    'orders:read',
+    'chatbot:write',
+  ],
   services: {
     normalizeServerSchedules,
     saveStoreBusinessHoursSchedule,
@@ -104,6 +126,7 @@ export const shippingPaymentsModule: PlatformModule = {
     toggleManualPaymentMethodForAgent,
     toggleShippingZoneStatusForAgent,
     updateMinOrderSettingsForAgent,
+    sendOrderPaymentLinkViaChatbotForAgent,
   },
   tools: [
     {
@@ -252,6 +275,52 @@ export const shippingPaymentsModule: PlatformModule = {
           data: updated,
           summary: `Montos mínimos actualizados (general: ${updated.minOrderGeneral}, pickup: ${updated.minOrderPickup ?? 'N/A'}, delivery: ${updated.minOrderDelivery ?? 'N/A'}).`,
           affectedIds: [updated.id],
+        };
+      },
+    },
+    {
+      name: 'payments_send_order_payment_link',
+      description:
+        'Genera un link de pago seguro de Mercado Pago para un pedido de la tienda y lo envía automáticamente al cliente por el chatbot de WhatsApp.',
+      parameters: {
+        type: 'object',
+        properties: {
+          orderIdentifier: {
+            type: 'string',
+            description: 'ID o número del pedido a cobrar (ej. "177501").',
+          },
+          customMessage: {
+            type: 'string',
+            description:
+              'Mensaje personalizado opcional para acompañar el link de pago enviado por WhatsApp.',
+          },
+          sendToChatbot: {
+            type: 'boolean',
+            description:
+              'Si es true (por defecto), envía el enlace al cliente por el chatbot de WhatsApp.',
+          },
+        },
+        required: ['orderIdentifier'],
+      },
+      inputSchema: paymentsSendOrderPaymentLinkToolArgsSchema,
+      requiredPermissions: ['payments:write', 'orders:read', 'chatbot:write'],
+      isMutating: true,
+      requiresConfirmation: true,
+      execute: async (ctx, args) => {
+        const res = await sendOrderPaymentLinkViaChatbotForAgent({
+          prisma: ctx.prisma,
+          storeId: ctx.storeId,
+          orderIdentifier: args.orderIdentifier,
+          customMessage: args.customMessage,
+          sendToChatbot: args.sendToChatbot,
+          actorLabel: ctx.actorLabel,
+        });
+        return {
+          success: res.success,
+          summary: res.summary,
+          ...(res.data ? { data: res.data } : {}),
+          ...(res.error ? { error: res.error } : {}),
+          ...(res.affectedIds ? { affectedIds: res.affectedIds } : {}),
         };
       },
     },

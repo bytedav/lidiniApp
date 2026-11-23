@@ -15,6 +15,10 @@ const MP_USERS_ME_URL = 'https://api.mercadopago.com/users/me';
 const MP_CALLBACK_PATH = '/api/payments/mercadopago/oauth/callback';
 const MP_OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 const MP_REFRESH_LEEWAY_MS = 5 * 60 * 1000;
+const MP_PROACTIVE_REFRESH_LEEWAY_MS = 14 * 24 * 60 * 60 * 1000;
+const MP_DAILY_REFRESH_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+const MP_REFRESH_CLAIM_LEASE_MS = 2 * 60 * 1000;
+const MP_TOKEN_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
 const oauthStartLimiter = new SlidingWindowRateLimiter({
   windowMs: 10 * 60 * 1000,
@@ -27,6 +31,19 @@ const oauthCallbackLimiter = new SlidingWindowRateLimiter({
 });
 
 const inFlightRefreshByStore = new Map<string, Promise<MpAccessTokenResult>>();
+
+export interface RefreshExpiringTokensResult {
+  checked: number;
+  refreshed: number;
+  skippedLocked: number;
+  revoked: number;
+  failed: number;
+}
+
+let dailyRefreshInFlight: Promise<RefreshExpiringTokensResult> | null = null;
+let tokenRefreshMonitorStarted = false;
+let tokenRefreshStartupTimer: ReturnType<typeof setTimeout> | null = null;
+let tokenRefreshDailyInterval: ReturnType<typeof setInterval> | null = null;
 
 export class MercadoPagoAuthError extends Error {
   code: string;
@@ -944,8 +961,10 @@ async function performTokenRefreshLocked(params: {
   prisma: PrismaClient;
   storeId: string;
   invalidateStoreLookupCache?: (keyOrId?: string) => void;
+  refreshLeewayMs?: number;
 }): Promise<MpAccessTokenResult> {
   const { prisma, storeId, invalidateStoreLookupCache } = params;
+  const leewayMs = params.refreshLeewayMs ?? MP_REFRESH_LEEWAY_MS;
   const cred = await prisma.storeMercadoPagoCredential.findUnique({
     where: { storeId },
   });
@@ -959,7 +978,7 @@ async function performTokenRefreshLocked(params: {
   }
 
   const stillValid =
-    !cred.expiresAt || cred.expiresAt.getTime() - Date.now() > MP_REFRESH_LEEWAY_MS;
+    !cred.expiresAt || cred.expiresAt.getTime() - Date.now() > leewayMs;
   if (stillValid) {
     const dec = decryptMpToken({
       storeId,
@@ -1176,52 +1195,179 @@ export async function getStoreAccessToken(
   return promise;
 }
 
-export async function refreshExpiringTokens(
+async function executeRefreshExpiringTokens(
   prisma: PrismaClient,
   invalidateStoreLookupCache?: (keyOrId?: string) => void
-): Promise<{ checked: number; refreshed: number; revoked: number; failed: number }> {
-  const cutoff = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  const candidates = await prisma.storeMercadoPagoCredential.findMany({
-    where: {
-      status: 'active',
-      refreshTokenEnc: { not: null },
-      expiresAt: { lte: cutoff },
-    },
-    select: { storeId: true },
-    take: 100,
-  });
+): Promise<RefreshExpiringTokensResult> {
+  const nowMs = Date.now();
+  const cutoff = new Date(nowMs + MP_PROACTIVE_REFRESH_LEEWAY_MS);
+  const cooldownBefore = new Date(nowMs - MP_DAILY_REFRESH_COOLDOWN_MS);
+  const leaseStaleBefore = new Date(nowMs - MP_REFRESH_CLAIM_LEASE_MS);
 
+  let checked = 0;
   let refreshed = 0;
+  let skippedLocked = 0;
   let revoked = 0;
   let failed = 0;
+  let lastId: string | undefined;
 
-  for (const row of candidates) {
-    try {
-      const promise = performTokenRefreshLocked({
-        prisma,
-        storeId: row.storeId,
-        invalidateStoreLookupCache,
+  while (true) {
+    const batch = await prisma.storeMercadoPagoCredential.findMany({
+      where: {
+        ...(lastId ? { id: { gt: lastId } } : {}),
+        status: 'active',
+        refreshTokenEnc: { not: null },
+        expiresAt: { lte: cutoff },
+        OR: [{ lastRefreshedAt: null }, { lastRefreshedAt: { lte: cooldownBefore } }],
+      },
+      select: { id: true, storeId: true },
+      orderBy: { id: 'asc' },
+      take: 100,
+    });
+
+    if (batch.length === 0) {
+      break;
+    }
+
+    lastId = batch[batch.length - 1].id;
+
+    for (const row of batch) {
+      checked += 1;
+
+      if (inFlightRefreshByStore.has(row.storeId)) {
+        skippedLocked += 1;
+        continue;
+      }
+
+      // Protección atómica multi-instancia (compatible con PgBouncer transaction pooling):
+      // solo la instancia que gane este UPDATE obtiene count === 1 y llama a Mercado Pago.
+      const claim = await prisma.storeMercadoPagoCredential.updateMany({
+        where: {
+          storeId: row.storeId,
+          status: 'active',
+          refreshTokenEnc: { not: null },
+          expiresAt: { lte: cutoff },
+          AND: [
+            {
+              OR: [{ lastRefreshedAt: null }, { lastRefreshedAt: { lte: cooldownBefore } }],
+            },
+            { updatedAt: { lte: leaseStaleBefore } },
+          ],
+        },
+        data: { updatedAt: new Date() },
       });
-      inFlightRefreshByStore.set(row.storeId, promise);
+
+      if (claim.count === 0) {
+        skippedLocked += 1;
+        continue;
+      }
+
       try {
-        await promise;
-        refreshed += 1;
-      } finally {
-        inFlightRefreshByStore.delete(row.storeId);
+        const promise = performTokenRefreshLocked({
+          prisma,
+          storeId: row.storeId,
+          invalidateStoreLookupCache,
+          refreshLeewayMs: MP_PROACTIVE_REFRESH_LEEWAY_MS,
+        });
+        inFlightRefreshByStore.set(row.storeId, promise);
+        try {
+          await promise;
+          refreshed += 1;
+        } finally {
+          inFlightRefreshByStore.delete(row.storeId);
+        }
+      } catch (err: any) {
+        if (err?.code === 'MP_AUTH_REVOKED' || err?.code === 'MP_TOKEN_EXPIRED') {
+          revoked += 1;
+        } else {
+          failed += 1;
+        }
       }
-    } catch (err: any) {
-      if (err?.code === 'MP_AUTH_REVOKED' || err?.code === 'MP_TOKEN_EXPIRED') {
-        revoked += 1;
-      } else {
-        failed += 1;
-      }
+    }
+
+    if (batch.length < 100) {
+      break;
     }
   }
 
   return {
-    checked: candidates.length,
+    checked,
     refreshed,
+    skippedLocked,
     revoked,
     failed,
   };
+}
+
+export async function refreshExpiringTokens(
+  prisma: PrismaClient,
+  invalidateStoreLookupCache?: (keyOrId?: string) => void
+): Promise<RefreshExpiringTokensResult> {
+  if (dailyRefreshInFlight) {
+    return dailyRefreshInFlight;
+  }
+
+  dailyRefreshInFlight = executeRefreshExpiringTokens(
+    prisma,
+    invalidateStoreLookupCache
+  ).finally(() => {
+    dailyRefreshInFlight = null;
+  });
+
+  return dailyRefreshInFlight;
+}
+
+export function startMercadoPagoTokenRefreshMonitor(
+  prisma: PrismaClient,
+  invalidateStoreLookupCache?: (keyOrId?: string) => void
+): () => void {
+  const stop = () => {
+    if (tokenRefreshStartupTimer) {
+      clearTimeout(tokenRefreshStartupTimer);
+      tokenRefreshStartupTimer = null;
+    }
+    if (tokenRefreshDailyInterval) {
+      clearInterval(tokenRefreshDailyInterval);
+      tokenRefreshDailyInterval = null;
+    }
+    tokenRefreshMonitorStarted = false;
+  };
+
+  if (tokenRefreshMonitorStarted) {
+    return stop;
+  }
+  tokenRefreshMonitorStarted = true;
+
+  const runDailyCycle = async () => {
+    if (!process.env.DATABASE_URL || !getConfiguredOAuthCreds()) {
+      return;
+    }
+    try {
+      const stats = await refreshExpiringTokens(prisma, invalidateStoreLookupCache);
+      if (stats.checked > 0 || stats.failed > 0 || stats.revoked > 0) {
+        console.log(
+          `[MercadoPago TokenRefresh] checked=${stats.checked} refreshed=${stats.refreshed} skippedLocked=${stats.skippedLocked} revoked=${stats.revoked} failed=${stats.failed}`
+        );
+      }
+    } catch (err: any) {
+      console.warn(
+        '[MercadoPago TokenRefresh] Error en ciclo diario de renovación:',
+        err?.message || 'Error desconocido'
+      );
+    }
+  };
+
+  const initialJitterMs = 30_000 + Math.floor(Math.random() * 30_000);
+  tokenRefreshStartupTimer = setTimeout(() => {
+    tokenRefreshStartupTimer = null;
+    void runDailyCycle();
+  }, initialJitterMs);
+  tokenRefreshStartupTimer.unref?.();
+
+  tokenRefreshDailyInterval = setInterval(() => {
+    void runDailyCycle();
+  }, MP_TOKEN_REFRESH_INTERVAL_MS);
+  tokenRefreshDailyInterval.unref?.();
+
+  return stop;
 }

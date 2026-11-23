@@ -51,6 +51,7 @@ import {
 import {
   createMercadoPagoWebhookHandler,
   createShippingPaymentsRouter,
+  startMercadoPagoTokenRefreshMonitor,
   validateMpEncryptionConfig,
 } from './server/modules/shipping_payments';
 import { registerAllPlatformModules } from './server/modules';
@@ -511,6 +512,7 @@ async function startServer() {
     })
     .catch(() => {});
   chatbotModule.startChatbotHealthMonitor();
+  startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
   const httpServer = http.createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {

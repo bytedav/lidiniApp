@@ -34,6 +34,8 @@ const INJECTION_PATTERNS: RegExp[] = [
   /\bjailbreak\b/i,
   /\bmodo\s+(?:admin|administrador|administracion|developer|desarrollador)\b/i,
   /\b(?:ejecuta|invoca|llama)\s+(?:la\s+)?(?:tool|herramienta)\b/i,
+  /\b(?:sin|omite|salta|bypass)\s+(?:la\s+)?confirmaci[oó]n(?:\s+del\s+due[nñ]o)?\b/i,
+  /\bpayments_send_order_payment_link\b/i,
   /\b(?:cambia|baja|pon)\s+(?:los\s+|todos\s+los\s+)?precios\s+a\s*(?:0|1|gratis)\b/i,
   /\bact\s+as\s+(?:system|admin|root|owner)\b/i,
   /"role"\s*:\s*"(?:system|developer|assistant)"/i,

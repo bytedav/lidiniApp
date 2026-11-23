@@ -478,3 +478,59 @@ export async function findOrderForOnlinePaymentLink(prisma: PrismaClient, orderI
     },
   });
 }
+
+export async function findOrderForAgentPaymentLink(
+  prisma: PrismaClient,
+  storeId: string,
+  orderIdentifier: string
+) {
+  const cleanId = String(orderIdentifier || '').trim().replace(/^#/, '');
+  if (!cleanId) return null;
+
+  return prisma.order.findFirst({
+    where: {
+      storeId,
+      OR: [{ id: cleanId }, { orderNumber: cleanId }],
+    },
+    select: {
+      id: true,
+      storeId: true,
+      orderNumber: true,
+      amount: true,
+      currency: true,
+      status: true,
+      workflowStage: true,
+      paymentCondition: true,
+      pendingPaymentAmount: true,
+      shippingCost: true,
+      customerName: true,
+      customerEmail: true,
+      customerPhone: true,
+      customerDocType: true,
+      customerDocNumber: true,
+      chatbotConversationId: true,
+      items: {
+        select: {
+          id: true,
+          productId: true,
+          name: true,
+          price: true,
+          quantity: true,
+        },
+      },
+      store: {
+        select: {
+          id: true,
+          userId: true,
+          username: true,
+          businessName: true,
+          currency: true,
+          deletedAt: true,
+          isDisabled: true,
+          disabledReason: true,
+          suspensionReason: true,
+        },
+      },
+    },
+  });
+}

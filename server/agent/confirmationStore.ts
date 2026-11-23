@@ -476,6 +476,60 @@ export async function buildToolImpactPreview(params: {
       };
     }
 
+    if (toolName === 'payments_send_order_payment_link') {
+      const [detailRes, spRes] = await Promise.all([
+        execRead('orders_get_detail', { orderIdentifier: args.orderIdentifier }),
+        execRead('shipping_payments_get_summary'),
+      ]);
+      const ord: any = detailRes.success ? detailRes.data : null;
+      const mpConnected = Boolean((spRes.data as any)?.payments?.mercadoPagoConnected);
+      const sendToChatbot = args.sendToChatbot !== false;
+
+      if (!ord) {
+        return {
+          previewSummary: `Generar link de pago de Mercado Pago para pedido "${args.orderIdentifier}"${sendToChatbot ? ' y enviarlo al cliente por WhatsApp' : ''} (pedido no encontrado en vista previa).`,
+          previewData: null,
+          beforeJson: null,
+          reversible: false,
+        };
+      }
+
+      const targetAmount =
+        ord.paymentCondition === 'parcial' &&
+        ord.pendingPaymentAmount != null &&
+        Number(ord.pendingPaymentAmount) > 0
+          ? Number(ord.pendingPaymentAmount)
+          : Number(ord.amount || 0);
+      const orderNumLabel = `#${ord.orderNumber || ord.id}`;
+      const customerLabel = ord.customerName || ord.customerPhone || 'Cliente';
+      const warnings: string[] = [];
+      if (ord.paymentCondition === 'completo') {
+        warnings.push('ATENCIÓN: el pedido ya figura como pago completo');
+      }
+      if (!mpConnected) {
+        warnings.push('ATENCIÓN: Mercado Pago no está conectado en la tienda');
+      }
+
+      return {
+        previewSummary:
+          `Se generará el link de pago de Mercado Pago para el pedido ${orderNumLabel} (${customerLabel}) por S/ ${targetAmount.toFixed(2)}` +
+          `${sendToChatbot ? ' y se enviará al cliente por el chatbot de WhatsApp' : ''}.` +
+          (warnings.length > 0 ? ` [${warnings.join('; ')}]` : ''),
+        previewData: {
+          orderId: ord.id,
+          orderNumber: ord.orderNumber,
+          customerName: ord.customerName || null,
+          customerPhone: ord.customerPhone || null,
+          amount: targetAmount,
+          paymentCondition: ord.paymentCondition,
+          mercadoPagoConnected: mpConnected,
+          sendToChatbot,
+        },
+        beforeJson: null,
+        reversible: false,
+      };
+    }
+
     if (toolName === 'caja_update_settings') {
       const cajaRes = await execRead('caja_get_settings');
       const prev: any = cajaRes.data || null;
