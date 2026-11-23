@@ -63,6 +63,7 @@ import {
   IoEllipsisHorizontal,
   IoFunnelOutline,
   IoOptionsOutline,
+  IoReceiptOutline,
   IoSearchOutline,
   IoSwapVerticalOutline,
   IoTableRowsOutline,
@@ -1296,11 +1297,6 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 {(
                   [
                     { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
-                    {
-                      id: 'pagos-por-validar',
-                      label: 'Pagos por validar',
-                      count: pagosPorValidarOrders.length,
-                    },
                     { id: 'en-curso', label: 'En curso', count: enCursoOrders.length },
                     { id: 'terminados', label: 'Terminados', count: null },
                   ] as const
@@ -1394,8 +1390,42 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             </div>
           )}
 
-          {(viewMode === 'board' || porConfirmarOrders.length > 0) && (
+          {(viewMode === 'board' ||
+            porConfirmarOrders.length > 0 ||
+            (viewMode === 'table' &&
+              (pagosPorValidarOrders.length > 0 || tableTab === 'pagos-por-validar'))) && (
             <div className="flex items-center gap-2 pb-2 shrink-0 flex-wrap">
+              {viewMode === 'table' &&
+                (pagosPorValidarOrders.length > 0 || tableTab === 'pagos-por-validar') && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTableTab(
+                        tableTab === 'pagos-por-validar' ? 'por-confirmar' : 'pagos-por-validar'
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border text-xs font-bold transition-colors cursor-pointer shrink-0 tabular-nums whitespace-nowrap ${
+                      tableTab === 'pagos-por-validar'
+                        ? 'bg-amber-600 border-amber-600 text-white shadow-2xs'
+                        : 'bg-amber-50 border-amber-200/90 text-amber-800 hover:bg-amber-100/80'
+                    }`}
+                  >
+                    <IoReceiptOutline className="w-3.5 h-3.5 shrink-0" />
+                    <span>Pagos por validar</span>
+                    <span
+                      className={`min-w-[18px] h-[18px] px-1.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center ${
+                        tableTab === 'pagos-por-validar'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-amber-200/80 text-amber-900'
+                      }`}
+                    >
+                      {pagosPorValidarOrders.length}
+                    </span>
+                    {tableTab === 'pagos-por-validar' && (
+                      <IoCloseOutline className="w-3.5 h-3.5 ml-0.5 opacity-90 shrink-0" />
+                    )}
+                  </button>
+                )}
               {viewMode === 'board' && (
                 <>
                   <div className="relative">
@@ -2463,15 +2493,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         )}
 
         {/* Mobile Stage Tabs */}
-        <div className="flex items-center gap-4 overflow-x-auto no-scrollbar border-b border-slate-200 shrink-0">
+        <div className="flex items-center gap-5 overflow-x-auto no-scrollbar border-b border-slate-200 shrink-0">
           {(
             [
               { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
-              {
-                id: 'pagos-por-validar',
-                label: 'Pagos por validar',
-                count: pagosPorValidarOrders.length,
-              },
               { id: 'en-curso', label: 'En curso', count: enCursoOrders.length },
               { id: 'terminados', label: 'Terminados', count: null },
             ] as const
@@ -2514,6 +2539,45 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             );
           })}
         </div>
+
+        {/* Mobile Conditional Quick Alert for Pagos por validar (> 0 or active) */}
+        {(pagosPorValidarOrders.length > 0 || tableTab === 'pagos-por-validar') &&
+          !mobileSelectionMode && (
+            <button
+              type="button"
+              onClick={() =>
+                setTableTab(
+                  tableTab === 'pagos-por-validar' ? 'por-confirmar' : 'pagos-por-validar'
+                )
+              }
+              className={`w-full py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 cursor-pointer transition-colors shrink-0 tabular-nums ${
+                tableTab === 'pagos-por-validar'
+                  ? 'bg-amber-600 border-amber-600 text-white'
+                  : 'bg-amber-50 border-amber-200/90 text-amber-800 hover:bg-amber-100/80'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <IoReceiptOutline className="w-4 h-4 shrink-0" />
+                <span className="truncate">
+                  {tableTab === 'pagos-por-validar'
+                    ? 'Viendo pagos por validar'
+                    : 'Pagos por validar'}
+                </span>
+              </span>
+              <span className="flex items-center gap-1.5 shrink-0">
+                <span
+                  className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center ${
+                    tableTab === 'pagos-por-validar'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-amber-200/80 text-amber-900'
+                  }`}
+                >
+                  {pagosPorValidarOrders.length}
+                </span>
+                {tableTab === 'pagos-por-validar' && <IoCloseOutline className="w-4 h-4" />}
+              </span>
+            </button>
+          )}
 
         {/* Mobile Orders List (scrollable inside remaining viewport height) */}
         <div
