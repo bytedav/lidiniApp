@@ -2515,23 +2515,15 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           })}
         </div>
 
-        {/* Revisar pedidos CTA when in Por confirmar */}
-        {tableTab === 'por-confirmar' && porConfirmarOrders.length > 0 && !mobileSelectionMode && (
-          <button
-            type="button"
-            onClick={() => setReviewModalOpen(true)}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer tabular-nums shrink-0"
-          >
-            <IoCheckmarkCircle className="w-4 h-4" />
-            <span>
-              Revisar {porConfirmarOrders.length}{' '}
-              {porConfirmarOrders.length === 1 ? 'pedido' : 'pedidos'}
-            </span>
-          </button>
-        )}
-
         {/* Mobile Orders List (scrollable inside remaining viewport height) */}
-        <div className="flex-1 min-h-0 overflow-y-auto pb-24 pr-0.5">
+        <div
+          className={`flex-1 min-h-0 overflow-y-auto pr-0.5 ${
+            (tableTab === 'por-confirmar' && porConfirmarOrders.length > 0 && !mobileSelectionMode) ||
+            (mobileSelectionMode && selectedIds.length > 0)
+              ? 'pb-36'
+              : 'pb-24'
+          }`}
+        >
         {(() => {
           const isSearching = Boolean(searchQuery.trim());
           const listToShow = isSearching ? baseFilteredOrders : tableOrders;
@@ -2825,9 +2817,26 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         })()}
         </div>
 
+        {/* Mobile Floating Revisar Pedidos CTA (above bottom navigation capsule) */}
+        {tableTab === 'por-confirmar' && porConfirmarOrders.length > 0 && !mobileSelectionMode && (
+          <div className="fixed bottom-[84px] left-4 right-4 z-[35]">
+            <button
+              type="button"
+              onClick={() => setReviewModalOpen(true)}
+              className="w-full py-3 px-4 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold shadow-[0_8px_24px_rgba(15,23,42,0.22)] flex items-center justify-center gap-2 cursor-pointer tabular-nums active:scale-[0.99] transition-all"
+            >
+              <IoCheckmarkCircle className="w-4 h-4 shrink-0" />
+              <span>
+                Revisar {porConfirmarOrders.length}{' '}
+                {porConfirmarOrders.length === 1 ? 'pedido' : 'pedidos'}
+              </span>
+            </button>
+          </div>
+        )}
+
         {/* Mobile Floating Selection Action Bar */}
         {mobileSelectionMode && selectedIds.length > 0 && (
-          <div className="fixed bottom-20 left-4 right-4 z-50">
+          <div className="fixed bottom-[84px] left-4 right-4 z-50">
             <button
               type="button"
               onClick={() => setMobileBulkSheetOpen(true)}
