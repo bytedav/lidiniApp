@@ -34,7 +34,6 @@ import {
   IoWalletOutline,
   IoStorefrontOutline,
   IoChevronForwardOutline,
-  IoChevronBackOutline,
   IoChevronDownOutline,
   IoShieldCheckmarkOutline,
   IoEllipsisHorizontal,
@@ -62,10 +61,11 @@ import {
   IoCookieOutline,
   IoGlobeOutline,
   IoCloseOutline,
-  IoDownloadOutline,
   IoRefreshOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
+import { MobileTopHeader } from './MobileTopHeader';
+import { MobileNavigationDrawer } from './MobileNavigationDrawer';
 import { AnchoredPopover } from './AnchoredPopover';
 import { PWAInstallButton } from './PWAInstallButton';
 import { usePWAInstall } from '../hooks/usePWAInstall';
@@ -468,12 +468,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const teamTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
-  const [mobileMoreSubmenuOpen, setMobileMoreSubmenuOpen] = useState(false);
-  const [isMobileTeamModalOpen, setIsMobileTeamModalOpen] = useState(false);
-  const [mobileSheetSearchOpen, setMobileSheetSearchOpen] = useState(false);
-  const [mobileSheetSearchQuery, setMobileSheetSearchQuery] = useState('');
-  const [mobileAccountExpanded, setMobileAccountExpanded] = useState(false);
-  const [mobileShortcutStepsOpen, setMobileShortcutStepsOpen] = useState(false);
+  const mobileMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const [pendingRemoveModule, setPendingRemoveModule] = useState<{
@@ -520,11 +515,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setIsNotificationsOpen(false);
     setTeamPopover(null);
     setIsMobileSheetOpen(false);
-    setMobileMoreSubmenuOpen(false);
-    setIsMobileTeamModalOpen(false);
-    setMobileSheetSearchOpen(false);
-    setMobileSheetSearchQuery('');
-    setMobileAccountExpanded(false);
     if (activeTab === 'configuracion') {
       if (
         activeSubTab === 'agente-personalidad' ||
@@ -2271,6 +2261,24 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Bottom Footer */}
         <div className={`mt-auto shrink-0 border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-1.5' : 'px-2.5 py-2'}`}>
+          {!isAdminMode && onOpenHelp && (
+            <button
+              type="button"
+              onMouseEnter={(e) => showCollapsedTooltip('Ayuda', e.currentTarget)}
+              onMouseLeave={hideCollapsedTooltip}
+              onClick={() => {
+                hideCollapsedTooltip();
+                onOpenHelp();
+              }}
+              aria-label="Ayuda"
+              className={`flex items-center rounded-xl text-[13.5px] transition-colors cursor-pointer text-slate-700 hover:text-slate-950 hover:bg-white/85 font-medium ${
+                sidebarCollapsed ? 'w-9 h-8 mx-auto justify-center' : 'w-full gap-2.5 px-2.5 py-1.5'
+              }`}
+            >
+              <IoHelpCircleOutline className="w-[21px] h-[21px] shrink-0 text-slate-500" />
+              {!sidebarCollapsed && <span className="truncate">Ayuda</span>}
+            </button>
+          )}
           {!isAdminMode && (
             <a
               href={pathFromState({ tab: 'planes' })}
@@ -2644,6 +2652,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Notifications Popover (responsive: anchored to sidebar on md+ sidebar click, or under topbar on mobile/desktop topbar click) */}
       {isNotificationsOpen && (
         <div
+          id="header-notifications-panel"
+          role="dialog"
+          aria-modal="false"
+          aria-label="Notificaciones"
           ref={notificationsPopoverRef}
           style={
             notifAnchor === 'sidebar'
@@ -2656,36 +2668,46 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           className={
             notifAnchor === 'sidebar'
               ? 'hidden md:flex flex-col fixed z-[75] w-96 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in'
-              : 'flex flex-col fixed top-[54px] inset-x-3 sm:inset-x-auto sm:right-5 sm:w-[390px] z-[75] max-h-[calc(100dvh-76px)] overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in'
+              : 'flex flex-col fixed top-[calc(env(safe-area-inset-top)+60px)] md:top-[54px] inset-x-3 sm:inset-x-auto sm:right-5 sm:w-[390px] z-[75] max-h-[calc(100dvh-84px)] overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in'
           }
         >
           <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2">
               <span className="text-[14px] font-bold text-slate-900">Notificaciones</span>
               {totalNotifCount > 0 && (
-                <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80">
+                <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-red-50 text-red-700 border border-red-200/80">
                   {totalNotifCount}
                 </span>
               )}
             </div>
-            {!isAdminMode && (
+            <div className="flex items-center gap-1.5">
+              {!isAdminMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void loadAnnouncements(announcements.length > 0, true);
+                  }}
+                  disabled={isLoadingAnnouncements || isRefreshingAnnouncements}
+                  className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
+                  title="Actualizar notificaciones"
+                  aria-label="Actualizar notificaciones"
+                >
+                  <IoRefreshOutline
+                    className={`w-3.5 h-3.5 ${
+                      isRefreshingAnnouncements ? 'animate-spin text-[#164e43]' : ''
+                    }`}
+                  />
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => {
-                  void loadAnnouncements(announcements.length > 0, true);
-                }}
-                disabled={isLoadingAnnouncements || isRefreshingAnnouncements}
-                className="w-7 h-7 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
-                title="Actualizar notificaciones"
-                aria-label="Actualizar notificaciones"
+                onClick={() => setIsNotificationsOpen(false)}
+                className="md:hidden w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors"
+                aria-label="Cerrar notificaciones"
               >
-                <IoRefreshOutline
-                  className={`w-3.5 h-3.5 ${
-                    isRefreshingAnnouncements ? 'animate-spin text-[#164e43]' : ''
-                  }`}
-                />
+                <IoCloseOutline className="w-4 h-4" />
               </button>
-            )}
+            </div>
           </div>
 
           <div className="p-3 min-h-[120px] max-h-[380px] overflow-y-auto flex-1 flex flex-col">
@@ -3420,180 +3442,33 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       >
         {/* Unified Top Header across store dashboard routes (removed completely on Conversaciones, Pedidos, Productos, Contactos, and Mi web; hidden on < md for Flujos y Reglas which uses its own compact mobile header) */}
         {isDefaultStoreNav && activeTab !== 'mi-web' && !hideUnifiedHeader && (
-          <header
-            className={`${
-              isAgentFlowsSubTab ? 'hidden md:flex' : 'flex'
-            } sticky top-0 z-30 h-12 bg-white/95 backdrop-blur-xs border-b border-slate-200/70 px-3 sm:px-5 items-center justify-end md:justify-between gap-2 shrink-0`}
-          >
-            {/* Left: Sidebar Toggle + Page Title or Breadcrumb */}
-            <div className="hidden md:flex items-center gap-2 min-w-0 flex-1">
-              <button
-                type="button"
-                onClick={toggleSidebar}
-                title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-                aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-                className="hidden md:inline-flex items-center justify-center p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100/80 transition-colors cursor-pointer shrink-0"
-              >
-                <SidebarToggleIcon className="w-[18px] h-[18px]" />
-              </button>
-
-              {headerBreadcrumb.parent ? (
-                <>
-                  {/* Mobile nested breadcrumb (< md): mirrors screenshot [SidebarIcon Ve... > Tu...] */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsNotificationsOpen(false);
-                      setMobileMoreSubmenuOpen(false);
-                      if (headerBreadcrumb.expandSubmenuKey) {
-                        setExpandedSubmenus({ [headerBreadcrumb.expandSubmenuKey]: true });
-                      }
-                      setMobileSheetSearchOpen(false);
-                      setMobileSheetSearchQuery('');
-                      setIsMobileSheetOpen(true);
-                    }}
-                    className="flex md:hidden items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
-                    aria-label={`Abrir menú de ${headerBreadcrumb.parent}`}
-                  >
-                    <SidebarToggleIcon className="w-[18px] h-[18px] text-slate-600 shrink-0" />
-                    <span className="text-[13px] text-slate-400 shrink-0">
-                      {headerBreadcrumb.mobileParentShort || headerBreadcrumb.parent}
-                    </span>
-                    <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-                    <span className="text-[13.5px] font-semibold text-slate-900 truncate">
-                      {headerBreadcrumb.title}
-                    </span>
-                  </button>
-
-                  {/* Desktop nested breadcrumb (>= md) */}
-                  <div className="hidden md:flex items-center gap-1.5 min-w-0">
-                    <span className="text-[13.5px] font-medium text-slate-400 truncate">
-                      {headerBreadcrumb.parent}
-                    </span>
-                    <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-300 shrink-0" />
-                    <span className="text-[14px] font-semibold text-slate-900 truncate">
-                      {headerBreadcrumb.title}
-                    </span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsNotificationsOpen(false);
-                      setMobileMoreSubmenuOpen(false);
-                      setMobileSheetSearchOpen(false);
-                      setMobileSheetSearchQuery('');
-                      setIsMobileSheetOpen(true);
-                    }}
-                    className="md:hidden text-left min-w-0 cursor-pointer"
-                  >
-                    <span className="text-[14.5px] font-semibold text-slate-900 truncate block">
-                      {headerBreadcrumb.title}
-                    </span>
-                  </button>
-                  <span className="hidden md:inline-block text-[14.5px] font-semibold text-slate-900 truncate">
-                    {headerBreadcrumb.title}
-                  </span>
-                </>
-              )}
-            </div>
-
-            {/* Right: Planes y precios (Emerald) + Notifications + Help + Mobile Grid/Close */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              <div className="hidden md:flex items-center empty:hidden">
-                <PWAInstallButton variant="header" />
-              </div>
-
-              <a
-                href={pathFromState({ tab: 'planes' })}
-                onClick={(e) => {
-                  if (!isPlainLeftClick(e)) return;
-                  e.preventDefault();
-                  setIsNotificationsOpen(false);
-                  if (onOpenPlans) {
-                    onOpenPlans();
-                  } else {
-                    navigateTo('planes');
-                  }
-                }}
-                className="px-3.5 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer shadow-2xs"
-              >
-                Planes y precios
-              </a>
-
-              <button
-                ref={topNotificationsTriggerRef}
-                type="button"
-                onClick={() => {
-                  setCollapsedFlyout(null);
-                  setMorePopover(null);
-                  setIsAccountMenuOpen(false);
-                  setNotifAnchor('topbar');
-                  setIsNotificationsOpen((v) => (notifAnchor !== 'topbar' ? true : !v));
-                }}
-                aria-label="Notificaciones"
-                title="Notificaciones"
-                className={`relative w-8 h-8 rounded-full flex md:hidden items-center justify-center transition-colors cursor-pointer shrink-0 ${
-                  isNotificationsOpen && notifAnchor === 'topbar'
-                    ? 'bg-[#ecfdf5] text-[#164e43]'
-                    : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                <IoNotificationsOutline className="w-[18px] h-[18px]" />
-                {totalNotifCount > 0 && (
-                  <span
-                    className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ${
-                      hasStoreSpecificUnread ? 'animate-pulse' : ''
-                    }`}
-                  />
-                )}
-              </button>
-
-              {onOpenHelp && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsNotificationsOpen(false);
-                    onOpenHelp();
-                  }}
-                  aria-label="Ayuda"
-                  title="Ayuda"
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-                >
-                  <IoHelpCircleOutline className="w-[18px] h-[18px]" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (isNotificationsOpen) {
-                    setIsNotificationsOpen(false);
-                    return;
-                  }
-                  if (isMobileSheetOpen) {
-                    setMobileMoreSubmenuOpen(false);
-                    setIsMobileSheetOpen(false);
-                    return;
-                  }
-                  setMobileMoreSubmenuOpen(false);
-                  setMobileSheetSearchOpen(false);
-                  setMobileSheetSearchQuery('');
-                  setIsMobileSheetOpen(true);
-                }}
-                aria-label={isNotificationsOpen || isMobileSheetOpen ? 'Cerrar menú' : 'Abrir menú completo'}
-                className="md:hidden w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 transition-colors cursor-pointer shrink-0"
-              >
-                {isNotificationsOpen || isMobileSheetOpen ? (
-                  <IoCloseOutline className="w-4 h-4" />
-                ) : (
-                  <IoGridOutline className="w-4 h-4" />
-                )}
-              </button>
-            </div>
-          </header>
+          <MobileTopHeader
+            isAgentFlowsSubTab={isAgentFlowsSubTab}
+            sidebarCollapsed={sidebarCollapsed}
+            onToggleSidebar={toggleSidebar}
+            headerBreadcrumb={headerBreadcrumb}
+            isMobileDrawerOpen={isMobileSheetOpen}
+            onOpenMobileDrawer={() => {
+              setIsNotificationsOpen(false);
+              setIsMobileSheetOpen(true);
+            }}
+            onOpenPlans={onOpenPlans}
+            onNavigateToPlans={() => navigateTo('planes')}
+            isNotificationsOpen={isNotificationsOpen}
+            notifAnchor={notifAnchor}
+            onToggleNotifications={() => {
+              setCollapsedFlyout(null);
+              setMorePopover(null);
+              setIsAccountMenuOpen(false);
+              setIsMobileSheetOpen(false);
+              setNotifAnchor('topbar');
+              setIsNotificationsOpen((v) => (notifAnchor !== 'topbar' ? true : !v));
+            }}
+            topNotificationsTriggerRef={topNotificationsTriggerRef}
+            mobileMenuTriggerRef={mobileMenuTriggerRef}
+            totalNotifCount={totalNotifCount}
+            hasStoreSpecificUnread={hasStoreSpecificUnread}
+          />
         )}
 
         <div
@@ -3663,12 +3538,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div className="flex items-center justify-center">
             <button
               type="button"
-              onClick={() => {
-                setMobileMoreSubmenuOpen(false);
-                setMobileSheetSearchOpen(false);
-                setMobileSheetSearchQuery('');
-                setIsMobileSheetOpen(true);
-              }}
+              onClick={() => setIsMobileSheetOpen(true)}
               aria-label="Abrir menú completo"
               className="w-12 h-12 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shadow-lg flex items-center justify-center -my-2 cursor-pointer transition-transform active:scale-95"
             >
@@ -3717,881 +3587,34 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </nav>
       )}
 
-      {/* Full Mobile Menu Bottom Sheet (< md) */}
-      {isDefaultStoreNav && isMobileSheetOpen && (
-        <div className="md:hidden fixed inset-0 z-[80] bg-black/45 backdrop-blur-[1px] flex flex-col justify-end animate-fade-in">
-          <div
-            className="flex-1"
-            onClick={() => {
-              setMobileMoreSubmenuOpen(false);
-              setIsMobileSheetOpen(false);
-            }}
-          />
-          <div className="bg-white w-full max-h-[92dvh] rounded-t-3xl shadow-2xl border-t border-slate-200 flex flex-col overflow-hidden">
-            {/* Top drag handle */}
-            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
-
-            {mobileMoreSubmenuOpen ? (
-              <>
-                {/* "< Más" Submenu Header matching screenshot */}
-                <div className="px-4 pt-2 pb-3 border-b border-slate-100 flex items-center justify-between shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setMobileMoreSubmenuOpen(false)}
-                    className="inline-flex items-center gap-2 text-[15px] font-semibold text-slate-900 hover:text-[#164e43] cursor-pointer py-1"
-                  >
-                    <IoChevronBackOutline className="w-5 h-5 text-slate-700" />
-                    <span>Más</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileMoreSubmenuOpen(false);
-                      setIsMobileSheetOpen(false);
-                    }}
-                    aria-label="Cerrar menú"
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    <IoCloseOutline className="w-5 h-5" />
-                  </button>
-                </div>
-
-                {/* "< Más" Scrollable Sections */}
-                <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
-                  <div className="space-y-0.5">
-                    <a
-                      href={pathFromState({
-                        tab: 'configuracion',
-                        subtab: 'cuenta',
-                        businessConfigTab: 'cuenta',
-                      })}
-                      onClick={(e) => {
-                        if (!isPlainLeftClick(e)) return;
-                        e.preventDefault();
-                        setMobileMoreSubmenuOpen(false);
-                        setIsMobileSheetOpen(false);
-                        navigateTo('configuracion', 'cuenta');
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <IoSettingsOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                      <span>Configuración</span>
-                    </a>
-
-                    <a
-                      href={pathFromState({
-                        tab: 'configuracion',
-                        subtab: 'cuenta-api-keys',
-                        businessConfigTab: 'api_keys',
-                      })}
-                      onClick={(e) => {
-                        if (!isPlainLeftClick(e)) return;
-                        e.preventDefault();
-                        setMobileMoreSubmenuOpen(false);
-                        setIsMobileSheetOpen(false);
-                        navigateTo('configuracion', 'cuenta-api-keys');
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <span className="flex items-center gap-3">
-                        <IoKeyOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                        <span>Claves API</span>
-                      </span>
-                    </a>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileMoreSubmenuOpen(false);
-                        setIsMobileSheetOpen(false);
-                        if (onOpenBalance) {
-                          onOpenBalance();
-                        } else {
-                          triggerComingSoon('Saldo y Recargas');
-                        }
-                      }}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <span className="flex items-center gap-3">
-                        <IoWalletOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                        <span>Saldo y Recargas</span>
-                      </span>
-                      <span className="text-xs font-bold text-[#164e43] tabular-nums">
-                        S/ {balance.toFixed(2)}
-                      </span>
-                    </button>
-                  </div>
-
-                  <div className="my-2 border-t border-slate-100" />
-                  <div className="px-3 pt-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    AYUDA
-                  </div>
-                  <div className="space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => triggerComingSoon('Tutoriales')}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <span className="flex items-center gap-3">
-                        <IoSchoolOutline className="w-5 h-5 text-slate-400 shrink-0" />
-                        <span>Tutoriales</span>
-                      </span>
-                      {renderProntoBadge()}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => triggerComingSoon('Asesorías con expertos')}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <span className="flex items-center gap-3">
-                        <MenuAsesoriasIcon className="w-5 h-5 text-slate-400 shrink-0" />
-                        <span>Asesorías con expertos</span>
-                      </span>
-                      {renderProntoBadge()}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileMoreSubmenuOpen(false);
-                        setIsMobileSheetOpen(false);
-                        if (onOpenHelp) {
-                          onOpenHelp();
-                        } else {
-                          triggerComingSoon('Centro de ayuda');
-                        }
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <IoHeadsetOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                      <span>Centro de ayuda</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => triggerComingSoon('Mis tickets')}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <span className="flex items-center gap-3">
-                        <IoHelpBuoyOutline className="w-5 h-5 text-slate-400 shrink-0" />
-                        <span>Mis tickets</span>
-                      </span>
-                      {renderProntoBadge()}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileMoreSubmenuOpen(false);
-                        setIsMobileSheetOpen(false);
-                        if (onOpenFeedback) {
-                          onOpenFeedback();
-                        } else {
-                          triggerComingSoon('Danos tu opinión');
-                        }
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <MenuOpinionIcon className="w-5 h-5 text-slate-500 shrink-0" />
-                      <span>Danos tu opinión</span>
-                    </button>
-                  </div>
-
-                  <div className="my-2 border-t border-slate-100" />
-                  <div className="px-3 pt-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    BENEFICIOS
-                  </div>
-                  <div className="space-y-0.5 pb-4">
-                    <button
-                      type="button"
-                      onClick={() => triggerComingSoon('Beneficios para ti')}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <span className="flex items-center gap-3">
-                        <IoSparklesOutline className="w-5 h-5 text-slate-400 shrink-0" />
-                        <span>Beneficios para ti</span>
-                      </span>
-                      {renderProntoBadge()}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => triggerComingSoon('Programa de referidos')}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                    >
-                      <span className="flex items-center gap-3">
-                        <IoGiftOutline className="w-5 h-5 text-slate-400 shrink-0" />
-                        <span>Programa de referidos</span>
-                      </span>
-                      {renderProntoBadge()}
-                    </button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              <>
-                {/* Sheet Header */}
-                <div className="px-4 pt-2 pb-3 border-b border-slate-100 flex items-center justify-between shrink-0">
-                  <LidiniLogo size={24} />
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setMobileSheetSearchOpen((v) => !v)}
-                      aria-label="Buscar en el menú"
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors cursor-pointer ${
-                        mobileSheetSearchOpen
-                          ? 'bg-[#ecfdf5] text-[#164e43]'
-                          : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      <IoSearchOutline className="w-5 h-5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileMoreSubmenuOpen(false);
-                        setIsMobileSheetOpen(false);
-                      }}
-                      aria-label="Cerrar menú"
-                      className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                    >
-                      <IoCloseOutline className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Optional inline search input */}
-                {mobileSheetSearchOpen && (
-                  <div className="px-4 pt-3 pb-1 shrink-0">
-                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-[#164e43]/40">
-                      <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <input
-                        type="text"
-                        autoFocus
-                        value={mobileSheetSearchQuery}
-                        onChange={(e) => setMobileSheetSearchQuery(e.target.value)}
-                        placeholder="Buscar en el menú..."
-                        className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 outline-none"
-                      />
-                      {mobileSheetSearchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setMobileSheetSearchQuery('')}
-                          className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                        >
-                          <IoCloseOutline className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Shortcut / App Install Banner */}
-                {!isInstalled && !mobileSheetSearchQuery.trim() && (
-                  <div className="mx-4 mt-3 p-3 rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] shrink-0">
-                    <div className="flex items-center justify-between gap-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-[#164e43] text-white flex items-center justify-center shrink-0">
-                          <IoDownloadOutline className="w-4 h-4" />
-                        </div>
-                        <p className="text-xs font-semibold text-[#164e43] leading-snug">
-                          ¡Crea tu acceso directo a LIDINI!
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isInstallable) {
-                            void install();
-                          } else {
-                            setMobileShortcutStepsOpen((v) => !v);
-                          }
-                        }}
-                        className="px-3 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
-                      >
-                        Ver pasos
-                      </button>
-                    </div>
-
-                    {mobileShortcutStepsOpen && (
-                      <p className="mt-2 pt-2 border-t border-[#bbf7d0] text-[11px] text-[#164e43] leading-relaxed">
-                        {isIOS
-                          ? 'En Safari toca Compartir y selecciona "Agregar a inicio".'
-                          : 'En el menú de tu navegador (⋮) toca "Instalar aplicación" o "Agregar a pantalla principal".'}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Scrollable Full Menu Tree */}
-                <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
-                  {mobileSheetSearchQuery.trim() ? (
-                    (() => {
-                      const q = mobileSheetSearchQuery.trim().toLowerCase();
-                      const results = searchableItems.filter(
-                        (it) =>
-                          it.label.toLowerCase().includes(q) ||
-                          (it.group && it.group.toLowerCase().includes(q))
-                      );
-                      return results.length > 0 ? (
-                        <div className="space-y-1">
-                          {results.map((item) => {
-                            const mobSearchCls = `w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm text-left cursor-pointer ${
-                              item.comingSoon ? 'text-slate-400' : 'text-slate-800 hover:bg-slate-50 font-medium'
-                            }`;
-                            const mobSearchInner = (
-                              <>
-                                <span className="flex items-center gap-3 min-w-0">
-                                  {item.icon && <span className="text-slate-500 shrink-0">{item.icon}</span>}
-                                  <span className="truncate">{item.label}</span>
-                                </span>
-                                {item.badgeText && renderProntoBadge(item.badgeText)}
-                              </>
-                            );
-                            return item.href && !item.comingSoon ? (
-                              <a
-                                key={item.id}
-                                href={item.href}
-                                onClick={(e) => {
-                                  if (!isPlainLeftClick(e)) return;
-                                  e.preventDefault();
-                                  item.onSelect();
-                                  setIsMobileSheetOpen(false);
-                                }}
-                                className={mobSearchCls}
-                              >
-                                {mobSearchInner}
-                              </a>
-                            ) : (
-                              <button
-                                key={item.id}
-                                type="button"
-                                onClick={() => {
-                                  item.onSelect();
-                                  if (!item.comingSoon) setIsMobileSheetOpen(false);
-                                }}
-                                className={mobSearchCls}
-                              >
-                                {mobSearchInner}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="py-8 text-center text-xs text-slate-400">
-                          Sin resultados en el menú
-                        </p>
-                      );
-                    })()
-                  ) : (
-                    <>
-                      {/* Helper to render mobile sheet entry cleanly */}
-                      {(() => {
-                        const renderMobileEntry = (entry: SidebarEntry) => {
-                          const hasSubItems = Boolean(entry.subItems && entry.subItems.length > 0);
-                          const isSubOpen = hasSubItems && Boolean(expandedSubmenus[entry.id]);
-                          const mobEntryInner = (
-                            <>
-                              <span className={`shrink-0 ${entry.isActive ? 'text-[#164e43]' : entry.comingSoon ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {entry.icon}
-                              </span>
-                              <span className="truncate">{entry.label}</span>
-                            </>
-                          );
-                          const handleMobEntryClick = () => {
-                            if (entry.comingSoon) {
-                              triggerComingSoon(entry.label);
-                              return;
-                            }
-                            if (hasSubItems) {
-                              setExpandedSubmenus((prev) =>
-                                entry.onClick && !entry.isActive
-                                  ? { [entry.id]: true }
-                                  : prev[entry.id]
-                                    ? {}
-                                    : { [entry.id]: true }
-                              );
-                              if (entry.onClick) {
-                                entry.onClick();
-                                setIsMobileSheetOpen(false);
-                              }
-                              return;
-                            }
-                            setExpandedSubmenus({});
-                            entry.onClick?.();
-                            setIsMobileSheetOpen(false);
-                          };
-                          return (
-                            <div key={entry.id} className="space-y-0.5">
-                              <div
-                                className={`w-full flex items-center justify-between gap-2 rounded-xl transition-colors ${
-                                  entry.isActive
-                                    ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                                    : entry.comingSoon
-                                      ? 'text-slate-400'
-                                      : 'text-slate-800 hover:bg-slate-50 font-medium'
-                                }`}
-                              >
-                                {entry.href && !entry.comingSoon ? (
-                                  <a
-                                    href={entry.href}
-                                    onClick={(e) => {
-                                      if (!isPlainLeftClick(e)) return;
-                                      e.preventDefault();
-                                      handleMobEntryClick();
-                                    }}
-                                    className="flex-1 flex items-center gap-3 px-3 py-2.5 text-sm text-left min-w-0 cursor-pointer"
-                                  >
-                                    {mobEntryInner}
-                                  </a>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={handleMobEntryClick}
-                                    className="flex-1 flex items-center gap-3 px-3 py-2.5 text-sm text-left min-w-0 cursor-pointer"
-                                  >
-                                    {mobEntryInner}
-                                  </button>
-                                )}
-
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (entry.comingSoon) {
-                                      triggerComingSoon(entry.label);
-                                      return;
-                                    }
-                                    if (hasSubItems) {
-                                      setExpandedSubmenus((prev) => (prev[entry.id] ? {} : { [entry.id]: true }));
-                                    } else {
-                                      setExpandedSubmenus({});
-                                      entry.onClick?.();
-                                      setIsMobileSheetOpen(false);
-                                    }
-                                  }}
-                                  className="pr-3 py-2.5 flex items-center gap-2 shrink-0 cursor-pointer"
-                                >
-                                  {typeof entry.badge === 'number' && entry.badge > 0 && (
-                                    <span className="px-2 py-0.5 text-[11px] font-bold bg-[#ecfdf5] text-[#164e43] rounded-full leading-none tabular-nums">
-                                      {entry.badge}
-                                    </span>
-                                  )}
-                                  {entry.badgeText && renderProntoBadge(entry.badgeText)}
-                                  {entry.rightIcon}
-                                  {hasSubItems &&
-                                    (isSubOpen ? (
-                                      <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
-                                    ) : (
-                                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-                                    ))}
-                                </button>
-                              </div>
-
-                              {isSubOpen && entry.subItems && (
-                                <div className="ml-5 pl-3 py-1 border-l border-slate-200 space-y-1">
-                                  {entry.subItems.map((sub) => {
-                                    const hasNested = Boolean(sub.subItems && sub.subItems.length > 0);
-                                    const isNestedOpen = hasNested && Boolean(expandedSubmenus[sub.id]);
-                                    const mobSubCls = `w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] text-left cursor-pointer ${
-                                      sub.isActive
-                                        ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                                        : sub.comingSoon
-                                          ? 'text-slate-400'
-                                          : 'text-slate-700 hover:bg-slate-50 font-medium'
-                                    }`;
-                                    const mobSubInner = (
-                                      <>
-                                        <span className="flex items-center gap-2.5 min-w-0">
-                                          {sub.icon && (
-                                            <span className={`shrink-0 ${sub.isActive ? 'text-[#164e43]' : 'text-slate-500'}`}>
-                                              {sub.icon}
-                                            </span>
-                                          )}
-                                          <span className="truncate">{sub.label}</span>
-                                        </span>
-                                        <span className="flex items-center gap-1.5 shrink-0">
-                                          {typeof sub.badge === 'number' && sub.badge > 0 && (
-                                            <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full">
-                                              {sub.badge}
-                                            </span>
-                                          )}
-                                          {sub.badgeText && renderProntoBadge(sub.badgeText)}
-                                          {hasNested &&
-                                            (isNestedOpen ? (
-                                              <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
-                                            ) : (
-                                              <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
-                                            ))}
-                                        </span>
-                                      </>
-                                    );
-                                    return (
-                                      <div key={sub.id} className="space-y-1">
-                                        {!hasNested && sub.href && !sub.comingSoon ? (
-                                          <a
-                                            href={sub.href}
-                                            onClick={(e) => {
-                                              if (!isPlainLeftClick(e)) return;
-                                              e.preventDefault();
-                                              sub.onClick?.();
-                                              setIsMobileSheetOpen(false);
-                                            }}
-                                            className={mobSubCls}
-                                          >
-                                            {mobSubInner}
-                                          </a>
-                                        ) : (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              if (hasNested) {
-                                                setExpandedSubmenus((prev) => ({
-                                                  [entry.id]: true,
-                                                  [sub.id]: !prev[sub.id],
-                                                }));
-                                                return;
-                                              }
-                                              if (sub.comingSoon || !sub.onClick) {
-                                                triggerComingSoon(sub.label);
-                                                return;
-                                              }
-                                              sub.onClick();
-                                              setIsMobileSheetOpen(false);
-                                            }}
-                                            className={mobSubCls}
-                                          >
-                                            {mobSubInner}
-                                          </button>
-                                        )}
-
-                                        {isNestedOpen && sub.subItems && (
-                                          <div className="ml-4 pl-2.5 py-0.5 border-l border-slate-200 space-y-1">
-                                            {sub.subItems.map((nested) => {
-                                              const mobNestedCls = `w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-[13px] text-left cursor-pointer ${
-                                                nested.isActive
-                                                  ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                                                  : nested.comingSoon
-                                                    ? 'text-slate-400'
-                                                    : 'text-slate-700 hover:bg-slate-50 font-medium'
-                                              }`;
-                                              const mobNestedInner = (
-                                                <>
-                                                  <span className="truncate">{nested.label}</span>
-                                                  {nested.badgeText && renderProntoBadge(nested.badgeText)}
-                                                </>
-                                              );
-                                              return nested.href && !nested.comingSoon ? (
-                                                <a
-                                                  key={nested.id}
-                                                  href={nested.href}
-                                                  onClick={(e) => {
-                                                    if (!isPlainLeftClick(e)) return;
-                                                    e.preventDefault();
-                                                    nested.onClick?.();
-                                                    setIsMobileSheetOpen(false);
-                                                  }}
-                                                  className={mobNestedCls}
-                                                >
-                                                  {mobNestedInner}
-                                                </a>
-                                              ) : (
-                                                <button
-                                                  key={nested.id}
-                                                  type="button"
-                                                  onClick={() => {
-                                                    if (nested.comingSoon || !nested.onClick) {
-                                                      triggerComingSoon(nested.label);
-                                                      return;
-                                                    }
-                                                    nested.onClick();
-                                                    setIsMobileSheetOpen(false);
-                                                  }}
-                                                  className={mobNestedCls}
-                                                >
-                                                  {mobNestedInner}
-                                                </button>
-                                              );
-                                            })}
-                                          </div>
-                                        )}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        };
-
-                        return (
-                          <>
-                            <div className="space-y-0.5">
-                              {storeMenuGroups.top.map(renderMobileEntry)}
-                            </div>
-
-                            <div className="pt-3 space-y-0.5">
-                              <div className="px-3 pb-1 flex items-center justify-between">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                  MI EQUIPO
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setIsMobileTeamModalOpen((v) => !v)}
-                                  aria-label="Gestionar tu equipo"
-                                  className={`w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
-                                    isMobileTeamModalOpen
-                                      ? 'bg-[#164e43] text-white'
-                                      : 'bg-[#ecfdf5] text-[#164e43]'
-                                  }`}
-                                >
-                                  <IoAddOutline className="w-4 h-4" />
-                                </button>
-                              </div>
-
-                              {isMobileTeamModalOpen && (
-                                <div className="mx-1.5 mb-2 p-3 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3 animate-scale-in">
-                                  <div className="flex items-center justify-between">
-                                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-                                      TU EQUIPO
-                                    </span>
-                                    <button
-                                      type="button"
-                                      onClick={() => setIsMobileTeamModalOpen(false)}
-                                      className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
-                                    >
-                                      <IoCloseOutline className="w-4 h-4" />
-                                    </button>
-                                  </div>
-
-                                  <div className="space-y-2.5">
-                                    <div className="flex items-center justify-between gap-2.5">
-                                      <div className="flex items-center gap-2.5 min-w-0">
-                                        <div
-                                          className={`w-8 h-8 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0 transition-colors ${
-                                            effectiveTeamModules.sellerActive
-                                              ? 'bg-[#164e43]'
-                                              : 'bg-amber-600'
-                                          }`}
-                                        >
-                                          IA
-                                        </div>
-                                        <div className="min-w-0">
-                                          <div className="text-xs font-bold text-slate-900 truncate">Vendedor</div>
-                                          <div
-                                            className={`text-[11px] ${
-                                              effectiveTeamModules.sellerActive
-                                                ? 'text-slate-500'
-                                                : 'text-amber-700 font-semibold'
-                                            }`}
-                                          >
-                                            {effectiveTeamModules.sellerActive ? 'Activo' : 'Pausado'}
-                                          </div>
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleToggleTeamModule('sellerActive', !effectiveTeamModules.sellerActive)
-                                        }
-                                        className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
-                                          effectiveTeamModules.sellerActive
-                                            ? 'bg-white border border-slate-200 text-slate-700'
-                                            : 'bg-[#164e43] text-white'
-                                        }`}
-                                      >
-                                        {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
-                                      </button>
-                                    </div>
-
-                                    <div className="flex items-center justify-between gap-2.5">
-                                      <div className="flex items-center gap-2.5 min-w-0">
-                                        <div className="w-8 h-8 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11px] font-bold flex items-center justify-center shrink-0">
-                                          W
-                                        </div>
-                                        <div className="min-w-0">
-                                          <div className="text-xs font-bold text-slate-900 truncate">Mi web</div>
-                                          <div className="text-[11px] text-slate-500 truncate">Tu catálogo en un link</div>
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleToggleTeamModule(
-                                            'showMiWebModule',
-                                            !effectiveTeamModules.showMiWebModule,
-                                            'Mi web'
-                                          )
-                                        }
-                                        className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
-                                          effectiveTeamModules.showMiWebModule
-                                            ? 'bg-[#ecfdf5] border border-emerald-200 text-[#164e43]'
-                                            : 'bg-[#164e43] text-white'
-                                        }`}
-                                      >
-                                        {effectiveTeamModules.showMiWebModule ? 'Quitar' : 'Sumar'}
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
-
-                              {storeMenuGroups.equipo.map(renderMobileEntry)}
-                            </div>
-
-                            <div className="pt-3 space-y-0.5">
-                              <div className="px-3 pb-1">
-                                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                                  MI NEGOCIO
-                                </span>
-                              </div>
-                              {storeMenuGroups.negocio.map(renderMobileEntry)}
-
-                              <button
-                                type="button"
-                                onClick={() => setMobileMoreSubmenuOpen(true)}
-                                className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
-                              >
-                                <span className="flex items-center gap-3">
-                                  <IoEllipsisHorizontal className="w-[21px] h-[21px] text-slate-500 shrink-0" />
-                                  <span>Más</span>
-                                </span>
-                                <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-                              </button>
-                            </div>
-                          </>
-                        );
-                      })()}
-                    </>
-                  )}
-                </div>
-
-                {/* Bottom Sticky Footer */}
-                <div className="border-t border-slate-100 bg-white px-4 py-2.5 space-y-2 shrink-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <a
-                      href={pathFromState({ tab: 'planes' })}
-                      onClick={(e) => {
-                        if (!isPlainLeftClick(e)) return;
-                        e.preventDefault();
-                        setIsMobileSheetOpen(false);
-                        if (onOpenPlans) {
-                          onOpenPlans();
-                        } else {
-                          navigateTo('planes');
-                        }
-                      }}
-                      className="flex items-center gap-2.5 py-1.5 text-sm font-medium text-slate-800 cursor-pointer"
-                    >
-                      <MenuPromocionesIcon className="w-[20px] h-[20px] text-slate-500 shrink-0" />
-                      <span>Planes y precios</span>
-                    </a>
-
-                    {onNavigateToAdmin && (
-                      <a
-                        href={adminPathFromTab('resumen')}
-                        onClick={(e) => {
-                          if (!isPlainLeftClick(e)) return;
-                          e.preventDefault();
-                          setIsMobileSheetOpen(false);
-                          onNavigateToAdmin();
-                        }}
-                        className="px-3 py-1 rounded-lg bg-[#164e43] text-white text-[11px] font-bold tracking-wider cursor-pointer"
-                      >
-                        ADMIN
-                      </a>
-                    )}
-                  </div>
-
-                  {mobileAccountExpanded && (
-                    <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-2 space-y-1 text-xs">
-                      <a
-                        href={pathFromState({
-                          tab: 'configuracion',
-                          subtab: 'cuenta',
-                          businessConfigTab: 'cuenta',
-                        })}
-                        onClick={(e) => {
-                          if (!isPlainLeftClick(e)) return;
-                          e.preventDefault();
-                          setIsMobileSheetOpen(false);
-                          navigateTo('configuracion', 'cuenta');
-                        }}
-                        className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
-                      >
-                        <IoSettingsOutline className="w-4 h-4 text-slate-500" />
-                        <span>Cuenta y tienda</span>
-                      </a>
-                      {onOpenHelp && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setIsMobileSheetOpen(false);
-                            onOpenHelp();
-                          }}
-                          className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
-                        >
-                          <IoHeadsetOutline className="w-4 h-4 text-slate-500" />
-                          <span>Centro de ayuda</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMobileSheetOpen(false);
-                          onLogout();
-                        }}
-                        className="w-full px-3 py-2 rounded-xl text-left font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
-                      >
-                        <IoLogOutOutline className="w-4 h-4" />
-                        <span>Cerrar sesión</span>
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setMobileAccountExpanded((v) => !v)}
-                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer py-1"
-                    >
-                      <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-xs font-extrabold flex items-center justify-center shrink-0 uppercase">
-                        {(storeSlug?.[0] || 'L').toUpperCase()}
-                      </div>
-                      <span className="text-sm font-bold text-slate-900 truncate">
-                        {storeSlug || 'Mi tienda'}
-                      </span>
-                      <IoChevronDownOutline
-                        className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
-                          mobileAccountExpanded ? 'rotate-0' : 'rotate-180'
-                        }`}
-                      />
-                    </button>
-
-                    <div className="h-7 w-px bg-slate-200 shrink-0" />
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMobileSheetOpen(false);
-                        onOpenBalance?.();
-                      }}
-                      className="pl-2 pr-1 py-1 text-right shrink-0 cursor-pointer"
-                    >
-                      <div className="text-[11px] font-medium text-slate-400 leading-tight">
-                        Saldo
-                      </div>
-                      <div className="flex items-center justify-end gap-1.5 text-xs font-extrabold text-slate-900 tabular-nums">
-                        <span>S/ {balance.toFixed(2)}</span>
-                        <span className="w-2 h-2 rounded-full bg-[#10b981]" />
-                      </div>
-                    </button>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+      {/* Left Slide-Over Mobile Navigation Drawer (< md) */}
+      {isDefaultStoreNav && (
+        <MobileNavigationDrawer
+          open={isMobileSheetOpen}
+          onClose={() => setIsMobileSheetOpen(false)}
+          returnFocusRef={mobileMenuTriggerRef}
+          logo={<LidiniLogo size={24} />}
+          storeSlug={storeSlug}
+          balance={balance}
+          storeMenuGroups={storeMenuGroups}
+          searchableItems={searchableItems}
+          expandedSubmenus={expandedSubmenus}
+          setExpandedSubmenus={setExpandedSubmenus}
+          effectiveTeamModules={effectiveTeamModules}
+          onToggleTeamModule={handleToggleTeamModule}
+          onNavigateTo={navigateTo}
+          onOpenPlans={onOpenPlans}
+          onOpenHelp={onOpenHelp}
+          onOpenFeedback={onOpenFeedback}
+          onOpenBalance={onOpenBalance}
+          onNavigateToAdmin={onNavigateToAdmin}
+          onLogout={onLogout}
+          onComingSoon={triggerComingSoon}
+          isInstalled={isInstalled}
+          isInstallable={isInstallable}
+          isIOS={isIOS}
+          onInstallApp={install}
+        />
       )}
 
       {/* Confirmation Modal: "¿Quitar [Módulo] de tu equipo?" */}
@@ -4633,7 +3656,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     const mod = pendingRemoveModule;
                     setPendingRemoveModule(null);
                     setTeamPopover(null);
-                    setIsMobileTeamModalOpen(false);
                     applyTeamModuleToggle(mod.key, false);
                   }}
                   className="px-4 py-2 rounded-xl bg-[#b44c3f] hover:bg-[#9c3e32] text-white text-[13.5px] font-semibold transition-colors cursor-pointer shadow-2xs"
