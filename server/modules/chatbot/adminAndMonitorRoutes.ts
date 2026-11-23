@@ -154,15 +154,28 @@ export function registerChatbotAdminAndMonitor(
   ): Promise<void> {
     try {
       if (!process.env.DATABASE_URL) return;
-      if (!NOTIFIED_ORDER_STATUSES.has(newStatus)) return;
+      const isRejectionStatus = newStatus === 'Rechazado';
+      if (!isRejectionStatus && !NOTIFIED_ORDER_STATUSES.has(newStatus)) return;
 
       const order = await findOrderWithStoreForNotificationInRepo(prisma, orderId);
       if (!order || !order.store) return;
 
+      if (isRejectionStatus) {
+        const payCfg = await prisma.storePaymentConfig
+          .findUnique({
+            where: { storeId: order.store.id },
+            select: { notifyBuyerRejection: true },
+          })
+          .catch(() => null);
+        if (payCfg && payCfg.notifyBuyerRejection === false) {
+          return;
+        }
+      }
+
       const cfg = await getOrCreateChatbotConfig(prisma, order.store.id);
       if (
         !cfg.isEnabled ||
-        !cfg.sellerActive ||
+        (!isRejectionStatus && !cfg.sellerActive) ||
         !cfg.channels.whatsapp ||
         cfg.connectionStatus !== 'connected'
       ) {
@@ -226,6 +239,8 @@ export function registerChatbotAdminAndMonitor(
         orderId: order.id,
         newStatus,
         customerName: (order as any).customerName || conv.customerName,
+        rejectionReason: (order as any).rejectionReason || null,
+        rejectionComment: (order as any).rejectionComment || null,
       });
       let externalMessageId: string | null = null;
       let deliveryStatus: 'sent' | 'failed' = 'sent';

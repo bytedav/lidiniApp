@@ -83,6 +83,7 @@ const VALID_MAIN_TABS = new Set<MainTab>([
 
 const VALID_ORDERS_TABLE_TABS = new Set<OrderTableTab>([
   'por-confirmar',
+  'pagos-por-validar',
   'en-curso',
   'terminados',
 ]);

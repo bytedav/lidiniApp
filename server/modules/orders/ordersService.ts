@@ -1579,6 +1579,7 @@ export async function createFullOrder(
       chatbotConversationId: validConversationId,
       promotionId: validPromotionId,
       itemsCount: normalizedItems.reduce((sum, it) => sum + it.quantity, 0),
+      paymentCondition: String(createdOrder.paymentCondition || 'pendiente'),
       isTestOrder: Boolean(createdOrder.isTestOrder),
       createdAt:
         createdOrder.createdAt instanceof Date
@@ -1587,6 +1588,28 @@ export async function createFullOrder(
     },
     'orders'
   );
+
+  if (String(createdOrder.paymentCondition || '') === 'por_validar') {
+    void prisma.storePaymentConfig
+      .findUnique({
+        where: { storeId: targetStoreId },
+        select: { notifyNewReceipts: true },
+      })
+      .then((payCfg) => {
+        if (!payCfg?.notifyNewReceipts) return;
+        publishStoreEvent({
+          type: 'receipt:received',
+          storeId: targetStoreId,
+          conversationId: validConversationId,
+          orderId: createdOrder.id,
+          orderNumber: createdOrder.orderNumber ?? null,
+          customerName: createdOrder.customerName ?? null,
+          customerPhone: createdOrder.customerPhone ?? null,
+          receivedAt: new Date().toISOString(),
+        });
+      })
+      .catch(() => {});
+  }
 
   return { ok: true, order: serializeFullOrder(createdOrder) };
 }

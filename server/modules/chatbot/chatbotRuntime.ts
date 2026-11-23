@@ -80,7 +80,6 @@ export const NOTIFIED_ORDER_STATUSES = new Set([
   'Cobrado',
   'Enviado',
   'Entregado',
-  'Rechazado',
   'Cancelado',
 ]);
 
@@ -92,9 +91,22 @@ export async function generatePersonalizedOrderStatusAlert(
     orderId: string;
     newStatus: string;
     customerName?: string | null;
+    rejectionReason?: string | null;
+    rejectionComment?: string | null;
   }
 ): Promise<string> {
-  const { storeId, businessName, orderId, newStatus, customerName } = params;
+  const {
+    storeId,
+    businessName,
+    orderId,
+    newStatus,
+    customerName,
+    rejectionReason,
+    rejectionComment,
+  } = params;
+  const cleanReason = String(rejectionReason || '').trim();
+  const cleanComment = String(rejectionComment || '').trim();
+  const rejectionDetailText = [cleanReason, cleanComment].filter(Boolean).join(' — ');
   const trackingUrl = buildOrderTrackingUrl(orderId);
   const cachedCtx = getCachedStoreContext(storeId);
   const [bundle, storeRow] = await Promise.all([
@@ -123,12 +135,13 @@ export async function generatePersonalizedOrderStatusAlert(
     const sign = sellerLabel ? ` — ${sellerLabel}` : '';
     if (storeLang === 'en') {
       const greet = firstCustomerName ? `Hi ${firstCustomerName}, ` : 'Hi, ';
+      const reasonSuffixEn = rejectionDetailText ? ` Reason: ${rejectionDetailText}.` : '';
       const statusVerbEn: Record<string, string> = {
         Confirmado: `your order *#${orderId}* at *${storeLabel}* has been confirmed`,
         Cobrado: `we recorded the payment for your order *#${orderId}* at *${storeLabel}*`,
         Enviado: `your order *#${orderId}* from *${storeLabel}* is on the way`,
         Entregado: `your order *#${orderId}* from *${storeLabel}* has been delivered`,
-        Rechazado: `your order *#${orderId}* at *${storeLabel}* could not be approved. Message us here if you'd like us to review it`,
+        Rechazado: `your order *#${orderId}* at *${storeLabel}* was rejected.${reasonSuffixEn} Message us here if you'd like to review it`,
         Cancelado: `your order *#${orderId}* at *${storeLabel}* was cancelled. Reach out here if you have any questions`,
       };
       const core = statusVerbEn[newStatus] || `your order *#${orderId}* at *${storeLabel}* changed to ${newStatus}`;
@@ -136,24 +149,26 @@ export async function generatePersonalizedOrderStatusAlert(
     }
     if (storeLang === 'pt') {
       const greet = firstCustomerName ? `Olá ${firstCustomerName}, ` : 'Olá, ';
+      const reasonSuffixPt = rejectionDetailText ? ` Motivo: ${rejectionDetailText}.` : '';
       const statusVerbPt: Record<string, string> = {
         Confirmado: `seu pedido *#${orderId}* na *${storeLabel}* foi confirmado`,
         Cobrado: `registramos o pagamento do seu pedido *#${orderId}* na *${storeLabel}*`,
         Enviado: `seu pedido *#${orderId}* da *${storeLabel}* já está a caminho`,
         Entregado: `seu pedido *#${orderId}* da *${storeLabel}* foi entregue`,
-        Rechazado: `seu pedido *#${orderId}* na *${storeLabel}* não pôde ser aprovado. Fale conosco por aqui para revisar`,
+        Rechazado: `seu pedido *#${orderId}* na *${storeLabel}* foi rejeitado.${reasonSuffixPt} Fale conosco por aqui para revisar`,
         Cancelado: `seu pedido *#${orderId}* na *${storeLabel}* foi cancelado. Qualquer dúvida, fale conosco por aqui`,
       };
       const core = statusVerbPt[newStatus] || `seu pedido *#${orderId}* na *${storeLabel}* mudou para ${newStatus}`;
       return `${greet}${core}${sign}.\n🔎 ${trackingUrl}`;
     }
     const greet = firstCustomerName ? `Hola ${firstCustomerName}, ` : 'Hola, ';
+    const reasonSuffixEs = rejectionDetailText ? ` Motivo: ${rejectionDetailText}.` : '';
     const statusVerb: Record<string, string> = {
       Confirmado: `tu pedido *#${orderId}* en *${storeLabel}* fue confirmado`,
       Cobrado: `registramos el cobro de tu pedido *#${orderId}* en *${storeLabel}*`,
       Enviado: `tu pedido *#${orderId}* de *${storeLabel}* ya está en camino`,
       Entregado: `tu pedido *#${orderId}* de *${storeLabel}* fue entregado`,
-      Rechazado: `tu pedido *#${orderId}* en *${storeLabel}* no pudo aprobarse. Escríbenos por aquí si quieres revisarlo`,
+      Rechazado: `tu pedido *#${orderId}* en *${storeLabel}* fue rechazado.${reasonSuffixEs} Escríbenos por aquí si quieres revisarlo`,
       Cancelado: `tu pedido *#${orderId}* en *${storeLabel}* fue cancelado. Escríbenos por aquí ante cualquier consulta`,
     };
     const core = statusVerb[newStatus] || `tu pedido *#${orderId}* en *${storeLabel}* cambió a ${newStatus}`;
@@ -189,12 +204,21 @@ export async function generatePersonalizedOrderStatusAlert(
             : '',
           p.customInstructions ? `Instrucciones adicionales: ${p.customInstructions}` : '',
           'Redacta UN mensaje breve de WhatsApp (máximo 2-3 líneas) notificando el nuevo estado del pedido al cliente, respetando el tono y estilo de la marca.',
+          newStatus === 'Rechazado' && rejectionDetailText
+            ? 'El pedido o comprobante fue rechazado: DEBES incluir claramente el motivo del rechazo indicado para que el cliente sepa qué ocurrió.'
+            : '',
           'Debes incluir el código del pedido y el enlace de seguimiento exacto que se te proporciona.',
           'Devuelve únicamente JSON con { "message": "..." }.',
         ]
           .filter(Boolean)
           .join('\n'),
-        user: `Cliente: ${firstCustomerName || 'Cliente'}\nPedido: #${orderId}\nNuevo estado: ${newStatus}\nEnlace de seguimiento: ${trackingUrl}`,
+        user: [
+          `Cliente: ${firstCustomerName || 'Cliente'}`,
+          `Pedido: #${orderId}`,
+          `Nuevo estado: ${newStatus}`,
+          ...(rejectionDetailText ? [`Motivo del rechazo: ${rejectionDetailText}`] : []),
+          `Enlace de seguimiento: ${trackingUrl}`,
+        ].join('\n'),
         jsonSchema: {
           type: 'object',
           properties: { message: { type: 'string' } },
@@ -207,6 +231,10 @@ export async function generatePersonalizedOrderStatusAlert(
     const parsed = JSON.parse(cleaned);
     const msg = String(parsed?.message || '').trim();
     if (!msg) return buildStoreSpecificFallback();
+    if (newStatus === 'Rechazado' && cleanReason && !msg.toLowerCase().includes(cleanReason.toLowerCase())) {
+      const baseWithLink = msg.includes(trackingUrl) ? msg : `${msg}\n🔎 ${trackingUrl}`;
+      return `Motivo: ${rejectionDetailText}\n${baseWithLink}`;
+    }
     return msg.includes(trackingUrl) ? msg : `${msg}\n🔎 ${trackingUrl}`;
   } catch {
     return buildStoreSpecificFallback();

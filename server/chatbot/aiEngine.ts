@@ -105,6 +105,7 @@ export interface AiTurnResult {
   nextState: ConversationCartState;
   aiError?: 'AI_NOT_CONFIGURED' | 'AI_PROVIDER_ERROR';
   escalateToPersonal?: boolean;
+  isPaymentReceiptDetected?: boolean;
   activeNodeId?: string;
   activeNodeTitle?: string;
   matchedSources?: string[];
@@ -4591,7 +4592,9 @@ async function runChatbotAiTurnCore(params: {
       replyMessages: ackBubbles,
       outboundMessages: ackBubbles.map((text) => ({ text })),
       nextState: preserveSessionMediaHistory(state, createEmptyCartState()),
-      ...(hasPaymentReceiptAttachment ? { escalateToPersonal: true } : {}),
+      ...(hasPaymentReceiptAttachment
+        ? { escalateToPersonal: true, isPaymentReceiptDetected: true }
+        : {}),
     };
   }
 
@@ -5558,7 +5561,10 @@ async function runChatbotAiTurnCore(params: {
 
   // 7b. Payment receipt
   if (parsed.intent === 'send_payment_receipt') {
-    return buildHandoffEscalationResult({ extraSource: 'Comprobante', silentIfUnconfigured: true });
+    return {
+      ...buildHandoffEscalationResult({ extraSource: 'Comprobante', silentIfUnconfigured: true }),
+      isPaymentReceiptDetected: true,
+    };
   }
 
   // 8. Product detail / FAQ / promotion / store knowledge question

@@ -58,6 +58,7 @@ import {
   hydrateStoreWorkspaceFromSettings,
 } from './services/workspaceConfigService';
 import { deleteImageFromR2 } from './services/r2Service';
+import { subscribeChatbotEvents } from './services/chatbotService';
 import { supabase } from './utils/supabase';
 import { isDraftOnlyField } from './utils/dirtyIgnore';
 import { DashboardLayout } from './components/Header';
@@ -1180,6 +1181,29 @@ export default function App() {
   }, [liveEnabled, storeId]);
 
   useEffect(() => {
+    if (!liveEnabled || !storeId || !settings.username) return;
+    return subscribeChatbotEvents({
+      storeId,
+      storeSlug: settings.username,
+      onEvent: (ev) => {
+        if (ev.type === 'receipt:received') {
+          void syncCatalog();
+          if (settingsRef.current.paymentConfig?.notifyNewReceipts) {
+            const customer = ev.customerName || ev.customerPhone || 'Un cliente';
+            const ref = ev.orderNumber
+              ? ` #${String(ev.orderNumber).replace(/^#/, '')}`
+              : ev.orderId
+                ? ` #${ev.orderId.slice(0, 6)}`
+                : '';
+            notifyAction(`${customer} envió un comprobante${ref} en Pagos por validar.`, 'info');
+          }
+        }
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveEnabled, storeId, settings.username]);
+
+  useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     const onSwMessage = (event: MessageEvent) => {
       const msg = event.data;
@@ -1195,7 +1219,8 @@ export default function App() {
             tab: 'inicio',
             subtab: 'pedidos',
             ordersView: 'table',
-            ordersTab: 'por-confirmar',
+            ordersTab:
+              msg.payload?.type === 'receipt.received' ? 'pagos-por-validar' : 'por-confirmar',
           },
           'push',
           { force: true }
@@ -2059,6 +2084,27 @@ export default function App() {
           balance={balance}
           pendingCount={pendingRechargesCount}
           pendingOrdersCount={orders.filter((o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')).length}
+          pendingValidationCount={
+            orders.filter(
+              (o) =>
+                o.paymentCondition === 'por_validar' &&
+                o.workflowStage !== 'finalizado' &&
+                o.workflowStage !== 'cancelado' &&
+                o.workflowStage !== 'rechazado'
+            ).length
+          }
+          notifyNewReceiptsEnabled={Boolean(settings.paymentConfig?.notifyNewReceipts)}
+          onOpenValidationPayments={() => {
+            navigateDashboardRoute(
+              {
+                tab: 'inicio',
+                subtab: 'pedidos',
+                ordersView: 'table',
+                ordersTab: 'pagos-por-validar',
+              },
+              'push'
+            );
+          }}
           onOpenBalance={() => setIsBalanceModalOpen(true)}
           onNavigateToAdmin={
             isUserAdmin

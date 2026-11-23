@@ -31,6 +31,7 @@ import type {
   ChatbotMediaType,
 } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
+import { dispatchPaymentReceiptPush } from '../../push/pushService';
 import { createFullOrder } from '../orders';
 import {
   appendChatMessage,
@@ -1183,6 +1184,87 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
 
     if (!(await isStillReadyToSend())) {
       return { conversation: conv, botReplied: false };
+    }
+
+    if (turn.isPaymentReceiptDetected) {
+      try {
+        const cleanDigits = normalizeWhatsappNumber(conv.realPhone || conv.customerPhone || '');
+        const openOrder = await prisma.order.findFirst({
+          where: {
+            storeId,
+            workflowStage: { notIn: ['finalizado', 'cancelado', 'rechazado'] },
+            paymentCondition: { not: 'completo' },
+            OR: [
+              { chatbotConversationId: conv.id },
+              ...(cleanDigits
+                ? [{ customerPhone: { contains: cleanDigits.slice(-9) } }]
+                : []),
+            ],
+          },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            orderNumber: true,
+            paymentCondition: true,
+            customerName: true,
+            customerPhone: true,
+          },
+        });
+
+        if (openOrder) {
+          if (openOrder.paymentCondition !== 'por_validar') {
+            await prisma.order.update({
+              where: { id: openOrder.id },
+              data: { paymentCondition: 'por_validar' },
+            });
+          }
+          await prisma.orderHistory
+            .create({
+              data: {
+                orderId: openOrder.id,
+                action: 'payment_updated',
+                title: 'Comprobante de pago recibido por WhatsApp',
+                details: 'El cliente envió un comprobante o referencia de pago para validación.',
+                actor: 'Cliente',
+              },
+            })
+            .catch(() => {});
+        }
+
+        const payCfg = await prisma.storePaymentConfig
+          .findUnique({
+            where: { storeId },
+            select: { notifyNewReceipts: true },
+          })
+          .catch(() => null);
+
+        if (payCfg?.notifyNewReceipts) {
+          const customerName = openOrder?.customerName || conv.customerName || null;
+          const customerPhone = openOrder?.customerPhone || conv.realPhone || conv.customerPhone || null;
+          publishStoreEvent({
+            type: 'receipt:received',
+            storeId,
+            conversationId: conv.id,
+            orderId: openOrder?.id || null,
+            orderNumber: openOrder?.orderNumber || null,
+            customerName,
+            customerPhone,
+            receivedAt: new Date().toISOString(),
+          });
+          void dispatchPaymentReceiptPush(prisma, {
+            storeId,
+            orderId: openOrder?.id || null,
+            orderNumber: openOrder?.orderNumber || null,
+            customerName,
+            customerPhone,
+          });
+        }
+      } catch (receiptErr: any) {
+        console.warn(
+          `[Chatbot AI] Error no fatal procesando comprobante conv=${conv.id}:`,
+          receiptErr?.message || receiptErr
+        );
+      }
     }
 
     if (turn.escalateToPersonal) {

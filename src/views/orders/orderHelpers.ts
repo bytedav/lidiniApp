@@ -10,7 +10,7 @@ import {
   StoreSettings,
 } from '../../types';
 
-export type OrderTableTab = 'por-confirmar' | 'en-curso' | 'terminados';
+export type OrderTableTab = 'por-confirmar' | 'pagos-por-validar' | 'en-curso' | 'terminados';
 export type OrderBoardTab = 'por-confirmar' | 'en-curso' | 'completados' | 'cancelados';
 
 export interface StageMetadata {

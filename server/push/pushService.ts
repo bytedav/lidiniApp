@@ -14,7 +14,7 @@ export interface VapidKeyBundle {
 }
 
 export interface PushNotificationPayload {
-  type: 'order.created' | 'order.test';
+  type: 'order.created' | 'order.test' | 'receipt.received';
   title: string;
   body: string;
   icon: string;
@@ -383,6 +383,70 @@ export async function dispatchOrderCreatedPush(
 
   const pushPayload = buildOrderPushPayload(store?.businessName, eventPayload);
   return sendPushNotificationToStore(prisma, eventPayload.storeId, pushPayload);
+}
+
+export async function dispatchPaymentReceiptPush(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    orderId?: string | null;
+    orderNumber?: string | null;
+    customerName?: string | null;
+    customerPhone?: string | null;
+  }
+): Promise<PushSendSummary> {
+  if (!params?.storeId) {
+    return { sent: 0, failed: 0, cleaned: 0, totalSubscriptions: 0 };
+  }
+
+  const payCfg = await prisma.storePaymentConfig
+    .findUnique({
+      where: { storeId: params.storeId },
+      select: { notifyNewReceipts: true },
+    })
+    .catch(() => null);
+
+  if (!payCfg?.notifyNewReceipts) {
+    return { sent: 0, failed: 0, cleaned: 0, totalSubscriptions: 0 };
+  }
+
+  const store = await prisma.store
+    .findUnique({
+      where: { id: params.storeId },
+      select: { businessName: true },
+    })
+    .catch(() => null);
+
+  const orderRef = params.orderNumber
+    ? `#${String(params.orderNumber).replace(/^#/, '')}`
+    : params.orderId
+      ? `#${params.orderId.slice(0, 6)}`
+      : '';
+  const customer =
+    String(params.customerName || '').trim() ||
+    String(params.customerPhone || '').trim() ||
+    'Cliente';
+  const storePrefix = store?.businessName ? `${store.businessName} · ` : '';
+
+  const pushPayload: PushNotificationPayload = {
+    type: 'receipt.received',
+    title: orderRef ? `Comprobante recibido (${orderRef})` : 'Comprobante por validar',
+    body: `${storePrefix}${customer} envió un comprobante para revisar en Pagos por validar.`,
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
+    tag: `lidini-receipt-${params.orderId || Date.now()}`,
+    url: params.orderId
+      ? `/dashboard/pedidos/pagos-por-validar?orderId=${encodeURIComponent(params.orderId)}`
+      : '/dashboard/pedidos/pagos-por-validar',
+    requireInteraction: true,
+    orderId: params.orderId || undefined,
+    orderNumber: params.orderNumber ?? null,
+    storeId: params.storeId,
+    customerName: params.customerName ?? null,
+    createdAt: new Date().toISOString(),
+  };
+
+  return sendPushNotificationToStore(prisma, params.storeId, pushPayload);
 }
 
 export function registerOrderPushEventListener(prisma: PrismaClient): () => void {

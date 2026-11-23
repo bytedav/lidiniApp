@@ -428,6 +428,19 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     () => baseFilteredOrders.filter((o) => getOrderMainTab(o) === 'por-confirmar'),
     [baseFilteredOrders]
   );
+  const pagosPorValidarOrders = useMemo(
+    () =>
+      baseFilteredOrders.filter((o) => {
+        const st = getEffectiveWorkflowStage(o);
+        return (
+          st !== 'finalizado' &&
+          st !== 'cancelado' &&
+          st !== 'rechazado' &&
+          getEffectivePaymentCondition(o) === 'por_validar'
+        );
+      }),
+    [baseFilteredOrders]
+  );
   const enCursoOrders = useMemo(
     () => baseFilteredOrders.filter((o) => getOrderMainTab(o) === 'en-curso'),
     [baseFilteredOrders]
@@ -450,12 +463,14 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
     const byTab =
       tableTab === 'por-confirmar'
         ? porConfirmarOrders
-        : tableTab === 'en-curso'
-          ? enCursoOrders
-          : terminadosOrders;
+        : tableTab === 'pagos-por-validar'
+          ? pagosPorValidarOrders
+          : tableTab === 'en-curso'
+            ? enCursoOrders
+            : terminadosOrders;
     if (filterStage === 'Todos') return byTab;
     return byTab.filter((o) => getEffectiveWorkflowStage(o) === filterStage);
-  }, [tableTab, porConfirmarOrders, enCursoOrders, terminadosOrders, filterStage]);
+  }, [tableTab, porConfirmarOrders, pagosPorValidarOrders, enCursoOrders, terminadosOrders, filterStage]);
 
   const activeFiltersCount =
     (filterStage !== 'Todos' ? 1 : 0) +
@@ -754,9 +769,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   const tabStageFilterOptions: OrderWorkflowStage[] =
     tableTab === 'por-confirmar'
       ? ['en_validacion']
-      : tableTab === 'en-curso'
-        ? ['en_preparacion', 'listo_para_envio', 'enviado']
-        : ['entregado', 'finalizado', 'rechazado', 'cancelado'];
+      : tableTab === 'pagos-por-validar'
+        ? ['en_validacion', 'en_preparacion', 'listo_para_envio', 'enviado', 'entregado']
+        : tableTab === 'en-curso'
+          ? ['en_preparacion', 'listo_para_envio', 'enviado']
+          : ['entregado', 'finalizado', 'rechazado', 'cancelado'];
 
   const periodLabel = periodStart
     ? periodEnd && periodEnd !== periodStart
@@ -1279,6 +1296,11 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 {(
                   [
                     { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
+                    {
+                      id: 'pagos-por-validar',
+                      label: 'Pagos por validar',
+                      count: pagosPorValidarOrders.length,
+                    },
                     { id: 'en-curso', label: 'En curso', count: enCursoOrders.length },
                     { id: 'terminados', label: 'Terminados', count: null },
                   ] as const
@@ -2441,10 +2463,15 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         )}
 
         {/* Mobile Stage Tabs */}
-        <div className="grid grid-cols-3 border-b border-slate-200 shrink-0">
+        <div className="flex items-center gap-4 overflow-x-auto no-scrollbar border-b border-slate-200 shrink-0">
           {(
             [
               { id: 'por-confirmar', label: 'Por confirmar', count: porConfirmarOrders.length },
+              {
+                id: 'pagos-por-validar',
+                label: 'Pagos por validar',
+                count: pagosPorValidarOrders.length,
+              },
               { id: 'en-curso', label: 'En curso', count: enCursoOrders.length },
               { id: 'terminados', label: 'Terminados', count: null },
             ] as const
@@ -2465,7 +2492,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                   e.preventDefault();
                   setTableTab(tab.id);
                 }}
-                className={`pb-2.5 text-[13px] font-bold border-b-2 flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                className={`pb-2.5 text-[13px] font-bold border-b-2 flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
                   active
                     ? 'border-[#164e43] text-slate-900'
                     : 'border-transparent text-slate-500'
@@ -2517,7 +2544,9 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
                 <div className="text-sm font-bold text-slate-900">
                   {tableTab === 'por-confirmar'
                     ? 'Nada por confirmar'
-                    : 'No hay pedidos en esta sección'}
+                    : tableTab === 'pagos-por-validar'
+                      ? 'Sin pagos por validar'
+                      : 'No hay pedidos en esta sección'}
                 </div>
                 <p className="text-xs text-slate-500">
                   {activeFiltersCount > 0

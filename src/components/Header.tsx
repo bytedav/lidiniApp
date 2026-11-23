@@ -95,6 +95,9 @@ export interface HeaderProps {
   balance?: number;
   pendingCount?: number;
   pendingOrdersCount?: number;
+  pendingValidationCount?: number;
+  notifyNewReceiptsEnabled?: boolean;
+  onOpenValidationPayments?: () => void;
   onOpenBalance?: () => void;
   onNavigateToAdmin?: () => void;
   isAdminMode?: boolean;
@@ -353,6 +356,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   balance = 0,
   pendingCount = 0,
   pendingOrdersCount = 0,
+  pendingValidationCount = 0,
+  notifyNewReceiptsEnabled = false,
+  onOpenValidationPayments,
   onOpenBalance,
   onNavigateToAdmin,
   isAdminMode = false,
@@ -1189,7 +1195,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     let onSwMessage: ((ev: MessageEvent) => void) | undefined;
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       onSwMessage = (ev: MessageEvent) => {
-        if (ev.data?.type === 'LIDINI_PUSH_RECEIVED' && ev.data?.payload?.type === 'order.created') {
+        if (
+          ev.data?.type === 'LIDINI_PUSH_RECEIVED' &&
+          (ev.data?.payload?.type === 'order.created' ||
+            ev.data?.payload?.type === 'receipt.received')
+        ) {
           lastSwPushReceivedAtRef.current = Date.now();
         }
       };
@@ -1213,6 +1223,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   }, [isNotificationsOpen]);
 
   const prevOrdersCountRef = useRef<number | null>(null);
+  const prevValidationCountRef = useRef<number | null>(null);
   const prevPendingCountRef = useRef<number | null>(null);
   useEffect(() => {
     if (prevOrdersCountRef.current === null) {
@@ -1235,6 +1246,31 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       prevOrdersCountRef.current = pendingOrdersCount;
     }
 
+    if (prevValidationCountRef.current === null) {
+      prevValidationCountRef.current = pendingValidationCount;
+    } else if (notifyNewReceiptsEnabled && pendingValidationCount > prevValidationCountRef.current) {
+      prevValidationCountRef.current = pendingValidationCount;
+      if (notificationSoundEnabled) {
+        playNotificationSound('order');
+      }
+      const receivedPushRecently = Date.now() - lastSwPushReceivedAtRef.current < 15_000;
+      if (!receivedPushRecently && browserNotifPermission === 'granted') {
+        void showOrderNotificationViaSW({
+          title: 'Comprobante por validar',
+          body: `Tienes ${pendingValidationCount} pago${pendingValidationCount === 1 ? '' : 's'} esperando validación.`,
+          tag: `lidini-validation-payments-${accountId || 'panel'}`,
+          url: pathFromState({
+            tab: 'inicio',
+            subtab: 'pedidos',
+            ordersView: 'table',
+            ordersTab: 'pagos-por-validar',
+          }),
+        });
+      }
+    } else {
+      prevValidationCountRef.current = pendingValidationCount;
+    }
+
     if (prevPendingCountRef.current === null) {
       prevPendingCountRef.current = pendingCount;
     } else if (pendingCount > prevPendingCountRef.current) {
@@ -1245,7 +1281,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     } else {
       prevPendingCountRef.current = pendingCount;
     }
-  }, [pendingOrdersCount, pendingCount, notificationSoundEnabled, browserNotifPermission, accountId]);
+  }, [
+    pendingOrdersCount,
+    pendingValidationCount,
+    notifyNewReceiptsEnabled,
+    pendingCount,
+    notificationSoundEnabled,
+    browserNotifPermission,
+    accountId,
+  ]);
 
   const handleToggleBrowserPush = async () => {
     if (pushBusy) return;
@@ -1555,7 +1599,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   };
 
-  const totalNotifCount = pendingOrdersCount + pendingCount + unreadAnnouncementsCount;
+  const effectiveValidationNotifCount = notifyNewReceiptsEnabled ? pendingValidationCount : 0;
+  const totalNotifCount =
+    pendingOrdersCount + effectiveValidationNotifCount + pendingCount + unreadAnnouncementsCount;
 
   const showCollapsedTooltip = (label: string, el: HTMLElement) => {
     if (!sidebarCollapsed) return;
@@ -2693,7 +2739,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           </div>
 
           <div className="p-3 min-h-[120px] max-h-[380px] overflow-y-auto flex-1 flex flex-col">
-            {pendingOrdersCount > 0 || pendingCount > 0 || announcements.length > 0 ? (
+            {pendingOrdersCount > 0 ||
+            effectiveValidationNotifCount > 0 ||
+            pendingCount > 0 ||
+            announcements.length > 0 ? (
               <div className="space-y-2.5">
                 {pendingOrdersCount > 0 && (
                   <a
@@ -2710,6 +2759,32 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       {pendingOrdersCount} pedido{pendingOrdersCount === 1 ? '' : 's'} pendiente{pendingOrdersCount === 1 ? '' : 's'}
                     </span>
                     <IoChevronForwardOutline className="w-4 h-4 text-amber-600 shrink-0" />
+                  </a>
+                )}
+                {effectiveValidationNotifCount > 0 && (
+                  <a
+                    href={pathFromState({
+                      tab: 'inicio',
+                      subtab: 'pedidos',
+                      ordersView: 'table',
+                      ordersTab: 'pagos-por-validar',
+                    })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
+                      setIsNotificationsOpen(false);
+                      if (onOpenValidationPayments) {
+                        onOpenValidationPayments();
+                      } else {
+                        navigateTo('inicio', 'pedidos');
+                      }
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-sky-50/80 hover:bg-sky-50 border border-sky-200/80 text-left cursor-pointer transition-colors"
+                  >
+                    <span className="text-[13px] font-medium text-slate-800">
+                      {effectiveValidationNotifCount} pago{effectiveValidationNotifCount === 1 ? '' : 's'} por validar
+                    </span>
+                    <IoChevronForwardOutline className="w-4 h-4 text-sky-600 shrink-0" />
                   </a>
                 )}
                 {pendingCount > 0 && (

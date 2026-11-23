@@ -373,6 +373,16 @@ export type ChatbotRealtimeEvent =
       conversationId: string;
       sender: 'bot';
       isTyping: boolean;
+    }
+  | {
+      type: 'receipt:received';
+      storeId: string;
+      conversationId?: string | null;
+      orderId?: string | null;
+      orderNumber?: string | null;
+      customerName?: string | null;
+      customerPhone?: string | null;
+      receivedAt: string;
     };
 
 export function subscribeChatbotEvents(params: {

@@ -153,6 +153,7 @@ export interface DomainEventMap {
     chatbotConversationId?: string | null;
     promotionId?: string | null;
     itemsCount: number;
+    paymentCondition?: string;
     isTestOrder?: boolean;
     createdAt: string;
   };
