@@ -17,6 +17,16 @@ interface TrackedOrderItem {
   quantity: number;
 }
 
+interface TrackedOnlinePayment {
+  id: string;
+  provider: string;
+  mpOrderId?: string | null;
+  checkoutUrl?: string | null;
+  status: string;
+  amount: number;
+  paidAt?: string | null;
+}
+
 interface TrackedOrderData {
   id: string;
   status: string;
@@ -39,6 +49,9 @@ interface TrackedOrderData {
   notes: string | null;
   createdAt: string;
   items: TrackedOrderItem[];
+  onlinePayments?: TrackedOnlinePayment[];
+  onlinePayment?: TrackedOnlinePayment | null;
+  checkoutUrl?: string | null;
   store: {
     id: string;
     username: string;
@@ -124,6 +137,22 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
 
   const accent = order?.store?.primaryColor || '#1b4d3e';
   const cleanWa = (order?.store?.whatsappNumber || '').replace(/\D/g, '');
+  const mpReturnStatus =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('mp_status')
+      : null;
+  const activeMpCheckoutUrl =
+    order?.checkoutUrl ||
+    order?.onlinePayments?.find((p) => p.status === 'pending' && Boolean(p.checkoutUrl))
+      ?.checkoutUrl ||
+    null;
+  const isMercadoPagoOrder = /mercado\s*pago/i.test(String(order?.paymentMethod || ''));
+  const showPendingMpPayBox = Boolean(
+    order &&
+      !order.isCancelled &&
+      order.paymentCondition !== 'completo' &&
+      (activeMpCheckoutUrl || isMercadoPagoOrder)
+  );
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col">
@@ -321,6 +350,59 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                 </span>
               </div>
             </section>
+
+            {/* Pago en línea (Mercado Pago) */}
+            {showPendingMpPayBox && (
+              <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                      Pago pendiente
+                    </p>
+                    <h2 className="text-base font-bold text-slate-900 mt-0.5">Mercado Pago</h2>
+                  </div>
+                  <span className="text-lg font-bold text-slate-900 tabular-nums">
+                    {formatMoney(
+                      order.pendingPaymentAmount && order.pendingPaymentAmount > 0
+                        ? order.pendingPaymentAmount
+                        : order.amount,
+                      order.currency
+                    )}
+                  </span>
+                </div>
+
+                {mpReturnStatus === 'approved' && (
+                  <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800">
+                    Tu pago fue enviado a Mercado Pago. Estamos confirmando la acreditación en unos segundos.
+                  </div>
+                )}
+                {mpReturnStatus === 'failure' && (
+                  <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-800">
+                    El pago no se completó. Puedes intentar nuevamente desde el enlace de Mercado Pago.
+                  </div>
+                )}
+
+                {activeMpCheckoutUrl ? (
+                  <div className="space-y-2.5">
+                    <p className="text-xs text-slate-600">
+                      Completa tu pago de forma segura con tarjeta, Yape o PagoEfectivo a través de Mercado Pago.
+                    </p>
+                    <a
+                      href={activeMpCheckoutUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#009ee3] hover:bg-[#008ed0] text-white text-xs font-bold rounded-xl transition-colors"
+                    >
+                      <span>Pagar con Mercado Pago</span>
+                    </a>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600">
+                    El enlace de cobro con Mercado Pago aún no está disponible. Escribe a la tienda por WhatsApp para solicitarlo.
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* Customer & Delivery Details */}
             <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3 text-xs">

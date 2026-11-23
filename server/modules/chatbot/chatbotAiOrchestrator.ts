@@ -1315,16 +1315,19 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       const orderCode = generateOrderCode(ctx.businessName);
       let createdOrderId = orderCode;
 
+      const isMercadoPagoOrder = /mercado\s*pago/i.test(String(payload.paymentMethod || ''));
       const matchedManualMethod = (ctx.paymentConfig?.manualMethods || []).find(
         (m) => m.name.toLowerCase() === String(payload.paymentMethod || '').toLowerCase()
       );
-      const isValidationRequiredPayment = matchedManualMethod
-        ? ['billetera', 'transferencia', 'qr', 'digital', 'tarjeta', 'online'].includes(
-            String(matchedManualMethod.category || '').toLowerCase()
-          )
-        : /yape|plin|nequi|daviplata|pix|sinpe|spei|bizum|zelle|pse|transfer|tarjeta|mercado|qr/i.test(
-            String(payload.paymentMethod || '')
-          );
+      const isValidationRequiredPayment = isMercadoPagoOrder
+        ? false
+        : matchedManualMethod
+          ? ['billetera', 'transferencia', 'qr', 'digital', 'tarjeta', 'online'].includes(
+              String(matchedManualMethod.category || '').toLowerCase()
+            )
+          : /yape|plin|nequi|daviplata|pix|sinpe|spei|bizum|zelle|pse|transfer|tarjeta|qr/i.test(
+              String(payload.paymentMethod || '')
+            );
 
       const addFields = payload.additionalFieldValues || {};
       const extractedEmail =
@@ -1389,9 +1392,17 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         }
         createdOrderId = orderRes.order?.id || orderCode;
 
+        const mpAutoCheckoutUrl =
+          orderRes.order?.onlinePayments?.find(
+            (op: any) => op?.status === 'pending' && Boolean(op?.checkoutUrl)
+          )?.checkoutUrl || null;
         const trackingUrl = buildOrderTrackingUrl(createdOrderId, baseUrl);
         const aiConfirmIntro = turn.replyText?.trim();
-        const trackingBlock = `📋 *Pedido #${createdOrderId}*\n🔎 ${trackingUrl}`;
+        const mpLinkLine =
+          mpAutoCheckoutUrl && (!aiConfirmIntro || !aiConfirmIntro.includes(mpAutoCheckoutUrl))
+            ? `\n💳 *Pagar con Mercado Pago:*\n${mpAutoCheckoutUrl}`
+            : '';
+        const trackingBlock = `📋 *Pedido #${createdOrderId}*${mpLinkLine}\n🔎 ${trackingUrl}`;
         const confirmMsg = aiConfirmIntro
           ? `${aiConfirmIntro}\n\n${trackingBlock}`
           : `✅ *Pedido #${createdOrderId}* registrado.\n\n🔎 ${trackingUrl}`;

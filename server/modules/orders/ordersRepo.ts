@@ -374,6 +374,14 @@ export async function createOrderRecordInRepo(prisma: PrismaClient, data: any) {
     include: {
       items: true,
       history: { orderBy: { createdAt: 'desc' } },
+      store: {
+        select: {
+          id: true,
+          username: true,
+          businessName: true,
+          currency: true,
+        },
+      },
       onlinePayments: {
         orderBy: { createdAt: 'desc' },
         take: 5,
@@ -469,6 +477,21 @@ export async function findOrderForPublicTrackingInRepo(prisma: PrismaClient, ord
     where: { id: orderId },
     include: {
       items: true,
+      onlinePayments: {
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          status: true,
+          amount: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      },
       store: {
         select: {
           id: true,
@@ -477,6 +500,7 @@ export async function findOrderForPublicTrackingInRepo(prisma: PrismaClient, ord
           whatsappNumber: true,
           primaryColor: true,
           logoUrl: true,
+          currency: true,
         },
       },
     },
@@ -489,6 +513,9 @@ export async function resolveTargetStoreForOrderInRepo(
 ): Promise<{
   id: string;
   userId: string;
+  username?: string;
+  businessName?: string;
+  currency?: string;
   isDisabled: boolean;
   disabledReason: string | null;
   suspensionReason: string | null;
@@ -499,6 +526,9 @@ export async function resolveTargetStoreForOrderInRepo(
       select: {
         id: true,
         userId: true,
+        username: true,
+        businessName: true,
+        currency: true,
         isDisabled: true,
         disabledReason: true,
         suspensionReason: true,
@@ -518,6 +548,9 @@ export async function resolveTargetStoreForOrderInRepo(
       select: {
         id: true,
         userId: true,
+        username: true,
+        businessName: true,
+        currency: true,
         isDisabled: true,
         disabledReason: true,
         suspensionReason: true,

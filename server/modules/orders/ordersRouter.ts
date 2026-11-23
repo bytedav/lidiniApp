@@ -307,6 +307,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         maskPersonName,
         maskPhoneNumber,
         maskShippingAddress,
+        req,
       });
 
       if (!trackedOrder) {
@@ -398,6 +399,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         targetStore,
         isOwnerOrAdminCaller,
         body: req.body || {},
+        req,
       });
       if (!result.ok) {
         return res.status(result.httpStatus).json({ success: false, error: result.error });

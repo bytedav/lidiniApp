@@ -1,9 +1,12 @@
+import type { Request } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
 import { getOrCreateChatbotConfig, updateConversationFields } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import { cancelAllChatbotDebounceForStore } from '../chatbot/chatbotRuntime';
 import { evaluatePromotionForOrder } from '../promotions';
+import { createMercadoPagoOrderPaymentLink } from '../shipping_payments/mercadoPagoOrdersService';
+import { invalidateStoreLookupCache } from '../store_settings';
 import {
   applyOrderPatchTransactionInRepo,
   createOrderRecordInRepo,
@@ -823,21 +826,147 @@ export async function patchFullOrder(
   return { ok: true, order: serializeFullOrder(updatedOrder) };
 }
 
+function isMercadoPagoPaymentMethod(paymentMethod: unknown): boolean {
+  const clean = String(paymentMethod || '').trim();
+  if (!clean) return false;
+  return /mercado\s*pago/i.test(clean);
+}
+
+async function tryAutoGenerateMercadoPagoPaymentLink(params: {
+  prisma: PrismaClient;
+  order: any;
+  fallbackStore?: { id: string; username?: string; businessName?: string; currency?: string };
+  req?: Request;
+}) {
+  const { prisma, order, fallbackStore, req } = params;
+  if (!order || order.isTestOrder) return null;
+  if (!isMercadoPagoPaymentMethod(order.paymentMethod)) return null;
+
+  const effectiveStage = order.workflowStage || mapDbStatusToDefaultStage(order.status);
+  if (
+    order.status === 'Cancelado' ||
+    effectiveStage === 'cancelado' ||
+    effectiveStage === 'rechazado' ||
+    order.paymentCondition === 'completo' ||
+    Number(order.amount || 0) <= 0
+  ) {
+    return null;
+  }
+
+  if (
+    typeof (prisma as any)?.storePaymentConfig?.findUnique !== 'function' ||
+    typeof (prisma as any)?.storeMercadoPagoCredential?.findUnique !== 'function'
+  ) {
+    return null;
+  }
+
+  const [payCfg, mpCred] = await Promise.all([
+    prisma.storePaymentConfig.findUnique({
+      where: { storeId: order.storeId },
+      select: { onlinePaymentEnabled: true },
+    }),
+    prisma.storeMercadoPagoCredential.findUnique({
+      where: { storeId: order.storeId },
+      select: { status: true },
+    }),
+  ]);
+
+  if (!payCfg?.onlinePaymentEnabled || mpCred?.status !== 'active') {
+    return null;
+  }
+
+  const storeSource = order.store || fallbackStore;
+  const orderCurrency = String(order.currency || storeSource?.currency || 'PEN')
+    .trim()
+    .toUpperCase();
+  if (orderCurrency !== 'PEN') {
+    return null;
+  }
+
+  let resolvedStore = storeSource;
+  if ((!resolvedStore?.username || !resolvedStore?.businessName) && typeof (prisma as any)?.store?.findUnique === 'function') {
+    resolvedStore =
+      (await prisma.store.findUnique({
+        where: { id: order.storeId },
+        select: { id: true, username: true, businessName: true, currency: true },
+      })) || resolvedStore;
+  }
+
+  const link = await createMercadoPagoOrderPaymentLink({
+    prisma,
+    order: {
+      id: order.id,
+      storeId: order.storeId,
+      orderNumber: order.orderNumber ?? null,
+      amount: order.amount,
+      currency: orderCurrency,
+      status: order.status,
+      workflowStage: effectiveStage,
+      paymentCondition: order.paymentCondition || 'pendiente',
+      pendingPaymentAmount: order.pendingPaymentAmount ?? null,
+      shippingCost: order.shippingCost ?? 0,
+      customerName: order.customerName ?? null,
+      customerEmail: order.customerEmail ?? null,
+      customerPhone: order.customerPhone ?? null,
+      customerDocType: order.customerDocType ?? null,
+      customerDocNumber: order.customerDocNumber ?? null,
+      items: (Array.isArray(order.items) ? order.items : []).map((it: any) => ({
+        id: it.id,
+        productId: it.productId ?? null,
+        name: it.name,
+        price: it.price,
+        quantity: it.quantity || 1,
+      })),
+      store: {
+        id: resolvedStore?.id || order.storeId,
+        username: resolvedStore?.username || '',
+        businessName: resolvedStore?.businessName || resolvedStore?.username || 'Tienda',
+        currency: resolvedStore?.currency || 'PEN',
+      },
+    },
+    req,
+    invalidateStoreLookupCache,
+  });
+
+  const nowIso = new Date().toISOString();
+  return {
+    id: link.paymentId,
+    provider: 'mercadopago',
+    mpOrderId: link.mpOrderId,
+    checkoutUrl: link.checkoutUrl,
+    providerPaymentId: null,
+    status: link.status,
+    amount: link.amount,
+    statusDetail: null,
+    paidAt: null,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+}
+
 /**
  * Crea un pedido completo desde catálogo público, panel dueño o Caja POS.
  */
 export async function createFullOrder(
   prisma: PrismaClient,
   params: {
-    targetStore: { id: string; userId: string; isDisabled: boolean };
+    targetStore: {
+      id: string;
+      userId: string;
+      isDisabled: boolean;
+      username?: string;
+      businessName?: string;
+      currency?: string;
+    };
     isOwnerOrAdminCaller: boolean;
     body: Record<string, any>;
+    req?: Request;
   }
 ): Promise<
   | { ok: false; httpStatus: number; error: string }
   | { ok: true; order: ReturnType<typeof serializeFullOrder> }
 > {
-  const { targetStore, isOwnerOrAdminCaller, body } = params;
+  const { targetStore, isOwnerOrAdminCaller, body, req } = params;
   const targetStoreId = targetStore.id;
   const {
     id: providedOrderId,
@@ -1266,8 +1395,10 @@ export async function createFullOrder(
       : await generateNextStoreOrderNumber(prisma, targetStoreId);
 
   const payMethodLower = String(paymentMethod || '').toLowerCase();
-  const defaultPayCondition: ServerPaymentCondition =
-    /yape|plin|transfer|tarjeta|mercado/.test(payMethodLower)
+  const isMpMethod = isMercadoPagoPaymentMethod(paymentMethod);
+  const defaultPayCondition: ServerPaymentCondition = isMpMethod
+    ? 'pendiente'
+    : /yape|plin|transfer|tarjeta/.test(payMethodLower)
       ? 'por_validar'
       : /efectivo|contra/.test(payMethodLower)
         ? 'contra_entrega'
@@ -1611,7 +1742,35 @@ export async function createFullOrder(
       .catch(() => {});
   }
 
-  return { ok: true, order: serializeFullOrder(createdOrder) };
+  let orderForResponse: any = createdOrder;
+  try {
+    const autoPayment = await tryAutoGenerateMercadoPagoPaymentLink({
+      prisma,
+      order: createdOrder,
+      fallbackStore: targetStore,
+      req,
+    });
+    if (autoPayment) {
+      const existingList = Array.isArray(createdOrder.onlinePayments)
+        ? createdOrder.onlinePayments
+        : [];
+      const alreadyIncluded = existingList.some((p: any) => p.id === autoPayment.id);
+      if (!alreadyIncluded) {
+        orderForResponse = {
+          ...createdOrder,
+          onlinePayments: [autoPayment, ...existingList],
+        };
+      }
+    }
+  } catch (mpErr: any) {
+    console.warn('[Orders] No se pudo generar automáticamente el link de Mercado Pago:', {
+      orderId: createdOrder.id,
+      storeId: targetStoreId,
+      error: mpErr?.message || mpErr,
+    });
+  }
+
+  return { ok: true, order: serializeFullOrder(orderForResponse) };
 }
 
 /**
@@ -1816,6 +1975,7 @@ export async function trackOrderPublic(
     maskPersonName: (name: string | null | undefined) => string | null;
     maskPhoneNumber: (phone: string | null | undefined) => string | null;
     maskShippingAddress: (address: string | null | undefined) => string | null;
+    req?: Request;
   }
 ) {
   const order = await findOrderForPublicTrackingInRepo(prisma, orderId);
@@ -1842,6 +2002,67 @@ export async function trackOrderPublic(
   const isCancelled = effectiveStage === 'cancelado' || effectiveStage === 'rechazado';
   const isTerminal =
     isCancelled || effectiveStage === 'entregado' || effectiveStage === 'finalizado';
+
+  const rawOnlinePayments = Array.isArray((order as any).onlinePayments)
+    ? (order as any).onlinePayments
+    : [];
+  let onlinePayments = rawOnlinePayments.map((op: any) => ({
+    id: op.id,
+    provider: op.provider || 'mercadopago',
+    mpOrderId: op.mpOrderId || null,
+    checkoutUrl: op.checkoutUrl || null,
+    status: op.status || 'pending',
+    amount: Number(op.amount || 0),
+    paidAt: op.paidAt || null,
+    createdAt: op.createdAt,
+    updatedAt: op.updatedAt,
+  }));
+
+  const hasApprovedOnlinePayment = onlinePayments.some((op: any) => op.status === 'approved');
+  const hasActivePendingLink = onlinePayments.some(
+    (op: any) => op.status === 'pending' && Boolean(op.checkoutUrl)
+  );
+
+  if (
+    !hasApprovedOnlinePayment &&
+    !hasActivePendingLink &&
+    !isCancelled &&
+    order.paymentCondition !== 'completo' &&
+    isMercadoPagoPaymentMethod(order.paymentMethod)
+  ) {
+    try {
+      const autoPayment = await tryAutoGenerateMercadoPagoPaymentLink({
+        prisma,
+        order,
+        fallbackStore: order.store || undefined,
+        req: maskers.req,
+      });
+      if (autoPayment) {
+        onlinePayments = [
+          {
+            id: autoPayment.id,
+            provider: autoPayment.provider,
+            mpOrderId: autoPayment.mpOrderId,
+            checkoutUrl: autoPayment.checkoutUrl,
+            status: autoPayment.status,
+            amount: autoPayment.amount,
+            paidAt: autoPayment.paidAt,
+            createdAt: autoPayment.createdAt,
+            updatedAt: autoPayment.updatedAt,
+          },
+          ...onlinePayments,
+        ];
+      }
+    } catch (mpErr: any) {
+      console.warn('[TrackOrder] No se pudo generar link automático de Mercado Pago:', {
+        orderId: order.id,
+        error: mpErr?.message || mpErr,
+      });
+    }
+  }
+
+  const activePendingPayment =
+    onlinePayments.find((op: any) => op.status === 'pending' && Boolean(op.checkoutUrl)) || null;
 
   return {
     id: order.id,
@@ -1876,6 +2097,18 @@ export async function trackOrderPublic(
       productId: it.productId,
       variantOptionIds: it.variantOptionIds,
     })),
-    store: order.store,
+    onlinePayments,
+    onlinePayment: activePendingPayment || onlinePayments[0] || null,
+    checkoutUrl: activePendingPayment?.checkoutUrl || null,
+    store: order.store
+      ? {
+          id: order.store.id,
+          username: order.store.username,
+          businessName: order.store.businessName,
+          whatsappNumber: order.store.whatsappNumber,
+          primaryColor: order.store.primaryColor,
+          logoUrl: order.store.logoUrl,
+        }
+      : null,
   };
 }
