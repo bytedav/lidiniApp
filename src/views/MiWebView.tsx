@@ -10,6 +10,7 @@ import {
   StoreSettings,
 } from '../types';
 import {
+  areMiWebValuesEqual,
   countMiWebPendingChanges,
   createDefaultMiWebConfig,
   DEFAULT_STOREFRONT_FIELDS,
@@ -294,17 +295,22 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftBusinessHoursTimezone((cur) => (cur === prevTz ? nextTz : cur));
     }
 
-    const prevScheduleStr = JSON.stringify(
-      normalizeBusinessHoursSchedule(prev.businessHoursSchedule)
-    );
     const nextSchedule = normalizeBusinessHoursSchedule(settings.businessHoursSchedule);
-    const nextScheduleStr = JSON.stringify(nextSchedule);
-    if (prevScheduleStr !== nextScheduleStr) {
+    const prevSchedule = normalizeBusinessHoursSchedule(prev.businessHoursSchedule);
+    if (!areMiWebValuesEqual(prevSchedule, nextSchedule)) {
       setDraftBusinessHoursSchedule((cur) => {
-        const curStr = JSON.stringify(cur);
-        if (curStr === nextScheduleStr) return cur;
-        return curStr === prevScheduleStr ? nextSchedule : cur;
+        if (areMiWebValuesEqual(cur, nextSchedule)) return cur;
+        return areMiWebValuesEqual(cur, prevSchedule) ? nextSchedule : cur;
       });
+    }
+
+    if (
+      !areMiWebValuesEqual(prev.webBuilderDraft, settings.webBuilderDraft) ||
+      !areMiWebValuesEqual(prev.webBuilderPublished, settings.webBuilderPublished)
+    ) {
+      const prevConfig = createDefaultMiWebConfig(prev);
+      const nextConfig = createDefaultMiWebConfig(settings);
+      setDraft((cur) => (areMiWebValuesEqual(cur, prevConfig) ? nextConfig : cur));
     }
 
     const prevIsDisabled = Boolean(prev.isDisabled);
@@ -366,8 +372,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       draftTwitter !== (settings.twitterUser || '') ||
       draftHasBusinessHours !== Boolean(settings.hasBusinessHours) ||
       draftBusinessHoursTimezone !== (settings.businessHoursTimezone || 'America/Lima') ||
-      JSON.stringify(draftBusinessHoursSchedule) !==
-        JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)) ||
+      !areMiWebValuesEqual(
+        draftBusinessHoursSchedule,
+        normalizeBusinessHoursSchedule(settings.businessHoursSchedule)
+      ) ||
       draftCountry !== (settings.country || 'Perú') ||
       draftMinOrderGeneral !== Number(settings.minOrder?.general || 0) ||
       draftMinOrderPickup !==

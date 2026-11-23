@@ -285,6 +285,36 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
   };
 }
 
+function canonicalizeMiWebValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((item) => canonicalizeMiWebValue(item === undefined ? null : item));
+  }
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    const sorted: Record<string, unknown> = {};
+    for (const key of Object.keys(record).sort()) {
+      const val = record[key];
+      if (val !== undefined) {
+        sorted[key] = canonicalizeMiWebValue(val);
+      }
+    }
+    return sorted;
+  }
+  return value;
+}
+
+export function areMiWebValuesEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  try {
+    return (
+      JSON.stringify(canonicalizeMiWebValue(a)) ===
+      JSON.stringify(canonicalizeMiWebValue(b))
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function countMiWebPendingChanges(
   draft: MiWebConfig,
   published: MiWebConfig | null | undefined,
@@ -293,29 +323,31 @@ export function countMiWebPendingChanges(
 ): number {
   if (!published) return 1;
   let diffs = 0;
-  if (JSON.stringify(draft.sections.announcement) !== JSON.stringify(published.sections.announcement)) diffs++;
-  if (JSON.stringify(draft.sections.catalog) !== JSON.stringify(published.sections.catalog)) diffs++;
-  if (JSON.stringify(draft.design) !== JSON.stringify(published.design)) diffs++;
-  if (JSON.stringify(draft.channels) !== JSON.stringify(published.channels)) diffs++;
+  if (!areMiWebValuesEqual(draft.sections?.announcement, published.sections?.announcement)) diffs++;
+  if (!areMiWebValuesEqual(draft.sections?.catalog, published.sections?.catalog)) diffs++;
+  if (!areMiWebValuesEqual(draft.design, published.design)) diffs++;
+  if (!areMiWebValuesEqual(draft.channels, published.channels)) diffs++;
   if (
-    JSON.stringify({
-      minShippingOrderEnabled: draft.checkout.minShippingOrderEnabled,
-      minShippingAmount: draft.checkout.minShippingAmount,
-    }) !==
-    JSON.stringify({
-      minShippingOrderEnabled: published.checkout?.minShippingOrderEnabled,
-      minShippingAmount: published.checkout?.minShippingAmount,
-    })
+    !areMiWebValuesEqual(
+      {
+        minShippingOrderEnabled: Boolean(draft.checkout?.minShippingOrderEnabled),
+        minShippingAmount: draft.checkout?.minShippingAmount ?? null,
+      },
+      {
+        minShippingOrderEnabled: Boolean(published.checkout?.minShippingOrderEnabled),
+        minShippingAmount: published.checkout?.minShippingAmount ?? null,
+      }
+    )
   ) {
     diffs++;
   }
-  if (JSON.stringify(draft.display) !== JSON.stringify(published.display)) diffs++;
-  if (JSON.stringify(draft.blocks || []) !== JSON.stringify(published.blocks || [])) diffs++;
-  if (JSON.stringify(draft.storefrontFields || {}) !== JSON.stringify(published.storefrontFields || {})) diffs++;
+  if (!areMiWebValuesEqual(draft.display, published.display)) diffs++;
+  if (!areMiWebValuesEqual(draft.blocks || [], published.blocks || [])) diffs++;
+  if (!areMiWebValuesEqual(draft.storefrontFields || {}, published.storefrontFields || {})) diffs++;
   if (draftExtra && publishedExtra) {
-    if (draftExtra.username !== publishedExtra.username) diffs++;
-    if (draftExtra.businessName !== publishedExtra.businessName) diffs++;
-    if (draftExtra.whatsappNumber !== publishedExtra.whatsappNumber) diffs++;
+    if ((draftExtra.username || '') !== (publishedExtra.username || '')) diffs++;
+    if ((draftExtra.businessName || '') !== (publishedExtra.businessName || '')) diffs++;
+    if ((draftExtra.whatsappNumber || '') !== (publishedExtra.whatsappNumber || '')) diffs++;
   }
   return diffs;
 }
