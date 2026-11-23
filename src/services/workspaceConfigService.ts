@@ -587,7 +587,7 @@ export const PREARMADO_FLOW_PRESETS: Array<{
     prompt:
       'Recolectar los datos de entrega según la configuración de Envíos y plazos y definir el flete antes de crear el pedido.',
     stepsInstructions:
-      'Pregunta solo los datos de entrega configurados en los tipos de envío de la zona del cliente (ej.: CEP, número y complemento — calle, barrio y ciudad se obtienen a partir del CEP).\n\nInforma el valor y el plazo de entrega configurados para la zona.\n\nAvanza solo cuando los datos de entrega estén recolectados.',
+      'Pregunta solo los datos de entrega configurados en los tipos de envío de la zona del cliente (ej.: ciudad, distrito, dirección exacta, referencia o agencia según corresponda).\n\nInforma el valor y el plazo de entrega configurados para la zona.\n\nAvanza solo cuando los datos de entrega estén recolectados.',
     additionalInstructions: 'Usa siempre las zonas activas configuradas en Envíos y plazos.',
     messages: ['¿A qué distrito o ciudad deseas recibir tu pedido para calcular el costo y plazo?'],
     dataSlots: ['Distrito o ciudad', 'Dirección de entrega'],

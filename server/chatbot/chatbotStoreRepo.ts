@@ -2381,6 +2381,10 @@ async function syncNormalizedAgentFlowsToDb(
             prompt: String(n.prompt || ''),
             stepsInstructions: String(n.stepsInstructions || ''),
             additionalInstructions: String(n.additionalInstructions || ''),
+            responseExample:
+              n.responseExample !== undefined && n.responseExample !== null && String(n.responseExample).trim()
+                ? String(n.responseExample)
+                : null,
             sendMode: String(n.sendMode || 'texto'),
             greetingSendMode: String(n.greetingSendMode || 'adapted'),
             greetingFallbackMessage:
@@ -2659,6 +2663,7 @@ async function hydrateFlowsFromNormalizedTables(
         prompt: n.prompt,
         stepsInstructions: n.stepsInstructions,
         additionalInstructions: n.additionalInstructions,
+        ...(n.responseExample ? { responseExample: n.responseExample } : {}),
         sendMode: n.sendMode,
         greetingSendMode: n.greetingSendMode,
         ...(n.greetingFallbackMessage !== null ? { greetingFallbackMessage: n.greetingFallbackMessage } : {}),

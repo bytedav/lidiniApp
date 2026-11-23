@@ -1711,6 +1711,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         country: settings.country,
       }).flows
   );
+  const configRef = useRef(config);
+  configRef.current = config;
   const [workspacePane, setWorkspacePane] = useState<FlowCanvasMode>('copiloto');
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);

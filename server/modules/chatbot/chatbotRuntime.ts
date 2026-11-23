@@ -20,6 +20,7 @@ import {
   disconnectStoreSubscribers,
   publishStoreEvent,
 } from '../../chatbot/chatbotRealtime';
+import { getCachedStoreContext } from '../../chatbot/storeContext';
 import {
   findStoreLiteByOwnerInRepo,
   findStoreLiteBySlugOrIdInRepo,
@@ -95,14 +96,57 @@ export async function generatePersonalizedOrderStatusAlert(
 ): Promise<string> {
   const { storeId, businessName, orderId, newStatus, customerName } = params;
   const trackingUrl = buildOrderTrackingUrl(orderId);
-  const bundle = await getAgentConfigForStore(prisma, storeId, businessName).catch(() => null);
+  const cachedCtx = getCachedStoreContext(storeId);
+  const [bundle, storeRow] = await Promise.all([
+    getAgentConfigForStore(prisma, storeId, businessName).catch(() => null),
+    cachedCtx
+      ? Promise.resolve(null)
+      : prisma.store
+          .findUnique({ where: { id: storeId }, select: { country: true } })
+          .catch(() => null),
+  ]);
   const snapshot = getEffectivePublishedAgentSnapshot(bundle, businessName, 'publicado');
   const p = snapshot.personality;
+  const countryNorm = String(cachedCtx?.country || storeRow?.country || '').toLowerCase();
+  const storeLang: 'es' | 'en' | 'pt' = cachedCtx?.language
+    ? cachedCtx.language
+    : /brasil|brazil|portugal/.test(countryNorm)
+      ? 'pt'
+      : /united states|usa|ee\.uu|estados unidos|uk|united kingdom|canada/.test(countryNorm)
+        ? 'en'
+        : 'es';
   const storeLabel = String(businessName || 'la tienda').trim();
   const sellerLabel = String(p.sellerName || '').trim();
   const firstCustomerName = String(customerName || '').trim().split(/\s+/)[0] || '';
 
   const buildStoreSpecificFallback = (): string => {
+    const sign = sellerLabel ? ` — ${sellerLabel}` : '';
+    if (storeLang === 'en') {
+      const greet = firstCustomerName ? `Hi ${firstCustomerName}, ` : 'Hi, ';
+      const statusVerbEn: Record<string, string> = {
+        Confirmado: `your order *#${orderId}* at *${storeLabel}* has been confirmed`,
+        Cobrado: `we recorded the payment for your order *#${orderId}* at *${storeLabel}*`,
+        Enviado: `your order *#${orderId}* from *${storeLabel}* is on the way`,
+        Entregado: `your order *#${orderId}* from *${storeLabel}* has been delivered`,
+        Rechazado: `your order *#${orderId}* at *${storeLabel}* could not be approved. Message us here if you'd like us to review it`,
+        Cancelado: `your order *#${orderId}* at *${storeLabel}* was cancelled. Reach out here if you have any questions`,
+      };
+      const core = statusVerbEn[newStatus] || `your order *#${orderId}* at *${storeLabel}* changed to ${newStatus}`;
+      return `${greet}${core}${sign}.\n🔎 ${trackingUrl}`;
+    }
+    if (storeLang === 'pt') {
+      const greet = firstCustomerName ? `Olá ${firstCustomerName}, ` : 'Olá, ';
+      const statusVerbPt: Record<string, string> = {
+        Confirmado: `seu pedido *#${orderId}* na *${storeLabel}* foi confirmado`,
+        Cobrado: `registramos o pagamento do seu pedido *#${orderId}* na *${storeLabel}*`,
+        Enviado: `seu pedido *#${orderId}* da *${storeLabel}* já está a caminho`,
+        Entregado: `seu pedido *#${orderId}* da *${storeLabel}* foi entregue`,
+        Rechazado: `seu pedido *#${orderId}* na *${storeLabel}* não pôde ser aprovado. Fale conosco por aqui para revisar`,
+        Cancelado: `seu pedido *#${orderId}* na *${storeLabel}* foi cancelado. Qualquer dúvida, fale conosco por aqui`,
+      };
+      const core = statusVerbPt[newStatus] || `seu pedido *#${orderId}* na *${storeLabel}* mudou para ${newStatus}`;
+      return `${greet}${core}${sign}.\n🔎 ${trackingUrl}`;
+    }
     const greet = firstCustomerName ? `Hola ${firstCustomerName}, ` : 'Hola, ';
     const statusVerb: Record<string, string> = {
       Confirmado: `tu pedido *#${orderId}* en *${storeLabel}* fue confirmado`,
@@ -113,7 +157,6 @@ export async function generatePersonalizedOrderStatusAlert(
       Cancelado: `tu pedido *#${orderId}* en *${storeLabel}* fue cancelado. Escríbenos por aquí ante cualquier consulta`,
     };
     const core = statusVerb[newStatus] || `tu pedido *#${orderId}* en *${storeLabel}* cambió a ${newStatus}`;
-    const sign = sellerLabel ? ` — ${sellerLabel}` : '';
     return `${greet}${core}${sign}.\n🔎 ${trackingUrl}`;
   };
 
@@ -122,6 +165,13 @@ export async function generatePersonalizedOrderStatusAlert(
     return buildStoreSpecificFallback();
   }
 
+  const langRule =
+    storeLang === 'en'
+      ? 'Idioma obligatorio de respuesta: Inglés (English).'
+      : storeLang === 'pt'
+        ? 'Idioma obligatorio de respuesta: Portugués (Português).'
+        : 'Idioma de respuesta: Español natural.';
+
   try {
     const rawJson = await provider.completeJson(
       {
@@ -129,7 +179,14 @@ export async function generatePersonalizedOrderStatusAlert(
           sellerLabel
             ? `Eres ${sellerLabel}, asistente de ventas de "${storeLabel}".`
             : `Eres el asistente de atención al cliente de "${storeLabel}".`,
+          langRule,
           `Tono configurado: ${p.tone}. Género gramatical: ${p.gender}. Extensión: ${p.responseLength}. Uso de emojis: ${p.emojiUsage}.`,
+          p.avoidRobotPhrases
+            ? 'Conversa como una persona real en WhatsApp, sin frases robóticas ni soporte genérico.'
+            : '',
+          p.generalInstructions?.trim()
+            ? `Reglas generales del vendedor: ${p.generalInstructions.trim()}`
+            : '',
           p.customInstructions ? `Instrucciones adicionales: ${p.customInstructions}` : '',
           'Redacta UN mensaje breve de WhatsApp (máximo 2-3 líneas) notificando el nuevo estado del pedido al cliente, respetando el tono y estilo de la marca.',
           'Debes incluir el código del pedido y el enlace de seguimiento exacto que se te proporciona.',

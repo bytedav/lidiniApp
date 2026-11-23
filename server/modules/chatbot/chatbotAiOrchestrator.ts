@@ -820,10 +820,19 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
 
     if (onlyUnsupportedMedia) {
       const unreadableKind = activeItems.find((it) => it.isUnsupportedMedia)?.unreadableMediaType || null;
+      const quickLang = getCachedStoreContext(storeId)?.language || 'es';
       const UNREADABLE_AUDIO_NOTICE =
-        'No pude escuchar bien ese audio. ¿Me lo escribes en un mensaje de texto, por favor?';
+        quickLang === 'en'
+          ? "I couldn't hear that voice message clearly. Could you send it as text, please?"
+          : quickLang === 'pt'
+            ? 'Não consegui ouvir bem esse áudio. Pode escrever por mensagem de texto, por favor?'
+            : 'No pude escuchar bien ese audio. ¿Me lo escribes en un mensaje de texto, por favor?';
       const UNREADABLE_MEDIA_NOTICE =
-        'No pude abrir bien ese archivo multimedia. ¿Me cuentas por texto lo que necesitas, por favor?';
+        quickLang === 'en'
+          ? "I couldn't open that media file properly. Could you tell me by text what you need, please?"
+          : quickLang === 'pt'
+            ? 'Não consegui abrir bem esse arquivo. Pode me contar por texto o que precisa, por favor?'
+            : 'No pude abrir bien ese archivo multimedia. ¿Me cuentas por texto lo que necesitas, por favor?';
       const mediaReply =
         unreadableKind === 'audio' ? UNREADABLE_AUDIO_NOTICE : UNREADABLE_MEDIA_NOTICE;
       const alreadySentMediaNotice = botMsgsSinceStore.slice(0, 3).some(
@@ -1098,22 +1107,55 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       const hasOngoingBotSession =
         historyBeforeBatch.some((m) => m.sender === 'bot') ||
         Boolean(cartObj && (cartObj.items?.length > 0 || (cartObj.step && cartObj.step !== 'menu')));
+
+      const greetingNodeCfg = (publishedAgentSnapshot.flows?.nodes || []).find(
+        (nd) =>
+          nd &&
+          nd.isActive !== false &&
+          nd.active !== false &&
+          (nd.kind === 'saludo' || nd.uiKind === 'greeting' || nd.id === 'saludo')
+      );
+      const rawGreetingFallback = String(greetingNodeCfg?.greetingFallbackMessage || '').trim();
+      const firstCustomerName = String(conv.customerName || customerContext?.name || '')
+        .trim()
+        .split(/\s+/)[0];
+      const sellerDisplayName = String(publishedAgentSnapshot.personality?.sellerName || '').trim() || 'tu asesor';
+      const formattedGreetingFallback = rawGreetingFallback
+        ? rawGreetingFallback
+            .replace(/\{\{\s*tienda\s*\}\}/gi, ctx.businessName)
+            .replace(/\{\{\s*negocio\s*\}\}/gi, ctx.businessName)
+            .replace(/\{\{\s*vendedor\s*\}\}/gi, sellerDisplayName)
+            .replace(/\{\{\s*cliente\s*\}\}/gi, firstCustomerName || '')
+            .replace(/\s{2,}/g, ' ')
+            .trim()
+        : '';
+
       const RECOVERY_TEXT =
-        'Disculpa, tuve una demora momentánea al procesar tu mensaje. ¿Me lo puedes repetir o confirmar en un momento? 🙏';
+        ctx.language === 'en'
+          ? 'Sorry, I had a brief delay processing your message. Could you repeat or confirm it in a moment?'
+          : ctx.language === 'pt'
+            ? 'Desculpe, tive um pequeno atraso ao processar sua mensagem. Pode repetir ou confirmar em um instante?'
+            : 'Disculpa, tuve una demora momentánea al procesar tu mensaje. ¿Me lo puedes repetir o confirmar en un momento?';
+
+      const fallbackReplyToSend = !hasOngoingBotSession
+        ? formattedGreetingFallback
+        : RECOVERY_TEXT;
+
       const alreadySentRecovery =
-        Boolean(lastBotMsgSinceStore?.text?.includes('demora momentánea')) &&
+        Boolean(fallbackReplyToSend) &&
+        Boolean(lastBotMsgSinceStore?.text?.trim() === fallbackReplyToSend) &&
         Date.now() - new Date(lastBotMsgSinceStore!.createdAt).getTime() < FIVE_MINUTES_MS;
 
       if (
         !isSimulated &&
         turn.aiError === 'AI_PROVIDER_ERROR' &&
-        hasOngoingBotSession &&
+        Boolean(fallbackReplyToSend) &&
         !alreadySentRecovery &&
         (await isStillReadyToSend())
       ) {
-        await dispatchBotReply(RECOVERY_TEXT);
+        await dispatchBotReply(fallbackReplyToSend);
         const updated = (await getConversationById(prisma, conv.id)) || conv;
-        return { conversation: updated, botReplied: true, botReplyText: RECOVERY_TEXT };
+        return { conversation: updated, botReplied: true, botReplyText: fallbackReplyToSend };
       }
       return { conversation: conv, botReplied: false };
     }
