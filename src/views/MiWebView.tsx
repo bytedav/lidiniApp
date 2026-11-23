@@ -1873,50 +1873,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               </select>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[13.5px] font-bold text-slate-900">Ocultar decimales</p>
-                <p className="text-[12px] text-slate-500">
-                  Muestra S/ 45 en lugar de S/ 45.00
-                </p>
-              </div>
-              <EmeraldSwitch
-                checked={draft.design.hideDecimals}
-                onChange={(v) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    design: { ...prev.design, hideDecimals: v },
-                  }))
-                }
-                label="Ocultar decimales"
-              />
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 space-y-2.5">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-[13.5px] font-bold text-slate-900">Pausar tienda web</p>
-                  <p className="text-[12px] text-slate-500">
-                    Oculta temporalmente el catálogo público.
-                  </p>
-                </div>
-                <EmeraldSwitch
-                  checked={draftIsDisabled}
-                  onChange={(v) => setDraftIsDisabled(v)}
-                  label="Pausar tienda web"
-                />
-              </div>
-              {draftIsDisabled && (
-                <input
-                  type="text"
-                  value={draftDisabledReason}
-                  onChange={(e) => setDraftDisabledReason(e.target.value)}
-                  placeholder="Mensaje para tus clientas mientras vuelve"
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-                />
-              )}
-            </div>
-
             <div className="pt-3 border-t border-slate-100">
               <button
                 type="button"
@@ -2130,6 +2086,50 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
 
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[15px] font-semibold text-slate-900">Ocultar decimales</p>
+              <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
+                Muestra S/ 45 en lugar de S/ 45.00
+              </p>
+            </div>
+            <EmeraldSwitch
+              checked={draft.design.hideDecimals}
+              onChange={(v) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  design: { ...prev.design, hideDecimals: v },
+                }))
+              }
+              label="Ocultar decimales"
+            />
+          </div>
+
+          <div className="px-5 py-4 space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-slate-900">Pausar tienda web</p>
+                <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
+                  Oculta temporalmente el catálogo público.
+                </p>
+              </div>
+              <EmeraldSwitch
+                checked={draftIsDisabled}
+                onChange={(v) => setDraftIsDisabled(v)}
+                label="Pausar tienda web"
+              />
+            </div>
+            {draftIsDisabled && (
+              <input
+                type="text"
+                value={draftDisabledReason}
+                onChange={(e) => setDraftDisabledReason(e.target.value)}
+                placeholder="Mensaje para tus clientas mientras vuelve"
+                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+              />
+            )}
+          </div>
+
           <button
             type="button"
             onClick={() => setDrill('aj-horarios')}
@@ -2152,7 +2152,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-slate-900">Textos guardados</p>
               <p className="text-[13px] text-slate-500 truncate mt-0.5">
-                orden, decimales e IA
+                orden e IA
               </p>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
