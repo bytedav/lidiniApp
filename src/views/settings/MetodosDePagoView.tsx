@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import mercadoPagoLogo from '../../assets/mercadopago-logo.jpg';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { notifyAction } from '../../components/ActionToast';
 import {
@@ -163,7 +164,7 @@ const UnlinkChainIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-
 
 const MercadoPagoLogo: React.FC<{ className?: string }> = ({ className = 'w-10 h-10' }) => (
   <img
-    src="/assets/aistudio/images_191d081d.jpg"
+    src={mercadoPagoLogo}
     alt="Mercado Pago"
     className={`${className} object-contain rounded-lg select-none`}
   />
