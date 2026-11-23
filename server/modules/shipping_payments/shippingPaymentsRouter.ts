@@ -47,14 +47,16 @@ async function authorizeStorePaymentOwner(
   res: Response,
   rawStoreSlug: string
 ) {
-  const auth = await deps.getVerifiedAuth(req, res);
+  const cleanSlug = String(rawStoreSlug || '').toLowerCase().trim();
+  const [auth, store] = await Promise.all([
+    deps.getVerifiedAuth(req, res),
+    cleanSlug ? deps.getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+  ]);
   if (!auth.authenticated || !auth.user) {
     res.status(401).json({ success: false, error: 'No autenticado o sesión expirada.' });
     return null;
   }
 
-  const cleanSlug = String(rawStoreSlug || '').toLowerCase().trim();
-  const store = await deps.getCachedStoreSummary(cleanSlug);
   if (!store) {
     res.status(404).json({ success: false, error: 'Tienda no encontrada.' });
     return null;
@@ -215,15 +217,18 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
         return res.status(400).json({ success: false, error: 'orderId es requerido.' });
       }
 
-      const auth = await deps.getVerifiedAuth(req, res);
+      const cleanSlug = parsed.data.storeSlug ? parsed.data.storeSlug.toLowerCase().trim() : '';
+      const [auth, storeSummary, order] = await Promise.all([
+        deps.getVerifiedAuth(req, res),
+        cleanSlug ? deps.getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+        findOrderForOnlinePaymentLink(deps.prisma, parsed.data.orderId),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada.' });
       }
 
       let expectedStoreId: string | null = null;
-      if (parsed.data.storeSlug) {
-        const cleanSlug = parsed.data.storeSlug.toLowerCase().trim();
-        const storeSummary = await deps.getCachedStoreSummary(cleanSlug);
+      if (cleanSlug) {
         if (!storeSummary) {
           return res.status(404).json({ success: false, error: 'Tienda no encontrada.' });
         }
@@ -242,7 +247,6 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
         expectedStoreId = storeSummary.id;
       }
 
-      const order = await findOrderForOnlinePaymentLink(deps.prisma, parsed.data.orderId);
       if (!order || !order.store || order.store.deletedAt) {
         return res.status(404).json({ success: false, error: 'Pedido no encontrado.' });
       }

@@ -11,6 +11,11 @@ import {
 export interface PushRouterDeps {
   prisma: PrismaClient;
   getVerifiedAuth: (req: express.Request, res: express.Response) => Promise<any>;
+  getCachedStoreSummary?: (slugOrId: string) => Promise<{
+    id: string;
+    username: string;
+    userId: string;
+  } | null>;
   isStoreOwnerOrAdmin: (auth: any, ownerUserId?: string | null) => boolean;
 }
 
@@ -80,15 +85,17 @@ async function resolveTargetStore(
 
 export function createPushRouter(deps: PushRouterDeps): express.Router {
   const router = express.Router();
-  const { prisma, getVerifiedAuth, isStoreOwnerOrAdmin } = deps;
+  const { prisma, getVerifiedAuth, getCachedStoreSummary, isStoreOwnerOrAdmin } = deps;
 
   router.get('/api/push/vapid-public-key', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const [auth, vapid] = await Promise.all([
+        getVerifiedAuth(req, res),
+        getOrInitVapidKeys(prisma),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-      const vapid = await getOrInitVapidKeys(prisma);
       return res.json({
         success: true,
         publicKey: vapid.publicKey,
@@ -104,13 +111,23 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
 
   router.get('/api/push/status', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const targetKey = String(req.query.storeId || req.query.storeSlug || '').trim();
+      const [auth, prefetchedStore, vapid] = await Promise.all([
+        getVerifiedAuth(req, res),
+        targetKey
+          ? getCachedStoreSummary
+            ? getCachedStoreSummary(targetKey)
+            : resolveTargetStore(prisma, null, targetKey)
+          : Promise.resolve(null),
+        getOrInitVapidKeys(prisma),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
 
-      const targetKey = String(req.query.storeId || req.query.storeSlug || '').trim();
-      const store = await resolveTargetStore(prisma, auth, targetKey || undefined);
+      const store = targetKey
+        ? prefetchedStore
+        : await resolveTargetStore(prisma, auth, undefined);
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
@@ -118,7 +135,6 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 
-      const vapid = await getOrInitVapidKeys(prisma);
       const endpointQuery = String(req.query.endpoint || '').trim();
 
       const [activeSubscriptionsCount, matchingEndpoint] = await Promise.all([
@@ -151,12 +167,22 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
 
   router.post('/api/push/subscribe', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const parsed = subscribeBodySchema.safeParse(req.body || {});
+      const targetKey = parsed.success
+        ? String(parsed.data.storeId || parsed.data.storeSlug || '').trim()
+        : '';
+
+      const [auth, prefetchedStore] = await Promise.all([
+        getVerifiedAuth(req, res),
+        targetKey
+          ? getCachedStoreSummary
+            ? getCachedStoreSummary(targetKey)
+            : resolveTargetStore(prisma, null, targetKey)
+          : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-
-      const parsed = subscribeBodySchema.safeParse(req.body || {});
       if (!parsed.success) {
         return res.status(400).json({
           success: false,
@@ -164,8 +190,10 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
         });
       }
 
-      const { storeId, storeSlug, deviceLabel, subscription } = parsed.data;
-      const store = await resolveTargetStore(prisma, auth, storeId || storeSlug);
+      const { deviceLabel, subscription } = parsed.data;
+      const store = targetKey
+        ? prefetchedStore
+        : await resolveTargetStore(prisma, auth, undefined);
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
@@ -202,18 +230,30 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
 
   const handleUnsubscribe: express.RequestHandler = async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const parsed = unsubscribeBodySchema.safeParse(req.body || {});
+      const targetKey = parsed.success
+        ? String(parsed.data.storeId || parsed.data.storeSlug || '').trim()
+        : '';
+
+      const [auth, prefetchedStore] = await Promise.all([
+        getVerifiedAuth(req, res),
+        targetKey
+          ? getCachedStoreSummary
+            ? getCachedStoreSummary(targetKey)
+            : resolveTargetStore(prisma, null, targetKey)
+          : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-
-      const parsed = unsubscribeBodySchema.safeParse(req.body || {});
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Solicitud inválida' });
       }
 
-      const { storeId, storeSlug, endpoint } = parsed.data;
-      const store = await resolveTargetStore(prisma, auth, storeId || storeSlug);
+      const { endpoint } = parsed.data;
+      const store = targetKey
+        ? prefetchedStore
+        : await resolveTargetStore(prisma, auth, undefined);
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }

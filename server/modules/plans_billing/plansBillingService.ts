@@ -14,6 +14,7 @@ import {
 
 const PUBLIC_CACHE_TTL_MS = 20_000;
 let plansCache: { data: any[]; expiresAt: number } | null = null;
+let plansInFlight: Promise<any[]> | null = null;
 
 export function invalidatePlansCache(): void {
   plansCache = null;
@@ -23,24 +24,35 @@ export async function listActivePlans(prisma: PrismaClient, forceFresh = false) 
   if (!forceFresh && plansCache && plansCache.expiresAt > Date.now()) {
     return plansCache.data;
   }
+  if (!forceFresh && plansInFlight) {
+    return plansInFlight;
+  }
 
-  const plans = await findActivePlanConfigs(prisma);
-  const formatted = plans.map((p) => {
-    const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
-    const anualTotal = Number(p.anualTotalPricePEN) || 0;
-    return {
-      ...p,
-      monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
-      trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
-      trimestralTotalPricePEN: trimTotal,
-      trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
-      anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
-      anualTotalPricePEN: anualTotal,
-      anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
-    };
-  });
-  plansCache = { data: formatted, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
-  return formatted;
+  const task = findActivePlanConfigs(prisma)
+    .then((plans) => {
+      const formatted = plans.map((p) => {
+        const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
+        const anualTotal = Number(p.anualTotalPricePEN) || 0;
+        return {
+          ...p,
+          monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
+          trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
+          trimestralTotalPricePEN: trimTotal,
+          trimestralOriginalPricePEN: Number(p.trimestralOriginalPricePEN) || 0,
+          anualMonthlyRatePEN: anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : 0,
+          anualTotalPricePEN: anualTotal,
+          anualOriginalPricePEN: Number(p.anualOriginalPricePEN) || 0,
+        };
+      });
+      plansCache = { data: formatted, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
+      return formatted;
+    })
+    .finally(() => {
+      plansInFlight = null;
+    });
+
+  plansInFlight = task;
+  return task;
 }
 
 export async function getStoreBalanceAndTransactions(prisma: PrismaClient, cleanSlug: string) {

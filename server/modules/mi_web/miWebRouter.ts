@@ -59,12 +59,14 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
     cleanSlug: string,
     options: { checkSuspension?: boolean; unauthMsg?: string } = {}
   ) {
-    const auth = await getVerifiedAuth(req, res);
+    const [auth, store] = await Promise.all([
+      getVerifiedAuth(req, res),
+      getCachedStoreSummary(cleanSlug),
+    ]);
     if (!auth.authenticated || !auth.user) {
       res.status(401).json({ success: false, error: options.unauthMsg || 'No autenticado' });
       return null;
     }
-    const store = await getCachedStoreSummary(cleanSlug);
     if (!store) {
       res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       return null;
@@ -83,23 +85,32 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
   // Mi web: Publicar configuración visual + sincronizar campos relacionales compartidos
   router.post('/api/mi-web/publish', async (req: Request, res: Response) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const parsed = publishMiWebRequestSchema.safeParse(req.body || {});
+      const rawCleanSlug = parsed.success
+        ? String(parsed.data.storeSlug || '')
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9_-]/g, '')
+        : '';
+      const validPublishBody =
+        parsed.success &&
+        Boolean(rawCleanSlug) &&
+        Boolean(parsed.data.config) &&
+        typeof parsed.data.config === 'object';
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        validPublishBody ? getCachedStoreSummary(rawCleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       }
-
-      const parsed = publishMiWebRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
+      if (!validPublishBody || !parsed.success || !parsed.data.config) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
 
-      const { storeSlug, config, storePatch, categories: incomingCategories } = parsed.data;
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
-      if (!cleanSlug || !config || typeof config !== 'object') {
-        return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
-      }
-
-      const store = await getCachedStoreSummary(cleanSlug);
+      const { config, storePatch, categories: incomingCategories } = parsed.data;
+      const cleanSlug = rawCleanSlug;
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });

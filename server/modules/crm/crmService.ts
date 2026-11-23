@@ -1,12 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import { PrismaClient, ContactOptInStatus } from '@prisma/client';
 import { domainEventBus } from '../../core';
 import {
   countStoreCustomFieldsInRepo,
   createCustomerEventInRepo,
+  createCustomerEventsManyInRepo,
   createCustomerTagsManyInRepo,
   createCustomFieldInRepo,
   createSegmentWithGroupsInRepo,
   createStoreCustomerInRepo,
+  createStoreCustomersManyInRepo,
   createStoreTagInRepo,
   deleteCustomerTagsByPairInRepo,
   deleteCustomFieldByIdInRepo,
@@ -30,11 +33,12 @@ import {
   findStoreTagByIdInRepo,
   findStoreTagsInRepo,
   findUnlinkedConversationsInRepo,
-  linkConversationCustomerInRepo,
+  linkConversationCustomersBatchInRepo,
   linkConversationsByPhoneTailInRepo,
   listTagsAndSegmentsSummaryInRepo,
   loadEnrichedContactsSnapshotInRepo,
   searchStoreCustomersInRepo,
+  syncBulkConversationTagLinksInRepo,
   syncConversationTagLinksInRepo,
   updateBulkConversationsByCustomerIdsInRepo,
   updateCustomFieldByIdInRepo,
@@ -151,6 +155,18 @@ export async function ensureUnlinkedConversationsSynced(
       }
     }
 
+    const customersToCreate: any[] = [];
+    const eventsToCreate: Array<{
+      storeId: string;
+      customerId: string;
+      eventType: string;
+      title: string;
+      details?: string | null;
+      occurredAt: Date;
+    }> = [];
+    const conversationLinks: Array<{ conversationId: string; customerId: string }> = [];
+    const tagPairs: Array<{ customerId: string; tagId: string }> = [];
+
     for (const cc of unlinkedConvs) {
       const rawTarget = String(cc.realPhone || cc.customerPhone || '');
       if (!rawTarget || rawTarget.includes('@lid')) continue;
@@ -164,7 +180,9 @@ export async function ensureUnlinkedConversationsSynced(
         const convNameDigits = rawConvName.replace(/\D/g, '');
         const safeName =
           rawConvName && !(convNameDigits && convNameDigits === digits) ? rawConvName : '';
-        const created = await createStoreCustomerInRepo(prisma, {
+        customerId = randomUUID();
+        customersToCreate.push({
+          id: customerId,
           storeId,
           name: safeName,
           phone: digits,
@@ -178,29 +196,101 @@ export async function ensureUnlinkedConversationsSynced(
           lastActivityAt: cc.lastMessageAt || cc.createdAt || new Date(),
           createdAt: cc.createdAt || new Date(),
         });
-        customerId = created.id;
         byExactDigits.set(digits, customerId);
         if (tail) byTail.set(tail, customerId);
-        await createCustomerEventInRepo(prisma, {
+        eventsToCreate.push({
           storeId,
           customerId,
           eventType: 'contacto_creado',
           title: 'Contacto creado',
           occurredAt: cc.createdAt || new Date(),
-        }).catch(() => {});
+        });
       }
 
-      await linkConversationCustomerInRepo(prisma, cc.id, customerId).catch(() => {});
+      conversationLinks.push({ conversationId: cc.id, customerId });
 
       if (cc.tags && cc.tags.length > 0) {
         for (const t of cc.tags) {
-          await upsertCustomerTagInRepo(prisma, customerId, t.tagId).catch(() => {});
+          tagPairs.push({ customerId, tagId: t.tagId });
         }
       }
     }
+
+    if (customersToCreate.length > 0) {
+      await createStoreCustomersManyInRepo(prisma, customersToCreate);
+    }
+
+    await Promise.all([
+      eventsToCreate.length > 0
+        ? createCustomerEventsManyInRepo(prisma, eventsToCreate).catch(() => {})
+        : Promise.resolve(),
+      conversationLinks.length > 0
+        ? linkConversationCustomersBatchInRepo(prisma, conversationLinks).catch(() => {})
+        : Promise.resolve(),
+      tagPairs.length > 0
+        ? createCustomerTagsManyInRepo(prisma, tagPairs).catch(() => {})
+        : Promise.resolve(),
+    ]);
   } catch (err) {
     console.warn('[CRM] No se pudieron sincronizar conversaciones no vinculadas:', err);
   }
+}
+
+async function resolveOrCreateTagsMap(
+  prisma: PrismaClient,
+  storeId: string,
+  names: string[]
+): Promise<{ orderedIds: string[]; byLower: Map<string, string> }> {
+  const uniqueByLower = new Map<string, string>();
+  for (const raw of names) {
+    const clean = String(raw || '').trim().slice(0, 40);
+    if (!clean) continue;
+    const lower = clean.toLowerCase();
+    if (!uniqueByLower.has(lower)) uniqueByLower.set(lower, clean);
+  }
+  const cleanNames = Array.from(uniqueByLower.values());
+  const byLower = new Map<string, string>();
+  if (cleanNames.length === 0) return { orderedIds: [], byLower };
+
+  const existing = await findStoreTagsInRepo(prisma, storeId);
+  for (const t of existing) {
+    byLower.set(t.name.trim().toLowerCase(), t.id);
+  }
+
+  const missing = cleanNames.filter((name) => !byLower.has(name.toLowerCase()));
+  if (missing.length > 0) {
+    const baseCursor = existing.length;
+    const createdResults = await Promise.all(
+      missing.map((name, idx) =>
+        createStoreTagInRepo(
+          prisma,
+          storeId,
+          name,
+          CRM_TAG_PALETTE[(baseCursor + idx) % CRM_TAG_PALETTE.length]
+        ).catch(() => null)
+      )
+    );
+    let needRefetch = false;
+    for (let i = 0; i < missing.length; i += 1) {
+      const created = createdResults[i];
+      if (created) {
+        byLower.set(missing[i].toLowerCase(), created.id);
+      } else {
+        needRefetch = true;
+      }
+    }
+    if (needRefetch) {
+      const refreshed = await findStoreTagsInRepo(prisma, storeId);
+      for (const t of refreshed) {
+        byLower.set(t.name.trim().toLowerCase(), t.id);
+      }
+    }
+  }
+
+  const orderedIds = cleanNames
+    .map((name) => byLower.get(name.toLowerCase()))
+    .filter((id): id is string => Boolean(id));
+  return { orderedIds, byLower };
 }
 
 export async function resolveOrCreateTagsByNames(
@@ -208,38 +298,8 @@ export async function resolveOrCreateTagsByNames(
   storeId: string,
   names: string[]
 ): Promise<string[]> {
-  const cleanNames = Array.from(
-    new Set(
-      names
-        .map((n) => String(n || '').trim().slice(0, 40))
-        .filter(Boolean)
-    )
-  );
-  if (cleanNames.length === 0) return [];
-  const existing = await findStoreTagsInRepo(prisma, storeId);
-  const byLower = new Map<string, string>();
-  for (const t of existing) {
-    byLower.set(t.name.trim().toLowerCase(), t.id);
-  }
-  const ids: string[] = [];
-  let colorCursor = existing.length;
-  for (const name of cleanNames) {
-    const lower = name.toLowerCase();
-    let tid = byLower.get(lower);
-    if (!tid) {
-      const created = await createStoreTagInRepo(
-        prisma,
-        storeId,
-        name,
-        CRM_TAG_PALETTE[colorCursor % CRM_TAG_PALETTE.length]
-      );
-      tid = created.id;
-      byLower.set(lower, tid);
-      colorCursor += 1;
-    }
-    ids.push(tid);
-  }
-  return ids;
+  const { orderedIds } = await resolveOrCreateTagsMap(prisma, storeId, names);
+  return orderedIds;
 }
 
 export async function syncCustomerTagsToConversations(
@@ -260,6 +320,27 @@ export async function syncCustomerTagsToConversations(
         storeId,
         conversationId: convId,
         patch: { tagIds },
+      });
+    }
+  } catch {
+    // non-fatal mirror error
+  }
+}
+
+async function syncBulkCustomerTagsToConversations(
+  prisma: PrismaClient,
+  customerIds: string[],
+  storeId: string,
+  publishStoreEvent?: (event: any) => void
+) {
+  try {
+    const synced = await syncBulkConversationTagLinksInRepo(prisma, customerIds, storeId);
+    for (const item of synced) {
+      publishStoreEvent?.({
+        type: 'conversation:updated',
+        storeId,
+        conversationId: item.conversationId,
+        patch: { tagIds: item.tagIds },
       });
     }
   } catch {
@@ -764,14 +845,19 @@ export async function importCrmContacts(
   let updated = 0;
   const errors: Array<{ row: number; phone: string; error: string }> = [];
 
-  const existingCustomers = await findStoreCustomersForImportInRepo(prisma, storeId);
-  const phoneMap = new Map<string, (typeof existingCustomers)[number]>();
-  for (const c of existingCustomers) {
-    const d = String(c.phone || '').replace(/\D/g, '');
-    if (d) phoneMap.set(d, c);
-  }
+  type ParsedImportRow = {
+    digits: string;
+    countryCode: string;
+    cleanName: string;
+    cleanEmail: string | null;
+    cleanCountry: string | null;
+    cleanLang: string | null;
+    tagNames: string[];
+  };
 
-  const now = new Date();
+  const parsedRows: ParsedImportRow[] = [];
+  const allTagNames: string[] = [];
+
   for (let idx = 0; idx < rows.length; idx += 1) {
     const r = rows[idx] || {};
     const parsed = parseInternationalPhone(String(r.phone || r.telefono || ''));
@@ -784,70 +870,166 @@ export async function importCrmContacts(
       continue;
     }
 
-    const cleanName = String(r.name || r.nombre || '').trim();
-    const cleanEmail = String(r.email || r.correo || '').trim() || null;
-    const cleanCountry = String(r.country || r.pais || '').trim() || null;
-    const cleanLang = String(r.language || r.idioma || '').trim() || null;
-    const rawTags = String(r.tags || r.etiquetas || '');
-    const tagIds = await resolveOrCreateTagsByNames(
-      prisma,
-      storeId,
-      rawTags
-        .split(/[|,]/g)
-        .map((s) => s.trim())
-        .filter(Boolean)
-    );
+    const tagNames = String(r.tags || r.etiquetas || '')
+      .split(/[|,]/g)
+      .map((s) => s.trim().slice(0, 40))
+      .filter(Boolean);
+    for (const tn of tagNames) allTagNames.push(tn);
 
-    const match = phoneMap.get(parsed.digits);
+    parsedRows.push({
+      digits: parsed.digits,
+      countryCode: parsed.countryCode,
+      cleanName: String(r.name || r.nombre || '').trim(),
+      cleanEmail: String(r.email || r.correo || '').trim() || null,
+      cleanCountry: String(r.country || r.pais || '').trim() || null,
+      cleanLang: String(r.language || r.idioma || '').trim() || null,
+      tagNames,
+    });
+  }
+
+  const [existingCustomers, tagResolution] = await Promise.all([
+    findStoreCustomersForImportInRepo(prisma, storeId),
+    allTagNames.length > 0
+      ? resolveOrCreateTagsMap(prisma, storeId, allTagNames)
+      : Promise.resolve({ orderedIds: [], byLower: new Map<string, string>() }),
+  ]);
+
+  const phoneMap = new Map<string, (typeof existingCustomers)[number]>();
+  for (const c of existingCustomers) {
+    const d = String(c.phone || '').replace(/\D/g, '');
+    if (d) phoneMap.set(d, c);
+  }
+
+  const now = new Date();
+  const customersToCreate: any[] = [];
+  const createdPayloadById = new Map<string, any>();
+  const eventsToCreate: Array<{
+    storeId: string;
+    customerId: string;
+    eventType: string;
+    title: string;
+    details?: string | null;
+    occurredAt: Date;
+  }> = [];
+  const updatesByCustomerId = new Map<string, Record<string, any>>();
+  const tagPairs: Array<{ customerId: string; tagId: string }> = [];
+
+  for (const row of parsedRows) {
+    const match = phoneMap.get(row.digits);
     let custId = '';
     if (match) {
-      await updateStoreCustomerByIdInRepo(prisma, match.id, {
-        ...(cleanName && !match.name ? { name: cleanName } : {}),
-        ...(cleanEmail && !match.email ? { email: cleanEmail } : {}),
-        ...(cleanCountry && !match.country ? { country: cleanCountry } : {}),
-        ...(cleanLang && !match.language ? { language: cleanLang } : {}),
-      });
+      const pendingCreate = createdPayloadById.get(match.id);
+      if (pendingCreate) {
+        if (row.cleanName && !pendingCreate.name) {
+          pendingCreate.name = row.cleanName;
+          match.name = row.cleanName;
+        }
+        if (row.cleanEmail && !pendingCreate.email) {
+          pendingCreate.email = row.cleanEmail;
+          match.email = row.cleanEmail;
+        }
+        if (row.cleanCountry && !pendingCreate.country) {
+          pendingCreate.country = row.cleanCountry;
+          match.country = row.cleanCountry;
+        }
+        if (row.cleanLang && !pendingCreate.language) {
+          pendingCreate.language = row.cleanLang;
+          match.language = row.cleanLang;
+        }
+      } else {
+        const patch: Record<string, any> = updatesByCustomerId.get(match.id) || {};
+        if (row.cleanName && !match.name) {
+          patch.name = row.cleanName;
+          match.name = row.cleanName;
+        }
+        if (row.cleanEmail && !match.email) {
+          patch.email = row.cleanEmail;
+          match.email = row.cleanEmail;
+        }
+        if (row.cleanCountry && !match.country) {
+          patch.country = row.cleanCountry;
+          match.country = row.cleanCountry;
+        }
+        if (row.cleanLang && !match.language) {
+          patch.language = row.cleanLang;
+          match.language = row.cleanLang;
+        }
+        if (Object.keys(patch).length > 0) {
+          updatesByCustomerId.set(match.id, patch);
+        }
+      }
       custId = match.id;
       updated += 1;
     } else {
-      const created = await createStoreCustomerInRepo(prisma, {
-        storeId,
-        name: cleanName,
-        phone: parsed.digits,
-        countryCode: parsed.countryCode,
-        email: cleanEmail,
-        country: cleanCountry,
-        language: cleanLang,
-        optInStatus: 'sin_confirmar',
-        lastActivityAt: now,
-      });
-      custId = created.id;
-      phoneMap.set(parsed.digits, {
+      custId = randomUUID();
+      const createPayload = {
         id: custId,
-        phone: parsed.digits,
-        name: cleanName,
-        email: cleanEmail,
-        country: cleanCountry,
-        language: cleanLang,
+        storeId,
+        name: row.cleanName,
+        phone: row.digits,
+        countryCode: row.countryCode,
+        email: row.cleanEmail,
+        country: row.cleanCountry,
+        language: row.cleanLang,
+        optInStatus: 'sin_confirmar' as ContactOptInStatus,
+        lastActivityAt: now,
+      };
+      customersToCreate.push(createPayload);
+      createdPayloadById.set(custId, createPayload);
+      phoneMap.set(row.digits, {
+        id: custId,
+        phone: row.digits,
+        name: row.cleanName,
+        email: row.cleanEmail,
+        country: row.cleanCountry,
+        language: row.cleanLang,
       });
-      await createCustomerEventInRepo(prisma, {
+      eventsToCreate.push({
         storeId,
         customerId: custId,
         eventType: 'contacto_creado',
         title: 'Contacto creado',
         details: 'Importación CSV',
         occurredAt: now,
-      }).catch(() => {});
+      });
       imported += 1;
     }
 
-    if (tagIds.length > 0 && custId) {
-      await createCustomerTagsManyInRepo(
-        prisma,
-        tagIds.map((tagId) => ({ customerId: custId, tagId }))
-      );
+    if (row.tagNames.length > 0 && custId) {
+      const seenForRow = new Set<string>();
+      for (const tn of row.tagNames) {
+        const tid = tagResolution.byLower.get(tn.toLowerCase());
+        if (tid && !seenForRow.has(tid)) {
+          seenForRow.add(tid);
+          tagPairs.push({ customerId: custId, tagId: tid });
+        }
+      }
     }
   }
+
+  if (customersToCreate.length > 0) {
+    await createStoreCustomersManyInRepo(prisma, customersToCreate);
+  }
+
+  const updateEntries = Array.from(updatesByCustomerId.entries());
+  const runChunkedUpdates = async () => {
+    const CHUNK_SIZE = 15;
+    for (let i = 0; i < updateEntries.length; i += CHUNK_SIZE) {
+      await Promise.all(
+        updateEntries
+          .slice(i, i + CHUNK_SIZE)
+          .map(([id, patch]) => updateStoreCustomerByIdInRepo(prisma, id, patch))
+      );
+    }
+  };
+
+  await Promise.all([
+    eventsToCreate.length > 0
+      ? createCustomerEventsManyInRepo(prisma, eventsToCreate).catch(() => {})
+      : Promise.resolve(),
+    tagPairs.length > 0 ? createCustomerTagsManyInRepo(prisma, tagPairs) : Promise.resolve(),
+    updateEntries.length > 0 ? runChunkedUpdates() : Promise.resolve(),
+  ]);
 
   return { ok: true, imported, updated, skipped: errors.length, errors };
 }
@@ -941,45 +1123,58 @@ export async function patchCrmContact(
     }
   }
 
-  if (Object.keys(data).length > 0) {
-    await updateStoreCustomerByIdInRepo(prisma, cust.id, data);
-  }
-
-  if (statusEvent) {
-    await createCustomerEventInRepo(prisma, {
-      storeId,
-      customerId: cust.id,
-      eventType: statusEvent.eventType,
-      title: statusEvent.title,
-      details: statusEvent.details || null,
-      occurredAt: now,
-    }).catch(() => {});
-  }
-
-  if (body.fieldValues && typeof body.fieldValues === 'object') {
+  const syncFieldValues = async () => {
+    if (!body.fieldValues || typeof body.fieldValues !== 'object') return;
     const storeFields = await findStoreCustomFieldIdsInRepo(prisma, storeId);
     const validFieldIds = new Set(storeFields.map((f) => f.id));
-    for (const [fieldId, val] of Object.entries(body.fieldValues)) {
-      if (!validFieldIds.has(fieldId)) continue;
-      const cleanVal = String(val ?? '').trim().slice(0, 500);
-      await upsertCustomerCustomFieldValueInRepo(prisma, cust.id, fieldId, cleanVal);
-    }
-  }
+    const entries = Object.entries(body.fieldValues).filter(([fieldId]) =>
+      validFieldIds.has(fieldId)
+    );
+    if (entries.length === 0) return;
+    await Promise.all(
+      entries.map(([fieldId, val]) =>
+        upsertCustomerCustomFieldValueInRepo(
+          prisma,
+          cust.id,
+          fieldId,
+          String(val ?? '').trim().slice(0, 500)
+        )
+      )
+    );
+  };
 
-  if (Object.keys(convPatch).length > 0) {
+  const syncConversations = async () => {
+    if (Object.keys(convPatch).length === 0) return;
     const linkedConvs = await findLinkedConversationsInRepo(prisma, storeId, cust.id);
-    if (linkedConvs.length > 0) {
-      await updateLinkedConversationsPatchInRepo(prisma, storeId, cust.id, convPatch);
-      for (const lc of linkedConvs) {
-        publishStoreEvent?.({
-          type: 'conversation:updated',
-          storeId,
-          conversationId: lc.id,
-          patch: convPatch,
-        });
-      }
+    if (linkedConvs.length === 0) return;
+    await updateLinkedConversationsPatchInRepo(prisma, storeId, cust.id, convPatch);
+    for (const lc of linkedConvs) {
+      publishStoreEvent?.({
+        type: 'conversation:updated',
+        storeId,
+        conversationId: lc.id,
+        patch: convPatch,
+      });
     }
-  }
+  };
+
+  await Promise.all([
+    Object.keys(data).length > 0
+      ? updateStoreCustomerByIdInRepo(prisma, cust.id, data)
+      : Promise.resolve(),
+    statusEvent
+      ? createCustomerEventInRepo(prisma, {
+          storeId,
+          customerId: cust.id,
+          eventType: statusEvent.eventType,
+          title: statusEvent.title,
+          details: statusEvent.details || null,
+          occurredAt: now,
+        }).catch(() => {})
+      : Promise.resolve(),
+    syncFieldValues(),
+    syncConversations(),
+  ]);
 
   const changedFields = Object.keys(data).concat(
     body.fieldValues && typeof body.fieldValues === 'object' ? ['fieldValues'] : []
@@ -1045,23 +1240,27 @@ export async function bulkCrmContactAction(
   if (action === 'delete') {
     await deleteStoreCustomersManyInRepo(prisma, storeId, validIds);
   } else if (action === 'grant_optin') {
-    await updateStoreCustomersManyInRepo(prisma, storeId, validIds, {
-      optInStatus: 'confirmado',
-      optInSource: 'formulario',
-      optInAt: now,
-    });
-    await updateBulkConversationsByCustomerIdsInRepo(prisma, storeId, validIds, {
-      unsubscribed: false,
-      contactPermission: true,
-    });
+    await Promise.all([
+      updateStoreCustomersManyInRepo(prisma, storeId, validIds, {
+        optInStatus: 'confirmado',
+        optInSource: 'formulario',
+        optInAt: now,
+      }),
+      updateBulkConversationsByCustomerIdsInRepo(prisma, storeId, validIds, {
+        unsubscribed: false,
+        contactPermission: true,
+      }),
+    ]);
   } else if (action === 'unsubscribe') {
-    await updateStoreCustomersManyInRepo(prisma, storeId, validIds, {
-      optInStatus: 'de_baja',
-    });
-    await updateBulkConversationsByCustomerIdsInRepo(prisma, storeId, validIds, {
-      unsubscribed: true,
-      contactPermission: false,
-    });
+    await Promise.all([
+      updateStoreCustomersManyInRepo(prisma, storeId, validIds, {
+        optInStatus: 'de_baja',
+      }),
+      updateBulkConversationsByCustomerIdsInRepo(prisma, storeId, validIds, {
+        unsubscribed: true,
+        contactPermission: false,
+      }),
+    ]);
   } else if (action === 'add_tag') {
     let resolvedTagId = tagId ? String(tagId).trim() : '';
     if (!resolvedTagId && tagName) {
@@ -1075,14 +1274,10 @@ export async function bulkCrmContactAction(
       prisma,
       validIds.map((customerId) => ({ customerId, tagId: resolvedTagId }))
     );
-    await Promise.all(
-      validIds.map((cid) => syncCustomerTagsToConversations(prisma, cid, storeId, publishStoreEvent))
-    );
+    await syncBulkCustomerTagsToConversations(prisma, validIds, storeId, publishStoreEvent);
   } else if (action === 'remove_tag' && tagId) {
     await deleteCustomerTagsByPairInRepo(prisma, validIds, String(tagId));
-    await Promise.all(
-      validIds.map((cid) => syncCustomerTagsToConversations(prisma, cid, storeId, publishStoreEvent))
-    );
+    await syncBulkCustomerTagsToConversations(prisma, validIds, storeId, publishStoreEvent);
   }
 
   return { ok: true, affected: validIds.length };

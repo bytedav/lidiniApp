@@ -71,20 +71,19 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         return res.status(400).json({ success: false, error: 'Falta productId' });
       }
       const { productId, storeSlug } = parsed.data;
+      const cleanSlug = storeSlug ? String(storeSlug).toLowerCase().trim() : '';
 
-      const auth = await getVerifiedAuth(req, res);
+      const [auth, prod, targetStore] = await Promise.all([
+        getVerifiedAuth(req, res),
+        findProductForDeleteInRepo(prisma, productId),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({
           success: false,
           error: 'No autenticado o sesión expirada',
         });
       }
-
-      const cleanSlug = storeSlug ? String(storeSlug).toLowerCase().trim() : '';
-      const [prod, targetStore] = await Promise.all([
-        findProductForDeleteInRepo(prisma, productId),
-        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
-      ]);
 
       if (!auth.isAdmin && prod?.store) {
         if (!isStoreOwnerOrAdmin(auth, prod.store.userId)) {
@@ -295,19 +294,21 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
 
   router.post('/api/categories', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const parsed = createCategoryRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-
-      const parsed = createCategoryRequestSchema.safeParse(req.body || {});
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
       const cleanName = parsed.data.name;
-      const cleanSlug = parsed.data.storeSlug.toLowerCase();
 
-      const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
@@ -319,6 +320,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       }
 
       const result = await createCategory(prisma, store.id, cleanName);
+      invalidateStoreLookupCache(store.id);
       return res.json(result);
     } catch (err: any) {
       console.error('Error in POST /api/categories:', err);
@@ -330,20 +332,22 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
 
   router.post('/api/categories/rename', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const parsed = renameCategoryRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-
-      const parsed = renameCategoryRequestSchema.safeParse(req.body || {});
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
       const cleanOld = parsed.data.oldName;
       const cleanNew = parsed.data.newName;
-      const cleanSlug = parsed.data.storeSlug.toLowerCase();
 
-      const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
@@ -355,6 +359,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       }
 
       const result = await renameCategory(prisma, store.id, cleanOld, cleanNew);
+      invalidateStoreLookupCache(store.id);
       return res.json(result);
     } catch (err: any) {
       console.error('Error in POST /api/categories/rename:', err);

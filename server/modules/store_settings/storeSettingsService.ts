@@ -25,6 +25,8 @@ import {
   findFullStoreByOwnerRaw,
   findFullStoreBySlugPrismaFallback,
   findFullStoreBySlugRaw,
+  findPublicStorefrontBySlugPrismaFallback,
+  findPublicStorefrontBySlugRaw,
   findStoreMediaUrlsById,
   findStoreProfileSummaryById,
   findStoreSummaryBySlugOrId,
@@ -54,13 +56,39 @@ export type StoreSummaryInfo = {
 
 const STORE_LOOKUP_TTL_MS = 30_000;
 const PUBLIC_CACHE_TTL_MS = 20_000;
+const MAX_PUBLIC_STOREFRONT_CACHE = 500;
 
 const storeLookupCache = new Map<string, CachedStoreSummary>();
+const publicStorefrontCache = new Map<
+  string,
+  { id: string; username: string; data: any; expiresAt: number }
+>();
+const storeSummaryInFlight = new Map<string, Promise<StoreSummaryInfo | null>>();
+const publicStorefrontInFlight = new Map<string, Promise<any>>();
+const fullStoreInFlight = new Map<string, Promise<any>>();
+let rubrosInFlight: Promise<any[]> | null = null;
 let rubrosCache: { data: any[]; expiresAt: number } | null = null;
 let externalStoreCacheInvalidator: ((keyOrId?: string) => void) | null = null;
 
 export function registerStoreCacheInvalidator(invalidator: ((keyOrId?: string) => void) | null) {
   externalStoreCacheInvalidator = invalidator;
+}
+
+function primePublicStorefrontCache(store: any, extraKey?: string) {
+  if (!store?.id) return;
+  if (publicStorefrontCache.size >= MAX_PUBLIC_STOREFRONT_CACHE) {
+    const oldestKey = publicStorefrontCache.keys().next().value;
+    if (oldestKey) publicStorefrontCache.delete(oldestKey);
+  }
+  const entry = {
+    id: String(store.id),
+    username: String(store.username || ''),
+    data: store,
+    expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+  };
+  publicStorefrontCache.set(String(store.id).toLowerCase(), entry);
+  if (store.username) publicStorefrontCache.set(String(store.username).toLowerCase(), entry);
+  if (extraKey) publicStorefrontCache.set(extraKey.toLowerCase(), entry);
 }
 
 export function primeStoreLookupCache(
@@ -100,6 +128,7 @@ export function invalidateStoreLookupCache(keyOrId?: string) {
   }
   if (!keyOrId) {
     storeLookupCache.clear();
+    publicStorefrontCache.clear();
     return;
   }
   const low = keyOrId.toLowerCase().trim();
@@ -108,6 +137,17 @@ export function invalidateStoreLookupCache(keyOrId?: string) {
   if (hit) {
     storeLookupCache.delete(hit.id.toLowerCase());
     if (hit.username) storeLookupCache.delete(hit.username.toLowerCase());
+  }
+  const pubHit = publicStorefrontCache.get(low);
+  publicStorefrontCache.delete(low);
+  if (pubHit) {
+    publicStorefrontCache.delete(pubHit.id.toLowerCase());
+    if (pubHit.username) publicStorefrontCache.delete(pubHit.username.toLowerCase());
+  }
+  for (const [k, v] of publicStorefrontCache.entries()) {
+    if (v.id.toLowerCase() === low || v.username.toLowerCase() === low) {
+      publicStorefrontCache.delete(k);
+    }
   }
 }
 
@@ -125,26 +165,44 @@ export async function getCachedStoreSummary(
   if (hit && hit.expiresAt > Date.now()) {
     return hit;
   }
-  const store = await findStoreSummaryBySlugOrId(prisma, cleanSlug);
-  if (!store) return null;
-  primeStoreLookupCache(store, cleanSlug);
-  return {
-    id: store.id,
-    username: store.username,
-    userId: store.userId,
-    isDisabled: Boolean(store.isDisabled),
-    disabledReason: store.disabledReason || null,
-    suspensionReason: (store as any).suspensionReason || null,
-  };
+  const pending = storeSummaryInFlight.get(cleanSlug);
+  if (pending) return pending;
+
+  const task = (async (): Promise<StoreSummaryInfo | null> => {
+    const store = await findStoreSummaryBySlugOrId(prisma, cleanSlug);
+    if (!store) return null;
+    primeStoreLookupCache(store, cleanSlug);
+    return {
+      id: store.id,
+      username: store.username,
+      userId: store.userId,
+      isDisabled: Boolean(store.isDisabled),
+      disabledReason: store.disabledReason || null,
+      suspensionReason: (store as any).suspensionReason || null,
+    };
+  })().finally(() => {
+    storeSummaryInFlight.delete(cleanSlug);
+  });
+
+  storeSummaryInFlight.set(cleanSlug, task);
+  return task;
 }
 
 export async function getActiveRubros(prisma: PrismaClient, forceFresh = false) {
   if (!forceFresh && rubrosCache && rubrosCache.expiresAt > Date.now()) {
     return rubrosCache.data;
   }
-  const rubros = await findActiveBusinessCategories(prisma);
-  rubrosCache = { data: rubros, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
-  return rubros;
+  if (!forceFresh && rubrosInFlight) return rubrosInFlight;
+  const task = findActiveBusinessCategories(prisma)
+    .then((rubros) => {
+      rubrosCache = { data: rubros, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
+      return rubros;
+    })
+    .finally(() => {
+      rubrosInFlight = null;
+    });
+  rubrosInFlight = task;
+  return task;
 }
 
 function filterActiveStoreIntegrations(integrations: any): any[] {
@@ -155,6 +213,117 @@ function filterActiveStoreIntegrations(integrations: any): any[] {
       .toLowerCase();
     return Boolean(key) && !REMOVED_INTEGRATION_PROVIDER_SET.has(key);
   });
+}
+
+export function mapSqlRowToPublicStorefront(r: any) {
+  if (!r || !r.store) return null;
+  const isStoreUnavailable = Boolean(r.store.isDisabled);
+  const rawPaymentConfig = r.paymentConfig;
+  const sanitizedPaymentConfig = rawPaymentConfig
+    ? {
+        onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
+        mercadoPagoConnected: Boolean(rawPaymentConfig.mercadoPagoConnected),
+        paymentTiming: rawPaymentConfig.paymentTiming || 'al_confirmar',
+        qrAttachmentEnabled: Boolean(rawPaymentConfig.qrAttachmentEnabled),
+        qrImages: Array.isArray(rawPaymentConfig.qrImages) ? rawPaymentConfig.qrImages : [],
+        manualMethods: Array.isArray(rawPaymentConfig.manualMethods)
+          ? rawPaymentConfig.manualMethods
+              .filter((m: any) => m && m.isActive !== false)
+              .map((m: any) => ({
+                ...m,
+                qrAttachmentEnabled: Boolean(m.qrAttachmentEnabled),
+                qrImages: Array.isArray(m.qrImages) ? m.qrImages : [],
+              }))
+          : [],
+      }
+    : null;
+
+  return {
+    ...r.store,
+    products: isStoreUnavailable ? [] : r.products || [],
+    categories: isStoreUnavailable ? [] : r.categories || [],
+    schedules: normalizeServerSchedules(r.schedules || []),
+    promotions:
+      isStoreUnavailable || !Array.isArray(r.promotions)
+        ? []
+        : r.promotions.map(mapDbPromotionRow).filter((p: any) => p && p.isActive !== false),
+    subscription: r.subscription || null,
+    webBuilderPublished: stripLegacyStorefrontStyle(r.store.webBuilderPublished) || null,
+    shippingZones: normalizeShippingZonesForRead(r.shippingZones || []),
+    paymentConfig: sanitizedPaymentConfig,
+    transactions: [],
+    orders: [],
+    visits: [],
+    customers: [],
+    members: [],
+    mayaNumbers: [],
+    billingCards: [],
+    apiKeys: [],
+    integrations: [],
+  };
+}
+
+export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlug: string) {
+  const key = (cleanSlug || '').toLowerCase().trim();
+  if (!key) return null;
+  const hit = publicStorefrontCache.get(key);
+  if (hit && hit.expiresAt > Date.now()) {
+    return hit.data;
+  }
+  const pending = publicStorefrontInFlight.get(key);
+  if (pending) return pending;
+
+  const task = (async () => {
+    if (!process.env.DATABASE_URL) return null;
+    try {
+      const row = await findPublicStorefrontBySlugRaw(prisma, key);
+      const mapped = mapSqlRowToPublicStorefront(row);
+      if (mapped) primePublicStorefrontCache(mapped, key);
+      return mapped;
+    } catch (err) {
+      console.warn('SQL publicStorefront lookup failed, using Prisma fallback:', err);
+      const fallbackStore = await findPublicStorefrontBySlugPrismaFallback(prisma, key);
+      if (!fallbackStore) return null;
+      const mpCred = (fallbackStore as any).mercadoPagoCredential;
+      const hasActiveMpCred = Boolean(mpCred && mpCred.status === 'active');
+      const { mercadoPagoCredential: _omitMp, ...safeFallbackStore } = fallbackStore as any;
+      const serialized = serializePublicStorefront({
+        ...safeFallbackStore,
+        paymentConfig: safeFallbackStore.paymentConfig
+          ? {
+              ...safeFallbackStore.paymentConfig,
+              onlinePaymentEnabled:
+                hasActiveMpCred && Boolean(safeFallbackStore.paymentConfig.onlinePaymentEnabled),
+              mercadoPagoConnected: hasActiveMpCred,
+            }
+          : null,
+        schedules: normalizeServerSchedules(fallbackStore.schedules || []),
+        products: (fallbackStore.products || []).map((pr: any) => ({
+          ...pr,
+          categoryName: pr.category?.name || 'General',
+        })),
+        promotions: Array.isArray((fallbackStore as any).promotions)
+          ? (fallbackStore as any).promotions.map(mapDbPromotionRow).filter(Boolean)
+          : [],
+        subscription: fallbackStore.subscription
+          ? {
+              ...fallbackStore.subscription,
+              planName: `PLAN_${String(fallbackStore.subscription.planConfig?.planKey || 'gratuito').toUpperCase()}`,
+              productLimit: fallbackStore.subscription.planConfig?.productLimit ?? null,
+              planConfigName: fallbackStore.subscription.planConfig?.name,
+              planKey: fallbackStore.subscription.planConfig?.planKey,
+            }
+          : null,
+      });
+      primePublicStorefrontCache(serialized, key);
+      return serialized;
+    }
+  })().finally(() => {
+    publicStorefrontInFlight.delete(key);
+  });
+
+  publicStorefrontInFlight.set(key, task);
+  return task;
 }
 
 export function mapSqlRowToFullStore(r: any) {
@@ -184,12 +353,18 @@ export function mapSqlRowToFullStore(r: any) {
 
 export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: string) {
   if (!process.env.DATABASE_URL) return null;
-  try {
-    const row = await findFullStoreBySlugRaw(prisma, cleanSlug);
-    return mapSqlRowToFullStore(row);
-  } catch (err) {
-    console.warn('SQL fullStore lookup failed, using Prisma fallback:', err);
-    const fallbackStore = await findFullStoreBySlugPrismaFallback(prisma, cleanSlug);
+  const key = (cleanSlug || '').toLowerCase().trim();
+  if (!key) return null;
+  const pending = fullStoreInFlight.get(key);
+  if (pending) return pending;
+
+  const task = (async () => {
+    try {
+      const row = await findFullStoreBySlugRaw(prisma, key);
+      return mapSqlRowToFullStore(row);
+    } catch (err) {
+      console.warn('SQL fullStore lookup failed, using Prisma fallback:', err);
+      const fallbackStore = await findFullStoreBySlugPrismaFallback(prisma, key);
     if (!fallbackStore) return null;
     const {
       adminNotes: _omitAdminNotes,
@@ -248,7 +423,13 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
         : null,
       integrations: filterActiveStoreIntegrations((fallbackStore as any).integrations),
     };
-  }
+    }
+  })().finally(() => {
+    fullStoreInFlight.delete(key);
+  });
+
+  fullStoreInFlight.set(key, task);
+  return task;
 }
 
 export async function fetchFullStoreByOwner(
@@ -579,7 +760,9 @@ export async function updateStoreSettings(
   }
 
   if (removedPaymentQrUrls.length > 0) {
-    await deleteUnreferencedMediaUrls(removedPaymentQrUrls).catch(() => {});
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls(removedPaymentQrUrls).catch(() => {});
+    });
   }
 
   if (previousStoreMedia) {
@@ -606,7 +789,9 @@ export async function updateStoreSettings(
       replacedStoreUrls.push(previousStoreMedia.mobileBannerUrl);
     }
     if (replacedStoreUrls.length > 0) {
-      await deleteUnreferencedMediaUrls(replacedStoreUrls).catch(() => {});
+      setImmediate(() => {
+        void deleteUnreferencedMediaUrls(replacedStoreUrls).catch(() => {});
+      });
     }
   }
 
@@ -614,16 +799,9 @@ export async function updateStoreSettings(
     invalidateStoreFeatureFlagsCache(store.id);
   }
 
-  if (
-    storeUpdateData.username !== undefined ||
-    storeUpdateData.isDisabled !== undefined ||
-    storeUpdateData.disabledReason !== undefined ||
-    storeUpdateData.suspensionReason !== undefined
-  ) {
-    invalidateStoreLookupCache(cleanSlug);
-    invalidateStoreLookupCache(store.id);
-    if (targetUsername) invalidateStoreLookupCache(targetUsername);
-  }
+  invalidateStoreLookupCache(cleanSlug);
+  invalidateStoreLookupCache(store.id);
+  if (targetUsername) invalidateStoreLookupCache(targetUsername);
 
   return {
     status: 200,

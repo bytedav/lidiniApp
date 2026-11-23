@@ -124,6 +124,67 @@ export async function updateOrderWithHistoryInRepo(
   });
 }
 
+export async function bulkUpdateOrdersWithHistoryInRepo(
+  prisma: PrismaClient,
+  params: {
+    groups: Array<{ orderIds: string[]; data: Record<string, any> }>;
+    historyRows: Array<{
+      orderId: string;
+      action: string;
+      fromStage: string;
+      toStage: string;
+      title: string;
+      details: string;
+      actor: string;
+    }>;
+    orderedIds: string[];
+  }
+) {
+  return prisma.$transaction(async (tx) => {
+    for (const group of params.groups) {
+      if (group.orderIds.length === 0) continue;
+      await tx.order.updateMany({
+        where: { id: { in: group.orderIds } },
+        data: group.data,
+      });
+    }
+
+    if (params.historyRows.length > 0 && typeof (tx as any)?.orderHistory?.createMany === 'function') {
+      await tx.orderHistory.createMany({
+        data: params.historyRows,
+      });
+    }
+
+    const fetched = await tx.order.findMany({
+      where: { id: { in: params.orderedIds } },
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: 'desc' } },
+        onlinePayments: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
+    });
+
+    const byId = new Map(fetched.map((o: any) => [o.id, o]));
+    return params.orderedIds.map((id) => byId.get(id)).filter(Boolean);
+  });
+}
+
 export async function findStorePromotionByIdInRepo(
   prisma: PrismaClient,
   storeId: string,
@@ -444,7 +505,7 @@ export async function deleteOrderAtomicSqlInRepo(
 ) {
   const rows = await prisma.$queryRawUnsafe<any[]>(
     `WITH target AS (
-       SELECT o.id, o."workflowStage", s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason"
+       SELECT o.id, o."storeId", o."workflowStage", s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason"
        FROM "orders" o
        JOIN "stores" s ON s.id = o."storeId"
        WHERE o.id = $1
@@ -469,6 +530,7 @@ export async function deleteOrderAtomicSqlInRepo(
      )
      SELECT
        (SELECT COUNT(*)::int FROM target) AS found,
+       (SELECT "storeId" FROM target LIMIT 1) AS "storeId",
        (SELECT "workflowStage"::text FROM target LIMIT 1) AS "workflowStage",
        (SELECT "userId" FROM target LIMIT 1) AS "userId",
        (SELECT "isDisabled" FROM target LIMIT 1) AS "isDisabled",
@@ -489,6 +551,7 @@ export async function findOrderForDeleteFallbackInRepo(prisma: PrismaClient, ord
     where: { id: orderId },
     select: {
       id: true,
+      storeId: true,
       workflowStage: true,
       store: {
         select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true },

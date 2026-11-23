@@ -7,8 +7,8 @@ import {
   updateWorkspaceSettingsRequestSchema,
 } from './storeSettingsSchemas';
 import {
-  buildStorefrontGetResponse,
   fetchFullStoreBySlug,
+  fetchPublicStorefrontBySlug,
   getActiveRubros,
   getCachedStoreSummary,
   getTeamModulesState,
@@ -58,20 +58,51 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
     }
   });
 
-  // API: Carga directa y fresca de la tienda desde PostgreSQL (1 sola consulta SQL)
+  // API: Carga directa de tienda (fast-path cacheado sin PII para visitantes públicos; full store solo para dueño/admin)
   router.get('/api/store/:slug', async (req, res) => {
     try {
       const rawSlug = req.params.slug;
       if (!rawSlug) return res.status(400).json({ error: 'Falta slug' });
       const cleanSlug = rawSlug.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      if (!cleanSlug) return res.status(400).json({ error: 'Falta slug' });
 
-      const [store, auth] = await Promise.all([
-        fetchFullStoreBySlug(prisma, cleanSlug),
+      const hasAuthHints = Boolean(
+        req.headers.authorization ||
+          Object.keys(req.cookies || {}).some(
+            (k) => k.startsWith('sb-') || k.includes('auth-token') || k.includes('supabase')
+          )
+      );
+
+      if (!hasAuthHints) {
+        const publicStore = await fetchPublicStorefrontBySlug(prisma, cleanSlug);
+        if (!publicStore) {
+          return res.status(404).json({ error: 'Tienda no encontrada' });
+        }
+        return res.status(200).json({ success: true, store: publicStore });
+      }
+
+      const [summary, auth] = await Promise.all([
+        getCachedStoreSummary(prisma, cleanSlug),
         getVerifiedAuth(req, res),
       ]);
 
-      const result = buildStorefrontGetResponse(store, auth, isStoreOwnerOrAdmin);
-      return res.status(result.status).json(result.body);
+      if (!summary) {
+        return res.status(404).json({ error: 'Tienda no encontrada' });
+      }
+
+      if (auth.authenticated && isStoreOwnerOrAdmin(auth, summary.userId)) {
+        const fullStore = await fetchFullStoreBySlug(prisma, cleanSlug);
+        if (!fullStore) {
+          return res.status(404).json({ error: 'Tienda no encontrada' });
+        }
+        return res.status(200).json({ success: true, store: fullStore });
+      }
+
+      const publicStore = await fetchPublicStorefrontBySlug(prisma, cleanSlug);
+      if (!publicStore) {
+        return res.status(404).json({ error: 'Tienda no encontrada' });
+      }
+      return res.status(200).json({ success: true, store: publicStore });
     } catch (err: any) {
       console.error('Error fetching store from DB:', err);
       return res.status(500).json({ error: err?.message || 'Error cargando tienda' });

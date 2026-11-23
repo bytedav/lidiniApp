@@ -52,19 +52,21 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
     rawSlug: unknown,
     options: { checkSuspension?: boolean; unauthMsg?: string } = {}
   ) {
-    const auth = await getVerifiedAuth(req, res);
+    const cleanSlug = String(rawSlug || '').toLowerCase().trim();
+    const [auth, store] = await Promise.all([
+      getVerifiedAuth(req, res),
+      cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+    ]);
     if (!auth.authenticated || !auth.user) {
       res.status(401).json({ success: false, error: options.unauthMsg || 'No autenticado' });
       return null;
     }
 
-    const cleanSlug = String(rawSlug || '').toLowerCase().trim();
     if (!cleanSlug) {
       res.status(400).json({ success: false, error: 'Falta storeSlug' });
       return null;
     }
 
-    const store = await getCachedStoreSummary(cleanSlug);
     if (!store) {
       res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       return null;
@@ -101,12 +103,13 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
       if (!rawSlug) return res.status(400).json({ success: false, error: 'Falta slug' });
       const cleanSlug = String(rawSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
 
-      const auth = await getVerifiedAuth(req, res);
+      const [auth, row] = await Promise.all([
+        getVerifiedAuth(req, res),
+        getStoreBalanceAndTransactions(prisma, cleanSlug),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       }
-
-      const row = await getStoreBalanceAndTransactions(prisma, cleanSlug);
       if (!row) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
@@ -134,18 +137,20 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
         return res.status(400).json({ success: false, error: 'Parámetros de transacción inválidos' });
       }
 
-      const auth = await getVerifiedAuth(req, res);
+      const { storeSlug, transaction } = parsed.data;
+      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+      const validTxParams = Boolean(cleanSlug && transaction && transaction.id && transaction.type);
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        validTxParams ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-
-      const { storeSlug, transaction } = parsed.data;
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanSlug || !transaction || !transaction.id || !transaction.type) {
+      if (!validTxParams || !transaction) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
-
-      const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
@@ -177,18 +182,20 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
         return res.status(400).json({ success: false, error: 'Parámetros de pago inválidos' });
       }
 
-      const auth = await getVerifiedAuth(req, res);
+      const { storeSlug, amountPEN, planName, billingCycle, txId } = parsed.data;
+      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
+      const validPlanParams = Boolean(cleanSlug && planName && billingCycle);
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        validPlanParams ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-
-      const { storeSlug, amountPEN, planName, billingCycle, txId } = parsed.data;
-      const cleanSlug = String(storeSlug || '').toLowerCase().trim();
-      if (!cleanSlug || !planName || !billingCycle) {
+      if (!validPlanParams) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
-
-      const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });

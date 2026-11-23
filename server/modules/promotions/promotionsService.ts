@@ -297,7 +297,7 @@ export async function savePromotionWithHistory(
   });
 
   if (saved.isActive || (existing && existing.isActive !== saved.isActive)) {
-    await domainEventBus.emit(
+    void domainEventBus.emit(
       'promotion.activated',
       {
         storeId,
@@ -334,13 +334,17 @@ export async function undoPromotionHistoryEntry(
     return { found: false };
   }
 
-  if (entry.action === 'create' || entry.action === 'duplicate') {
-    await deletePromotionFromRepo(prisma, storeId, entry.targetPromotionId);
-  } else if (entry.previousPromotion) {
-    await upsertPromotionRecord(prisma, storeId, entry.previousPromotion);
-  }
+  const revertPromise =
+    entry.action === 'create' || entry.action === 'duplicate'
+      ? deletePromotionFromRepo(prisma, storeId, entry.targetPromotionId)
+      : entry.previousPromotion
+        ? upsertPromotionRecord(prisma, storeId, entry.previousPromotion)
+        : Promise.resolve();
 
-  await deletePromotionHistoryFromRepo(prisma, storeId, historyId);
+  await Promise.all([
+    revertPromise,
+    deletePromotionHistoryFromRepo(prisma, storeId, historyId),
+  ]);
 
   invalidateStoreLookupCache(storeId);
   const updated = await listStorePromotionsAndHistory(prisma, storeId);
@@ -383,16 +387,18 @@ export async function togglePromotionActiveStatus(
 
   if (!existing) return null;
 
-  const saved = await upsertPromotionRecord(prisma, storeId, { ...existing, isActive });
-  await appendPromotionHistory(prisma, storeId, {
-    action: 'toggle',
-    summary: String(historySummary || existing.name),
-    targetPromotionId: existing.id,
-    previousPromotion: existing,
-    actorLabel,
-  });
+  const [saved] = await Promise.all([
+    upsertPromotionRecord(prisma, storeId, { ...existing, isActive }),
+    appendPromotionHistory(prisma, storeId, {
+      action: 'toggle',
+      summary: String(historySummary || existing.name),
+      targetPromotionId: existing.id,
+      previousPromotion: existing,
+      actorLabel,
+    }),
+  ]);
 
-  await domainEventBus.emit(
+  void domainEventBus.emit(
     'promotion.activated',
     {
       storeId,
@@ -426,15 +432,16 @@ export async function deletePromotionRecord(
   const existing = currentData.promotions.find((item: any) => item && item.id === promoId);
   if (!existing) return null;
 
-  await deletePromotionFromRepo(prisma, storeId, promoId);
-
-  await appendPromotionHistory(prisma, storeId, {
-    action: 'delete',
-    summary: historySummary || `Eliminada: ${existing.name}`,
-    targetPromotionId: promoId,
-    previousPromotion: existing,
-    actorLabel,
-  });
+  await Promise.all([
+    deletePromotionFromRepo(prisma, storeId, promoId),
+    appendPromotionHistory(prisma, storeId, {
+      action: 'delete',
+      summary: historySummary || `Eliminada: ${existing.name}`,
+      targetPromotionId: promoId,
+      previousPromotion: existing,
+      actorLabel,
+    }),
+  ]);
 
   invalidateStoreLookupCache(storeId);
   const updated = await listStorePromotionsAndHistory(prisma, storeId);

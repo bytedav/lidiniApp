@@ -16,6 +16,14 @@ export interface ReportsRouterDeps {
     dbUser?: { id: string } | null;
     isAdmin: boolean;
   }>;
+  getCachedStoreSummary?: (slugOrId: string) => Promise<{
+    id: string;
+    username: string;
+    userId: string;
+    isDisabled: boolean;
+    disabledReason: string | null;
+    suspensionReason?: string | null;
+  } | null>;
   isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
   enforceIpRateLimit: (
     limiter: any,
@@ -31,6 +39,7 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
   const {
     prisma,
     getVerifiedAuth,
+    getCachedStoreSummary,
     isStoreOwnerOrAdmin,
     enforceIpRateLimit,
     publicVisitRateLimiter,
@@ -69,11 +78,33 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
         return res.status(400).json({ success: false, error: 'Datos de visita inválidos' });
       }
       const { storeSlug, storeId: providedStoreId, sessionKey: rawSessionKey } = parsed.data;
+      const hasAuthCookieOrHeader = Boolean(
+        req.headers.authorization ||
+          Object.keys(req.cookies || {}).some((k) => k.startsWith('sb-'))
+      );
 
-      const targetStore = await resolvePublicVisitStore(prisma, {
-        storeId: providedStoreId,
-        storeSlug,
-      });
+      const lookupKey = providedStoreId || storeSlug || '';
+      const storeLookupPromise =
+        getCachedStoreSummary && lookupKey
+          ? getCachedStoreSummary(lookupKey).then((s) =>
+              s ? { ...s, deletedAt: null } : null
+            )
+          : resolvePublicVisitStore(prisma, {
+              storeId: providedStoreId,
+              storeSlug,
+            });
+
+      const [targetStore, auth] = await Promise.all([
+        storeLookupPromise,
+        hasAuthCookieOrHeader
+          ? getVerifiedAuth(req, res).catch(() => ({
+              authenticated: false,
+              user: null,
+              dbUser: null,
+              isAdmin: false,
+            }))
+          : Promise.resolve(null),
+      ]);
 
       if (!targetStore || targetStore.deletedAt) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
@@ -83,23 +114,12 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
       }
 
       // Si el dueño está autenticado en este navegador probando su propia tienda, no contar la visita
-      const hasAuthCookieOrHeader = Boolean(
-        req.headers.authorization ||
-          Object.keys(req.cookies || {}).some((k) => k.startsWith('sb-'))
-      );
-      if (hasAuthCookieOrHeader) {
-        const auth = await getVerifiedAuth(req, res).catch(() => ({
-          authenticated: false,
-          user: null,
-          dbUser: null,
-          isAdmin: false,
-        }));
-        if (
-          auth.authenticated &&
-          (auth.user?.id === targetStore.userId || auth.dbUser?.id === targetStore.userId)
-        ) {
-          return res.json({ success: true, recorded: false, reason: 'owner' });
-        }
+      if (
+        auth &&
+        auth.authenticated &&
+        (auth.user?.id === targetStore.userId || auth.dbUser?.id === targetStore.userId)
+      ) {
+        return res.json({ success: true, recorded: false, reason: 'owner' });
       }
 
       // Deduplicación por sesión del navegador: usa sessionKey enviado o cookie de sesión generada
@@ -150,19 +170,31 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
    */
   router.get('/api/visits', async (req: Request, res: Response) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const storeSlug = String(req.query.storeSlug || '').toLowerCase().trim();
+      const providedStoreId = String(req.query.storeId || '').trim();
+      const explicitKey = providedStoreId || storeSlug;
+
+      const [auth, prefetchedStore] = await Promise.all([
+        getVerifiedAuth(req, res),
+        explicitKey
+          ? getCachedStoreSummary
+            ? getCachedStoreSummary(explicitKey)
+            : resolveProtectedVisitsStore(prisma, {
+                storeId: providedStoreId || undefined,
+                storeSlug: storeSlug || undefined,
+                ownerId: '',
+              })
+          : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
 
-      const storeSlug = String(req.query.storeSlug || '').toLowerCase().trim();
-      const providedStoreId = String(req.query.storeId || '').trim();
-
-      const targetStore = await resolveProtectedVisitsStore(prisma, {
-        storeId: providedStoreId || undefined,
-        storeSlug: storeSlug || undefined,
-        ownerId: auth.dbUser?.id || auth.user.id,
-      });
+      const targetStore = explicitKey
+        ? prefetchedStore
+        : await resolveProtectedVisitsStore(prisma, {
+            ownerId: auth.dbUser?.id || auth.user.id,
+          });
 
       if (!targetStore) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });

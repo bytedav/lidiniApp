@@ -293,9 +293,6 @@ export function createApiAuthContextMiddleware(): express.RequestHandler {
       return next();
     }
 
-    const supabase = createExpressSupabaseClient(req, res);
-    (req as any).supabase = supabase;
-
     try {
       const user = await extractVerifiedUser(req, res);
       (req as any).authUser = user;
@@ -322,13 +319,16 @@ export async function getVerifiedAdminUser(
   }
 
   const cleanEmail = (user.email || '').toLowerCase().trim();
-  const dbUser = await findDbUserByIdOrEmail(prisma, user.id, cleanEmail);
+  const cachedDbUser = getCachedDbUser(user.id);
+  const dbUser = cachedDbUser || (await findDbUserByIdOrEmail(prisma, user.id, cleanEmail));
 
   if (!dbUser || !dbUser.isActive) {
     return { authorized: false, error: 'Usuario no activo o no encontrado', status: 403 };
   }
 
-  primeUserCache(dbUser);
+  if (!cachedDbUser) {
+    primeUserCache(dbUser, user.id);
+  }
 
   if (dbUser.role !== 'admin' && dbUser.role !== 'superadmin') {
     return {
@@ -1016,8 +1016,11 @@ export async function getCurrentAuthSession(params: {
   const { prisma, user, includeStore } = params;
   const cleanEmail = (user.email || '').toLowerCase().trim();
 
+  const cachedDbUser = getCachedDbUser(user.id);
   let [dbUser, liteStore] = await Promise.all([
-    findDbUserByIdOrEmail(prisma, user.id, cleanEmail),
+    cachedDbUser
+      ? Promise.resolve(cachedDbUser)
+      : findDbUserByIdOrEmail(prisma, user.id, cleanEmail),
     findLiteStoreForAuthMe(prisma, user.id, cleanEmail, { includeBootstrap: includeStore }),
   ]);
 
@@ -1029,8 +1032,8 @@ export async function getCurrentAuthSession(params: {
     liteStore = await findLiteStoreByUserId(prisma, dbUser.id, { includeBootstrap: includeStore });
   }
 
-  if (dbUser) {
-    primeUserCache(dbUser);
+  if (dbUser && !cachedDbUser) {
+    primeUserCache(dbUser, user.id);
   }
 
   const store = liteStore

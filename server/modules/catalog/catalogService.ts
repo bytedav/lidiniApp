@@ -62,7 +62,10 @@ export async function deleteCatalogProduct(
   await deleteProductAndCleanupCategoriesInRepo(prisma, productId, resolvedStoreId);
 
   if (Array.isArray(existingImages) && existingImages.length > 0) {
-    await deleteUnreferencedMediaUrls(existingImages).catch(() => {});
+    const imgsToCleanup = [...existingImages];
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls(imgsToCleanup).catch(() => {});
+    });
   }
 
   if (resolvedStoreId || cleanSlug) {
@@ -305,7 +308,9 @@ export async function syncCatalogProduct(
       (u) => typeof u === 'string' && u.trim() && !keptImageSet.has(u.trim())
     );
     if (removedImages.length > 0) {
-      await deleteUnreferencedMediaUrls(removedImages).catch(() => {});
+      setImmediate(() => {
+        void deleteUnreferencedMediaUrls(removedImages).catch(() => {});
+      });
     }
   }
 
@@ -578,7 +583,9 @@ export async function bulkSyncCatalogProducts(
       }
     }
     if (removedBulkImages.length > 0) {
-      await deleteUnreferencedMediaUrls(removedBulkImages).catch(() => {});
+      setImmediate(() => {
+        void deleteUnreferencedMediaUrls(removedBulkImages).catch(() => {});
+      });
     }
 
     const nowIso = new Date().toISOString();

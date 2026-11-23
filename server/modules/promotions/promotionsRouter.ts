@@ -53,15 +53,17 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
 
   router.get('/api/promotions', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const cleanSlug = String(req.query.storeSlug || '').toLowerCase().trim();
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-      const cleanSlug = String(req.query.storeSlug || '').toLowerCase().trim();
       if (!cleanSlug) {
         return res.status(400).json({ success: false, error: 'Falta storeSlug' });
       }
-      const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
@@ -77,17 +79,19 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
 
   router.post('/api/promotions', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const parsed = savePromotionRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-      const parsed = savePromotionRequestSchema.safeParse(req.body || {});
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
-      const cleanSlug = parsed.data.storeSlug.toLowerCase();
       const { promotion, historySummary, action } = parsed.data;
-      const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
@@ -111,17 +115,19 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
 
   router.post('/api/promotions/undo', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const parsed = undoPromotionRequestSchema.safeParse(req.body || {});
+      const cleanSlug = parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-      const parsed = undoPromotionRequestSchema.safeParse(req.body || {});
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
-      const cleanSlug = parsed.data.storeSlug.toLowerCase();
       const { historyId } = parsed.data;
-      const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
@@ -147,18 +153,20 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
 
   router.patch('/api/promotions/:id', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
+      const promoId = String(req.params.id || '').trim();
+      const parsed = togglePromotionRequestSchema.safeParse(req.body || {});
+      const cleanSlug = promoId && parsed.success ? parsed.data.storeSlug.toLowerCase() : '';
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
-      const promoId = String(req.params.id || '').trim();
-      const parsed = togglePromotionRequestSchema.safeParse(req.body || {});
       if (!promoId || !parsed.success) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
-      const cleanSlug = parsed.data.storeSlug.toLowerCase();
       const { isActive, historySummary } = parsed.data;
-      const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
@@ -186,19 +194,21 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
 
   router.delete('/api/promotions/:id', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado' });
-      }
       const promoId = String(req.params.id || '').trim();
       const cleanSlug = String(req.body?.storeSlug || req.query.storeSlug || '')
         .toLowerCase()
         .trim();
       const historySummary = String(req.body?.historySummary || '').trim();
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug && promoId ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
       if (!cleanSlug || !promoId) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
-      const store = await getCachedStoreSummary(cleanSlug);
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       if (!isStoreOwnerOrAdmin(auth, store.userId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });

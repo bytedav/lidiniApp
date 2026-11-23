@@ -1,5 +1,6 @@
 import express from 'express';
 import http from 'http';
+import zlib from 'node:zlib';
 import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
@@ -188,6 +189,74 @@ app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(cookieParser());
 
+// Compresión gzip adaptativa para respuestas JSON/texto >= 1 KB (omite SSE y media binaria/range)
+const COMPRESSIBLE_CONTENT_TYPE_RE =
+  /^(application\/json|text\/|application\/javascript|image\/svg\+xml)/i;
+
+app.use((req, res, next) => {
+  if (req.method === 'HEAD') return next();
+  const acceptEncoding = String(req.headers['accept-encoding'] || '').toLowerCase();
+  if (!acceptEncoding.includes('gzip')) return next();
+  if (
+    req.path === '/api/chatbot/events' ||
+    req.path === '/api/media/private' ||
+    req.path.startsWith('/uploads/')
+  ) {
+    return next();
+  }
+
+  const origSend = res.send.bind(res);
+  let compressedSent = false;
+
+  (res as any).send = function gzipAwareSend(body?: any) {
+    if (compressedSent || res.headersSent) {
+      return origSend(body);
+    }
+    if (res.statusCode === 204 || res.statusCode === 304) {
+      return origSend(body);
+    }
+    if (res.getHeader('Content-Encoding')) {
+      return origSend(body);
+    }
+    const cacheControl = String(res.getHeader('Cache-Control') || '').toLowerCase();
+    if (cacheControl.includes('no-transform')) {
+      return origSend(body);
+    }
+
+    let buf: Buffer | null = null;
+    if (Buffer.isBuffer(body)) {
+      buf = body;
+    } else if (typeof body === 'string') {
+      buf = Buffer.from(body, 'utf8');
+    } else if (body !== undefined && body !== null) {
+      return origSend(body);
+    }
+
+    if (!buf || buf.length < 1024) {
+      return origSend(body);
+    }
+
+    const contentType = String(res.getHeader('Content-Type') || '');
+    if (!COMPRESSIBLE_CONTENT_TYPE_RE.test(contentType)) {
+      return origSend(body);
+    }
+
+    compressedSent = true;
+    res.setHeader('Vary', 'Accept-Encoding');
+    zlib.gzip(buf, { level: zlib.constants.Z_BEST_SPEED }, (err, compressed) => {
+      if (err || !compressed || res.headersSent) {
+        return origSend(body);
+      }
+      res.removeHeader('Content-Length');
+      res.setHeader('Content-Encoding', 'gzip');
+      return origSend(compressed);
+    });
+    return res;
+  };
+
+  next();
+});
+
 const SERVER_STARTED_AT = new Date().toISOString();
 const FALLBACK_BUILD_ID =
   process.env.BUILD_ID || process.env.K_REVISION || `srv-${Date.now().toString(36)}`;
@@ -363,6 +432,7 @@ app.use(
   createReportsRouter({
     prisma,
     getVerifiedAuth,
+    getCachedStoreSummary,
     isStoreOwnerOrAdmin,
     enforceIpRateLimit,
     publicVisitRateLimiter,
@@ -468,6 +538,7 @@ app.use(
   createPushRouter({
     prisma,
     getVerifiedAuth,
+    getCachedStoreSummary,
     isStoreOwnerOrAdmin,
   })
 );
@@ -514,6 +585,8 @@ async function startServer() {
   chatbotModule.startChatbotHealthMonitor();
   startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
   const httpServer = http.createServer(app);
+  httpServer.keepAliveTimeout = 65_000;
+  httpServer.headersTimeout = 66_000;
 
   if (process.env.NODE_ENV !== 'production') {
     const isHmrDisabled = process.env.DISABLE_HMR === 'true';

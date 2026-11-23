@@ -30,21 +30,22 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
 
   router.post('/api/feedbacks', async (req, res) => {
     try {
-      const auth = await getVerifiedAuth(req, res);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado' });
-      }
-
       const parsed = createFeedbackRequestSchema.safeParse({
         storeSlug: req.body?.storeSlug,
         message: typeof req.body?.message === 'string' ? req.body.message : String(req.body?.message || ''),
       });
+      const cleanSlug = parsed.success ? String(parsed.data.storeSlug || '').toLowerCase().trim() : '';
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        cleanSlug ? getCachedStoreSummary(cleanSlug) : Promise.resolve(null),
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Falta el mensaje' });
       }
-
-      const cleanSlug = String(parsed.data.storeSlug || '').toLowerCase().trim();
-      const store = cleanSlug ? await getCachedStoreSummary(cleanSlug) : null;
 
       await createStoreFeedback(prisma, {
         storeId: store?.id || null,

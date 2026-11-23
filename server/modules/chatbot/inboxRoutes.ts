@@ -374,31 +374,29 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
         listTagsForStore(prisma, authCtx.store.id),
       ]);
       let conversations = rawConversations;
-      if (cfg.isEnabled && cfg.sellerActive && cfg.channels.whatsapp) {
-        const resumedIds = await autoResumeExpiredConversations(
-          prisma,
-          authCtx.store.id,
-          cfg.excludedPhones
+      const shouldResume = cfg.isEnabled && cfg.sellerActive && cfg.channels.whatsapp;
+      const shouldSyncExcluded = cfg.excludedPhones.length > 0;
+
+      const [resumedIds, syncedIds] = await Promise.all([
+        shouldResume
+          ? autoResumeExpiredConversations(prisma, authCtx.store.id, cfg.excludedPhones)
+          : Promise.resolve<string[]>([]),
+        shouldSyncExcluded
+          ? syncExcludedConversationsToPersonal(prisma, authCtx.store.id, cfg.excludedPhones)
+          : Promise.resolve<string[]>([]),
+      ]);
+
+      if (resumedIds.length > 0) {
+        const resumedSet = new Set(resumedIds);
+        conversations = conversations.map((c) =>
+          resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
         );
-        if (resumedIds.length > 0) {
-          const resumedSet = new Set(resumedIds);
-          conversations = conversations.map((c) =>
-            resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
-          );
-        }
       }
-      if (cfg.excludedPhones.length > 0) {
-        const syncedIds = await syncExcludedConversationsToPersonal(
-          prisma,
-          authCtx.store.id,
-          cfg.excludedPhones
+      if (syncedIds.length > 0) {
+        const syncedSet = new Set(syncedIds);
+        conversations = conversations.map((c) =>
+          syncedSet.has(c.id) ? { ...c, mode: 'PERSONAL' } : c
         );
-        if (syncedIds.length > 0) {
-          const syncedSet = new Set(syncedIds);
-          conversations = conversations.map((c) =>
-            syncedSet.has(c.id) ? { ...c, mode: 'PERSONAL' } : c
-          );
-        }
       }
       return res.json({ success: true, conversations, tags });
     } catch (err: any) {

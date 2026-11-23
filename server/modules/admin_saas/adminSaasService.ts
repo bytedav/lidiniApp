@@ -75,7 +75,9 @@ const PUBLIC_CACHE_TTL_MS = 20_000;
 const NEWS_GLOBAL_CACHE_TTL_MS = 15_000;
 
 let saasConfigCache: { data: any; expiresAt: number } | null = null;
+let saasConfigInFlight: Promise<any> | null = null;
 let newsGlobalCache: { data: any[]; expiresAt: number } | null = null;
+let newsGlobalInFlight: Promise<any[]> | null = null;
 
 export function invalidateNewsGlobalCache() {
   newsGlobalCache = null;
@@ -165,10 +167,20 @@ export async function getPublicSaasConfig(prisma: PrismaClient, forceFresh = fal
     if (!forceFresh && saasConfigCache && saasConfigCache.expiresAt > Date.now()) {
       return saasConfigCache.data;
     }
-    const row = await findSaasSettingDefault(prisma);
-    const serialized = serializeSaasConfig(row);
-    saasConfigCache = { data: serialized, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
-    return serialized;
+    if (!forceFresh && saasConfigInFlight) {
+      return saasConfigInFlight;
+    }
+    const task = findSaasSettingDefault(prisma)
+      .then((row) => {
+        const serialized = serializeSaasConfig(row);
+        saasConfigCache = { data: serialized, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
+        return serialized;
+      })
+      .finally(() => {
+        saasConfigInFlight = null;
+      });
+    saasConfigInFlight = task;
+    return await task;
   } catch (err: any) {
     console.warn('Error in GET /api/saas/config:', err?.message);
     return DEFAULT_SAAS_CONFIG;
@@ -241,17 +253,26 @@ export async function getPublicNews(
   prisma: PrismaClient,
   params: { targetStoreId: string | null; forceFresh: boolean }
 ) {
-  if (!params.forceFresh && !params.targetStoreId && newsGlobalCache && newsGlobalCache.expiresAt > Date.now()) {
-    return newsGlobalCache.data;
-  }
-
-  const news = await findPublicNewsItems(prisma, params.targetStoreId);
-
   if (!params.targetStoreId) {
-    newsGlobalCache = { data: news, expiresAt: Date.now() + NEWS_GLOBAL_CACHE_TTL_MS };
+    if (!params.forceFresh && newsGlobalCache && newsGlobalCache.expiresAt > Date.now()) {
+      return newsGlobalCache.data;
+    }
+    if (!params.forceFresh && newsGlobalInFlight) {
+      return newsGlobalInFlight;
+    }
+    const task = findPublicNewsItems(prisma, null)
+      .then((news) => {
+        newsGlobalCache = { data: news, expiresAt: Date.now() + NEWS_GLOBAL_CACHE_TTL_MS };
+        return news;
+      })
+      .finally(() => {
+        newsGlobalInFlight = null;
+      });
+    newsGlobalInFlight = task;
+    return task;
   }
 
-  return news;
+  return findPublicNewsItems(prisma, params.targetStoreId);
 }
 
 export async function listAdminNews(prisma: PrismaClient) {

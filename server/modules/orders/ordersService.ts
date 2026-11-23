@@ -11,6 +11,7 @@ import type { PrefetchedMpCredentialRow } from '../shipping_payments/mercadoPago
 import { invalidateStoreLookupCache } from '../store_settings';
 import {
   applyOrderPatchTransactionInRepo,
+  bulkUpdateOrdersWithHistoryInRepo,
   createOrderRecordInRepo,
   createStoreCustomerEventSafeInRepo,
   createStoreCustomerInRepo,
@@ -362,6 +363,8 @@ export async function applyOrderStatusTransition(
     },
   });
 
+  invalidateStoreLookupCache(updated.storeId);
+
   if (notifyOrderStatusChangeToWhatsapp) {
     void notifyOrderStatusChangeToWhatsapp(updated.id, cleanStatus);
   }
@@ -440,7 +443,31 @@ export async function bulkApplyOrdersStatusTransition(
     };
   }
 
-  const updatedOrders: Array<ReturnType<typeof serializeFullOrder>> = [];
+  const cleanReason =
+    typeof rejectionReason === 'string' && rejectionReason.trim()
+      ? rejectionReason.trim()
+      : undefined;
+  const cleanComment =
+    typeof rejectionComment === 'string' && rejectionComment.trim()
+      ? rejectionComment.trim()
+      : undefined;
+
+  const groupMap = new Map<string, { orderIds: string[]; data: Record<string, any> }>();
+  const historyRows: Array<{
+    orderId: string;
+    action: string;
+    fromStage: string;
+    toStage: string;
+    title: string;
+    details: string;
+    actor: string;
+  }> = [];
+  const metaByOrderId = new Map<
+    string,
+    { prevStatus: string; prevStage: ServerWorkflowStage; resolvedStatus: string; resolvedStage: ServerWorkflowStage }
+  >();
+  const storeIds = new Set<string>();
+
   for (const o of editableOrders) {
     const resolvedStage: ServerWorkflowStage =
       nextStage || mapDbStatusToDefaultStage(normalizedBulkStatus || o.status);
@@ -448,48 +475,78 @@ export async function bulkApplyOrdersStatusTransition(
     const prevStage =
       (o.workflowStage as ServerWorkflowStage) || mapDbStatusToDefaultStage(o.status);
 
-    const upd = await updateOrderWithHistoryInRepo(prisma, {
-      orderId: o.id,
-      data: {
-        status: resolvedStatus as any,
-        workflowStage: resolvedStage as any,
-        ...(typeof rejectionReason === 'string' && rejectionReason.trim()
-          ? { rejectionReason: rejectionReason.trim() }
-          : {}),
-        ...(typeof rejectionComment === 'string' && rejectionComment.trim()
-          ? { rejectionComment: rejectionComment.trim() }
-          : {}),
-      },
-      historyEntry: {
-        action: resolvedStage === 'rechazado' ? 'rejected' : 'status_changed',
-        fromStage: prevStage,
-        toStage: resolvedStage,
-        title: `Actualización masiva: ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
-        details: `${STAGE_LABELS_ES[prevStage] || o.status} → ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
-        actor: 'Tienda',
-      },
+    storeIds.add(o.storeId);
+    metaByOrderId.set(o.id, {
+      prevStatus: o.status,
+      prevStage,
+      resolvedStatus,
+      resolvedStage,
     });
-    updatedOrders.push(serializeFullOrder(upd));
-    if (notifyOrderStatusChangeToWhatsapp) {
-      void notifyOrderStatusChangeToWhatsapp(upd.id, resolvedStatus);
+
+    const groupKey = `${resolvedStatus}::${resolvedStage}::${cleanReason || ''}::${cleanComment || ''}`;
+    let group = groupMap.get(groupKey);
+    if (!group) {
+      group = {
+        orderIds: [],
+        data: {
+          status: resolvedStatus as any,
+          workflowStage: resolvedStage as any,
+          ...(cleanReason ? { rejectionReason: cleanReason } : {}),
+          ...(cleanComment ? { rejectionComment: cleanComment } : {}),
+        },
+      };
+      groupMap.set(groupKey, group);
     }
-    void domainEventBus.emit(
-      'order.status_changed',
-      {
-        storeId: upd.storeId,
-        orderId: upd.id,
-        orderNumber: upd.orderNumber ?? null,
-        fromStatus: o.status,
-        toStatus: resolvedStatus,
-        fromStage: prevStage,
-        toStage: resolvedStage,
-        actor: 'Tienda',
-        reason: typeof rejectionReason === 'string' && rejectionReason.trim() ? rejectionReason.trim() : null,
-        changedAt: new Date().toISOString(),
-      },
-      'orders'
-    );
+    group.orderIds.push(o.id);
+
+    historyRows.push({
+      orderId: o.id,
+      action: resolvedStage === 'rechazado' ? 'rejected' : 'status_changed',
+      fromStage: prevStage,
+      toStage: resolvedStage,
+      title: `Actualización masiva: ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+      details: `${STAGE_LABELS_ES[prevStage] || o.status} → ${STAGE_LABELS_ES[resolvedStage] || resolvedStatus}`,
+      actor: 'Tienda',
+    });
   }
+
+  const updatedRaw = await bulkUpdateOrdersWithHistoryInRepo(prisma, {
+    groups: Array.from(groupMap.values()),
+    historyRows,
+    orderedIds: editableOrders.map((o) => o.id),
+  });
+
+  for (const sid of storeIds) {
+    invalidateStoreLookupCache(sid);
+  }
+
+  const updatedOrders = updatedRaw.map((upd: any) => serializeFullOrder(upd));
+
+  setImmediate(() => {
+    for (const upd of updatedRaw) {
+      const meta = metaByOrderId.get(upd.id);
+      if (!meta) continue;
+      if (notifyOrderStatusChangeToWhatsapp) {
+        void notifyOrderStatusChangeToWhatsapp(upd.id, meta.resolvedStatus);
+      }
+      void domainEventBus.emit(
+        'order.status_changed',
+        {
+          storeId: upd.storeId,
+          orderId: upd.id,
+          orderNumber: upd.orderNumber ?? null,
+          fromStatus: meta.prevStatus,
+          toStatus: meta.resolvedStatus,
+          fromStage: meta.prevStage,
+          toStage: meta.resolvedStage,
+          actor: 'Tienda',
+          reason: cleanReason ?? null,
+          changedAt: new Date().toISOString(),
+        },
+        'orders'
+      );
+    }
+  });
 
   return { ok: true, orders: updatedOrders };
 }
@@ -1845,8 +1902,11 @@ export async function createFullOrder(
     });
   }
 
-  // Tareas no bloqueantes post-respuesta (CRM activity/events, sync chatbot, Web Push, logs/eventos)
+  // Tareas no bloqueantes post-respuesta (caché storefront, CRM activity/events, sync chatbot, Web Push, logs/eventos)
   const runBackgroundTasks = () => {
+    if (!createdOrder.isTestOrder) {
+      invalidateStoreLookupCache(targetStoreId);
+    }
     if (deferredCustomerTouch) {
       void updateStoreCustomerActivityInRepo(
         prisma,
@@ -2139,6 +2199,9 @@ export async function deleteAuthorizedOrder(
         error: 'Un pedido finalizado es de solo vista y no se puede eliminar.',
       };
     }
+    if (r.storeId) {
+      invalidateStoreLookupCache(r.storeId);
+    }
     return { ok: true };
   }
 
@@ -2161,6 +2224,9 @@ export async function deleteAuthorizedOrder(
   }
 
   await deleteOrderByIdInRepo(prisma, orderId);
+  if ((order as any).storeId) {
+    invalidateStoreLookupCache((order as any).storeId);
+  }
   return { ok: true };
 }
 

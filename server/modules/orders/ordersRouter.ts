@@ -91,12 +91,13 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         actor,
       } = parsed.data;
 
-      const auth = await getVerifiedAuth(req, res);
+      const [auth, existing] = await Promise.all([
+        getVerifiedAuth(req, res),
+        findOrderWithStoreForStatusInRepo(prisma, orderId),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       }
-
-      const existing = await findOrderWithStoreForStatusInRepo(prisma, orderId);
       if (!existing) {
         return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
       }
@@ -151,12 +152,13 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         return res.status(400).json({ success: false, error: 'Selecciona al menos un pedido' });
       }
 
-      const auth = await getVerifiedAuth(req, res);
+      const [auth, targetOrders] = await Promise.all([
+        getVerifiedAuth(req, res),
+        findOrdersWithStoreByIdsInRepo(prisma, cleanIds),
+      ]);
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       }
-
-      const targetOrders = await findOrdersWithStoreByIdsInRepo(prisma, cleanIds);
       if (targetOrders.length === 0) {
         return res.status(404).json({ success: false, error: 'Pedidos no encontrados' });
       }
@@ -201,15 +203,16 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         return res.status(400).json({ success: false, error: 'Falta ID de pedido' });
       }
 
-      const auth = await getVerifiedAuth(req, res);
-      if (!auth.authenticated || !auth.user) {
-        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
-      }
-
       const parsedBody = patchOrderRequestSchema.safeParse(req.body || {});
       const bodyData = parsedBody.success ? parsedBody.data : req.body || {};
 
-      const existing = await findOrderWithItemsAndStoreByIdInRepo(prisma, orderId);
+      const [auth, existing] = await Promise.all([
+        getVerifiedAuth(req, res),
+        findOrderWithItemsAndStoreByIdInRepo(prisma, orderId),
+      ]);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+      }
       if (!existing) {
         return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
       }

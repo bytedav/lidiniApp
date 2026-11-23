@@ -147,6 +147,14 @@ export async function createStoreCustomerInRepo(prisma: PrismaClient, data: any)
   return prisma.storeCustomer.create({ data });
 }
 
+export async function createStoreCustomersManyInRepo(prisma: PrismaClient, rows: any[]) {
+  if (rows.length === 0) return { count: 0 };
+  return prisma.storeCustomer.createMany({
+    data: rows,
+    skipDuplicates: true,
+  });
+}
+
 export async function updateStoreCustomerByIdInRepo(
   prisma: PrismaClient,
   customerId: string,
@@ -198,6 +206,21 @@ export async function createCustomerEventInRepo(
   return prisma.storeCustomerEvent.create({ data });
 }
 
+export async function createCustomerEventsManyInRepo(
+  prisma: PrismaClient,
+  rows: Array<{
+    storeId: string;
+    customerId: string;
+    eventType: string;
+    title: string;
+    details?: string | null;
+    occurredAt: Date;
+  }>
+) {
+  if (rows.length === 0) return { count: 0 };
+  return prisma.storeCustomerEvent.createMany({ data: rows });
+}
+
 export async function linkConversationCustomerInRepo(
   prisma: PrismaClient,
   conversationId: string,
@@ -207,6 +230,54 @@ export async function linkConversationCustomerInRepo(
     where: { id: conversationId },
     data: { customerId },
   });
+}
+
+export async function linkConversationCustomersBatchInRepo(
+  prisma: PrismaClient,
+  links: Array<{ conversationId: string; customerId: string }>
+) {
+  if (links.length === 0) return;
+
+  if (typeof (prisma as any).$executeRawUnsafe === 'function' && links.length > 3) {
+    try {
+      const convIds = links.map((l) => l.conversationId);
+      const custIds = links.map((l) => l.customerId);
+      await prisma.$executeRawUnsafe(
+        `
+        UPDATE chatbot_conversations AS c
+        SET "customerId" = v."customerId", "updatedAt" = NOW()
+        FROM (
+          SELECT unnest($1::text[]) AS id, unnest($2::text[]) AS "customerId"
+        ) AS v
+        WHERE c.id = v.id
+        `,
+        convIds,
+        custIds
+      );
+      return;
+    } catch {
+      // Fall back to grouped Prisma updates below
+    }
+  }
+
+  const byCustomer = new Map<string, string[]>();
+  for (const l of links) {
+    const arr = byCustomer.get(l.customerId) || [];
+    arr.push(l.conversationId);
+    byCustomer.set(l.customerId, arr);
+  }
+  const entries = Array.from(byCustomer.entries());
+  const CHUNK_SIZE = 15;
+  for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
+    await Promise.all(
+      entries.slice(i, i + CHUNK_SIZE).map(([customerId, conversationIds]) =>
+        prisma.chatbotConversation.updateMany({
+          where: { id: { in: conversationIds } },
+          data: { customerId },
+        })
+      )
+    );
+  }
 }
 
 export async function linkConversationsByPhoneTailInRepo(
@@ -339,13 +410,17 @@ export async function syncConversationTagLinksInRepo(
     }),
   ]);
   const tagIds = custTags.map((t) => t.tagId);
-  for (const conv of linkedConvs) {
+  if (linkedConvs.length > 0) {
+    const convIds = linkedConvs.map((c) => c.id);
+    const convTagRows = tagIds.length > 0
+      ? convIds.flatMap((conversationId) => tagIds.map((tagId) => ({ conversationId, tagId })))
+      : [];
     await prisma.$transaction([
-      prisma.chatbotConversationTag.deleteMany({ where: { conversationId: conv.id } }),
-      ...(tagIds.length > 0
+      prisma.chatbotConversationTag.deleteMany({ where: { conversationId: { in: convIds } } }),
+      ...(convTagRows.length > 0
         ? [
             prisma.chatbotConversationTag.createMany({
-              data: tagIds.map((tagId) => ({ conversationId: conv.id, tagId })),
+              data: convTagRows,
               skipDuplicates: true,
             }),
           ]
@@ -353,6 +428,58 @@ export async function syncConversationTagLinksInRepo(
     ]);
   }
   return { tagIds, linkedConvIds: linkedConvs.map((c) => c.id) };
+}
+
+export async function syncBulkConversationTagLinksInRepo(
+  prisma: PrismaClient,
+  customerIds: string[],
+  storeId: string
+): Promise<Array<{ conversationId: string; tagIds: string[] }>> {
+  if (customerIds.length === 0) return [];
+  const [custTags, linkedConvs] = await Promise.all([
+    prisma.storeCustomerTag.findMany({
+      where: { customerId: { in: customerIds } },
+      select: { customerId: true, tagId: true },
+    }),
+    prisma.chatbotConversation.findMany({
+      where: { storeId, customerId: { in: customerIds } },
+      select: { id: true, customerId: true },
+    }),
+  ]);
+  if (linkedConvs.length === 0) return [];
+
+  const tagsByCustId = new Map<string, string[]>();
+  for (const ct of custTags) {
+    const arr = tagsByCustId.get(ct.customerId) || [];
+    arr.push(ct.tagId);
+    tagsByCustId.set(ct.customerId, arr);
+  }
+
+  const convIds = linkedConvs.map((c) => c.id);
+  const convTagRows: Array<{ conversationId: string; tagId: string }> = [];
+  const synced: Array<{ conversationId: string; tagIds: string[] }> = [];
+
+  for (const conv of linkedConvs) {
+    const tagIds = conv.customerId ? tagsByCustId.get(conv.customerId) || [] : [];
+    synced.push({ conversationId: conv.id, tagIds });
+    for (const tagId of tagIds) {
+      convTagRows.push({ conversationId: conv.id, tagId });
+    }
+  }
+
+  await prisma.$transaction([
+    prisma.chatbotConversationTag.deleteMany({ where: { conversationId: { in: convIds } } }),
+    ...(convTagRows.length > 0
+      ? [
+          prisma.chatbotConversationTag.createMany({
+            data: convTagRows,
+            skipDuplicates: true,
+          }),
+        ]
+      : []),
+  ]);
+
+  return synced;
 }
 
 export async function loadEnrichedContactsSnapshotInRepo(prisma: PrismaClient, storeId: string) {

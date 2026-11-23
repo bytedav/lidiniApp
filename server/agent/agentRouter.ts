@@ -94,7 +94,29 @@ export function createAgentRouter(deps: AgentRouterDeps) {
     res: express.Response,
     requestedStoreId?: string
   ) {
-    const auth = await deps.getVerifiedAuth(req, res);
+    const cleanRequestedId = String(
+      requestedStoreId || req.query.storeId || req.body?.storeId || ''
+    ).trim();
+
+    const [auth, prefetchedStore] = await Promise.all([
+      deps.getVerifiedAuth(req, res),
+      cleanRequestedId
+        ? deps.prisma.store.findUnique({
+            where: { id: cleanRequestedId },
+            select: {
+              id: true,
+              userId: true,
+              email: true,
+              username: true,
+              businessName: true,
+              isDisabled: true,
+              disabledReason: true,
+              suspensionReason: true,
+            },
+          })
+        : Promise.resolve(null),
+    ]);
+
     const userId = String(auth?.dbUser?.id || auth?.user?.id || '').trim();
     const userEmail = String(auth?.dbUser?.email || auth?.user?.email || '').trim();
     if (!auth?.authenticated || !userId) {
@@ -102,45 +124,26 @@ export function createAgentRouter(deps: AgentRouterDeps) {
       return null;
     }
 
-    const cleanRequestedId = String(
-      requestedStoreId || req.query.storeId || req.body?.storeId || ''
-    ).trim();
-
-    let store: any = null;
-    if (cleanRequestedId) {
-      store = await deps.prisma.store.findUnique({
-        where: { id: cleanRequestedId },
-        select: {
-          id: true,
-          userId: true,
-          email: true,
-          username: true,
-          businessName: true,
-          isDisabled: true,
-          disabledReason: true,
-          suspensionReason: true,
-        },
-      });
-    } else {
-      store = await deps.prisma.store.findFirst({
-        where: {
-          OR: [
-            { userId },
-            ...(userEmail ? [{ email: { equals: userEmail, mode: 'insensitive' as const } }] : []),
-          ],
-        },
-        select: {
-          id: true,
-          userId: true,
-          email: true,
-          username: true,
-          businessName: true,
-          isDisabled: true,
-          disabledReason: true,
-          suspensionReason: true,
-        },
-      });
-    }
+    const store = cleanRequestedId
+      ? prefetchedStore
+      : await deps.prisma.store.findFirst({
+          where: {
+            OR: [
+              { userId },
+              ...(userEmail ? [{ email: { equals: userEmail, mode: 'insensitive' as const } }] : []),
+            ],
+          },
+          select: {
+            id: true,
+            userId: true,
+            email: true,
+            username: true,
+            businessName: true,
+            isDisabled: true,
+            disabledReason: true,
+            suspensionReason: true,
+          },
+        });
 
     if (!store) {
       res.status(404).json({ ok: false, error: 'Tienda no encontrada.' });
