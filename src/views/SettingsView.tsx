@@ -106,8 +106,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onLogout,
   onOpenWhatsAppChannel,
   onMercadoPagoStatusSync,
-  orders = [],
-  onOnlinePaymentGenerated,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(
     normalizeSettingsSubTab(defaultSubTab)
@@ -1117,8 +1115,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}
           onMercadoPagoStatusSync={handleMercadoPagoStatusSync}
-          orders={orders}
-          onOnlinePaymentGenerated={onOnlinePaymentGenerated}
         />
       )}
 

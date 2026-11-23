@@ -6,7 +6,12 @@ import {
   normalizeWhatsappTarget,
   sendQueuedEvolutionAlert,
 } from '../../chatbot/evolutionClient';
-import type { ChatbotConversationRecord } from '../../chatbot/chatbotStoreRepo';
+import { DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS } from '../../chatbot/agentConfigTypes';
+import {
+  ChatbotConversationRecord,
+  getAgentConfigForStore,
+  getEffectivePublishedAgentSnapshot,
+} from '../../chatbot/chatbotStoreRepo';
 import {
   appendChatMessage,
   findConversationIdByStoreAndPhoneCandidateInRepo,
@@ -69,12 +74,24 @@ function buildPaymentLinkChatMessage(params: {
   amount: number;
   checkoutUrl: string;
   customMessage?: string;
+  configuredInstructions?: string;
 }): string {
   const custom = sanitizeCustomPaymentNote(params.customMessage);
   if (custom) {
+    if (custom.includes('{{link_pago}}')) {
+      return custom.replace(/\{\{link_pago\}\}/g, params.checkoutUrl);
+    }
     return custom.includes(params.checkoutUrl)
       ? custom
       : `${custom}\n\n🔗 Pagar aquí: ${params.checkoutUrl}`;
+  }
+
+  const configured = sanitizeCustomPaymentNote(params.configuredInstructions);
+  if (configured && configured !== DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS) {
+    if (configured.includes('{{link_pago}}')) {
+      return configured.replace(/\{\{link_pago\}\}/g, params.checkoutUrl);
+    }
+    return `${configured}\n${params.checkoutUrl}`;
   }
 
   const greetingName = params.customerName ? ` ${params.customerName.trim().split(/\s+/)[0]}` : '';
@@ -217,13 +234,21 @@ export async function sendOrderPaymentLinkViaChatbotForAgent(
       deliveryStatus = 'skipped';
       deliveryNote = 'El canal de WhatsApp no está conectado actualmente en la tienda.';
     } else {
+      const storeBusinessName = order.store.businessName || order.store.username;
+      const agentBundle = await getAgentConfigForStore(prisma, storeId, storeBusinessName).catch(() => null);
+      const publishedAgent = getEffectivePublishedAgentSnapshot(
+        agentBundle,
+        storeBusinessName,
+        'publicado'
+      );
       const messageText = buildPaymentLinkChatMessage({
-        businessName: order.store.businessName || order.store.username,
+        businessName: storeBusinessName,
         customerName: order.customerName || conv?.customerName,
         orderLabel,
         amount: linkResult.amount,
         checkoutUrl: linkResult.checkoutUrl,
         customMessage,
+        configuredInstructions: publishedAgent.messages?.onlinePaymentInstructions,
       });
 
       const sent = await sendQueuedEvolutionAlert(

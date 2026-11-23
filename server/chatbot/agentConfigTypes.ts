@@ -49,11 +49,15 @@ export const DEFAULT_MEDIA_INSTRUCTIONS: SellerMediaInstructionsConfig = {
   audioSilenceToken: '[SILENCIO]',
 };
 
+export const DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS =
+  '¡Gracias por tu compra! Ingresa al siguiente link para terminar de crear el pedido:';
+
 export interface SellerMessagesConfig {
   handoffSituations: string;
   handoffSituationsList?: string[];
   pauseOnTransfer: boolean;
   transferMessage: string;
+  onlinePaymentInstructions?: string;
   offlineEnabled: boolean;
   offlineMode: 'business_hours' | 'custom';
   offlineSchedule: OfflineDaySchedule[];
@@ -701,6 +705,7 @@ export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentCo
     pauseOnTransfer: true,
     transferMessage:
       'Te paso con una persona de nuestro equipo para atenderte mejor en un momento.',
+    onlinePaymentInstructions: DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS,
     offlineEnabled: false,
     offlineMode: 'business_hours',
     offlineSchedule: DEFAULT_OFFLINE_SCHEDULE.map((d) => ({ ...d })),
@@ -846,6 +851,10 @@ export function sanitizeAgentConfigBundle(
     ...def.messages,
     ...(obj.messages && typeof obj.messages === 'object' ? obj.messages : {}),
     ...(normalizedDraftHandoffList !== undefined ? { handoffSituationsList: normalizedDraftHandoffList } : {}),
+    onlinePaymentInstructions:
+      typeof obj.messages?.onlinePaymentInstructions === 'string'
+        ? obj.messages.onlinePaymentInstructions.slice(0, 1200)
+        : def.messages.onlinePaymentInstructions,
     offlineSchedule:
       Array.isArray(obj.messages?.offlineSchedule) && obj.messages.offlineSchedule.length > 0
         ? obj.messages.offlineSchedule
@@ -1152,6 +1161,10 @@ export function sanitizeAgentConfigBundle(
         ...(normalizeHandoffList(ps.messages?.handoffSituationsList) !== undefined
           ? { handoffSituationsList: normalizeHandoffList(ps.messages?.handoffSituationsList) }
           : {}),
+        onlinePaymentInstructions:
+          typeof ps.messages?.onlinePaymentInstructions === 'string'
+            ? ps.messages.onlinePaymentInstructions.slice(0, 1200)
+            : def.messages.onlinePaymentInstructions,
         offlineSchedule:
           Array.isArray(ps.messages?.offlineSchedule) && ps.messages.offlineSchedule.length > 0
             ? ps.messages.offlineSchedule

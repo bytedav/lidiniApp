@@ -57,10 +57,14 @@ export const DEFAULT_MEDIA_INSTRUCTIONS: SellerMediaInstructionsConfig = {
   audioSilenceToken: '[SILENCIO]',
 };
 
+export const DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS =
+  '¡Gracias por tu compra! Ingresa al siguiente link para terminar de crear el pedido:';
+
 export interface SellerMessagesConfig {
   handoffSituations: string[];
   pauseOnTransfer: boolean;
   transferMessage: string;
+  onlinePaymentInstructions?: string;
   offlineEnabled: boolean;
   offlineMode: 'business_hours' | 'custom';
   offlineSchedule: OfflineDayRule[];
@@ -943,6 +947,7 @@ export function buildDefaultWorkspaceConfig(
       pauseOnTransfer: true,
       transferMessage:
         'Te pondré en contacto con uno de nuestros asesores para que te atienda de forma personalizada.',
+      onlinePaymentInstructions: DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS,
       offlineEnabled: false,
       offlineMode: 'business_hours',
       offlineSchedule: DEFAULT_OFFLINE_SCHEDULE,
@@ -1598,6 +1603,10 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
       handoffSituationsList: ws.messages.handoffSituations || [],
       pauseOnTransfer: ws.messages.pauseOnTransfer,
       transferMessage: ws.messages.transferMessage,
+      onlinePaymentInstructions:
+        typeof ws.messages.onlinePaymentInstructions === 'string'
+          ? ws.messages.onlinePaymentInstructions
+          : DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS,
       offlineEnabled: ws.messages.offlineEnabled,
       offlineMode: ws.messages.offlineMode,
       offlineSchedule: (ws.messages.offlineSchedule || []).map((d) => ({
@@ -1838,6 +1847,10 @@ function mapBackendMessagesToWorkspace(
       typeof bMsg.pauseOnTransfer === 'boolean' ? bMsg.pauseOnTransfer : fallback.pauseOnTransfer,
     transferMessage:
       typeof bMsg.transferMessage === 'string' ? bMsg.transferMessage : fallback.transferMessage,
+    onlinePaymentInstructions:
+      typeof bMsg.onlinePaymentInstructions === 'string'
+        ? bMsg.onlinePaymentInstructions
+        : fallback.onlinePaymentInstructions ?? DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS,
     offlineEnabled:
       typeof bMsg.offlineEnabled === 'boolean' ? bMsg.offlineEnabled : fallback.offlineEnabled,
     offlineMode:

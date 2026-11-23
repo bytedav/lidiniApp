@@ -7,7 +7,10 @@ import {
   formatMoney,
 } from './storeContext';
 import { getAiProvider, getAiRequestOptions } from './aiProvider';
-import { DEFAULT_GENERAL_SELLER_INSTRUCTIONS } from './agentConfigTypes';
+import {
+  DEFAULT_GENERAL_SELLER_INSTRUCTIONS,
+  DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS,
+} from './agentConfigTypes';
 
 export interface CartSelectedOption {
   variantId: string;
@@ -3292,6 +3295,9 @@ async function classifyWithAi(
             methodKey: 'mercado_pago',
             label: 'Mercado Pago',
             category: 'Pago en línea',
+            instructions:
+              String(ctx.agentConfig?.messages?.onlinePaymentInstructions || '').trim() ||
+              DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS,
             ...(ctx.paymentConfig?.mercadoPagoAccountLabel
               ? { accountLabel: ctx.paymentConfig.mercadoPagoAccountLabel }
               : {}),
