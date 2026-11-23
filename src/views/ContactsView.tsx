@@ -104,6 +104,21 @@ const contactsSwrCache = new Map<
   }
 >();
 
+/** Precarga en segundo plano: deja lista la caché para que la primera visita no muestre esqueleto. */
+export async function prefetchContactsData(storeSlug: string): Promise<void> {
+  if (!storeSlug || contactsSwrCache.has(storeSlug)) return;
+  const res = await fetchContactsData(storeSlug);
+  if (res.success && res.data) {
+    contactsSwrCache.set(storeSlug, {
+      contacts: res.data.contacts,
+      tags: res.data.tags,
+      customFields: res.data.customFields,
+      segments: res.data.segments,
+      whatsappStatus: res.data.whatsappStatus,
+    });
+  }
+}
+
 export const ContactsView: React.FC<ContactsViewProps> = ({
   settings,
   balance: _balance,

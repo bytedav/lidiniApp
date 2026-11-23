@@ -63,6 +63,13 @@ const promotionsSwrCache = new Map<
   { promotions: Promotion[]; history: PromotionHistoryEntry[] }
 >();
 
+/** Precarga en segundo plano: deja lista la caché para que la primera visita no muestre esqueleto. */
+export async function prefetchPromotionsData(storeSlug: string): Promise<void> {
+  if (!storeSlug || promotionsSwrCache.has(storeSlug)) return;
+  const res = await fetchPromotions(storeSlug);
+  promotionsSwrCache.set(storeSlug, { promotions: res.promotions, history: res.history });
+}
+
 interface PromoDraft {
   id?: string;
   name: string;

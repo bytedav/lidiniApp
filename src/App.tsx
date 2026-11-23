@@ -122,6 +122,7 @@ import {
   hydrateWorkspaceConfigFromServer,
 } from './services/workspaceConfigService';
 import { syncExistingPushSubscription } from './services/pushNotificationService';
+import { preloadDashboardViews } from './utils/preloadDashboard';
 
 const ProductsView = React.lazy(() =>
   import('./views/ProductsView').then((m) => ({ default: m.ProductsView }))
@@ -953,6 +954,12 @@ export default function App() {
   // Saldo y movimientos en vivo: Realtime (stores + balance_transactions) con polling de respaldo.
   const storeId = settings.id;
   const liveEnabled = screen === 'dashboard' && Boolean(settings.username) && Boolean(storeId);
+
+  // Precarga de vistas y datos pesados en segundo plano una vez que el panel ya es visible.
+  useEffect(() => {
+    if (screen !== 'dashboard' || !settings.username || !storeId) return;
+    preloadDashboardViews(settings.username, storeId);
+  }, [screen, settings.username, storeId]);
 
   useLiveSync({
     enabled: liveEnabled,

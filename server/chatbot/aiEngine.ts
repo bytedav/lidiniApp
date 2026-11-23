@@ -2556,6 +2556,86 @@ type ClassifyAiOutcome =
   | { ok: true; parsed: ParsedUserIntent }
   | { ok: false; error: 'AI_NOT_CONFIGURED' | 'AI_PROVIDER_ERROR' };
 
+
+// ── Cumplimiento del "Largo de las respuestas" ────────────────────────────────
+// El largo configurado se pide al modelo por instrucción, pero a veces lo ignora. Según la opción
+// elegida en "Largo de las respuestas", si una burbuja se pasa de su límite se divide en varios
+// mensajes (por frases) para que no parezca un bloque de texto enorme. No requiere otra llamada a
+// la IA ni cambia el contenido. "Largo" no divide nada.
+const BUBBLE_LIMITS: Record<string, { target: number; max: number } | null> = {
+  corto: { target: 28, max: 40 },
+  medio: { target: 55, max: 80 },
+  largo: null,
+};
+const MAX_REPLY_BUBBLES = 6;
+
+function countWords(text: string): number {
+  return text.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function splitLongBubble(text: string, limits: { target: number; max: number }): string[] {
+  const clean = text.trim();
+  if (countWords(clean) <= limits.max) return [clean];
+
+  // 1) Párrafos separados por línea en blanco.
+  const paragraphs = clean.split(/\n{2,}/).map((x) => x.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const para of paragraphs) {
+    if (countWords(para) <= limits.max) {
+      out.push(para);
+      continue;
+    }
+    // 2) Listas o líneas con salto simple: no se rompen por frases para no desordenarlas.
+    if (/\n/.test(para)) {
+      out.push(para);
+      continue;
+    }
+    // 3) Frases (., !, ?) agrupadas hasta ~28 palabras por burbuja.
+    const sentences = para.match(/[^.!?¡¿]*[¿¡]?[^.!?]*[.!?]+["')\]]*\s*|[^.!?]+$/g) || [para];
+    let current = '';
+    for (const raw of sentences) {
+      const sentence = raw.trim();
+      if (!sentence) continue;
+      const merged = current ? `${current} ${sentence}` : sentence;
+      if (current && countWords(merged) > limits.target) {
+        out.push(current);
+        current = sentence;
+      } else {
+        current = merged;
+      }
+    }
+    if (current) out.push(current);
+  }
+  return out.length > 0 ? out : [clean];
+}
+
+function enforceReplyLength(parsed: ParsedUserIntent, ctx: ChatbotStoreContext): ParsedUserIntent {
+  const limits = BUBBLE_LIMITS[ctx.agentConfig?.personality?.responseLength ?? 'medio'];
+  if (!limits) return parsed;
+
+  const bubbles =
+    parsed.replyMessages && parsed.replyMessages.length > 0
+      ? parsed.replyMessages
+      : parsed.answerToCustomerQuestion
+        ? [parsed.answerToCustomerQuestion]
+        : [];
+  if (bubbles.length === 0) return parsed;
+
+  const split = bubbles.flatMap((b) => splitLongBubble(b, limits));
+  if (split.length === bubbles.length) return parsed;
+
+  // Si hay demasiadas burbujas, las últimas se unen para no superar el máximo permitido.
+  const finalBubbles =
+    split.length > MAX_REPLY_BUBBLES
+      ? [...split.slice(0, MAX_REPLY_BUBBLES - 1), split.slice(MAX_REPLY_BUBBLES - 1).join(' ')]
+      : split;
+  return {
+    ...parsed,
+    replyMessages: finalBubbles,
+    answerToCustomerQuestion: finalBubbles.join('\n\n'),
+  };
+}
+
 async function classifyWithAi(
   message: string,
   state: ConversationCartState,
@@ -3125,7 +3205,7 @@ async function classifyWithAi(
     );
     const validated = parseAndValidateAiResponse(raw, ctx);
     if (validated) {
-      return { ok: true, parsed: validated };
+      return { ok: true, parsed: enforceReplyLength(validated, ctx) };
     }
     console.warn(`[Chatbot AI] Respuesta JSON inválida de ${provider.name}; ejecutando reintento compacto.`);
   } catch (err) {
@@ -3167,7 +3247,7 @@ async function classifyWithAi(
       console.error(`[Chatbot AI] Respuesta JSON inválida de ${provider.name} tras reintento.`);
       return { ok: false, error: 'AI_PROVIDER_ERROR' };
     }
-    return { ok: true, parsed: retryValidated };
+    return { ok: true, parsed: enforceReplyLength(retryValidated, ctx) };
   } catch (retryErr) {
     console.error(
       `[Chatbot AI] Error definitivo llamando al proveedor (${provider.name}):`,

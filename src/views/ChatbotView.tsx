@@ -415,6 +415,21 @@ const chatbotViewSwrCache = new Map<
   }
 >();
 
+/** Precarga en segundo plano: deja lista la caché para que la primera visita no muestre esqueleto. */
+export async function prefetchChatbotInbox(storeSlug: string, storeId: string): Promise<void> {
+  const key = storeId || storeSlug || 'default';
+  if (chatbotViewSwrCache.has(key)) return;
+  const res = await fetchChatbotStatus(storeSlug, storeId);
+  if (res && res.success && !chatbotViewSwrCache.has(key)) {
+    chatbotViewSwrCache.set(key, {
+      evolutionConfigured: Boolean(res.evolutionConfigured),
+      config: res.config ?? null,
+      conversations: res.conversations || [],
+      storeTags: res.tags || [],
+    });
+  }
+}
+
 // Caché persistente (sessionStorage): al recargar la página las conversaciones se pintan al instante
 // y se revalidan en segundo plano. Se recortan los mensajes para no exceder la cuota del navegador.
 const CHATBOT_PERSIST_PREFIX = 'lidini:chatbot-inbox:v1:';
