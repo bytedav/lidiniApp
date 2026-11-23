@@ -295,7 +295,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   setConfig,
   onMercadoPagoStatusSync,
 }) => {
-  const [mpCardExpanded, setMpCardExpanded] = useState(true);
+  const [mpCardExpanded, setMpCardExpanded] = useState(false);
   const [mpDetailsOpen, setMpDetailsOpen] = useState(false);
   const [mpConnecting, setMpConnecting] = useState(false);
   const [mpDisconnecting, setMpDisconnecting] = useState(false);
@@ -315,9 +315,9 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
-  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const [isUploadingQr, setIsUploadingQr] = useState(false);
-  const qrInputRef = useRef<HTMLInputElement>(null);
+  const [draggingQrMethodId, setDraggingQrMethodId] = useState<string | null>(null);
+  const [uploadingQrByMethod, setUploadingQrByMethod] = useState<Record<string, boolean>>({});
+  const qrInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const popupRef = useRef<Window | null>(null);
   const popupPollTimerRef = useRef<number | null>(null);
@@ -647,6 +647,8 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
       instructions: '',
       category: preset ? preset.category : 'Otro',
       isActive: true,
+      qrAttachmentEnabled: false,
+      qrImages: [],
     };
     updateConfig((prev) => ({
       ...prev,
@@ -670,18 +672,30 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   const removeManualMethod = (id: string) => {
     updateConfig((prev) => ({
       ...prev,
+      qrAttachmentEnabled: false,
+      qrImages: [],
       manualMethods: prev.manualMethods.filter((m) => m.id !== id),
     }));
     setExpandedIds((prev) => prev.filter((item) => item !== id));
     if (editingNameId === id) setEditingNameId(null);
+    if (draggingQrMethodId === id) setDraggingQrMethodId(null);
+    setUploadingQrByMethod((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    delete qrInputRefs.current[id];
   };
 
-  const handleQrFiles = async (fileList: FileList | null) => {
+  const handleMethodQrFiles = async (methodId: string, fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const currentCount = config.qrImages.length;
+    const targetMethod = config.manualMethods.find((m) => m.id === methodId);
+    if (!targetMethod) return;
+    const currentCount = Array.isArray(targetMethod.qrImages) ? targetMethod.qrImages.length : 0;
     const remainingSlots = Math.max(0, 5 - currentCount);
     if (remainingSlots <= 0) {
-      notifyAction('Puedes adjuntar hasta 5 imágenes como máximo.', 'error');
+      notifyAction('Puedes adjuntar hasta 5 imágenes como máximo por método.', 'error');
       return;
     }
 
@@ -700,7 +714,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
     if (validFiles.length === 0) return;
 
-    setIsUploadingQr(true);
+    setUploadingQrByMethod((prev) => ({ ...prev, [methodId]: true }));
     try {
       const uploadedUrls: string[] = [];
       for (const file of validFiles) {
@@ -714,20 +728,42 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
       if (uploadedUrls.length > 0) {
         updateConfig((prev) => ({
           ...prev,
-          qrImages: [...prev.qrImages, ...uploadedUrls].slice(0, 5),
+          qrAttachmentEnabled: false,
+          qrImages: [],
+          manualMethods: prev.manualMethods.map((m) => {
+            if (m.id !== methodId) return m;
+            const existing = Array.isArray(m.qrImages) ? m.qrImages : [];
+            return {
+              ...m,
+              qrAttachmentEnabled: true,
+              qrImages: [...existing, ...uploadedUrls].slice(0, 5),
+            };
+          }),
         }));
       }
     } finally {
-      setIsUploadingQr(false);
+      setUploadingQrByMethod((prev) => ({ ...prev, [methodId]: false }));
     }
   };
 
-  const handleRemoveQrImage = (url: string) => {
+  const handleRemoveMethodQrImage = (methodId: string, url: string) => {
+    const usedElsewhere = config.manualMethods.some(
+      (m) => m.id !== methodId && Array.isArray(m.qrImages) && m.qrImages.includes(url)
+    );
     updateConfig((prev) => ({
       ...prev,
-      qrImages: prev.qrImages.filter((item) => item !== url),
+      qrAttachmentEnabled: false,
+      qrImages: [],
+      manualMethods: prev.manualMethods.map((m) =>
+        m.id === methodId
+          ? {
+              ...m,
+              qrImages: (Array.isArray(m.qrImages) ? m.qrImages : []).filter((item) => item !== url),
+            }
+          : m
+      ),
     }));
-    if (url.startsWith('http')) {
+    if (url.startsWith('http') && !usedElsewhere) {
       void deleteImageFromR2(url);
     }
   };
@@ -1198,6 +1234,137 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                       />
                     </div>
 
+                    {/* Adjuntar QR o imagen (opcional) por forma de pago */}
+                    {(() => {
+                      const methodQrEnabled = Boolean(method.qrAttachmentEnabled);
+                      const methodQrImages = Array.isArray(method.qrImages) ? method.qrImages : [];
+                      const isMethodUploadingQr = Boolean(uploadingQrByMethod[method.id]);
+                      const isMethodDraggingQr = draggingQrMethodId === method.id;
+                      const methodDisplayName = method.name.trim();
+
+                      return (
+                        <div className="rounded-xl border border-slate-200/90 bg-slate-50/40 px-3.5 py-3 space-y-3">
+                          <div className="flex items-center gap-3">
+                            <GreenSwitch
+                              checked={methodQrEnabled}
+                              onChange={(next) =>
+                                updateConfig((prev) => ({
+                                  ...prev,
+                                  qrAttachmentEnabled: false,
+                                  qrImages: [],
+                                  manualMethods: prev.manualMethods.map((m) =>
+                                    m.id === method.id ? { ...m, qrAttachmentEnabled: next } : m
+                                  ),
+                                }))
+                              }
+                              ariaLabel={`Adjuntar QR o imagen para ${methodDisplayName || 'forma de pago'}`}
+                            />
+                            <span className="text-[13px] font-semibold text-slate-900">
+                              Adjuntar QR o imagen{' '}
+                              <span className="font-normal text-slate-400">(opcional)</span>
+                            </span>
+                          </div>
+
+                          {methodQrEnabled && (
+                            <div className="space-y-3 pt-0.5">
+                              <p className="text-[12.5px] text-slate-500">
+                                Sube fotos de tu QR, número de cuenta o cualquier dato útil para{' '}
+                                <span className="font-medium text-slate-700">
+                                  {methodDisplayName || 'esta forma de pago'}
+                                </span>
+                                . El vendedor enviará estas imágenes solo cuando el cliente elija este método.
+                              </p>
+
+                              {methodQrImages.length > 0 && (
+                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                                  {methodQrImages.map((imgUrl, idx) => (
+                                    <div
+                                      key={`${method.id}-${imgUrl.slice(0, 32)}-${idx}`}
+                                      className="relative group aspect-square rounded-xl border border-slate-200 bg-white overflow-hidden"
+                                    >
+                                      <img
+                                        src={imgUrl}
+                                        alt={`QR o referencia ${methodDisplayName || 'pago'} ${idx + 1}`}
+                                        className="w-full h-full object-cover"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveMethodQrImage(method.id, imgUrl)}
+                                        aria-label="Eliminar imagen"
+                                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center opacity-95 hover:bg-rose-600 transition-colors cursor-pointer"
+                                      >
+                                        <IoCloseOutline className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              {methodQrImages.length < 5 && (
+                                <div
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() => qrInputRefs.current[method.id]?.click()}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      qrInputRefs.current[method.id]?.click();
+                                    }
+                                  }}
+                                  onDragOver={(e) => {
+                                    e.preventDefault();
+                                    setDraggingQrMethodId(method.id);
+                                  }}
+                                  onDragLeave={() => {
+                                    if (draggingQrMethodId === method.id) {
+                                      setDraggingQrMethodId(null);
+                                    }
+                                  }}
+                                  onDrop={(e) => {
+                                    e.preventDefault();
+                                    setDraggingQrMethodId(null);
+                                    void handleMethodQrFiles(method.id, e.dataTransfer.files);
+                                  }}
+                                  className={`rounded-xl border border-dashed px-4 py-5 flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
+                                    isMethodDraggingQr
+                                      ? 'border-[#164e43] bg-[#ecfdf5]/50'
+                                      : 'border-slate-300 hover:border-[#164e43]/60 bg-white hover:bg-slate-50/70'
+                                  }`}
+                                >
+                                  {isMethodUploadingQr ? (
+                                    <span className="w-6 h-6 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
+                                  ) : (
+                                    <UploadTrayIcon className="w-6 h-6 text-slate-400" />
+                                  )}
+                                  <p className="mt-2 text-[13px] font-medium text-slate-600">
+                                    {isMethodUploadingQr
+                                      ? 'Subiendo imágenes...'
+                                      : 'Sube tus imágenes de referencia'}
+                                  </p>
+                                  <p className="mt-0.5 text-[12px] text-slate-400">
+                                    PNG o JPG, hasta 5 archivos de 5MB
+                                  </p>
+                                  <input
+                                    ref={(el) => {
+                                      qrInputRefs.current[method.id] = el;
+                                    }}
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    multiple
+                                    className="hidden"
+                                    onChange={(e) => {
+                                      void handleMethodQrFiles(method.id, e.target.files);
+                                      e.target.value = '';
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-4">
                       <button
                         type="button"
@@ -1254,108 +1421,6 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
               {preset.name}
             </button>
           ))}
-        </div>
-
-        {/* Card Adjuntar QR o imagen (opcional) */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 space-y-3">
-          <div className="flex items-center gap-3">
-            <GreenSwitch
-              checked={config.qrAttachmentEnabled}
-              onChange={(next) =>
-                updateConfig((prev) => ({ ...prev, qrAttachmentEnabled: next }))
-              }
-              ariaLabel="Adjuntar QR o imagen"
-            />
-            <span className="text-[13.5px] font-semibold text-slate-900">
-              Adjuntar QR o imagen{' '}
-              <span className="font-normal text-slate-400">(opcional)</span>
-            </span>
-          </div>
-
-          {config.qrAttachmentEnabled && (
-            <div className="space-y-3 pt-0.5">
-              <p className="text-[12.5px] text-slate-500">
-                Sube fotos de tu QR, número de cuenta o cualquier dato útil para tu vendedor.
-              </p>
-
-              {config.qrImages.length > 0 && (
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                  {config.qrImages.map((imgUrl, idx) => (
-                    <div
-                      key={`${imgUrl.slice(0, 32)}-${idx}`}
-                      className="relative group aspect-square rounded-xl border border-slate-200 bg-slate-50 overflow-hidden"
-                    >
-                      <img
-                        src={imgUrl}
-                        alt={`QR o referencia ${idx + 1}`}
-                        className="w-full h-full object-cover"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveQrImage(imgUrl)}
-                        aria-label="Eliminar imagen"
-                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center opacity-95 hover:bg-rose-600 transition-colors cursor-pointer"
-                      >
-                        <IoCloseOutline className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {config.qrImages.length < 5 && (
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => qrInputRef.current?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      qrInputRef.current?.click();
-                    }
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDraggingFiles(true);
-                  }}
-                  onDragLeave={() => setIsDraggingFiles(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDraggingFiles(false);
-                    void handleQrFiles(e.dataTransfer.files);
-                  }}
-                  className={`rounded-xl border border-dashed px-4 py-6 flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
-                    isDraggingFiles
-                      ? 'border-[#164e43] bg-[#ecfdf5]/50'
-                      : 'border-slate-300 hover:border-[#164e43]/60 bg-slate-50/30 hover:bg-slate-50/70'
-                  }`}
-                >
-                  {isUploadingQr ? (
-                    <span className="w-6 h-6 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
-                  ) : (
-                    <UploadTrayIcon className="w-6 h-6 text-slate-400" />
-                  )}
-                  <p className="mt-2 text-[13.5px] font-medium text-slate-600">
-                    {isUploadingQr ? 'Subiendo imágenes...' : 'Sube tus imágenes de referencia'}
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-slate-400">
-                    PNG o JPG, hasta 5 archivos de 5MB
-                  </p>
-                  <input
-                    ref={qrInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    multiple
-                    className="hidden"
-                    onChange={(e) => {
-                      void handleQrFiles(e.target.files);
-                      e.target.value = '';
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Card Validación de comprobantes */}

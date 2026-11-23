@@ -209,10 +209,21 @@ export async function replaceStoreShippingZonesInTx(
 }
 
 export async function findStorePaymentQrImages(prisma: PrismaClient, storeId: string) {
-  return prisma.storePaymentConfig.findUnique({
-    where: { storeId },
-    select: { qrImages: true },
-  });
+  const [payCfg, methodRows] = await Promise.all([
+    prisma.storePaymentConfig.findUnique({
+      where: { storeId },
+      select: { qrImages: true },
+    }),
+    prisma.storeManualPaymentMethod.findMany({
+      where: { storeId },
+      select: { qrImages: true },
+    }),
+  ]);
+  const merged = [
+    ...(payCfg?.qrImages || []),
+    ...methodRows.flatMap((m) => m.qrImages || []),
+  ];
+  return { qrImages: merged };
 }
 
 export async function upsertStorePaymentConfigInTx(
@@ -239,6 +250,8 @@ export async function upsertStorePaymentConfigInTx(
       instructions: string;
       category: string;
       isActive: boolean;
+      qrAttachmentEnabled: boolean;
+      qrImages: string[];
       sortOrder: number;
     }>;
   }

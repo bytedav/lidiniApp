@@ -1283,18 +1283,20 @@ model StorePaymentConfig {
 
 /// TENANT: Métodos de pago manuales configurados por la tienda (Yape, BCP, Efectivo, etc.).
 model StoreManualPaymentMethod {
-  id              String              @id @default(dbgenerated("(gen_random_uuid())::text"))
-  storeId         String
-  paymentConfigId String?
-  name            String
-  instructions    String              @default("")
-  category        String              @default("Otro")
-  isActive        Boolean             @default(true)
-  sortOrder       Int                 @default(0)
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @default(now()) @updatedAt
-  store           Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  paymentConfig   StorePaymentConfig? @relation(fields: [paymentConfigId], references: [id], onDelete: Cascade)
+  id                  String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId             String
+  paymentConfigId     String?
+  name                String
+  instructions        String              @default("")
+  category            String              @default("Otro")
+  isActive            Boolean             @default(true)
+  qrAttachmentEnabled Boolean             @default(false)
+  qrImages            String[]            @default([])
+  sortOrder           Int                 @default(0)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @default(now()) @updatedAt
+  store               Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  paymentConfig       StorePaymentConfig? @relation(fields: [paymentConfigId], references: [id], onDelete: Cascade)
 
   @@index([storeId, sortOrder])
   @@index([paymentConfigId, sortOrder])

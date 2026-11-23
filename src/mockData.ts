@@ -295,6 +295,8 @@ export const createDefaultPaymentPageConfig = (): PaymentPageConfig => {
       instructions: '',
       category: 'Billetera digital',
       isActive: false,
+      qrAttachmentEnabled: false,
+      qrImages: [],
     },
   ];
 

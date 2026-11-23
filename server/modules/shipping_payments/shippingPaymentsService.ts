@@ -253,20 +253,26 @@ export async function saveStorePaymentConfig(
   const paymentTiming = validTimings.has(String(pc.paymentTiming || ''))
     ? String(pc.paymentTiming)
     : 'al_confirmar';
-  const nextQrImages: string[] = Array.isArray(pc.qrImages)
-    ? pc.qrImages
-        .map((u: any) => String(u || '').trim())
-        .filter((u: string) => Boolean(u) && !u.startsWith('blob:') && !u.startsWith('data:'))
+  const sanitizeQrList = (rawList: unknown): string[] =>
+    Array.isArray(rawList)
+      ? rawList
+          .map((u: any) => String(u || '').trim())
+          .filter((u: string) => Boolean(u) && !u.startsWith('blob:') && !u.startsWith('data:'))
+          .slice(0, 5)
+      : [];
+
+  const nextGlobalQrImages = sanitizeQrList(pc.qrImages);
+  const rawMethods = Array.isArray(pc.manualMethods) ? (pc.manualMethods as any[]) : undefined;
+  const nextMethodQrUrls = rawMethods
+    ? rawMethods.flatMap((m: any) => sanitizeQrList(m?.qrImages))
     : [];
 
   let removedPaymentQrUrls: string[] = [];
   const prevConfig = await findStorePaymentQrImages(prisma, storeId);
   if (prevConfig?.qrImages?.length) {
-    const nextQrSet = new Set(nextQrImages);
+    const nextQrSet = new Set([...nextGlobalQrImages, ...nextMethodQrUrls]);
     removedPaymentQrUrls = prevConfig.qrImages.filter((u) => u && !nextQrSet.has(u.trim()));
   }
-
-  const rawMethods = Array.isArray(pc.manualMethods) ? (pc.manualMethods as any[]) : undefined;
 
   await upsertStorePaymentConfigInTx(prisma, {
     storeId,
@@ -274,7 +280,7 @@ export async function saveStorePaymentConfig(
       requestedOnlinePaymentEnabled: Boolean(pc.onlinePaymentEnabled),
       paymentTiming,
       qrAttachmentEnabled: Boolean(pc.qrAttachmentEnabled),
-      qrImages: nextQrImages,
+      qrImages: nextGlobalQrImages,
       notifyNewReceipts: Boolean(pc.notifyNewReceipts),
       notifyBuyerRejection:
         pc.notifyBuyerRejection !== undefined ? Boolean(pc.notifyBuyerRejection) : true,
@@ -296,6 +302,8 @@ export async function saveStorePaymentConfig(
               instructions: String(m?.instructions || ''),
               category: String(m?.category || 'Otro').trim() || 'Otro',
               isActive: m?.isActive !== false,
+              qrAttachmentEnabled: Boolean(m?.qrAttachmentEnabled),
+              qrImages: sanitizeQrList(m?.qrImages),
               sortOrder: mIdx,
             };
           })
@@ -366,6 +374,8 @@ export async function getShippingAndPaymentsSummaryForAgent(
         name: m.name,
         category: m.category,
         isActive: m.isActive,
+        qrAttachmentEnabled: Boolean((m as any).qrAttachmentEnabled),
+        qrImagesCount: Array.isArray((m as any).qrImages) ? (m as any).qrImages.length : 0,
       })),
     },
   };

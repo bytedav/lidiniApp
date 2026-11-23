@@ -151,6 +151,8 @@ export interface ChatbotPaymentConfig {
     name: string;
     instructions: string;
     category: string;
+    qrAttachmentEnabled?: boolean;
+    qrImages?: string[];
   }>;
 }
 
@@ -903,6 +905,8 @@ export function buildStoreContextFromFullStore(
           name: String(m.name || '').trim(),
           instructions: String(m.instructions || '').trim(),
           category: String(m.category || '').trim(),
+          qrAttachmentEnabled: Boolean(m.qrAttachmentEnabled),
+          qrImages: Array.isArray(m.qrImages) ? m.qrImages.map(String).filter(Boolean) : [],
         }))
         .filter((m: any) => Boolean(m.name))
     : [];
@@ -910,6 +914,12 @@ export function buildStoreContextFromFullStore(
   const qrImages = Array.isArray(rawPayCfg?.qrImages)
     ? rawPayCfg.qrImages.map(String).filter(Boolean)
     : [];
+
+  const totalMethodQrCount = cfgManualMethods.reduce(
+    (sum: number, m: { qrAttachmentEnabled?: boolean; qrImages?: string[] }) =>
+      sum + (m.qrAttachmentEnabled ? m.qrImages?.length || 0 : 0),
+    0
+  );
 
   const paymentConfig: ChatbotPaymentConfig | null =
     rawPayCfg || legacyManualMethods.length > 0
@@ -920,8 +930,8 @@ export function buildStoreContextFromFullStore(
             ? String(rawPayCfg.mercadoPagoAccountLabel).trim()
             : null,
           paymentTiming: String(rawPayCfg?.paymentTiming || 'al_confirmar'),
-          qrAttachmentEnabled: Boolean(rawPayCfg?.qrAttachmentEnabled),
-          qrImagesCount: qrImages.length,
+          qrAttachmentEnabled: Boolean(rawPayCfg?.qrAttachmentEnabled) || totalMethodQrCount > 0,
+          qrImagesCount: totalMethodQrCount > 0 ? totalMethodQrCount : qrImages.length,
           qrImages,
           manualMethods:
             rawPayCfg && Array.isArray(rawPayCfg.manualMethods)

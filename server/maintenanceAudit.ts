@@ -308,7 +308,8 @@ export interface BrokenDbMediaRef {
     | 'products'
     | 'balance_transactions'
     | 'chatbot_messages'
-    | 'store_payment_configs';
+    | 'store_payment_configs'
+    | 'store_manual_payment_methods';
   recordId: string;
   field: string;
   reason: string;
@@ -428,25 +429,29 @@ export async function runR2AndMediaAudit(
   }
 
   // 1. Collect all DB media references
-  const [stores, products, transactions, chatbotMessages, paymentConfigs] = await Promise.all([
-    deps.prisma.store.findMany({
-      select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
-    }),
-    deps.prisma.product.findMany({
-      select: { id: true, images: true },
-    }),
-    deps.prisma.balanceTransaction.findMany({
-      where: { receiptUrl: { not: null } },
-      select: { id: true, receiptUrl: true },
-    }),
-    deps.prisma.chatbotMessage.findMany({
-      where: { mediaUrl: { not: null } },
-      select: { id: true, mediaUrl: true },
-    }),
-    deps.prisma.storePaymentConfig.findMany({
-      select: { id: true, qrImages: true },
-    }),
-  ]);
+  const [stores, products, transactions, chatbotMessages, paymentConfigs, manualPaymentMethods] =
+    await Promise.all([
+      deps.prisma.store.findMany({
+        select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+      }),
+      deps.prisma.product.findMany({
+        select: { id: true, images: true },
+      }),
+      deps.prisma.balanceTransaction.findMany({
+        where: { receiptUrl: { not: null } },
+        select: { id: true, receiptUrl: true },
+      }),
+      deps.prisma.chatbotMessage.findMany({
+        where: { mediaUrl: { not: null } },
+        select: { id: true, mediaUrl: true },
+      }),
+      deps.prisma.storePaymentConfig.findMany({
+        select: { id: true, qrImages: true },
+      }),
+      deps.prisma.storeManualPaymentMethod.findMany({
+        select: { id: true, qrImages: true },
+      }),
+    ]);
 
   const referencedKeys = new Set<string>();
   const externalUrls = new Set<string>();
@@ -533,6 +538,12 @@ export async function runR2AndMediaAudit(
   for (const pc of paymentConfigs) {
     for (const qr of pc.qrImages || []) {
       if (qr) registerUrl('store_payment_configs', pc.id, 'qrImages', qr);
+    }
+  }
+
+  for (const mm of manualPaymentMethods) {
+    for (const qr of mm.qrImages || []) {
+      if (qr) registerUrl('store_manual_payment_methods', mm.id, 'qrImages', qr);
     }
   }
 
@@ -965,6 +976,26 @@ export async function runR2AndMediaAudit(
         if (removed > 0) {
           await deps.prisma.storePaymentConfig.update({
             where: { id: pc.id },
+            data: { qrImages: nextQrImages },
+          });
+          report.summary.dbRecordsCleaned += 1;
+          report.summary.dbMediaEntriesRemoved += removed;
+          touchedStores = true;
+        }
+      }
+    }
+
+    for (const mm of manualPaymentMethods) {
+      const badSet = brokenDbUrlSetByRecord.get(`store_manual_payment_methods:${mm.id}:qrImages`);
+      if (badSet && badSet.size > 0) {
+        const nextQrImages = (mm.qrImages || []).filter((u) => {
+          const clean = typeof u === 'string' ? u.trim() : '';
+          return Boolean(clean) && !badSet.has(u) && !badSet.has(clean);
+        });
+        const removed = (mm.qrImages || []).length - nextQrImages.length;
+        if (removed > 0) {
+          await deps.prisma.storeManualPaymentMethod.update({
+            where: { id: mm.id },
             data: { qrImages: nextQrImages },
           });
           report.summary.dbRecordsCleaned += 1;
@@ -1575,28 +1606,34 @@ export async function runDatabaseOrphansAudit(
     }
   }
 
-  const [orphanProdImgs, orphanTxUrls, orphanChatUrls, orphanQrConfigs] = await Promise.all([
-    deps.prisma.$queryRawUnsafe<Array<{ images: string[] }>>(
-      `SELECT p.images FROM public.products p WHERE ${remainingStoreCheck('p')}`,
-      ...paramArr
-    ),
-    deps.prisma.$queryRawUnsafe<Array<{ receiptUrl: string }>>(
-      `SELECT bt."receiptUrl" FROM public.balance_transactions bt
-       WHERE bt."receiptUrl" IS NOT NULL AND ${remainingStoreCheck('bt')}`,
-      ...paramArr
-    ),
-    deps.prisma.$queryRawUnsafe<Array<{ mediaUrl: string }>>(
-      `SELECT cm."mediaUrl" FROM public.chatbot_messages cm
-       LEFT JOIN public.chatbot_conversations cc ON cc.id = cm."conversationId"
-       WHERE cm."mediaUrl" IS NOT NULL AND (cc.id IS NULL OR ${remainingStoreIdCheck('cc."storeId"')})`,
-      ...paramArr
-    ),
-    deps.prisma.$queryRawUnsafe<Array<{ qrImages: string[] }>>(
-      `SELECT spc."qrImages" FROM public.store_payment_configs spc
-       WHERE ${remainingStoreCheck('spc')}`,
-      ...paramArr
-    ),
-  ]);
+  const [orphanProdImgs, orphanTxUrls, orphanChatUrls, orphanQrConfigs, orphanMethodQrRows] =
+    await Promise.all([
+      deps.prisma.$queryRawUnsafe<Array<{ images: string[] }>>(
+        `SELECT p.images FROM public.products p WHERE ${remainingStoreCheck('p')}`,
+        ...paramArr
+      ),
+      deps.prisma.$queryRawUnsafe<Array<{ receiptUrl: string }>>(
+        `SELECT bt."receiptUrl" FROM public.balance_transactions bt
+         WHERE bt."receiptUrl" IS NOT NULL AND ${remainingStoreCheck('bt')}`,
+        ...paramArr
+      ),
+      deps.prisma.$queryRawUnsafe<Array<{ mediaUrl: string }>>(
+        `SELECT cm."mediaUrl" FROM public.chatbot_messages cm
+         LEFT JOIN public.chatbot_conversations cc ON cc.id = cm."conversationId"
+         WHERE cm."mediaUrl" IS NOT NULL AND (cc.id IS NULL OR ${remainingStoreIdCheck('cc."storeId"')})`,
+        ...paramArr
+      ),
+      deps.prisma.$queryRawUnsafe<Array<{ qrImages: string[] }>>(
+        `SELECT spc."qrImages" FROM public.store_payment_configs spc
+         WHERE ${remainingStoreCheck('spc')}`,
+        ...paramArr
+      ),
+      deps.prisma.$queryRawUnsafe<Array<{ qrImages: string[] }>>(
+        `SELECT smm."qrImages" FROM public.store_manual_payment_methods smm
+         WHERE ${remainingStoreCheck('smm')}`,
+        ...paramArr
+      ),
+    ]);
 
   for (const r of orphanProdImgs) {
     for (const img of r.images || []) {
@@ -1606,6 +1643,11 @@ export async function runDatabaseOrphansAudit(
   for (const r of orphanTxUrls) if (r.receiptUrl) mediaCandidateSet.add(r.receiptUrl.trim());
   for (const r of orphanChatUrls) if (r.mediaUrl) mediaCandidateSet.add(r.mediaUrl.trim());
   for (const r of orphanQrConfigs) {
+    for (const qr of r.qrImages || []) {
+      if (qr && qr.trim()) mediaCandidateSet.add(qr.trim());
+    }
+  }
+  for (const r of orphanMethodQrRows) {
     for (const qr of r.qrImages || []) {
       if (qr && qr.trim()) mediaCandidateSet.add(qr.trim());
     }
@@ -2037,34 +2079,39 @@ export async function runDatabaseOrphansAudit(
 
   // 5. Cleanup storage media belonging to deleted orphan rows (only if not referenced by any remaining row)
   if (candidateMediaUrls.length > 0 && deps.deleteStorageUrl) {
-    const [keptStores, keptProducts, keptTxs, keptChatMsgs, keptPayConfigs] = await Promise.all([
-      deps.prisma.store.findMany({
-        where: {
-          OR: [
-            { logoUrl: { in: candidateMediaUrls } },
-            { bannerUrl: { in: candidateMediaUrls } },
-            { mobileBannerUrl: { in: candidateMediaUrls } },
-          ],
-        },
-        select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
-      }),
-      deps.prisma.product.findMany({
-        where: { images: { hasSome: candidateMediaUrls } },
-        select: { images: true },
-      }),
-      deps.prisma.balanceTransaction.findMany({
-        where: { receiptUrl: { in: candidateMediaUrls } },
-        select: { receiptUrl: true },
-      }),
-      deps.prisma.chatbotMessage.findMany({
-        where: { mediaUrl: { in: candidateMediaUrls } },
-        select: { mediaUrl: true },
-      }),
-      deps.prisma.storePaymentConfig.findMany({
-        where: { qrImages: { hasSome: candidateMediaUrls } },
-        select: { qrImages: true },
-      }),
-    ]);
+    const [keptStores, keptProducts, keptTxs, keptChatMsgs, keptPayConfigs, keptManualMethods] =
+      await Promise.all([
+        deps.prisma.store.findMany({
+          where: {
+            OR: [
+              { logoUrl: { in: candidateMediaUrls } },
+              { bannerUrl: { in: candidateMediaUrls } },
+              { mobileBannerUrl: { in: candidateMediaUrls } },
+            ],
+          },
+          select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+        }),
+        deps.prisma.product.findMany({
+          where: { images: { hasSome: candidateMediaUrls } },
+          select: { images: true },
+        }),
+        deps.prisma.balanceTransaction.findMany({
+          where: { receiptUrl: { in: candidateMediaUrls } },
+          select: { receiptUrl: true },
+        }),
+        deps.prisma.chatbotMessage.findMany({
+          where: { mediaUrl: { in: candidateMediaUrls } },
+          select: { mediaUrl: true },
+        }),
+        deps.prisma.storePaymentConfig.findMany({
+          where: { qrImages: { hasSome: candidateMediaUrls } },
+          select: { qrImages: true },
+        }),
+        deps.prisma.storeManualPaymentMethod.findMany({
+          where: { qrImages: { hasSome: candidateMediaUrls } },
+          select: { qrImages: true },
+        }),
+      ]);
 
     const stillReferenced = new Set<string>();
     for (const s of keptStores) {
@@ -2079,6 +2126,9 @@ export async function runDatabaseOrphansAudit(
     for (const cm of keptChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
     for (const pc of keptPayConfigs) {
       for (const qr of pc.qrImages || []) if (qr) stillReferenced.add(qr.trim());
+    }
+    for (const mm of keptManualMethods) {
+      for (const qr of mm.qrImages || []) if (qr) stillReferenced.add(qr.trim());
     }
 
     const urlsToDelete = candidateMediaUrls.filter((u) => !stillReferenced.has(u));

@@ -387,7 +387,9 @@ export const FULL_STORE_SUBQUERIES_SQL = `
             'name', sm.name,
             'instructions', sm.instructions,
             'category', sm.category,
-            'isActive', sm."isActive"
+            'isActive', sm."isActive",
+            'qrAttachmentEnabled', sm."qrAttachmentEnabled",
+            'qrImages', COALESCE(sm."qrImages", ARRAY[]::TEXT[])
           ) ORDER BY sm."sortOrder" ASC, sm."createdAt" ASC
         )
         FROM store_manual_payment_methods sm

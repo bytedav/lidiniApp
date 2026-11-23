@@ -110,6 +110,8 @@ export interface ManualPaymentMethod {
   instructions: string;
   category: ManualPaymentCategory;
   isActive: boolean;
+  qrAttachmentEnabled?: boolean;
+  qrImages?: string[];
 }
 
 export type OnlinePaymentTiming = 'al_confirmar' | 'antes_enviar' | 'contraentrega';

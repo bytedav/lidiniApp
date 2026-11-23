@@ -193,7 +193,13 @@ export function serializePublicStorefront(store: any) {
         qrAttachmentEnabled: Boolean(rawPaymentConfig.qrAttachmentEnabled),
         qrImages: Array.isArray(rawPaymentConfig.qrImages) ? rawPaymentConfig.qrImages : [],
         manualMethods: Array.isArray(rawPaymentConfig.manualMethods)
-          ? rawPaymentConfig.manualMethods.filter((m: any) => m && m.isActive !== false)
+          ? rawPaymentConfig.manualMethods
+              .filter((m: any) => m && m.isActive !== false)
+              .map((m: any) => ({
+                ...m,
+                qrAttachmentEnabled: Boolean(m.qrAttachmentEnabled),
+                qrImages: Array.isArray(m.qrImages) ? m.qrImages : [],
+              }))
           : [],
       }
     : null;

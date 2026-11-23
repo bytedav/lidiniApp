@@ -524,25 +524,95 @@ function isPaymentOrQrQuery(normText: string, ctx: ChatbotStoreContext): boolean
   });
 }
 
-function isQrCapablePaymentMethod(paymentMethodName: string, ctx: ChatbotStoreContext): boolean {
-  const cleanName = normStr(paymentMethodName);
-  if (!cleanName) return false;
-  const matchedManual = (ctx.paymentConfig?.manualMethods || []).find(
-    (m) => normStr(m.name) === cleanName
+function hasAnyPerMethodPaymentQr(ctx: ChatbotStoreContext): boolean {
+  return (ctx.paymentConfig?.manualMethods || []).some(
+    (m) => Boolean(m.qrAttachmentEnabled) && (m.qrImages?.length || 0) > 0
   );
-  if (matchedManual) {
-    const cat = normStr(matchedManual.category);
-    if (['efectivo', 'cash', 'contraentrega', 'contra entrega'].includes(cat)) return false;
-    return (
-      ['qr', 'billetera', 'billetera digital', 'transferencia', 'transferencia bancaria'].includes(cat) ||
-      Boolean(ctx.paymentConfig?.qrAttachmentEnabled && (ctx.paymentConfig?.qrImages?.length || 0) > 0)
-    );
+}
+
+function findMentionedManualMethodInText(
+  normText: string,
+  ctx: ChatbotStoreContext
+): ChatbotStoreContext['paymentConfig'] extends infer P
+  ? P extends { manualMethods: Array<infer M> }
+    ? M | null
+    : null
+  : null {
+  if (!normText) return null;
+  const methods = ctx.paymentConfig?.manualMethods || [];
+  let best: any = null;
+  let bestLen = 0;
+  for (const m of methods) {
+    const mn = normStr(m.name);
+    if (mn.length >= 2 && normText.includes(mn) && mn.length > bestLen) {
+      best = m;
+      bestLen = mn.length;
+    }
   }
-  return Boolean(
-    ctx.paymentConfig?.qrAttachmentEnabled &&
-      (ctx.paymentConfig?.qrImages?.length || 0) > 0 &&
-      !/\b(efectivo|cash|contra\s*entrega)\b/i.test(cleanName)
-  );
+  return best;
+}
+
+function resolvePaymentQrEntries(
+  ctx: ChatbotStoreContext,
+  targetMethodName?: string | null,
+  normText?: string
+): Array<{ url: string; methodName?: string }> {
+  const manualMethods = ctx.paymentConfig?.manualMethods || [];
+  const legacyGlobals =
+    ctx.paymentConfig?.qrAttachmentEnabled && (ctx.paymentConfig?.qrImages?.length || 0) > 0
+      ? ctx.paymentConfig!.qrImages!
+      : [];
+  const anyMethodHasQr = hasAnyPerMethodPaymentQr(ctx);
+
+  const mentionedMethod = normText ? findMentionedManualMethodInText(normText, ctx) : null;
+  const effectiveTargetName = String(targetMethodName || '').trim() || mentionedMethod?.name || '';
+
+  if (effectiveTargetName) {
+    const cleanTarget = normStr(effectiveTargetName);
+    if (/mercado\s*pago/.test(cleanTarget)) {
+      return [];
+    }
+    const matchedManual = manualMethods.find((m) => normStr(m.name) === cleanTarget);
+    if (matchedManual) {
+      const cat = normStr(matchedManual.category);
+      if (['efectivo', 'cash', 'contraentrega', 'contra entrega'].includes(cat)) {
+        return [];
+      }
+      if (matchedManual.qrAttachmentEnabled && (matchedManual.qrImages?.length || 0) > 0) {
+        return matchedManual.qrImages!.map((url) => ({
+          url,
+          methodName: matchedManual.name,
+        }));
+      }
+      if (!anyMethodHasQr && legacyGlobals.length > 0) {
+        return legacyGlobals.map((url) => ({ url, methodName: matchedManual.name }));
+      }
+      return [];
+    }
+    if (!anyMethodHasQr && legacyGlobals.length > 0 && !/\b(efectivo|cash|contra\s*entrega)\b/i.test(cleanTarget)) {
+      return legacyGlobals.map((url) => ({ url }));
+    }
+    return [];
+  }
+
+  // Sin método concreto aún: envía los QRs de los métodos activos que lo tengan habilitado (o fallback legacy)
+  if (anyMethodHasQr) {
+    const entries: Array<{ url: string; methodName?: string }> = [];
+    for (const m of manualMethods) {
+      if (m.qrAttachmentEnabled && (m.qrImages?.length || 0) > 0) {
+        for (const url of m.qrImages!) {
+          entries.push({ url, methodName: m.name });
+        }
+      }
+    }
+    return entries;
+  }
+
+  return legacyGlobals.map((url) => ({ url }));
+}
+
+function isQrCapablePaymentMethod(paymentMethodName: string, ctx: ChatbotStoreContext): boolean {
+  return resolvePaymentQrEntries(ctx, paymentMethodName).length > 0;
 }
 
 function resolveFlowNodeMeta(
@@ -2356,6 +2426,11 @@ export function collectAllowedContextUrls(
   for (const qr of ctx.paymentConfig?.qrImages || []) {
     if (qr) urls.push(qr);
   }
+  for (const mm of ctx.paymentConfig?.manualMethods || []) {
+    for (const qr of mm.qrImages || []) {
+      if (qr) urls.push(qr);
+    }
+  }
   for (const node of ctx.agentConfig?.flows?.nodes || []) {
     for (const gi of node.greetingItems || []) {
       if (gi.url) urls.push(gi.url);
@@ -3287,6 +3362,7 @@ async function classifyWithAi(
       methodKey: m.id,
       label: m.name,
       category: m.category,
+      hasQr: Boolean(m.qrAttachmentEnabled && (m.qrImages?.length || 0) > 0),
       ...(m.instructions ? { instructions: m.instructions } : {}),
     })),
     ...(onlinePaymentAllowedForTurn
@@ -3401,7 +3477,8 @@ async function classifyWithAi(
     antiSpamEnabled: isAntiSpamEnabled,
     paymentMethods: mergedAiPaymentMethods,
     paymentQrAvailable: Boolean(
-      ctx.paymentConfig?.qrAttachmentEnabled && (ctx.paymentConfig?.qrImages?.length || 0) > 0
+      hasAnyPerMethodPaymentQr(ctx) ||
+        (ctx.paymentConfig?.qrAttachmentEnabled && (ctx.paymentConfig?.qrImages?.length || 0) > 0)
     ),
     paymentTiming: ctx.paymentConfig?.paymentTiming || 'al_confirmar',
     recentHistory: recentHistory.slice(-8).map((m) => ({ sender: m.sender, text: m.text })),
@@ -4647,6 +4724,7 @@ async function runChatbotAiTurnCore(params: {
     includeVisualCatalog?: boolean;
     forceResendVisualCatalog?: boolean;
     includePaymentQr?: boolean;
+    paymentQrMethodName?: string;
     faqIds?: string[];
     productIds?: string[];
     activeNodeId?: string;
@@ -4734,15 +4812,20 @@ async function runChatbotAiTurnCore(params: {
       }
     }
 
-    if (opts.includePaymentQr && ctx.paymentConfig?.qrAttachmentEnabled && (ctx.paymentConfig?.qrImages?.length || 0) > 0) {
-      ctx.paymentConfig.qrImages!.forEach((qrUrl, idx) => {
+    if (opts.includePaymentQr) {
+      const targetMethodForQr =
+        opts.paymentQrMethodName ||
+        (findMentionedManualMethodInText(n, ctx)?.name ?? state.checkout.paymentMethod ?? null);
+      const qrEntries = resolvePaymentQrEntries(ctx, targetMethodForQr, n);
+      qrEntries.forEach((entry, idx) => {
+        const labelSuffix = entry.methodName ? ` (${entry.methodName})` : '';
         pushItem({
           type: 'image',
-          url: qrUrl,
+          url: entry.url,
           title:
-            (ctx.paymentConfig?.qrImages?.length || 0) > 1
-              ? `Código QR de pago #${idx + 1}`
-              : 'Código QR de pago',
+            qrEntries.length > 1
+              ? `Código QR de pago${labelSuffix} #${idx + 1}`
+              : `Código QR de pago${labelSuffix}`,
           source: 'payment_qr',
         });
       });
@@ -5965,8 +6048,12 @@ async function runChatbotAiTurnCore(params: {
       }
       const nextResult = await advanceCheckoutOrSummarize(state, ctx, { recentHistory, customerName });
       if (fKey === 'pago' && nextResult.nextState.step === 'confirming_order') {
-        if (isQrCapablePaymentMethod(state.checkout.paymentMethod || '', ctx)) {
-          const qrMedia = buildTurnOutboundMedia({ includePaymentQr: true });
+        const chosenPayMethod = state.checkout.paymentMethod || '';
+        if (isQrCapablePaymentMethod(chosenPayMethod, ctx)) {
+          const qrMedia = buildTurnOutboundMedia({
+            includePaymentQr: true,
+            paymentQrMethodName: chosenPayMethod,
+          });
           if (qrMedia.length > 0) nextResult.outboundMedia = qrMedia;
         }
       }
@@ -6141,7 +6228,10 @@ async function runChatbotAiTurnCore(params: {
     const nextResult = await advanceCheckoutOrSummarize(state, ctx, { recentHistory, customerName });
     if (fieldSysKey === 'pago' && nextResult.nextState.step === 'confirming_order') {
       if (isQrCapablePaymentMethod(resolvedValue, ctx)) {
-        const qrMedia = buildTurnOutboundMedia({ includePaymentQr: true });
+        const qrMedia = buildTurnOutboundMedia({
+          includePaymentQr: true,
+          paymentQrMethodName: resolvedValue,
+        });
         if (qrMedia.length > 0) {
           nextResult.outboundMedia = qrMedia;
         }
@@ -6286,9 +6376,10 @@ async function runChatbotAiTurnCore(params: {
       const matchedManualPay = (ctx.paymentConfig?.manualMethods || []).find(
         (m) => normStr(m.name) === normStr(state.checkout.paymentMethod || '')
       );
-      const shouldAttachQrOnConfirm = matchedManualPay
-        ? ['qr', 'billetera', 'transferencia'].includes(normStr(matchedManualPay.category))
-        : false;
+      const shouldAttachQrOnConfirm = isQrCapablePaymentMethod(
+        matchedManualPay?.name || state.checkout.paymentMethod || '',
+        ctx
+      );
       const confirmMeta = resolveFlowNodeMeta(
         ctx,
         ['confirmacion', 'carrito_checkout'],
@@ -6297,6 +6388,7 @@ async function runChatbotAiTurnCore(params: {
       );
       const confirmMedia = buildTurnOutboundMedia({
         includePaymentQr: shouldAttachQrOnConfirm,
+        paymentQrMethodName: matchedManualPay?.name || state.checkout.paymentMethod || undefined,
         activeNodeId: confirmMeta.activeNodeId,
       });
       const giftNote = totals.appliedPromotion?.giftDescription

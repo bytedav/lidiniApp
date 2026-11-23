@@ -1052,7 +1052,13 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       ...defaults,
       ...rawPc,
       qrImages: Array.isArray(rawPc.qrImages) ? rawPc.qrImages : defaults.qrImages,
-      manualMethods: Array.isArray(rawPc.manualMethods) ? rawPc.manualMethods : defaults.manualMethods,
+      manualMethods: Array.isArray(rawPc.manualMethods)
+        ? rawPc.manualMethods.map((m: any) => ({
+            ...m,
+            qrAttachmentEnabled: Boolean(m?.qrAttachmentEnabled),
+            qrImages: Array.isArray(m?.qrImages) ? m.qrImages : [],
+          }))
+        : defaults.manualMethods,
     };
   }
 
@@ -1682,6 +1688,8 @@ async function internalLoadStoreData(
                   instructions: String(m.instructions || ''),
                   category: (m.category || 'Otro') as any,
                   isActive: m.isActive !== false,
+                  qrAttachmentEnabled: Boolean(m.qrAttachmentEnabled),
+                  qrImages: Array.isArray(m.qrImages) ? m.qrImages : [],
                 }))
               : defaults.manualMethods,
           };
@@ -2220,6 +2228,12 @@ export async function syncStoreSettingsToSupabase(
                     instructions: String(m?.instructions || ''),
                     category: String(m?.category || 'Otro'),
                     isActive: m?.isActive !== false,
+                    qrAttachmentEnabled: Boolean(m?.qrAttachmentEnabled),
+                    qrImages: Array.isArray(m?.qrImages)
+                      ? m.qrImages
+                          .map((u: any) => String(u || '').trim())
+                          .filter((u: string) => Boolean(u) && !u.startsWith('blob:') && !u.startsWith('data:'))
+                      : [],
                     sortOrder: mIdx,
                   }))
                 );

@@ -4,7 +4,7 @@ export async function findReferencedMediaUrls(
   prisma: PrismaClient,
   uniqueUrls: string[]
 ): Promise<Set<string>> {
-  const [refStores, refProducts, refTxs, refChatMsgs, refPayConfigs, refAgentConfigs] = await Promise.all([
+  const [refStores, refProducts, refTxs, refChatMsgs, refPayConfigs, refManualMethods, refAgentConfigs] = await Promise.all([
     prisma.store.findMany({
       where: {
         OR: [
@@ -31,6 +31,10 @@ export async function findReferencedMediaUrls(
       where: { qrImages: { hasSome: uniqueUrls } },
       select: { qrImages: true },
     }),
+    prisma.storeManualPaymentMethod.findMany({
+      where: { qrImages: { hasSome: uniqueUrls } },
+      select: { qrImages: true },
+    }),
     prisma.chatbotAgentConfig.findMany({
       select: { draftJson: true, publishedJson: true },
     }),
@@ -51,6 +55,11 @@ export async function findReferencedMediaUrls(
   for (const cm of refChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
   for (const pc of refPayConfigs) {
     for (const qr of pc.qrImages || []) {
+      if (qr) stillReferenced.add(qr.trim());
+    }
+  }
+  for (const mm of refManualMethods) {
+    for (const qr of mm.qrImages || []) {
       if (qr) stillReferenced.add(qr.trim());
     }
   }
@@ -191,6 +200,11 @@ export async function checkAssetOwnedByOtherUserInDb(
        JOIN stores s ON s.id = spc."storeId"
        WHERE (s."userId" IS DISTINCT FROM $1)
          AND EXISTS (SELECT 1 FROM unnest(spc."qrImages") qi WHERE qi LIKE $2)
+       UNION ALL
+       SELECT 1 AS found FROM store_manual_payment_methods smm
+       JOIN stores s ON s.id = smm."storeId"
+       WHERE (s."userId" IS DISTINCT FROM $1)
+         AND EXISTS (SELECT 1 FROM unnest(smm."qrImages") qi WHERE qi LIKE $2)
        LIMIT 1`,
       userId,
       pattern,
