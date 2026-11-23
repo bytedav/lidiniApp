@@ -1,7 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import { SELF_PAUSE_REASON, isStoreAdminSuspended } from '../auth/authService';
-import { saveStoreBusinessHoursSchedule } from '../shipping_payments/shippingPaymentsService';
+import {
+  normalizeShippingZonesForRead,
+  saveStoreBusinessHoursSchedule,
+} from '../shipping_payments/shippingPaymentsService';
 import {
   fetchMiWebLiveContextSnapshot,
   findCategoriesOrderedByStoreId,
@@ -182,9 +185,11 @@ export function serializePublicStorefront(store: any) {
   const activePublicPromotions = Array.isArray(rawPromotions)
     ? rawPromotions.filter((p: any) => p && p.isActive !== false)
     : [];
-  const activePublicZones = Array.isArray(rawShippingZones)
-    ? rawShippingZones.filter((z: any) => z && z.isActive !== false)
-    : [];
+  const activePublicZones = normalizeShippingZonesForRead(
+    Array.isArray(rawShippingZones)
+      ? rawShippingZones.filter((z: any) => z && z.isActive !== false)
+      : []
+  );
   const sanitizedPublicPaymentConfig = rawPaymentConfig
     ? {
         onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),

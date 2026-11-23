@@ -465,15 +465,16 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
       if (deliveryMethods.length > 0) {
         const methodSummaries = deliveryMethods.map((dt) => {
           const methodLabel =
-            dt.template === 'motorizado'
+            (dt.customName || '').trim() ||
+            (dt.template === 'motorizado'
               ? 'Motorizado'
               : dt.template === 'olva'
                 ? 'Olva Courier'
                 : dt.template === 'shalom'
-                ? 'Shalom'
-                : dt.template === 'recojo_tienda'
-                  ? 'Retiro en tienda'
-                  : dt.customName || 'Courier';
+                  ? 'Shalom'
+                  : dt.template === 'recojo_tienda'
+                    ? 'Retiro en tienda'
+                    : 'Courier');
 
           const costText =
             dt.costMode === 'gratis'
@@ -487,15 +488,27 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                   : 'a coordinar según destino';
 
           const promiseText =
-            dt.deliverySchedules?.[0]?.promise
-              ? ` (${dt.deliverySchedules[0].promise})`
-              : dt.pickupPromiseText
+            dt.template === 'recojo_tienda'
+              ? dt.pickupPromiseText
                 ? ` (${dt.pickupPromiseText})`
-                : '';
+                : ''
+              : dt.deliverySchedules?.[0]?.promise
+                ? ` (${dt.deliverySchedules[0].promise})`
+                : dt.pickupPromiseText
+                  ? ` (${dt.pickupPromiseText})`
+                  : '';
 
           const extras: string[] = [];
           if (dt.freeShippingFrom) extras.push(`gratis desde ${curSym} ${dt.freeShippingFrom}`);
-          if (dt.paymentOnDelivery) extras.push('acepta pago contra entrega');
+          if (dt.paymentAhead) {
+            extras.push(
+              dt.allowPartialPayments && dt.partialPaymentMin
+                ? `requiere adelanto mínimo de ${dt.partialPaymentUnit === 'S/' ? `${curSym} ${dt.partialPaymentMin}` : `${dt.partialPaymentMin}%`}`
+                : 'pago por adelantado'
+            );
+          } else if (dt.paymentOnDelivery) {
+            extras.push('acepta pago contra entrega');
+          }
           if (dt.pickupAddress) extras.push(`punto: ${dt.pickupPointName || ''} ${dt.pickupAddress}`.trim());
 
           return `${methodLabel}: ${costText}${promiseText}${extras.length ? ` · ${extras.join(', ')}` : ''}`;

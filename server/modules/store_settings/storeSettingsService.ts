@@ -12,6 +12,7 @@ import { mapDbPromotionRow } from '../promotions';
 import { serializePublicStorefront, stripLegacyStorefrontStyle } from '../mi_web';
 import {
   normalizeServerSchedules,
+  normalizeShippingZonesForRead,
   saveStoreBusinessHoursSchedule,
   saveStorePaymentConfig,
   saveStoreShippingZones,
@@ -171,7 +172,7 @@ export function mapSqlRowToFullStore(r: any) {
     orders: r.orders || [],
     visits: r.visits || [],
     customers: r.customers || [],
-    shippingZones: r.shippingZones || [],
+    shippingZones: normalizeShippingZonesForRead(r.shippingZones || []),
     paymentConfig: r.paymentConfig || null,
     members: Array.isArray(r.members) ? r.members : [],
     mayaNumbers: Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [],
@@ -224,6 +225,7 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
       }));
     return {
       ...safeFallbackStore,
+      shippingZones: normalizeShippingZonesForRead((safeFallbackStore as any).shippingZones || []),
       paymentConfig: normalizedFallbackPaymentConfig,
       visits: aggregatedVisits,
       customers: [],

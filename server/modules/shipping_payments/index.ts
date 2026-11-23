@@ -1,8 +1,11 @@
 import type { PlatformModule } from '../../core';
 import {
   ALL_DB_DAYS,
+  derivePickupDaysMode,
   getShippingAndPaymentsSummaryForAgent,
   normalizeServerSchedules,
+  normalizeShippingDeliveryTypeForRead,
+  normalizeShippingZonesForRead,
   saveStoreBusinessHoursSchedule,
   saveStorePaymentConfig,
   saveStoreShippingZones,
@@ -63,6 +66,7 @@ export {
   createMercadoPagoWebhookHandler,
   createShippingPaymentsRouter,
   decodeMpExternalReference,
+  derivePickupDaysMode,
   disconnectMercadoPago,
   encodeMpExternalReference,
   getMercadoPagoConnectionStatus,
@@ -72,6 +76,8 @@ export {
   MercadoPagoAuthError,
   MercadoPagoOrderError,
   normalizeServerSchedules,
+  normalizeShippingDeliveryTypeForRead,
+  normalizeShippingZonesForRead,
   paymentsSendOrderPaymentLinkToolArgsSchema,
   paymentsToggleManualMethodToolArgsSchema,
   processMercadoPagoOrderWebhook,

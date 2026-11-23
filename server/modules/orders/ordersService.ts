@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { Request } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
@@ -6,6 +7,7 @@ import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import { cancelAllChatbotDebounceForStore } from '../chatbot/chatbotRuntime';
 import { evaluatePromotionForOrder } from '../promotions';
 import { createMercadoPagoOrderPaymentLink } from '../shipping_payments/mercadoPagoOrdersService';
+import type { PrefetchedMpCredentialRow } from '../shipping_payments/mercadoPagoService';
 import { invalidateStoreLookupCache } from '../store_settings';
 import {
   applyOrderPatchTransactionInRepo,
@@ -837,8 +839,21 @@ async function tryAutoGenerateMercadoPagoPaymentLink(params: {
   order: any;
   fallbackStore?: { id: string; username?: string; businessName?: string; currency?: string };
   req?: Request;
+  prefetchedPayCfg?: { onlinePaymentEnabled?: boolean } | null;
+  prefetchedCredential?: PrefetchedMpCredentialRow | null;
+  skipExistingPaymentsCheck?: boolean;
+  waitForOrderPersisted?: Promise<unknown>;
 }) {
-  const { prisma, order, fallbackStore, req } = params;
+  const {
+    prisma,
+    order,
+    fallbackStore,
+    req,
+    prefetchedPayCfg,
+    prefetchedCredential,
+    skipExistingPaymentsCheck,
+    waitForOrderPersisted,
+  } = params;
   if (!order || order.isTestOrder) return null;
   if (!isMercadoPagoPaymentMethod(order.paymentMethod)) return null;
 
@@ -853,23 +868,41 @@ async function tryAutoGenerateMercadoPagoPaymentLink(params: {
     return null;
   }
 
-  if (
-    typeof (prisma as any)?.storePaymentConfig?.findUnique !== 'function' ||
-    typeof (prisma as any)?.storeMercadoPagoCredential?.findUnique !== 'function'
-  ) {
-    return null;
-  }
+  let payCfg = prefetchedPayCfg;
+  let mpCred = prefetchedCredential;
 
-  const [payCfg, mpCred] = await Promise.all([
-    prisma.storePaymentConfig.findUnique({
-      where: { storeId: order.storeId },
-      select: { onlinePaymentEnabled: true },
-    }),
-    prisma.storeMercadoPagoCredential.findUnique({
-      where: { storeId: order.storeId },
-      select: { status: true },
-    }),
-  ]);
+  if (payCfg === undefined || mpCred === undefined) {
+    if (
+      typeof (prisma as any)?.storePaymentConfig?.findUnique !== 'function' ||
+      typeof (prisma as any)?.storeMercadoPagoCredential?.findUnique !== 'function'
+    ) {
+      return null;
+    }
+
+    const [fetchedPayCfg, fetchedMpCred] = await Promise.all([
+      payCfg !== undefined
+        ? Promise.resolve(payCfg)
+        : prisma.storePaymentConfig.findUnique({
+            where: { storeId: order.storeId },
+            select: { onlinePaymentEnabled: true },
+          }),
+      mpCred !== undefined
+        ? Promise.resolve(mpCred)
+        : prisma.storeMercadoPagoCredential.findUnique({
+            where: { storeId: order.storeId },
+            select: {
+              status: true,
+              accessTokenEnc: true,
+              expiresAt: true,
+              mpUserId: true,
+              accountLabel: true,
+              siteId: true,
+            },
+          }),
+    ]);
+    payCfg = fetchedPayCfg;
+    mpCred = fetchedMpCred;
+  }
 
   if (!payCfg?.onlinePaymentEnabled || mpCred?.status !== 'active') {
     return null;
@@ -910,8 +943,8 @@ async function tryAutoGenerateMercadoPagoPaymentLink(params: {
       customerPhone: order.customerPhone ?? null,
       customerDocType: order.customerDocType ?? null,
       customerDocNumber: order.customerDocNumber ?? null,
-      items: (Array.isArray(order.items) ? order.items : []).map((it: any) => ({
-        id: it.id,
+      items: (Array.isArray(order.items) ? order.items : []).map((it: any, idx: number) => ({
+        id: it.id || `item_${idx}`,
         productId: it.productId ?? null,
         name: it.name,
         price: it.price,
@@ -926,6 +959,9 @@ async function tryAutoGenerateMercadoPagoPaymentLink(params: {
     },
     req,
     invalidateStoreLookupCache,
+    skipExistingPaymentsCheck,
+    prefetchedCredential: mpCred,
+    waitForOrderPersisted,
   });
 
   const nowIso = new Date().toISOString();
@@ -961,12 +997,17 @@ export async function createFullOrder(
     isOwnerOrAdminCaller: boolean;
     body: Record<string, any>;
     req?: Request;
+    deferBackgroundTasks?: boolean;
   }
 ): Promise<
   | { ok: false; httpStatus: number; error: string }
-  | { ok: true; order: ReturnType<typeof serializeFullOrder> }
+  | {
+      ok: true;
+      order: ReturnType<typeof serializeFullOrder>;
+      runBackgroundTasks?: () => void;
+    }
 > {
-  const { targetStore, isOwnerOrAdminCaller, body, req } = params;
+  const { targetStore, isOwnerOrAdminCaller, body, req, deferBackgroundTasks } = params;
   const targetStoreId = targetStore.id;
   const {
     id: providedOrderId,
@@ -1011,6 +1052,209 @@ export async function createFullOrder(
     items,
   } = body;
 
+  const hasDatabase = Boolean(process.env.DATABASE_URL);
+  const publicProductIds: string[] =
+    hasDatabase && !isOwnerOrAdminCaller
+      ? Array.from(
+          new Set<string>(
+            items
+              .map((it: any) => (typeof it?.productId === 'string' ? it.productId.trim() : ''))
+              .filter(Boolean)
+          )
+        )
+      : [];
+
+  if (
+    hasDatabase &&
+    !isOwnerOrAdminCaller &&
+    (publicProductIds.length === 0 ||
+      items.some((it: any) => !it?.productId || typeof it.productId !== 'string'))
+  ) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      error: 'Cada producto del pedido debe incluir un productId válido de la tienda.',
+    };
+  }
+
+  const ownerProductIds: string[] =
+    !hasDatabase || isOwnerOrAdminCaller
+      ? Array.from(
+          new Set<string>(
+            items
+              .map((it: any) => (typeof it?.productId === 'string' ? it.productId.trim() : ''))
+              .filter(Boolean)
+          )
+        )
+      : [];
+
+  const normalizeStr = (s: unknown) =>
+    String(s || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  const normalizedDelivery = normalizeStr(deliveryMethod);
+  const normalizedCarrier = normalizeStr(shippingCarrier);
+  const isPickupSelected =
+    normalizedDelivery.includes('recojo') ||
+    normalizedDelivery.includes('retiro') ||
+    normalizedDelivery.includes('tienda');
+  const shouldLoadShippingZones =
+    hasDatabase &&
+    !isOwnerOrAdminCaller &&
+    !isPickupSelected &&
+    Boolean(
+      normalizedDelivery.includes('envio') ||
+        normalizedDelivery.includes('domicilio') ||
+        normalizedCarrier ||
+        normalizedDelivery
+    );
+
+  const cleanCouponCode = typeof couponCode === 'string' ? couponCode.trim() : '';
+  const cleanPromoId = typeof promotionId === 'string' ? promotionId.trim() : '';
+  const cleanProvidedOrderNumber =
+    typeof providedOrderNumber === 'string' && providedOrderNumber.trim()
+      ? providedOrderNumber.trim()
+      : '';
+  const cleanProvidedCustomerId =
+    typeof providedCustomerId === 'string' && providedCustomerId.trim()
+      ? providedCustomerId.trim()
+      : '';
+  const cleanConversationId =
+    typeof chatbotConversationId === 'string' && chatbotConversationId.trim()
+      ? chatbotConversationId.trim()
+      : '';
+
+  const cleanCustName = customerName ? String(customerName).trim() : '';
+  const rawCustDigits = customerPhone ? String(customerPhone).replace(/\D/g, '') : '';
+  const cleanCustPhone =
+    rawCustDigits.length === 9 && rawCustDigits.startsWith('9')
+      ? `51${rawCustDigits}`
+      : rawCustDigits;
+  const cleanCustEmail = customerEmail ? String(customerEmail).trim() : '';
+  const isGenericCounterName = cleanCustName.toLowerCase() === 'cliente mostrador';
+  const canLookupCustomerByPhoneOrName = Boolean(
+    cleanCustPhone.length >= 5 || (cleanCustName && !isGenericCounterName)
+  );
+
+  const payMethodLower = String(paymentMethod || '').toLowerCase();
+  const isMpMethod = isMercadoPagoPaymentMethod(paymentMethod);
+  const defaultPayCondition: ServerPaymentCondition = isMpMethod
+    ? 'pendiente'
+    : /yape|plin|transfer|tarjeta/.test(payMethodLower)
+      ? 'por_validar'
+      : /efectivo|contra/.test(payMethodLower)
+        ? 'contra_entrega'
+        : 'pendiente';
+
+  const resolvedPayCondition: ServerPaymentCondition =
+    isOwnerOrAdminCaller && VALID_PAYMENT_CONDITIONS.has(providedPaymentCondition)
+      ? providedPaymentCondition
+      : defaultPayCondition;
+
+  const resolvedStage: ServerWorkflowStage =
+    isOwnerOrAdminCaller && VALID_WORKFLOW_STAGES.has(providedWorkflowStage)
+      ? providedWorkflowStage
+      : isOwnerOrAdminCaller &&
+          providedStatus &&
+          ['Confirmado', 'Cobrado', 'Enviado', 'Entregado'].includes(String(providedStatus))
+        ? mapDbStatusToDefaultStage(String(providedStatus))
+        : 'en_validacion';
+
+  const resolvedStatus = isOwnerOrAdminCaller
+    ? providedStatus &&
+      ['Pendiente', 'Confirmado', 'Cobrado', 'Enviado', 'Entregado'].includes(String(providedStatus))
+      ? String(providedStatus)
+      : mapStageToDbStatus(resolvedStage, resolvedPayCondition)
+    : 'Pendiente';
+
+  const resolvedChannel =
+    isOwnerOrAdminCaller && typeof providedSalesChannel === 'string' && providedSalesChannel.trim()
+      ? providedSalesChannel.trim()
+      : 'Página web';
+  const resolvedOrigin =
+    isOwnerOrAdminCaller && typeof providedOrderOrigin === 'string' && providedOrderOrigin.trim()
+      ? providedOrderOrigin.trim()
+      : 'Catálogo web';
+
+  const shouldPrefetchMp =
+    !isTestOrder &&
+    isMpMethod &&
+    resolvedStatus !== 'Cancelado' &&
+    resolvedStage !== 'cancelado' &&
+    resolvedStage !== 'rechazado' &&
+    resolvedPayCondition !== 'completo' &&
+    typeof (prisma as any)?.storePaymentConfig?.findUnique === 'function' &&
+    typeof (prisma as any)?.storeMercadoPagoCredential?.findUnique === 'function';
+
+  // Lote 1 en paralelo: todas las lecturas independientes se ejecutan en 1 solo round-trip de red.
+  const [
+    publicDbProducts,
+    ownerDbProducts,
+    prefetchedActiveZones,
+    generatedOrderNumber,
+    matchedCustomerById,
+    matchedCustomerByPhoneOrName,
+    prefetchedPromoById,
+    matchedConversation,
+    prefetchedMpPayCfg,
+    prefetchedMpCred,
+  ] = await Promise.all([
+    hasDatabase && !isOwnerOrAdminCaller
+      ? findPublicAvailableStoreProductsInRepo(prisma, targetStoreId, publicProductIds)
+      : Promise.resolve([]),
+    !hasDatabase || isOwnerOrAdminCaller
+      ? findStoreProductsWithVariantsByIdsInRepo(prisma, targetStoreId, ownerProductIds)
+      : Promise.resolve([]),
+    shouldLoadShippingZones
+      ? findActiveShippingZonesWithTypesInRepo(prisma, targetStoreId)
+      : Promise.resolve([]),
+    cleanProvidedOrderNumber
+      ? Promise.resolve(cleanProvidedOrderNumber)
+      : generateNextStoreOrderNumber(prisma, targetStoreId),
+    hasDatabase && !isTestOrder && cleanProvidedCustomerId
+      ? findStoreCustomerByIdInRepo(prisma, targetStoreId, cleanProvidedCustomerId).catch(() => null)
+      : Promise.resolve(null),
+    hasDatabase && !isTestOrder && !cleanProvidedCustomerId && canLookupCustomerByPhoneOrName
+      ? findStoreCustomerByPhoneOrNameInRepo(
+          prisma,
+          targetStoreId,
+          cleanCustPhone,
+          cleanCustName
+        ).catch(() => null)
+      : Promise.resolve(null),
+    cleanPromoId
+      ? findStorePromotionByIdInRepo(prisma, targetStoreId, cleanPromoId).catch(() => null)
+      : Promise.resolve(null),
+    cleanConversationId
+      ? findStoreConversationByIdInRepo(prisma, targetStoreId, cleanConversationId).catch(() => null)
+      : Promise.resolve(null),
+    shouldPrefetchMp
+      ? prisma.storePaymentConfig
+          .findUnique({
+            where: { storeId: targetStoreId },
+            select: { onlinePaymentEnabled: true },
+          })
+          .catch(() => null)
+      : Promise.resolve(undefined),
+    shouldPrefetchMp
+      ? prisma.storeMercadoPagoCredential
+          .findUnique({
+            where: { storeId: targetStoreId },
+            select: {
+              status: true,
+              accessTokenEnc: true,
+              expiresAt: true,
+              mpUserId: true,
+              accountLabel: true,
+              siteId: true,
+            },
+          })
+          .catch(() => null)
+      : Promise.resolve(undefined),
+  ]);
+
   let normalizedItems: Array<{
     name: string;
     price: number;
@@ -1025,32 +1269,9 @@ export async function createFullOrder(
   let evaluatedPromotionId: string | null = null;
   let evaluatedPromotionName: string | null = null;
 
-  if (process.env.DATABASE_URL && !isOwnerOrAdminCaller) {
-    const productIds: string[] = Array.from(
-      new Set<string>(
-        items
-          .map((it: any) => (typeof it?.productId === 'string' ? it.productId.trim() : ''))
-          .filter(Boolean)
-      )
-    );
-    if (
-      productIds.length === 0 ||
-      items.some((it: any) => !it?.productId || typeof it.productId !== 'string')
-    ) {
-      return {
-        ok: false,
-        httpStatus: 400,
-        error: 'Cada producto del pedido debe incluir un productId válido de la tienda.',
-      };
-    }
-
-    const dbProducts = await findPublicAvailableStoreProductsInRepo(
-      prisma,
-      targetStoreId,
-      productIds
-    );
-    const productMap = new Map<string, (typeof dbProducts)[number]>();
-    for (const p of dbProducts) {
+  if (hasDatabase && !isOwnerOrAdminCaller) {
+    const productMap = new Map<string, (typeof publicDbProducts)[number]>();
+    for (const p of publicDbProducts) {
       productMap.set(p.id, p);
     }
 
@@ -1184,8 +1405,6 @@ export async function createFullOrder(
 
     let discountAmount = 0;
     let freeShippingFromPromo = false;
-    const cleanCouponCode = typeof couponCode === 'string' ? couponCode.trim() : '';
-    const cleanPromoId = typeof promotionId === 'string' ? promotionId.trim() : '';
     if (cleanCouponCode || cleanPromoId) {
       const promoEval = await evaluatePromotionForOrder(prisma, {
         storeId: targetStoreId,
@@ -1193,7 +1412,7 @@ export async function createFullOrder(
         promotionId: cleanPromoId || null,
         items: evaluableItems,
         itemsSubtotal,
-        customerId: typeof providedCustomerId === 'string' ? providedCustomerId.trim() : null,
+        customerId: cleanProvidedCustomerId || null,
         customerPhone: customerPhone ? String(customerPhone).trim() : null,
       });
       if (promoEval.applied) {
@@ -1207,29 +1426,8 @@ export async function createFullOrder(
     const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
 
     let shippingCost = 0;
-    const normalizeStr = (s: unknown) =>
-      String(s || '')
-        .trim()
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
-    const normalizedDelivery = normalizeStr(deliveryMethod);
-    const normalizedCarrier = normalizeStr(shippingCarrier);
-    const isPickupSelected =
-      normalizedDelivery.includes('recojo') ||
-      normalizedDelivery.includes('retiro') ||
-      normalizedDelivery.includes('tienda');
-
-    if (
-      !freeShippingFromPromo &&
-      !isPickupSelected &&
-      (normalizedDelivery.includes('envio') ||
-        normalizedDelivery.includes('domicilio') ||
-        normalizedCarrier ||
-        normalizedDelivery)
-    ) {
-      const activeZones = await findActiveShippingZonesWithTypesInRepo(prisma, targetStoreId);
-      const allReadyTypes = activeZones.flatMap((z) => z.deliveryTypes || []);
+    if (!freeShippingFromPromo && shouldLoadShippingZones) {
+      const allReadyTypes = prefetchedActiveZones.flatMap((z) => z.deliveryTypes || []);
       const matchedDeliveryType = allReadyTypes.find((dt) => {
         const tplName = normalizeStr(dt.template);
         const customName = normalizeStr(dt.customName);
@@ -1263,17 +1461,9 @@ export async function createFullOrder(
 
     calculatedAmount = Math.max(0, Number((discountedSubtotal + shippingCost).toFixed(2)));
   } else {
-    const pIds: string[] = Array.from(
-      new Set<string>(
-        items
-          .map((it: any) => (typeof it?.productId === 'string' ? it.productId.trim() : ''))
-          .filter(Boolean)
-      )
-    );
-    const dbProds = await findStoreProductsWithVariantsByIdsInRepo(prisma, targetStoreId, pIds);
     const imgMap = new Map<string, string | null>();
-    const ownerProductMap = new Map<string, (typeof dbProds)[number]>();
-    for (const p of dbProds) {
+    const ownerProductMap = new Map<string, (typeof ownerDbProducts)[number]>();
+    for (const p of ownerDbProducts) {
       ownerProductMap.set(p.id, p);
       imgMap.set(p.id, Array.isArray(p.images) && p.images.length > 0 ? p.images[0] : null);
     }
@@ -1296,7 +1486,7 @@ export async function createFullOrder(
       };
     });
 
-    if (process.env.DATABASE_URL && providedOrderOrigin === 'Caja' && !isTestOrder) {
+    if (hasDatabase && providedOrderOrigin === 'Caja' && !isTestOrder) {
       const reqProdTotals = new Map<string, number>();
       const reqOptTotals = new Map<string, { qty: number; productId: string }>();
       for (const it of normalizedItems) {
@@ -1388,51 +1578,8 @@ export async function createFullOrder(
     typeof providedOrderId === 'string' && /^[A-Za-z0-9_-]{3,80}$/.test(providedOrderId.trim())
       ? providedOrderId.trim()
       : undefined;
-
-  const orderNumber =
-    typeof providedOrderNumber === 'string' && providedOrderNumber.trim()
-      ? providedOrderNumber.trim()
-      : await generateNextStoreOrderNumber(prisma, targetStoreId);
-
-  const payMethodLower = String(paymentMethod || '').toLowerCase();
-  const isMpMethod = isMercadoPagoPaymentMethod(paymentMethod);
-  const defaultPayCondition: ServerPaymentCondition = isMpMethod
-    ? 'pendiente'
-    : /yape|plin|transfer|tarjeta/.test(payMethodLower)
-      ? 'por_validar'
-      : /efectivo|contra/.test(payMethodLower)
-        ? 'contra_entrega'
-        : 'pendiente';
-
-  const resolvedPayCondition: ServerPaymentCondition =
-    isOwnerOrAdminCaller && VALID_PAYMENT_CONDITIONS.has(providedPaymentCondition)
-      ? providedPaymentCondition
-      : defaultPayCondition;
-
-  const resolvedStage: ServerWorkflowStage =
-    isOwnerOrAdminCaller && VALID_WORKFLOW_STAGES.has(providedWorkflowStage)
-      ? providedWorkflowStage
-      : isOwnerOrAdminCaller &&
-          providedStatus &&
-          ['Confirmado', 'Cobrado', 'Enviado', 'Entregado'].includes(String(providedStatus))
-        ? mapDbStatusToDefaultStage(String(providedStatus))
-        : 'en_validacion';
-
-  const resolvedStatus = isOwnerOrAdminCaller
-    ? providedStatus &&
-      ['Pendiente', 'Confirmado', 'Cobrado', 'Enviado', 'Entregado'].includes(String(providedStatus))
-      ? String(providedStatus)
-      : mapStageToDbStatus(resolvedStage, resolvedPayCondition)
-    : 'Pendiente';
-
-  const resolvedChannel =
-    isOwnerOrAdminCaller && typeof providedSalesChannel === 'string' && providedSalesChannel.trim()
-      ? providedSalesChannel.trim()
-      : 'Página web';
-  const resolvedOrigin =
-    isOwnerOrAdminCaller && typeof providedOrderOrigin === 'string' && providedOrderOrigin.trim()
-      ? providedOrderOrigin.trim()
-      : 'Catálogo web';
+  const resolvedOrderId = cleanOrderId || crypto.randomUUID();
+  const orderNumber = generatedOrderNumber;
 
   let normalizedPaidAmount = 0;
   let normalizedPendingPayment = calculatedAmount;
@@ -1465,86 +1612,69 @@ export async function createFullOrder(
     }
   }
 
+  // Resolución CRM cliente: las actualizaciones de actividad y bitácora de eventos
+  // se difieren para ejecutarse después de enviar la respuesta HTTP.
   let resolvedCustomerId: string | null = null;
-  const cleanCustName = customerName ? String(customerName).trim() : '';
-  const rawCustDigits = customerPhone ? String(customerPhone).replace(/\D/g, '') : '';
-  const cleanCustPhone =
-    rawCustDigits.length === 9 && rawCustDigits.startsWith('9')
-      ? `51${rawCustDigits}`
-      : rawCustDigits;
-  const cleanCustEmail = customerEmail ? String(customerEmail).trim() : '';
-  const isGenericCounterName = cleanCustName.toLowerCase() === 'cliente mostrador';
+  let deferredCustomerTouch: { id: string; patch: Record<string, any> } | null = null;
+  const deferredCustomerEvents: Array<{
+    storeId: string;
+    customerId: string;
+    eventType: string;
+    title: string;
+    occurredAt: Date;
+  }> = [];
 
-  if (process.env.DATABASE_URL && !isTestOrder) {
+  if (hasDatabase && !isTestOrder) {
     try {
-      if (providedCustomerId && typeof providedCustomerId === 'string') {
-        const matchedById = await findStoreCustomerByIdInRepo(
-          prisma,
-          targetStoreId,
-          providedCustomerId.trim()
-        );
-        if (matchedById) {
-          resolvedCustomerId = matchedById.id;
-          await updateStoreCustomerActivityInRepo(prisma, matchedById.id, {
-            lastActivityAt: new Date(),
-            ...(cleanCustName && !isGenericCounterName && !matchedById.name
-              ? { name: cleanCustName }
-              : {}),
-            ...(cleanCustEmail && !matchedById.email ? { email: cleanCustEmail } : {}),
-          });
-        }
-      }
-
-      if (
-        !resolvedCustomerId &&
-        (cleanCustPhone.length >= 5 || (cleanCustName && !isGenericCounterName))
-      ) {
-        const existingCust = await findStoreCustomerByPhoneOrNameInRepo(
+      let existingCust = matchedCustomerById || matchedCustomerByPhoneOrName || null;
+      if (!existingCust && cleanProvidedCustomerId && canLookupCustomerByPhoneOrName) {
+        existingCust = await findStoreCustomerByPhoneOrNameInRepo(
           prisma,
           targetStoreId,
           cleanCustPhone,
           cleanCustName
         );
+      }
 
-        if (existingCust) {
-          resolvedCustomerId = existingCust.id;
-          await updateStoreCustomerActivityInRepo(prisma, existingCust.id, {
-            lastActivityAt: new Date(),
-            ...(cleanCustName &&
-            !isGenericCounterName &&
-            (!existingCust.name || existingCust.name === existingCust.phone)
-              ? { name: cleanCustName }
-              : {}),
-            ...(cleanCustEmail && !existingCust.email ? { email: cleanCustEmail } : {}),
-          });
-        } else {
-          const nowCust = new Date();
-          const newCust = await createStoreCustomerInRepo(prisma, {
-            storeId: targetStoreId,
-            name: isGenericCounterName ? '' : cleanCustName,
-            phone: cleanCustPhone || null,
-            countryCode: '+51',
-            email: cleanCustEmail || null,
-            docType: customerDocType ? String(customerDocType).trim() : null,
-            docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-            ordersCount: 0,
-            totalSpent: 0,
-            lastOrderAt: null,
-            lastActivityAt: nowCust,
-          });
-          resolvedCustomerId = newCust.id;
-          await createStoreCustomerEventSafeInRepo(prisma, {
-            storeId: targetStoreId,
-            customerId: newCust.id,
-            eventType: 'contacto_creado',
-            title: 'Contacto creado',
-            occurredAt: nowCust,
-          });
-        }
+      if (existingCust) {
+        resolvedCustomerId = existingCust.id;
+        const patch: Record<string, any> = {
+          lastActivityAt: new Date(),
+          ...(cleanCustName &&
+          !isGenericCounterName &&
+          (!existingCust.name || existingCust.name === existingCust.phone)
+            ? { name: cleanCustName }
+            : {}),
+          ...(cleanCustEmail && !existingCust.email ? { email: cleanCustEmail } : {}),
+        };
+        deferredCustomerTouch = { id: existingCust.id, patch };
+      } else if (canLookupCustomerByPhoneOrName) {
+        const nowCust = new Date();
+        const newCust = await createStoreCustomerInRepo(prisma, {
+          storeId: targetStoreId,
+          name: isGenericCounterName ? '' : cleanCustName,
+          phone: cleanCustPhone || null,
+          countryCode: '+51',
+          email: cleanCustEmail || null,
+          docType: customerDocType ? String(customerDocType).trim() : null,
+          docNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+          ordersCount: 0,
+          totalSpent: 0,
+          lastOrderAt: null,
+          lastActivityAt: nowCust,
+        });
+        resolvedCustomerId = newCust.id;
+        deferredCustomerEvents.push({
+          storeId: targetStoreId,
+          customerId: newCust.id,
+          eventType: 'contacto_creado',
+          title: 'Contacto creado',
+          occurredAt: nowCust,
+        });
       }
 
       if (resolvedCustomerId) {
-        await createStoreCustomerEventSafeInRepo(prisma, {
+        deferredCustomerEvents.push({
           storeId: targetStoreId,
           customerId: resolvedCustomerId,
           eventType: 'compra',
@@ -1560,196 +1690,140 @@ export async function createFullOrder(
   let validPromotionId: string | null = evaluatedPromotionId;
   let resolvedPromotionName: string | null =
     evaluatedPromotionName || (promotionName ? String(promotionName).trim() : null);
-  if (!validPromotionId && promotionId && typeof promotionId === 'string' && promotionId.trim()) {
-    const matchedPromo = await findStorePromotionByIdInRepo(
-      prisma,
-      targetStoreId,
-      promotionId.trim()
-    );
-    if (matchedPromo) {
-      validPromotionId = matchedPromo.id;
-      if (!resolvedPromotionName) resolvedPromotionName = matchedPromo.name;
-    }
+  if (!validPromotionId && prefetchedPromoById) {
+    validPromotionId = prefetchedPromoById.id;
+    if (!resolvedPromotionName) resolvedPromotionName = prefetchedPromoById.name;
   }
 
-  let validConversationId: string | null = null;
-  if (
-    chatbotConversationId &&
-    typeof chatbotConversationId === 'string' &&
-    chatbotConversationId.trim()
-  ) {
-    const matchedConv = await findStoreConversationByIdInRepo(
-      prisma,
-      targetStoreId,
-      chatbotConversationId.trim()
-    );
-    if (matchedConv) {
-      validConversationId = matchedConv.id;
-    }
-  }
+  const validConversationId: string | null = matchedConversation ? matchedConversation.id : null;
 
-  const createdOrder = await createOrderRecordInRepo(prisma, {
-      ...(cleanOrderId ? { id: cleanOrderId } : {}),
-      storeId: targetStoreId,
-      orderNumber,
-      amount: calculatedAmount,
-      currency: currency || 'PEN',
-      status: resolvedStatus as any,
-      workflowStage: resolvedStage as any,
-      paymentCondition: resolvedPayCondition as any,
-      pendingPaymentAmount: normalizedPendingPayment,
-      paidAmount: normalizedPaidAmount,
-      salesChannel: resolvedChannel,
-      orderOrigin: resolvedOrigin,
-      isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
-      customerId: resolvedCustomerId,
-      customerName: cleanCustName || null,
-      customerPhone: customerPhone ? String(customerPhone).trim() : null,
-      customerEmail: cleanCustEmail || null,
-      customerDocType: customerDocType ? String(customerDocType).trim() : null,
-      customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
-      paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
-      deliveryMethod: deliveryMethod ? String(deliveryMethod).trim() : null,
-      shippingCarrier: shippingCarrier ? String(shippingCarrier).trim() : null,
-      shippingCost: resolvedShippingCost,
-      shippingAddress: shippingAddress ? String(shippingAddress).trim() : null,
-      shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : null,
-      shippingCity: shippingCity ? String(shippingCity).trim() : null,
-      shippingRegion: shippingRegion ? String(shippingRegion).trim() : null,
-      deliveryInstructions: deliveryInstructions ? String(deliveryInstructions).trim() : null,
-      billingType: billingType ? String(billingType).trim() : null,
-      billingCountry: billingCountry ? String(billingCountry).trim() : 'Perú',
-      billingName: billingName ? String(billingName).trim() : null,
-      billingDocType: billingDocType ? String(billingDocType).trim() : null,
-      billingDocNumber: billingDocNumber ? String(billingDocNumber).trim() : null,
-      promotionId: validPromotionId,
-      promotionName: resolvedPromotionName,
-      chatbotConversationId: validConversationId,
-      discountAmount: resolvedDiscountAmount,
-      notes: notes ? String(notes).trim() : null,
-      additionalFieldValues: additionalFieldValues || null,
-      items: {
-        create: normalizedItems,
+  const orderCreateInput = {
+    id: resolvedOrderId,
+    storeId: targetStoreId,
+    orderNumber,
+    amount: calculatedAmount,
+    currency: currency || 'PEN',
+    status: resolvedStatus as any,
+    workflowStage: resolvedStage as any,
+    paymentCondition: resolvedPayCondition as any,
+    pendingPaymentAmount: normalizedPendingPayment,
+    paidAmount: normalizedPaidAmount,
+    salesChannel: resolvedChannel,
+    orderOrigin: resolvedOrigin,
+    isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
+    customerId: resolvedCustomerId,
+    customerName: cleanCustName || null,
+    customerPhone: customerPhone ? String(customerPhone).trim() : null,
+    customerEmail: cleanCustEmail || null,
+    customerDocType: customerDocType ? String(customerDocType).trim() : null,
+    customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+    paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
+    deliveryMethod: deliveryMethod ? String(deliveryMethod).trim() : null,
+    shippingCarrier: shippingCarrier ? String(shippingCarrier).trim() : null,
+    shippingCost: resolvedShippingCost,
+    shippingAddress: shippingAddress ? String(shippingAddress).trim() : null,
+    shippingDistrict: shippingDistrict ? String(shippingDistrict).trim() : null,
+    shippingCity: shippingCity ? String(shippingCity).trim() : null,
+    shippingRegion: shippingRegion ? String(shippingRegion).trim() : null,
+    deliveryInstructions: deliveryInstructions ? String(deliveryInstructions).trim() : null,
+    billingType: billingType ? String(billingType).trim() : null,
+    billingCountry: billingCountry ? String(billingCountry).trim() : 'Perú',
+    billingName: billingName ? String(billingName).trim() : null,
+    billingDocType: billingDocType ? String(billingDocType).trim() : null,
+    billingDocNumber: billingDocNumber ? String(billingDocNumber).trim() : null,
+    promotionId: validPromotionId,
+    promotionName: resolvedPromotionName,
+    chatbotConversationId: validConversationId,
+    discountAmount: resolvedDiscountAmount,
+    notes: notes ? String(notes).trim() : null,
+    additionalFieldValues: additionalFieldValues || null,
+    items: {
+      create: normalizedItems,
+    },
+    history: {
+      create: {
+        action: 'created',
+        fromStage: null,
+        toStage: resolvedStage,
+        title: 'Pedido registrado',
+        details: `Pedido #${orderNumber} registrado vía ${resolvedChannel} (${resolvedOrigin}).`,
+        actor: resolvedOrigin,
       },
-      history: {
-        create: {
-          action: 'created',
-          fromStage: null,
-          toStage: resolvedStage,
-          title: 'Pedido registrado',
-          details: `Pedido #${orderNumber} registrado vía ${resolvedChannel} (${resolvedOrigin}).`,
-          actor: resolvedOrigin,
-        },
-      },
+    },
+  };
+
+  const orderCreatePromise = createOrderRecordInRepo(prisma, orderCreateInput, {
+    lightIncludes: true,
   });
 
-  if (validConversationId && resolvedOrigin !== 'Atención de IA') {
-    try {
-      const cfg = await getOrCreateChatbotConfig(prisma, targetStoreId);
-      const shouldPauseOnSale = cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
-      await updateConversationFields(prisma, validConversationId, {
-        isSale: true,
-        ...(shouldPauseOnSale
-          ? {
-              mode: 'PERSONAL',
-              pauseReason: 'sale',
-              autoResumeAt: null,
-            }
-          : {}),
-      });
-      if (shouldPauseOnSale) {
-        cancelAllChatbotDebounceForStore(targetStoreId);
+  const shouldGenerateMpNow =
+    shouldPrefetchMp &&
+    calculatedAmount > 0 &&
+    Boolean(prefetchedMpPayCfg?.onlinePaymentEnabled) &&
+    prefetchedMpCred?.status === 'active';
+
+  const syntheticOrderForMp = shouldGenerateMpNow
+    ? {
+        id: resolvedOrderId,
+        storeId: targetStoreId,
+        orderNumber,
+        amount: calculatedAmount,
+        currency: currency || 'PEN',
+        status: resolvedStatus,
+        workflowStage: resolvedStage,
+        paymentCondition: resolvedPayCondition,
+        pendingPaymentAmount: normalizedPendingPayment,
+        shippingCost: resolvedShippingCost,
+        isTestOrder: isOwnerOrAdminCaller ? Boolean(isTestOrder) : false,
+        customerName: cleanCustName || null,
+        customerPhone: customerPhone ? String(customerPhone).trim() : null,
+        customerEmail: cleanCustEmail || null,
+        customerDocType: customerDocType ? String(customerDocType).trim() : null,
+        customerDocNumber: customerDocNumber ? String(customerDocNumber).trim() : null,
+        paymentMethod: paymentMethod ? String(paymentMethod).trim() : null,
+        items: normalizedItems,
+        store: targetStore,
       }
-      publishStoreEvent({
-        type: 'conversation:updated',
-        storeId: targetStoreId,
-        conversationId: validConversationId,
-        patch: {
-          isSale: true,
-          ...(shouldPauseOnSale
-            ? {
-                mode: 'PERSONAL',
-                pauseReason: 'sale',
-                autoResumeAt: null,
-              }
-            : {}),
-        },
-      });
-    } catch {
-      // non-fatal conversation sale sync
-    }
+    : null;
+
+  const mpPromise = shouldGenerateMpNow
+    ? tryAutoGenerateMercadoPagoPaymentLink({
+        prisma,
+        order: syntheticOrderForMp,
+        fallbackStore: targetStore,
+        req,
+        prefetchedPayCfg: prefetchedMpPayCfg,
+        prefetchedCredential: prefetchedMpCred,
+        skipExistingPaymentsCheck: true,
+        waitForOrderPersisted: orderCreatePromise,
+      })
+    : Promise.resolve(null);
+
+  const [orderSettlement, mpSettlement] = await Promise.allSettled([
+    orderCreatePromise,
+    mpPromise,
+  ]);
+
+  if (orderSettlement.status === 'rejected') {
+    throw orderSettlement.reason;
   }
 
-  if (resolvedCustomerId) {
-    void domainEventBus.emit(
-      'contact.updated',
-      {
-        storeId: targetStoreId,
-        customerId: resolvedCustomerId,
-        changedFields: ['lastActivityAt', 'lastOrder'],
-        source: resolvedOrigin === 'Caja' ? 'caja' : 'orders',
-        actor: resolvedOrigin,
-        updatedAt: new Date().toISOString(),
-      },
-      'orders'
-    );
+  const createdOrder: any = orderSettlement.value;
+  if (!createdOrder.store) {
+    createdOrder.store = {
+      id: targetStore.id,
+      username: targetStore.username || '',
+      businessName: targetStore.businessName || '',
+      currency: targetStore.currency || 'PEN',
+    };
   }
-
-  void domainEventBus.emit(
-    'order.created',
-    {
-      storeId: targetStoreId,
-      orderId: createdOrder.id,
-      orderNumber: createdOrder.orderNumber ?? null,
-      amount: Number(createdOrder.amount || 0),
-      currency: createdOrder.currency || 'PEN',
-      salesChannel: resolvedChannel,
-      orderOrigin: resolvedOrigin,
-      customerId: resolvedCustomerId,
-      customerName: createdOrder.customerName ?? null,
-      chatbotConversationId: validConversationId,
-      promotionId: validPromotionId,
-      itemsCount: normalizedItems.reduce((sum, it) => sum + it.quantity, 0),
-      paymentCondition: String(createdOrder.paymentCondition || 'pendiente'),
-      isTestOrder: Boolean(createdOrder.isTestOrder),
-      createdAt:
-        createdOrder.createdAt instanceof Date
-          ? createdOrder.createdAt.toISOString()
-          : String(createdOrder.createdAt),
-    },
-    'orders'
-  );
-
-  if (String(createdOrder.paymentCondition || '') === 'por_validar') {
-    void prisma.storePaymentConfig
-      .findUnique({
-        where: { storeId: targetStoreId },
-        select: { notifyNewReceipts: true },
-      })
-      .then((payCfg) => {
-        if (!payCfg?.notifyNewReceipts) return;
-        publishStoreEvent({
-          type: 'receipt:received',
-          storeId: targetStoreId,
-          conversationId: validConversationId,
-          orderId: createdOrder.id,
-          orderNumber: createdOrder.orderNumber ?? null,
-          customerName: createdOrder.customerName ?? null,
-          customerPhone: createdOrder.customerPhone ?? null,
-          receivedAt: new Date().toISOString(),
-        });
-      })
-      .catch(() => {});
+  if (!Array.isArray(createdOrder.onlinePayments)) {
+    createdOrder.onlinePayments = [];
   }
 
   let orderForResponse: any = createdOrder;
-  try {
-    const autoPayment = await tryAutoGenerateMercadoPagoPaymentLink({
-      prisma,
-      order: createdOrder,
-      fallbackStore: targetStore,
-      req,
-    });
+  if (mpSettlement.status === 'fulfilled') {
+    const autoPayment = mpSettlement.value;
     if (autoPayment) {
       const existingList = Array.isArray(createdOrder.onlinePayments)
         ? createdOrder.onlinePayments
@@ -1762,7 +1836,8 @@ export async function createFullOrder(
         };
       }
     }
-  } catch (mpErr: any) {
+  } else {
+    const mpErr: any = mpSettlement.reason;
     console.warn('[Orders] No se pudo generar automáticamente el link de Mercado Pago:', {
       orderId: createdOrder.id,
       storeId: targetStoreId,
@@ -1770,7 +1845,131 @@ export async function createFullOrder(
     });
   }
 
-  return { ok: true, order: serializeFullOrder(orderForResponse) };
+  // Tareas no bloqueantes post-respuesta (CRM activity/events, sync chatbot, Web Push, logs/eventos)
+  const runBackgroundTasks = () => {
+    if (deferredCustomerTouch) {
+      void updateStoreCustomerActivityInRepo(
+        prisma,
+        deferredCustomerTouch.id,
+        deferredCustomerTouch.patch
+      ).catch(() => {});
+    }
+
+    for (const ev of deferredCustomerEvents) {
+      void createStoreCustomerEventSafeInRepo(prisma, ev);
+    }
+
+    if (validConversationId && resolvedOrigin !== 'Atención de IA') {
+      void (async () => {
+        try {
+          const cfg = await getOrCreateChatbotConfig(prisma, targetStoreId);
+          const shouldPauseOnSale = cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
+          await updateConversationFields(prisma, validConversationId, {
+            isSale: true,
+            ...(shouldPauseOnSale
+              ? {
+                  mode: 'PERSONAL',
+                  pauseReason: 'sale',
+                  autoResumeAt: null,
+                }
+              : {}),
+          });
+          if (shouldPauseOnSale) {
+            cancelAllChatbotDebounceForStore(targetStoreId);
+          }
+          publishStoreEvent({
+            type: 'conversation:updated',
+            storeId: targetStoreId,
+            conversationId: validConversationId,
+            patch: {
+              isSale: true,
+              ...(shouldPauseOnSale
+                ? {
+                    mode: 'PERSONAL',
+                    pauseReason: 'sale',
+                    autoResumeAt: null,
+                  }
+                : {}),
+            },
+          });
+        } catch {
+          // non-fatal conversation sale sync
+        }
+      })();
+    }
+
+    if (resolvedCustomerId) {
+      void domainEventBus.emit(
+        'contact.updated',
+        {
+          storeId: targetStoreId,
+          customerId: resolvedCustomerId,
+          changedFields: ['lastActivityAt', 'lastOrder'],
+          source: resolvedOrigin === 'Caja' ? 'caja' : 'orders',
+          actor: resolvedOrigin,
+          updatedAt: new Date().toISOString(),
+        },
+        'orders'
+      );
+    }
+
+    void domainEventBus.emit(
+      'order.created',
+      {
+        storeId: targetStoreId,
+        orderId: createdOrder.id,
+        orderNumber: createdOrder.orderNumber ?? null,
+        amount: Number(createdOrder.amount || 0),
+        currency: createdOrder.currency || 'PEN',
+        salesChannel: resolvedChannel,
+        orderOrigin: resolvedOrigin,
+        customerId: resolvedCustomerId,
+        customerName: createdOrder.customerName ?? null,
+        chatbotConversationId: validConversationId,
+        promotionId: validPromotionId,
+        itemsCount: normalizedItems.reduce((sum, it) => sum + it.quantity, 0),
+        paymentCondition: String(createdOrder.paymentCondition || 'pendiente'),
+        isTestOrder: Boolean(createdOrder.isTestOrder),
+        createdAt:
+          createdOrder.createdAt instanceof Date
+            ? createdOrder.createdAt.toISOString()
+            : String(createdOrder.createdAt),
+      },
+      'orders'
+    );
+
+    if (String(createdOrder.paymentCondition || '') === 'por_validar') {
+      void prisma.storePaymentConfig
+        .findUnique({
+          where: { storeId: targetStoreId },
+          select: { notifyNewReceipts: true },
+        })
+        .then((payCfg) => {
+          if (!payCfg?.notifyNewReceipts) return;
+          publishStoreEvent({
+            type: 'receipt:received',
+            storeId: targetStoreId,
+            conversationId: validConversationId,
+            orderId: createdOrder.id,
+            orderNumber: createdOrder.orderNumber ?? null,
+            customerName: createdOrder.customerName ?? null,
+            customerPhone: createdOrder.customerPhone ?? null,
+            receivedAt: new Date().toISOString(),
+          });
+        })
+        .catch(() => {});
+    }
+  };
+
+  if (!deferBackgroundTasks) {
+    setImmediate(runBackgroundTasks);
+  }
+
+  return {
+    ok: true,
+    order: serializeFullOrder(orderForResponse),
+    ...(deferBackgroundTasks ? { runBackgroundTasks } : {}),
+  };
 }
 
 /**

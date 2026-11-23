@@ -347,10 +347,25 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       const bodyData = parsedBody.success ? parsedBody.data : req.body || {};
       const { storeSlug, storeId: providedStoreId, items } = bodyData;
 
-      const targetStore = await resolveTargetStoreForOrderInRepo(prisma, {
-        storeId: providedStoreId,
-        storeSlug,
-      });
+      const hasAuthHints = Boolean(
+        req.headers.authorization ||
+          Object.keys(req.cookies || {}).some((k) => k.startsWith('sb-'))
+      );
+
+      const [targetStore, auth] = await Promise.all([
+        resolveTargetStoreForOrderInRepo(prisma, {
+          storeId: providedStoreId,
+          storeSlug,
+        }),
+        hasAuthHints
+          ? getVerifiedAuth(req, res).catch(() => ({
+              authenticated: false,
+              user: null,
+              dbUser: null,
+              isAdmin: false,
+            }))
+          : Promise.resolve(null),
+      ]);
 
       if (!targetStore) {
         return res.status(400).json({
@@ -358,22 +373,10 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
           error: 'No se pudo identificar la tienda (falta storeSlug o storeId válido)',
         });
       }
-      let isOwnerOrAdminCaller = false;
-      let isAdminCaller = false;
-      const hasAuthHints = Boolean(
-        req.headers.authorization ||
-          Object.keys(req.cookies || {}).some((k) => k.startsWith('sb-'))
+      const isAdminCaller = Boolean(auth && auth.authenticated && auth.isAdmin);
+      const isOwnerOrAdminCaller = Boolean(
+        auth && auth.authenticated && isStoreOwnerOrAdmin(auth, targetStore.userId)
       );
-      if (hasAuthHints) {
-        const auth = await getVerifiedAuth(req, res).catch(() => ({
-          authenticated: false,
-          user: null,
-          dbUser: null,
-          isAdmin: false,
-        }));
-        isAdminCaller = Boolean(auth.authenticated && auth.isAdmin);
-        isOwnerOrAdminCaller = auth.authenticated && isStoreOwnerOrAdmin(auth, targetStore.userId);
-      }
 
       if (!isAdminCaller && isStoreAdminSuspended(targetStore)) {
         return res.status(403).json({
@@ -400,15 +403,21 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         isOwnerOrAdminCaller,
         body: req.body || {},
         req,
+        deferBackgroundTasks: true,
       });
       if (!result.ok) {
         return res.status(result.httpStatus).json({ success: false, error: result.error });
       }
 
-      return res.status(201).json({
+      res.status(201).json({
         success: true,
         order: result.order,
       });
+
+      if (result.runBackgroundTasks) {
+        setImmediate(result.runBackgroundTasks);
+      }
+      return;
     } catch (err: any) {
       console.error('Error creating order via API:', err);
       return res

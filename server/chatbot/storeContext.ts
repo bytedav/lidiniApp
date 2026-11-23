@@ -1,3 +1,4 @@
+import { derivePickupDaysMode } from '../modules/shipping_payments/shippingPaymentsService';
 import type { AgentPublishedSnapshot, SellerMessagesConfig } from './agentConfigTypes';
 
 export interface ChatbotStoreProductOption {
@@ -842,12 +843,18 @@ export function buildStoreContextFromFullStore(
         .filter((dt: any) => dt && dt.isReady !== false)
         .map((dt: any) => {
           const tpl = String(dt.template || 'personalizado');
-          const label =
-            tpl === 'personalizado' && dt.customName
-              ? String(dt.customName).trim()
-              : dt.customName
-                ? String(dt.customName).trim()
-                : templateLabelMap[tpl] || tpl;
+          const isPickup = tpl === 'recojo_tienda';
+          const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
+          const cleanCustomName = dt.customName ? String(dt.customName).trim() : '';
+          const label = cleanCustomName || templateLabelMap[tpl] || tpl;
+          const paymentAhead = Boolean(dt.paymentAhead);
+          const paymentOnDelivery = paymentAhead ? false : Boolean(dt.paymentOnDelivery);
+          const allowPartialPayments = paymentAhead ? Boolean(dt.allowPartialPayments) : false;
+          const deliveryDaysMode = isPickup
+            ? derivePickupDaysMode(pickupHours)
+            : dt.deliveryDaysMode
+              ? String(dt.deliveryDaysMode)
+              : undefined;
           return {
             id: String(dt.id || ''),
             template: tpl,
@@ -858,8 +865,8 @@ export function buildStoreContextFromFullStore(
             maxCost: dt.maxCost != null && String(dt.maxCost) !== '' ? Number(dt.maxCost) : null,
             freeShippingFrom: dt.freeShippingFrom != null && String(dt.freeShippingFrom) !== '' ? Number(dt.freeShippingFrom) : null,
             carrierReference: String(dt.carrierReference || '').trim(),
-            deliveryDaysMode: dt.deliveryDaysMode ? String(dt.deliveryDaysMode) : undefined,
-            otherSchedulesNote: String(dt.otherSchedulesNote || '').trim(),
+            deliveryDaysMode: deliveryDaysMode || undefined,
+            otherSchedulesNote: isPickup ? '' : String(dt.otherSchedulesNote || '').trim(),
             pickupPointName: String(dt.pickupPointName || '').trim(),
             pickupAddress: String(dt.pickupAddress || '').trim(),
             pickupMapsUrl: String(dt.pickupMapsUrl || '').trim(),
@@ -868,20 +875,25 @@ export function buildStoreContextFromFullStore(
             pickupReadyUnit: dt.pickupReadyUnit ? String(dt.pickupReadyUnit) : null,
             pickupCutoffTime: dt.pickupCutoffTime ? String(dt.pickupCutoffTime) : null,
             pickupPromiseAuto: Boolean(dt.pickupPromiseAuto),
-            pickupHours: Array.isArray(dt.pickupHours) ? dt.pickupHours : [],
-            paymentAhead: Boolean(dt.paymentAhead),
-            paymentOnDelivery: Boolean(dt.paymentOnDelivery),
-            allowPartialPayments: Boolean(dt.allowPartialPayments),
+            pickupHours,
+            paymentAhead,
+            paymentOnDelivery,
+            allowPartialPayments,
             partialPaymentUnit: dt.partialPaymentUnit ? String(dt.partialPaymentUnit) : undefined,
-            partialPaymentMin: dt.partialPaymentMin != null ? Number(dt.partialPaymentMin) : null,
+            partialPaymentMin:
+              allowPartialPayments && dt.partialPaymentMin != null
+                ? Number(dt.partialPaymentMin)
+                : null,
             additionalRules: String(dt.additionalRules || '').trim(),
             requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields.map(String) : [],
             customGuideField: dt.customGuideField ? String(dt.customGuideField).trim() : null,
-            deliverySchedules: (Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : []).map((sp: any) => ({
-              from: String(sp.from || ''),
-              to: String(sp.to || ''),
-              promise: String(sp.promise || '').trim(),
-            })),
+            deliverySchedules: isPickup
+              ? []
+              : (Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : []).map((sp: any) => ({
+                  from: String(sp.from || ''),
+                  to: String(sp.to || ''),
+                  promise: String(sp.promise || '').trim(),
+                })),
           };
         }),
     }))

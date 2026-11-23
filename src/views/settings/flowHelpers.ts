@@ -234,9 +234,11 @@ export function extractStoreDeliveries(settings: StoreSettings): ZoneDeliveryDes
       const paymentCollectionMode =
         dt.paymentOnDelivery && !dt.paymentAhead
           ? 'collect_on_delivery'
-          : dt.allowPartialPayments
-          ? 'partial_advance'
-          : 'prepaid';
+          : dt.paymentAhead && dt.allowPartialPayments
+            ? 'partial_advance'
+            : dt.paymentAhead
+              ? 'prepaid'
+              : 'checkout_default';
       const parsedPrice =
         dt.costMode === 'gratis'
           ? 0
@@ -246,8 +248,11 @@ export function extractStoreDeliveries(settings: StoreSettings): ZoneDeliveryDes
           ? Number.parseFloat(String(dt.partialPaymentMin)) || 50
           : 50;
       const deliveryTime =
-        dt.deliverySchedules?.[0]?.promise?.trim() ||
-        (dt.pickupReadyValue ? `${dt.pickupReadyValue} ${dt.pickupReadyUnit || 'horas'}` : '24 - 48 horas');
+        dt.template === 'recojo_tienda'
+          ? dt.pickupPromiseText?.trim() ||
+            (dt.pickupReadyValue ? `${dt.pickupReadyValue} ${dt.pickupReadyUnit || 'horas'}` : 'Según horario de tienda')
+          : dt.deliverySchedules?.[0]?.promise?.trim() ||
+            (dt.pickupReadyValue ? `${dt.pickupReadyValue} ${dt.pickupReadyUnit || 'horas'}` : '24 - 48 horas');
       out.push({
         id: `${zone.id}::${dt.id}`,
         zoneId: zone.id,

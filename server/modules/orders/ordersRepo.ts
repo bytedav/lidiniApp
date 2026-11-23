@@ -290,21 +290,37 @@ export async function findStoreCustomerByPhoneOrNameInRepo(
   phone: string,
   name: string
 ) {
-  if (typeof (prisma as any)?.storeCustomer?.findFirst !== 'function') return null;
+  const custDelegate = (prisma as any)?.storeCustomer;
+  if (!custDelegate || (typeof custDelegate.findMany !== 'function' && typeof custDelegate.findFirst !== 'function')) {
+    return null;
+  }
   if (phone) {
-    const exact = await prisma.storeCustomer.findFirst({
+    if (phone.length >= 8 && typeof custDelegate.findMany === 'function') {
+      const tail = phone.slice(-9);
+      const rows = await custDelegate.findMany({
+        where: {
+          storeId,
+          OR: [{ phone }, { phone: { endsWith: tail } }],
+        },
+        take: 5,
+      });
+      if (!Array.isArray(rows) || rows.length === 0) return null;
+      return rows.find((r: any) => r.phone === phone) || rows[0];
+    }
+    const exact = await custDelegate.findFirst({
       where: { storeId, phone },
     });
     if (exact) return exact;
     if (phone.length >= 8) {
       const tail = phone.slice(-9);
-      return prisma.storeCustomer.findFirst({
+      return custDelegate.findFirst({
         where: { storeId, phone: { endsWith: tail } },
       });
     }
     return null;
   }
-  return prisma.storeCustomer.findFirst({
+  if (typeof custDelegate.findFirst !== 'function') return null;
+  return custDelegate.findFirst({
     where: {
       storeId,
       OR: [{ phone: null }, { phone: '' }],
@@ -368,7 +384,20 @@ export async function findStoreConversationByIdInRepo(
   });
 }
 
-export async function createOrderRecordInRepo(prisma: PrismaClient, data: any) {
+export async function createOrderRecordInRepo(
+  prisma: PrismaClient,
+  data: any,
+  options?: { lightIncludes?: boolean }
+) {
+  if (options?.lightIncludes) {
+    return prisma.order.create({
+      data,
+      include: {
+        items: true,
+        history: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+  }
   return prisma.order.create({
     data,
     include: {

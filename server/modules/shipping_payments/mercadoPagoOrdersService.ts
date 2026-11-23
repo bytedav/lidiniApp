@@ -2,7 +2,12 @@ import crypto from 'node:crypto';
 import type { Request } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { buildOrderTrackingUrl } from '../chatbot/chatbotRuntime';
-import { getStoreAccessToken, MercadoPagoAuthError } from './mercadoPagoService';
+import {
+  getStoreAccessToken,
+  MercadoPagoAuthError,
+  resolveStoreAccessTokenFromRow,
+  type PrefetchedMpCredentialRow,
+} from './mercadoPagoService';
 
 const MP_ORDERS_API_URL = 'https://api.mercadopago.com/v1/orders';
 const MP_ORDERS_TIMEOUT_MS = 15_000;
@@ -325,8 +330,19 @@ async function createPaymentLinkLocked(params: {
   };
   req?: Request;
   invalidateStoreLookupCache?: (keyOrId?: string) => void;
+  skipExistingPaymentsCheck?: boolean;
+  prefetchedCredential?: PrefetchedMpCredentialRow | null;
+  waitForOrderPersisted?: Promise<unknown>;
 }): Promise<MpOrderPaymentLinkResult> {
-  const { prisma, order, req, invalidateStoreLookupCache } = params;
+  const {
+    prisma,
+    order,
+    req,
+    invalidateStoreLookupCache,
+    skipExistingPaymentsCheck,
+    prefetchedCredential,
+    waitForOrderPersisted,
+  } = params;
 
   if (order.status === 'Cancelado' || order.workflowStage === 'cancelado' || order.workflowStage === 'rechazado') {
     throw new MercadoPagoOrderError(
@@ -368,15 +384,17 @@ async function createPaymentLinkLocked(params: {
     );
   }
 
-  const existingPayments = await prisma.orderOnlinePayment.findMany({
-    where: {
-      storeId: order.storeId,
-      orderId: order.id,
-      provider: 'mercadopago',
-    },
-    orderBy: { createdAt: 'desc' },
-    take: 5,
-  });
+  const existingPayments = skipExistingPaymentsCheck
+    ? []
+    : await prisma.orderOnlinePayment.findMany({
+        where: {
+          storeId: order.storeId,
+          orderId: order.id,
+          provider: 'mercadopago',
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+      });
 
   if (existingPayments.some((p) => p.status === 'approved')) {
     throw new MercadoPagoOrderError(
@@ -408,8 +426,15 @@ async function createPaymentLinkLocked(params: {
     };
   }
 
-  // Obtener y/o refrescar token OAuth de la tienda (nunca sale del servidor)
-  const tokenResult = await getStoreAccessToken(prisma, order.storeId, invalidateStoreLookupCache);
+  // Obtener y/o refrescar token OAuth de la tienda (reutilizando credencial pre-cargada si aplica)
+  const tokenResult = prefetchedCredential
+    ? await resolveStoreAccessTokenFromRow(
+        prisma,
+        order.storeId,
+        prefetchedCredential,
+        invalidateStoreLookupCache
+      )
+    : await getStoreAccessToken(prisma, order.storeId, invalidateStoreLookupCache);
   if (String(tokenResult.siteId || 'MPE').toUpperCase() !== 'MPE') {
     throw new MercadoPagoOrderError(
       'MP_UNSUPPORTED_COUNTRY',
@@ -418,7 +443,10 @@ async function createPaymentLinkLocked(params: {
     );
   }
 
-  let paymentRow: { id: string; idempotencyKey: string };
+  let paymentRow: { id: string; idempotencyKey: string } | null = null;
+  let idempotencyKey: string;
+  const deferInsertUntilAfterFetch = Boolean(skipExistingPaymentsCheck && !latest);
+
   if (
     latest &&
     latest.status === 'pending' &&
@@ -427,6 +455,9 @@ async function createPaymentLinkLocked(params: {
   ) {
     // Reintento tras fallo/timeout previo antes de persistir mpOrderId: reutilizar mismo UUID
     paymentRow = { id: latest.id, idempotencyKey: latest.idempotencyKey };
+    idempotencyKey = latest.idempotencyKey;
+  } else if (deferInsertUntilAfterFetch) {
+    idempotencyKey = crypto.randomUUID();
   } else {
     if (latest && latest.status === 'pending') {
       await prisma.orderOnlinePayment.update({
@@ -438,7 +469,7 @@ async function createPaymentLinkLocked(params: {
       });
     }
 
-    const idempotencyKey = crypto.randomUUID();
+    idempotencyKey = crypto.randomUUID();
     const createdRow = await prisma.orderOnlinePayment.create({
       data: {
         storeId: order.storeId,
@@ -524,7 +555,7 @@ async function createPaymentLinkLocked(params: {
         Authorization: `Bearer ${tokenResult.accessToken}`,
         'Content-Type': 'application/json',
         Accept: 'application/json',
-        'X-Idempotency-Key': paymentRow.idempotencyKey,
+        'X-Idempotency-Key': idempotencyKey,
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(MP_ORDERS_TIMEOUT_MS),
@@ -537,6 +568,24 @@ async function createPaymentLinkLocked(params: {
       orderId: order.id,
       timeout: isTimeout,
     });
+    if (deferInsertUntilAfterFetch) {
+      Promise.resolve(waitForOrderPersisted)
+        .then(() =>
+          prisma.orderOnlinePayment.create({
+            data: {
+              storeId: order.storeId,
+              orderId: order.id,
+              provider: 'mercadopago',
+              status: 'pending',
+              amount: formatCents(targetCents),
+              feeAmount: null,
+              idempotencyKey,
+              statusDetail: isTimeout ? 'mp_timeout_retryable' : 'mp_network_retryable',
+            },
+          })
+        )
+        .catch(() => {});
+    }
     throw new MercadoPagoOrderError(
       isTimeout ? 'MP_TIMEOUT' : 'MP_NETWORK_ERROR',
       isTimeout
@@ -558,7 +607,7 @@ async function createPaymentLinkLocked(params: {
       code: mpJson?.errors?.[0]?.code || mpJson?.error || 'unknown',
     });
 
-    if (mpResp.status >= 400 && mpResp.status < 500) {
+    if (mpResp.status >= 400 && mpResp.status < 500 && paymentRow) {
       await prisma.orderOnlinePayment
         .update({
           where: { id: paymentRow.id },
@@ -606,17 +655,43 @@ async function createPaymentLinkLocked(params: {
     );
   }
 
-  await prisma.orderOnlinePayment.update({
-    where: { id: paymentRow.id },
-    data: {
-      mpOrderId,
-      checkoutUrl,
-      statusDetail: String(mpJson?.status_detail || mpJson?.status || 'created'),
-    },
-  });
+  const statusDetail = String(mpJson?.status_detail || mpJson?.status || 'created');
+  let persistedPaymentId: string;
+
+  if (deferInsertUntilAfterFetch) {
+    if (waitForOrderPersisted) {
+      await waitForOrderPersisted;
+    }
+    const createdPayment = await prisma.orderOnlinePayment.create({
+      data: {
+        storeId: order.storeId,
+        orderId: order.id,
+        provider: 'mercadopago',
+        mpOrderId,
+        checkoutUrl,
+        status: 'pending',
+        amount: formatCents(targetCents),
+        feeAmount: null,
+        idempotencyKey,
+        statusDetail,
+      },
+      select: { id: true },
+    });
+    persistedPaymentId = createdPayment.id;
+  } else {
+    await prisma.orderOnlinePayment.update({
+      where: { id: paymentRow!.id },
+      data: {
+        mpOrderId,
+        checkoutUrl,
+        statusDetail,
+      },
+    });
+    persistedPaymentId = paymentRow!.id;
+  }
 
   return {
-    paymentId: paymentRow.id,
+    paymentId: persistedPaymentId,
     orderId: order.id,
     storeId: order.storeId,
     mpOrderId,
@@ -624,7 +699,7 @@ async function createPaymentLinkLocked(params: {
     status: 'pending',
     amount: targetCents / 100,
     currency: 'PEN',
-    idempotencyKey: paymentRow.idempotencyKey,
+    idempotencyKey,
     reused: false,
   };
 }
@@ -634,6 +709,9 @@ export async function createMercadoPagoOrderPaymentLink(params: {
   order: Parameters<typeof createPaymentLinkLocked>[0]['order'];
   req?: Request;
   invalidateStoreLookupCache?: (keyOrId?: string) => void;
+  skipExistingPaymentsCheck?: boolean;
+  prefetchedCredential?: PrefetchedMpCredentialRow | null;
+  waitForOrderPersisted?: Promise<unknown>;
 }): Promise<MpOrderPaymentLinkResult> {
   const existing = inFlightOrderLinkByOrderId.get(params.order.id);
   if (existing) {

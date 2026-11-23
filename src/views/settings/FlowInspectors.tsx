@@ -1798,7 +1798,9 @@ export const NodeInspectorDrawer: React.FC<NodeInspectorDrawerProps> = ({
                             ? 'Contra entrega'
                             : d.paymentCollectionMode === 'partial_advance'
                               ? `Pago parcial · adelanto · ${d.advancePercentage}%`
-                              : 'Pago completo por adelantado';
+                              : d.paymentCollectionMode === 'prepaid'
+                                ? 'Pago completo por adelantado'
+                                : 'Según formas de pago';
                         return (
                           <div key={d.id} className="flex items-center justify-between gap-2">
                             <span className="text-slate-700 truncate">

@@ -464,7 +464,8 @@ export type ShippingDeliveryDaysMode =
   | 'Todos los días'
   | 'Lunes a Viernes'
   | 'Lunes a Sábado'
-  | 'Personalizado';
+  | 'Personalizado'
+  | (string & {});
 
 export interface ShippingSchedulePromise {
   id: string;

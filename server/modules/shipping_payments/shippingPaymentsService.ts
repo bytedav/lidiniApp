@@ -23,6 +23,89 @@ export const ALL_DB_DAYS = [
   'Domingo',
 ] as const;
 
+const PICKUP_DAY_ORDER = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'] as const;
+
+const DEFAULT_COURIER_CUSTOM_NAMES: Record<string, string> = {
+  olva: 'Olva Courier',
+  shalom: 'Shalom',
+};
+
+function normalizePickupDayKey(rawDay: string): string {
+  const low = rawDay.trim().toLowerCase();
+  if (low.startsWith('lun')) return 'Lun';
+  if (low.startsWith('mar')) return 'Mar';
+  if (low.startsWith('mi')) return 'Mié';
+  if (low.startsWith('jue')) return 'Jue';
+  if (low.startsWith('vie')) return 'Vie';
+  if (low.startsWith('s')) return 'Sáb';
+  if (low.startsWith('dom')) return 'Dom';
+  return rawDay.trim();
+}
+
+export function derivePickupDaysMode(
+  pickupHours?: Array<{ day?: string; isOpen?: boolean }> | null
+): string {
+  if (!Array.isArray(pickupHours) || pickupHours.length === 0) return '';
+  const openSet = new Set(
+    pickupHours
+      .filter((ph) => ph && ph.isOpen !== false && ph.day)
+      .map((ph) => normalizePickupDayKey(String(ph.day)))
+  );
+  const openDays = PICKUP_DAY_ORDER.filter((d) => openSet.has(d));
+  if (openDays.length === 0) return '';
+  if (openDays.length === 7) return 'Todos los días';
+  if (openDays.join(',') === 'Lun,Mar,Mié,Jue,Vie') return 'Lunes a Viernes';
+  if (openDays.join(',') === 'Lun,Mar,Mié,Jue,Vie,Sáb') return 'Lunes a Sábado';
+  const indices = openDays.map((d) => PICKUP_DAY_ORDER.indexOf(d));
+  const isContiguous = indices.every((idx, i) => i === 0 || idx === indices[i - 1] + 1);
+  if (isContiguous && openDays.length >= 3) {
+    return `${openDays[0]} - ${openDays[openDays.length - 1]}`;
+  }
+  return openDays.join(', ');
+}
+
+export function normalizeShippingDeliveryTypeForRead<T extends Record<string, any>>(dt: T): T {
+  if (!dt || typeof dt !== 'object') return dt;
+  const template = String(dt.template || 'personalizado');
+  const isPickup = template === 'recojo_tienda';
+  const rawCustomName = dt.customName != null ? String(dt.customName).trim() : '';
+  const defaultCourierName = DEFAULT_COURIER_CUSTOM_NAMES[template];
+  const paymentAhead = Boolean(dt.paymentAhead);
+  const paymentOnDelivery = paymentAhead ? false : Boolean(dt.paymentOnDelivery);
+  const allowPartialPayments = paymentAhead ? Boolean(dt.allowPartialPayments) : false;
+
+  return {
+    ...dt,
+    customName: rawCustomName || (defaultCourierName ?? (dt.customName || null)),
+    deliveryDaysMode: isPickup
+      ? derivePickupDaysMode(Array.isArray(dt.pickupHours) ? dt.pickupHours : [])
+      : String(dt.deliveryDaysMode || 'Todos los días'),
+    otherSchedulesNote: isPickup ? null : dt.otherSchedulesNote ?? null,
+    deliverySchedules: isPickup
+      ? []
+      : Array.isArray(dt.deliverySchedules)
+        ? dt.deliverySchedules
+        : [],
+    paymentAhead,
+    paymentOnDelivery,
+    allowPartialPayments,
+    partialPaymentMin: allowPartialPayments ? dt.partialPaymentMin ?? null : null,
+  };
+}
+
+export function normalizeShippingZonesForRead(zones: any[]): any[] {
+  if (!Array.isArray(zones)) return [];
+  return zones.map((z) => {
+    if (!z || typeof z !== 'object') return z;
+    return {
+      ...z,
+      deliveryTypes: Array.isArray(z.deliveryTypes)
+        ? z.deliveryTypes.map((dt: any) => normalizeShippingDeliveryTypeForRead(dt))
+        : [],
+    };
+  });
+}
+
 export interface ShippingPaymentsServiceDeps {
   prisma: PrismaClient;
   invalidateStoreLookupCache?: (keyOrId?: string) => void;
@@ -156,17 +239,53 @@ export async function saveStoreShippingZones(
           const template = validTemplates.has(String(dt.template || ''))
             ? String(dt.template)
             : 'personalizado';
+          const isPickup = template === 'recojo_tienda';
           const costMode = validCostModes.has(String(dt.costMode || ''))
             ? String(dt.costMode)
             : 'fijo';
 
-          const schedules = Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : [];
           const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
+          const normalizedPickupHours = pickupHours
+            .filter((ph: any) => Boolean(ph?.day))
+            .map((ph: any, phIdx: number) => ({
+              day: String(ph.day),
+              isOpen: ph.isOpen !== false,
+              sortOrder: phIdx,
+              slots: (Array.isArray(ph.slots) ? ph.slots : []).map((sl: any, sIdx: number) => ({
+                open: String(sl?.open || '09:00'),
+                close: String(sl?.close || '18:00'),
+                sortOrder: sIdx,
+              })),
+            }));
+
+          const schedules = isPickup
+            ? []
+            : Array.isArray(dt.deliverySchedules)
+              ? dt.deliverySchedules
+              : [];
+
+          const rawCustomName = dt.customName ? String(dt.customName).trim() : '';
+          const defaultCourierName = DEFAULT_COURIER_CUSTOM_NAMES[template];
+          const customName = rawCustomName || defaultCourierName || null;
+
+          const paymentAhead = Boolean(dt.paymentAhead);
+          const paymentOnDelivery = paymentAhead ? false : Boolean(dt.paymentOnDelivery);
+          const allowPartialPayments = paymentAhead ? Boolean(dt.allowPartialPayments) : false;
+          const partialPaymentMin =
+            allowPartialPayments &&
+            dt.partialPaymentMin != null &&
+            String(dt.partialPaymentMin).trim() !== ''
+              ? String(dt.partialPaymentMin).trim()
+              : null;
+
+          const deliveryDaysMode = isPickup
+            ? derivePickupDaysMode(normalizedPickupHours)
+            : String(dt.deliveryDaysMode || 'Todos los días');
 
           normalizedDts.push({
             id: dtId,
             template,
-            customName: dt.customName ? String(dt.customName) : null,
+            customName,
             isReady: Boolean(dt.isReady),
             costMode,
             fixedCost:
@@ -178,8 +297,9 @@ export async function saveStoreShippingZones(
                 ? String(dt.freeShippingFrom)
                 : null,
             carrierReference: dt.carrierReference ? String(dt.carrierReference) : null,
-            deliveryDaysMode: String(dt.deliveryDaysMode || 'Todos los días'),
-            otherSchedulesNote: dt.otherSchedulesNote ? String(dt.otherSchedulesNote) : null,
+            deliveryDaysMode,
+            otherSchedulesNote:
+              !isPickup && dt.otherSchedulesNote ? String(dt.otherSchedulesNote) : null,
             pickupPointName: dt.pickupPointName ? String(dt.pickupPointName) : null,
             pickupAddress: dt.pickupAddress ? String(dt.pickupAddress) : null,
             pickupMapsUrl: dt.pickupMapsUrl ? String(dt.pickupMapsUrl) : null,
@@ -192,15 +312,11 @@ export async function saveStoreShippingZones(
             pickupPromiseText: dt.pickupPromiseText ? String(dt.pickupPromiseText) : null,
             pickupPromiseAuto:
               typeof dt.pickupPromiseAuto === 'boolean' ? dt.pickupPromiseAuto : null,
-            paymentAhead: Boolean(dt.paymentAhead),
-            paymentOnDelivery:
-              dt.paymentOnDelivery !== undefined ? Boolean(dt.paymentOnDelivery) : true,
-            allowPartialPayments: Boolean(dt.allowPartialPayments),
-            partialPaymentUnit: String(dt.partialPaymentUnit || '%'),
-            partialPaymentMin:
-              dt.partialPaymentMin != null && String(dt.partialPaymentMin) !== ''
-                ? String(dt.partialPaymentMin)
-                : null,
+            paymentAhead,
+            paymentOnDelivery,
+            allowPartialPayments,
+            partialPaymentUnit: dt.partialPaymentUnit === 'S/' ? 'S/' : '%',
+            partialPaymentMin,
             requiredFields: Array.isArray(dt.requiredFields)
               ? dt.requiredFields.map((rf: any) => String(rf))
               : [],
@@ -214,18 +330,7 @@ export async function saveStoreShippingZones(
               promise: String(sp?.promise || ''),
               sortOrder: spIdx,
             })),
-            pickupHours: pickupHours
-              .filter((ph: any) => Boolean(ph?.day))
-              .map((ph: any, phIdx: number) => ({
-                day: String(ph.day),
-                isOpen: ph.isOpen !== false,
-                sortOrder: phIdx,
-                slots: (Array.isArray(ph.slots) ? ph.slots : []).map((sl: any, sIdx: number) => ({
-                  open: String(sl?.open || '09:00'),
-                  close: String(sl?.close || '18:00'),
-                  sortOrder: sIdx,
-                })),
-              })),
+            pickupHours: normalizedPickupHours,
           });
         }
 
@@ -350,19 +455,29 @@ export async function getShippingAndPaymentsSummaryForAgent(
       name: z.name,
       isActive: z.isActive,
       regions: z.regions,
-      deliveryTypes: z.deliveryTypes.map((dt) => ({
-        id: dt.id,
-        template: dt.template,
-        name: dt.customName || dt.template,
-        isReady: dt.isReady,
-        costMode: dt.costMode,
-        fixedCost: dt.fixedCost,
-        minCost: dt.minCost,
-        maxCost: dt.maxCost,
-        freeShippingFrom: dt.freeShippingFrom,
-        pickupPointName: dt.pickupPointName,
-        pickupAddress: dt.pickupAddress,
-      })),
+      deliveryTypes: z.deliveryTypes.map((dt) => {
+        const cleanCustomName = (dt.customName || '').trim();
+        const fallbackName =
+          DEFAULT_COURIER_CUSTOM_NAMES[dt.template] ||
+          (dt.template === 'motorizado'
+            ? 'Motorizado'
+            : dt.template === 'recojo_tienda'
+              ? 'Recojo en tienda'
+              : dt.template);
+        return {
+          id: dt.id,
+          template: dt.template,
+          name: cleanCustomName || fallbackName,
+          isReady: dt.isReady,
+          costMode: dt.costMode,
+          fixedCost: dt.fixedCost,
+          minCost: dt.minCost,
+          maxCost: dt.maxCost,
+          freeShippingFrom: dt.freeShippingFrom,
+          pickupPointName: dt.pickupPointName,
+          pickupAddress: dt.pickupAddress,
+        };
+      }),
     })),
     payments: {
       onlinePaymentEnabled: hasActiveMpCred && Boolean(paymentConfig?.onlinePaymentEnabled),

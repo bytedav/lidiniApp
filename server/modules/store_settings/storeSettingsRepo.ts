@@ -285,7 +285,12 @@ export const FULL_STORE_SUBQUERIES_SQL = `
             json_build_object(
               'id', sdt.id,
               'template', sdt.template::text,
-              'customName', sdt."customName",
+              'customName', CASE
+                WHEN sdt."customName" IS NOT NULL AND BTRIM(sdt."customName") <> '' THEN sdt."customName"
+                WHEN sdt.template::text = 'olva' THEN 'Olva Courier'
+                WHEN sdt.template::text = 'shalom' THEN 'Shalom'
+                ELSE sdt."customName"
+              END,
               'isReady', sdt."isReady",
               'costMode', sdt."costMode"::text,
               'fixedCost', sdt."fixedCost",
@@ -311,18 +316,21 @@ export const FULL_STORE_SUBQUERIES_SQL = `
               'requiredFields', COALESCE(sdt."requiredFields", ARRAY[]::TEXT[]),
               'customGuideField', sdt."customGuideField",
               'additionalRules', sdt."additionalRules",
-              'deliverySchedules', COALESCE((
-                SELECT json_agg(
-                  json_build_object(
-                    'id', sp.id,
-                    'from', sp."from",
-                    'to', sp."to",
-                    'promise', sp.promise
-                  ) ORDER BY sp."sortOrder" ASC
-                )
-                FROM shipping_schedule_promises sp
-                WHERE sp."deliveryTypeId" = sdt.id
-              ), '[]'::json),
+              'deliverySchedules', CASE
+                WHEN sdt.template::text = 'recojo_tienda' THEN '[]'::json
+                ELSE COALESCE((
+                  SELECT json_agg(
+                    json_build_object(
+                      'id', sp.id,
+                      'from', sp."from",
+                      'to', sp."to",
+                      'promise', sp.promise
+                    ) ORDER BY sp."sortOrder" ASC
+                  )
+                  FROM shipping_schedule_promises sp
+                  WHERE sp."deliveryTypeId" = sdt.id
+                ), '[]'::json)
+              END,
               'pickupHours', COALESCE((
                 SELECT json_agg(
                   json_build_object(

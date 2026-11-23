@@ -173,6 +173,83 @@ export const DEFAULT_PICKUP_HOURS: PickupDaySchedule[] = [
   { day: 'Dom', isOpen: false, slots: [{ id: 'pk-dom-1', open: '09:00', close: '18:00' }] },
 ];
 
+const PICKUP_DAY_ORDER: Array<PickupDaySchedule['day']> = [
+  'Lun',
+  'Mar',
+  'Mié',
+  'Jue',
+  'Vie',
+  'Sáb',
+  'Dom',
+];
+
+const normalizePickupDayKey = (rawDay: string): PickupDaySchedule['day'] | string => {
+  const low = rawDay.trim().toLowerCase();
+  if (low.startsWith('lun')) return 'Lun';
+  if (low.startsWith('mar')) return 'Mar';
+  if (low.startsWith('mi')) return 'Mié';
+  if (low.startsWith('jue')) return 'Jue';
+  if (low.startsWith('vie')) return 'Vie';
+  if (low.startsWith('s')) return 'Sáb';
+  if (low.startsWith('dom')) return 'Dom';
+  return rawDay.trim();
+};
+
+export const derivePickupDaysMode = (
+  pickupHours?: Array<{ day?: string; isOpen?: boolean }>
+): string => {
+  if (!Array.isArray(pickupHours) || pickupHours.length === 0) return '';
+  const openSet = new Set(
+    pickupHours
+      .filter((ph) => ph && ph.isOpen !== false && ph.day)
+      .map((ph) => normalizePickupDayKey(String(ph.day)))
+  );
+  const openDays = PICKUP_DAY_ORDER.filter((d) => openSet.has(d));
+  if (openDays.length === 0) return '';
+  if (openDays.length === 7) return 'Todos los días';
+  if (openDays.join(',') === 'Lun,Mar,Mié,Jue,Vie') return 'Lunes a Viernes';
+  if (openDays.join(',') === 'Lun,Mar,Mié,Jue,Vie,Sáb') return 'Lunes a Sábado';
+  const indices = openDays.map((d) => PICKUP_DAY_ORDER.indexOf(d));
+  const isContiguous = indices.every((idx, i) => i === 0 || idx === indices[i - 1] + 1);
+  if (isContiguous && openDays.length >= 3) {
+    return `${openDays[0]} - ${openDays[openDays.length - 1]}`;
+  }
+  return openDays.join(', ');
+};
+
+export const DEFAULT_COURIER_NAMES: Partial<Record<ShippingDeliveryTemplate, string>> = {
+  olva: 'Olva Courier',
+  shalom: 'Shalom',
+};
+
+export const normalizeDeliveryTypeForClient = (dt: ShippingDeliveryType): ShippingDeliveryType => {
+  const isPickup = dt.template === 'recojo_tienda';
+  const defaultCourierName = DEFAULT_COURIER_NAMES[dt.template];
+  const cleanCustomName = (dt.customName || '').trim();
+  const paymentAhead = Boolean(dt.paymentAhead);
+  const paymentOnDelivery = paymentAhead ? false : Boolean(dt.paymentOnDelivery);
+  const allowPartialPayments = paymentAhead ? Boolean(dt.allowPartialPayments) : false;
+
+  return {
+    ...dt,
+    customName:
+      cleanCustomName || (defaultCourierName ? defaultCourierName : dt.customName),
+    deliveryDaysMode: isPickup
+      ? derivePickupDaysMode(dt.pickupHours)
+      : dt.deliveryDaysMode || 'Todos los días',
+    deliverySchedules: isPickup
+      ? []
+      : Array.isArray(dt.deliverySchedules)
+        ? dt.deliverySchedules
+        : [],
+    otherSchedulesNote: isPickup ? '' : dt.otherSchedulesNote,
+    paymentAhead,
+    paymentOnDelivery,
+    allowPartialPayments,
+    partialPaymentMin: allowPartialPayments ? dt.partialPaymentMin || '' : '',
+  };
+};
+
 export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = 'motorizado'): ShippingDeliveryType => {
   const id = `dt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const defaultSchedules = [
@@ -181,23 +258,24 @@ export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = '
   ];
 
   if (template === 'recojo_tienda') {
+    const defaultHours: PickupDaySchedule[] = JSON.parse(JSON.stringify(DEFAULT_PICKUP_HOURS));
     return {
       id,
       template: 'recojo_tienda',
       isReady: false,
       costMode: 'gratis',
-      deliveryDaysMode: 'Todos los días',
-      deliverySchedules: defaultSchedules,
+      deliveryDaysMode: derivePickupDaysMode(defaultHours),
+      deliverySchedules: [],
       pickupPointName: '',
       pickupAddress: '',
       pickupMapsUrl: '',
-      pickupHours: JSON.parse(JSON.stringify(DEFAULT_PICKUP_HOURS)),
+      pickupHours: defaultHours,
       pickupReadyValue: '2',
       pickupReadyUnit: 'horas',
       pickupCutoffTime: 'Sin hora de corte',
       pickupPromiseText: 'Tu pedido queda listo en 2 horas dentro de nuestro horario de atención.',
       pickupPromiseAuto: true,
-      paymentAhead: true,
+      paymentAhead: false,
       paymentOnDelivery: false,
       allowPartialPayments: false,
       partialPaymentUnit: '%',
@@ -212,6 +290,7 @@ export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = '
     return {
       id,
       template,
+      customName: template === 'olva' ? 'Olva Courier' : 'Shalom',
       isReady: false,
       costMode: 'fijo',
       fixedCost: '15',
@@ -222,7 +301,7 @@ export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = '
       deliveryDaysMode: 'Todos los días',
       deliverySchedules: defaultSchedules,
       otherSchedulesNote: '',
-      paymentAhead: true,
+      paymentAhead: false,
       paymentOnDelivery: false,
       allowPartialPayments: false,
       partialPaymentUnit: '%',
@@ -248,7 +327,7 @@ export const createDefaultDeliveryType = (template: ShippingDeliveryTemplate = '
     deliverySchedules: defaultSchedules,
     otherSchedulesNote: '',
     paymentAhead: false,
-    paymentOnDelivery: true,
+    paymentOnDelivery: false,
     allowPartialPayments: false,
     partialPaymentUnit: '%',
     partialPaymentMin: '',

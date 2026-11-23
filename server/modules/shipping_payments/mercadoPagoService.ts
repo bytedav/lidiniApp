@@ -1136,6 +1136,49 @@ async function performTokenRefreshLocked(params: {
   };
 }
 
+export interface PrefetchedMpCredentialRow {
+  status: string;
+  accessTokenEnc: string | null;
+  expiresAt: Date | null;
+  mpUserId: string;
+  accountLabel: string;
+  siteId: string;
+}
+
+export async function resolveStoreAccessTokenFromRow(
+  prisma: PrismaClient,
+  storeId: string,
+  cred: PrefetchedMpCredentialRow | null | undefined,
+  invalidateStoreLookupCache?: (keyOrId?: string) => void
+): Promise<MpAccessTokenResult> {
+  if (!cred || cred.status !== 'active' || !cred.accessTokenEnc) {
+    throw new MercadoPagoAuthError(
+      'MP_NOT_CONNECTED',
+      'La tienda no tiene una cuenta activa de Mercado Pago conectada.',
+      400
+    );
+  }
+
+  const needsRefresh =
+    Boolean(cred.expiresAt) && cred.expiresAt!.getTime() - Date.now() <= MP_REFRESH_LEEWAY_MS;
+
+  if (!needsRefresh) {
+    const dec = decryptMpToken({
+      storeId,
+      tokenKind: 'access',
+      encrypted: cred.accessTokenEnc,
+    });
+    return {
+      accessToken: dec.plaintext,
+      mpUserId: cred.mpUserId,
+      accountLabel: cred.accountLabel,
+      siteId: cred.siteId,
+    };
+  }
+
+  return getStoreAccessToken(prisma, storeId, invalidateStoreLookupCache);
+}
+
 export async function getStoreAccessToken(
   prisma: PrismaClient,
   storeId: string,

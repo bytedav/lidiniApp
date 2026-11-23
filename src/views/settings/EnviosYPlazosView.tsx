@@ -19,7 +19,13 @@ import {
   IoSearchOutline,
   IoTrashOutline,
 } from '../../components/Icons';
-import { createDefaultDeliveryType, createDefaultShippingZones, DEFAULT_PICKUP_HOURS } from '../../mockData';
+import {
+  createDefaultDeliveryType,
+  createDefaultShippingZones,
+  DEFAULT_COURIER_NAMES,
+  DEFAULT_PICKUP_HOURS,
+  derivePickupDaysMode,
+} from '../../mockData';
 import {
   ConfiguracionSubTab,
   MinimumOrderConfig,
@@ -51,7 +57,7 @@ interface EnviosYPlazosViewProps {
 
 const DELIVERY_TEMPLATE_LABELS: Record<ShippingDeliveryTemplate, string> = {
   motorizado: 'Motorizado',
-  olva: 'Olva',
+  olva: 'Olva Courier',
   shalom: 'Shalom',
   recojo_tienda: 'Recojo en tienda',
   personalizado: 'Personalizado / Otro',
@@ -205,15 +211,23 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
 
   const handleTemplateChange = (nextTpl: ShippingDeliveryTemplate) => {
     const templateDefaults = createDefaultDeliveryType(nextTpl);
+    const keepPayment = Boolean(item.paymentAhead || item.paymentOnDelivery);
     onChange({
       ...templateDefaults,
       id: item.id,
       isReady: item.isReady,
-      paymentAhead: item.paymentAhead,
-      paymentOnDelivery: item.paymentOnDelivery,
-      allowPartialPayments: item.allowPartialPayments,
-      partialPaymentUnit: item.partialPaymentUnit,
-      partialPaymentMin: item.partialPaymentMin,
+      ...(nextTpl === 'recojo_tienda'
+        ? { deliverySchedules: [], otherSchedulesNote: '' }
+        : {}),
+      ...(keepPayment
+        ? {
+            paymentAhead: Boolean(item.paymentAhead),
+            paymentOnDelivery: item.paymentAhead ? false : Boolean(item.paymentOnDelivery),
+            allowPartialPayments: item.paymentAhead ? Boolean(item.allowPartialPayments) : false,
+            partialPaymentUnit: item.partialPaymentUnit,
+            partialPaymentMin: item.partialPaymentMin,
+          }
+        : {}),
       additionalRules: item.additionalRules,
     });
   };
@@ -259,9 +273,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
           </span>
           <span className="text-[14px] font-bold text-slate-900 truncate">
             {bodyCollapsed
-              ? item.template === 'personalizado' && item.customName
-                ? item.customName
-                : DELIVERY_TEMPLATE_LABELS[item.template]
+              ? (item.customName || '').trim() || DELIVERY_TEMPLATE_LABELS[item.template]
               : 'Tipo de envío'}
           </span>
         </div>
@@ -315,7 +327,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 className="w-full appearance-none rounded-xl border border-[#164e43]/40 bg-white px-3.5 py-2.5 pr-9 text-[14px] font-medium text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 cursor-pointer"
               >
                 <option value="motorizado">Motorizado</option>
-                <option value="olva">Olva</option>
+                <option value="olva">Olva Courier</option>
                 <option value="shalom">Shalom</option>
                 <option value="recojo_tienda">Recojo en tienda</option>
                 <option value="personalizado">Personalizado / Otro</option>
@@ -323,14 +335,25 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
               <IoChevronDownOutline className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             </div>
 
-            {item.template === 'personalizado' && (
-              <input
-                type="text"
-                value={item.customName || ''}
-                onChange={(e) => updateField('customName', e.target.value)}
-                placeholder="Ej: Courier local, Envío express, Flores Lima..."
-                className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"
-              />
+            {(item.template === 'personalizado' || item.template === 'olva' || item.template === 'shalom') && (
+              <div>
+                {item.template !== 'personalizado' && (
+                  <label className="block text-[12px] font-semibold text-slate-600 mb-1">
+                    Nombre visible para el cliente
+                  </label>
+                )}
+                <input
+                  type="text"
+                  value={item.customName ?? ''}
+                  onChange={(e) => updateField('customName', e.target.value)}
+                  placeholder={
+                    item.template === 'personalizado'
+                      ? 'Ej: Courier local, Envío express, Flores Lima...'
+                      : DEFAULT_COURIER_NAMES[item.template] || ''
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"
+                />
+              </div>
             )}
           </div>
 
@@ -447,7 +470,12 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                 const next = pickupHours.map((d) =>
                                   d.day === dayRow.day ? { ...d, isOpen: !d.isOpen } : d
                                 );
-                                updateField('pickupHours', next);
+                                onChange({
+                                  ...item,
+                                  pickupHours: next,
+                                  deliveryDaysMode: derivePickupDaysMode(next),
+                                  deliverySchedules: [],
+                                });
                               }}
                               className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
                                 dayRow.isOpen ? 'bg-[#164e43]' : 'bg-slate-200'
@@ -1057,8 +1085,43 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
 
             {paymentOpen && (
               <div className="mt-3 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Pago adelantado */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {/* Según formas de pago (sin restricción extra) */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...item,
+                        paymentAhead: false,
+                        paymentOnDelivery: false,
+                        allowPartialPayments: false,
+                        partialPaymentMin: '',
+                      })
+                    }
+                    className={`text-left rounded-xl border p-3.5 flex items-start gap-3 transition-all cursor-pointer ${
+                      !item.paymentAhead && !item.paymentOnDelivery
+                        ? 'border-[#164e43] bg-[#ecfdf5]/40'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                        !item.paymentAhead && !item.paymentOnDelivery ? 'border-[#164e43]' : 'border-slate-300'
+                      }`}
+                    >
+                      {!item.paymentAhead && !item.paymentOnDelivery && (
+                        <span className="w-2 h-2 rounded-full bg-[#164e43]" />
+                      )}
+                    </span>
+                    <div>
+                      <div className="text-[13px] font-bold text-slate-900">Según formas de pago</div>
+                      <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
+                        Usa las reglas y métodos configurados en Formas de pago
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Pago adelantado obligatorio */}
                   <button
                     type="button"
                     onClick={() =>
@@ -1082,9 +1145,9 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       {item.paymentAhead && <span className="w-2 h-2 rounded-full bg-[#164e43]" />}
                     </span>
                     <div>
-                      <div className="text-[13.5px] font-bold text-slate-900">Pago adelantado</div>
-                      <div className="text-[12px] text-slate-500 mt-0.5">
-                        El cliente paga antes de que enviemos el pedido
+                      <div className="text-[13px] font-bold text-slate-900">Pago adelantado</div>
+                      <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
+                        Exige pago previo antes de enviar el pedido
                       </div>
                     </div>
                   </button>
@@ -1098,25 +1161,28 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                         paymentAhead: false,
                         paymentOnDelivery: true,
                         allowPartialPayments: false,
+                        partialPaymentMin: '',
                       })
                     }
                     className={`text-left rounded-xl border p-3.5 flex items-start gap-3 transition-all cursor-pointer ${
-                      item.paymentOnDelivery
+                      item.paymentOnDelivery && !item.paymentAhead
                         ? 'border-[#164e43] bg-[#ecfdf5]/40'
                         : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                   >
                     <span
                       className={`mt-0.5 w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                        item.paymentOnDelivery ? 'border-[#164e43]' : 'border-slate-300'
+                        item.paymentOnDelivery && !item.paymentAhead ? 'border-[#164e43]' : 'border-slate-300'
                       }`}
                     >
-                      {item.paymentOnDelivery && <span className="w-2 h-2 rounded-full bg-[#164e43]" />}
+                      {item.paymentOnDelivery && !item.paymentAhead && (
+                        <span className="w-2 h-2 rounded-full bg-[#164e43]" />
+                      )}
                     </span>
                     <div>
-                      <div className="text-[13.5px] font-bold text-slate-900">Contraentrega</div>
-                      <div className="text-[12px] text-slate-500 mt-0.5">
-                        El cliente paga cuando recibe su pedido
+                      <div className="text-[13px] font-bold text-slate-900">Contraentrega</div>
+                      <div className="text-[11.5px] text-slate-500 mt-0.5 leading-snug">
+                        Permite pagar cuando el cliente recibe su pedido
                       </div>
                     </div>
                   </button>

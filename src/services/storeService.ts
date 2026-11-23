@@ -28,6 +28,8 @@ import {
   DEFAULT_BUSINESS_CATEGORIES,
   createDefaultShippingZones,
   createDefaultPaymentPageConfig,
+  derivePickupDaysMode,
+  normalizeDeliveryTypeForClient,
 } from '../mockData';
 
 // Limpieza absoluta de todo rastro histórico de localStorage
@@ -1015,12 +1017,14 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
             isActive: z.isActive !== false,
             regions: Array.isArray(z.regions) ? z.regions : [],
             deliveryTypes: Array.isArray(z.deliveryTypes)
-              ? z.deliveryTypes.map((dt: any) => ({
-                  ...dt,
-                  deliverySchedules: Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : [],
-                  pickupHours: Array.isArray(dt.pickupHours) ? dt.pickupHours : [],
-                  requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields : [],
-                }))
+              ? z.deliveryTypes.map((dt: any) =>
+                  normalizeDeliveryTypeForClient({
+                    ...dt,
+                    deliverySchedules: Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : [],
+                    pickupHours: Array.isArray(dt.pickupHours) ? dt.pickupHours : [],
+                    requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields : [],
+                  })
+                )
               : [],
           }))
         : createDefaultShippingZones(),
@@ -1651,26 +1655,28 @@ async function internalLoadStoreData(
             deliveryTypes: Array.isArray(z.deliveryTypes)
               ? [...z.deliveryTypes]
                   .sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
-                  .map((dt: any) => ({
-                    ...dt,
-                    deliverySchedules: Array.isArray(dt.deliverySchedules)
-                      ? [...dt.deliverySchedules].sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
-                      : [],
-                    pickupHours: Array.isArray(dt.pickupHours)
-                      ? [...dt.pickupHours]
-                          .sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
-                          .map((ph: any) => ({
-                            day: ph.day,
-                            isOpen: ph.isOpen !== false,
-                            slots: Array.isArray(ph.slots)
-                              ? [...ph.slots]
-                                  .sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
-                                  .map((sl: any) => ({ id: sl.id, open: sl.open, close: sl.close }))
-                              : [],
-                          }))
-                      : [],
-                    requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields : [],
-                  }))
+                  .map((dt: any) =>
+                    normalizeDeliveryTypeForClient({
+                      ...dt,
+                      deliverySchedules: Array.isArray(dt.deliverySchedules)
+                        ? [...dt.deliverySchedules].sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+                        : [],
+                      pickupHours: Array.isArray(dt.pickupHours)
+                        ? [...dt.pickupHours]
+                            .sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+                            .map((ph: any) => ({
+                              day: ph.day,
+                              isOpen: ph.isOpen !== false,
+                              slots: Array.isArray(ph.slots)
+                                ? [...ph.slots]
+                                    .sort((a: any, b: any) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+                                    .map((sl: any) => ({ id: sl.id, open: sl.open, close: sl.close }))
+                                : [],
+                            }))
+                        : [],
+                      requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields : [],
+                    })
+                  )
               : [],
           }));
         }
@@ -2069,13 +2075,29 @@ export async function syncStoreSettingsToSupabase(
                     ? rawDtId
                     : `${zoneId}_${rawDtId || globalThis.crypto.randomUUID()}`;
                 const template = validTemplates.has(String(dt.template || '')) ? String(dt.template) : 'personalizado';
+                const isPickup = template === 'recojo_tienda';
                 const costMode = validCostModes.has(String(dt.costMode || '')) ? String(dt.costMode) : 'fijo';
+                const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
+                const rawCustomName = dt.customName ? String(dt.customName).trim() : '';
+                const customName =
+                  rawCustomName ||
+                  (template === 'olva' ? 'Olva Courier' : template === 'shalom' ? 'Shalom' : null);
+                const paymentAhead = Boolean(dt.paymentAhead);
+                const paymentOnDelivery = paymentAhead ? false : Boolean(dt.paymentOnDelivery);
+                const allowPartialPayments = paymentAhead ? Boolean(dt.allowPartialPayments) : false;
+                const partialPaymentMin =
+                  allowPartialPayments && dt.partialPaymentMin != null && String(dt.partialPaymentMin).trim() !== ''
+                    ? String(dt.partialPaymentMin).trim()
+                    : null;
+                const deliveryDaysMode = isPickup
+                  ? derivePickupDaysMode(pickupHours)
+                  : String(dt.deliveryDaysMode || 'Todos los días');
 
                 dtRows.push({
                   id: dtId,
                   zoneId,
                   template,
-                  customName: dt.customName ? String(dt.customName) : null,
+                  customName,
                   isReady: Boolean(dt.isReady),
                   costMode,
                   fixedCost: dt.fixedCost != null && String(dt.fixedCost) !== '' ? String(dt.fixedCost) : null,
@@ -2083,8 +2105,8 @@ export async function syncStoreSettingsToSupabase(
                   maxCost: dt.maxCost != null && String(dt.maxCost) !== '' ? String(dt.maxCost) : null,
                   freeShippingFrom: dt.freeShippingFrom != null && String(dt.freeShippingFrom) !== '' ? String(dt.freeShippingFrom) : null,
                   carrierReference: dt.carrierReference ? String(dt.carrierReference) : null,
-                  deliveryDaysMode: String(dt.deliveryDaysMode || 'Todos los días'),
-                  otherSchedulesNote: dt.otherSchedulesNote ? String(dt.otherSchedulesNote) : null,
+                  deliveryDaysMode,
+                  otherSchedulesNote: !isPickup && dt.otherSchedulesNote ? String(dt.otherSchedulesNote) : null,
                   pickupPointName: dt.pickupPointName ? String(dt.pickupPointName) : null,
                   pickupAddress: dt.pickupAddress ? String(dt.pickupAddress) : null,
                   pickupMapsUrl: dt.pickupMapsUrl ? String(dt.pickupMapsUrl) : null,
@@ -2093,18 +2115,22 @@ export async function syncStoreSettingsToSupabase(
                   pickupCutoffTime: dt.pickupCutoffTime ? String(dt.pickupCutoffTime) : null,
                   pickupPromiseText: dt.pickupPromiseText ? String(dt.pickupPromiseText) : null,
                   pickupPromiseAuto: typeof dt.pickupPromiseAuto === 'boolean' ? dt.pickupPromiseAuto : null,
-                  paymentAhead: Boolean(dt.paymentAhead),
-                  paymentOnDelivery: dt.paymentOnDelivery !== undefined ? Boolean(dt.paymentOnDelivery) : true,
-                  allowPartialPayments: Boolean(dt.allowPartialPayments),
-                  partialPaymentUnit: String(dt.partialPaymentUnit || '%'),
-                  partialPaymentMin: dt.partialPaymentMin != null && String(dt.partialPaymentMin) !== '' ? String(dt.partialPaymentMin) : null,
+                  paymentAhead,
+                  paymentOnDelivery,
+                  allowPartialPayments,
+                  partialPaymentUnit: dt.partialPaymentUnit === 'S/' ? 'S/' : '%',
+                  partialPaymentMin,
                   requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields.map((rf: any) => String(rf)) : [],
                   customGuideField: dt.customGuideField ? String(dt.customGuideField) : null,
                   additionalRules: dt.additionalRules ? String(dt.additionalRules) : null,
                   sortOrder: dtIdx,
                 });
 
-                const schedules = Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : [];
+                const schedules = isPickup
+                  ? []
+                  : Array.isArray(dt.deliverySchedules)
+                    ? dt.deliverySchedules
+                    : [];
                 schedules.forEach((sp: any, spIdx: number) => {
                   spRows.push({
                     id: `${dtId}_sp_${spIdx}_${Date.now()}`,
@@ -2116,7 +2142,6 @@ export async function syncStoreSettingsToSupabase(
                   });
                 });
 
-                const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
                 pickupHours.forEach((ph: any, phIdx: number) => {
                   if (!ph?.day) return;
                   phRows.push({
