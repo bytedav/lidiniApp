@@ -457,7 +457,6 @@ export interface MiWebConfig {
   };
   blocks?: MiWebBlock[];
   storefrontFields?: MiWebStorefrontFields;
-  marketplaceEnabled: boolean;
 }
 
 export type ShippingDeliveryTemplate =

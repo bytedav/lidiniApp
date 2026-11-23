@@ -31,7 +31,6 @@ import {
   IoColorPaletteOutline,
   IoCopyOutline,
   IoImageOutline,
-  IoLockClosedOutline,
   IoLogoFacebook,
   IoLogoInstagram,
   IoLogoTiktok,
@@ -39,7 +38,6 @@ import {
   IoLogoWhatsapp,
   IoOpenOutline,
   IoPhonePortraitOutline,
-  IoRefreshOutline,
   IoSettingsOutline,
   IoSparklesOutline,
   IoTimeOutline,
@@ -2132,22 +2130,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
           </button>
 
-          <div className="px-5 py-4 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[15px] font-semibold text-slate-900">
-                Tienda en el marketplace
-              </p>
-              <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
-                aparece para quien compra de varias tiendas
-              </p>
-            </div>
-            <EmeraldSwitch
-              checked={draft.marketplaceEnabled}
-              onChange={(v) => setDraft((prev) => ({ ...prev, marketplaceEnabled: v }))}
-              label="Tienda en el marketplace"
-            />
-          </div>
-
           <button
             type="button"
             onClick={() => setDrill('aj-horarios')}
@@ -2360,33 +2342,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           {/* Live Company URL Embedded Web Preview */}
           {viewport === 'mobile' ? (
             <div className="w-[376px] max-w-full rounded-[28px] border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.10)] overflow-hidden shrink-0 flex flex-col">
-              <div className="h-9 px-3.5 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
-                <div className="flex items-center gap-1.5 min-w-0 text-[12px] font-medium text-slate-600 truncate">
-                  <IoLockClosedOutline className="w-3 h-3 text-[#164e43] shrink-0" />
-                  <span className="truncate">{publishedDomainUrl}</span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewRefreshKey((k) => k + 1)}
-                    aria-label="Recargar vista previa"
-                    title="Recargar vista previa"
-                    className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
-                  >
-                    <IoRefreshOutline className="w-3.5 h-3.5" />
-                  </button>
-                  <a
-                    href={livePreviewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Abrir tienda en nueva pestaña"
-                    title="Abrir en nueva pestaña"
-                    className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors"
-                  >
-                    <IoOpenOutline className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-              </div>
               <div className="relative h-[calc(100dvh-230px)] min-h-[540px] w-full bg-white overflow-hidden">
                 <iframe
                   key={`mobile-${previewRefreshKey}-${publishedSlug}`}

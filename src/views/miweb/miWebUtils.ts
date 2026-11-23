@@ -284,7 +284,6 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
         stored?.storefrontFields?.desktopColumns ||
         (resolvedBlock === 'vertical' ? 4 : 2),
     },
-    marketplaceEnabled: stored?.marketplaceEnabled ?? false,
   };
 }
 
@@ -317,7 +316,6 @@ export function countMiWebPendingChanges(
   if (JSON.stringify(draft.display) !== JSON.stringify(published.display)) diffs++;
   if (JSON.stringify(draft.blocks || []) !== JSON.stringify(published.blocks || [])) diffs++;
   if (JSON.stringify(draft.storefrontFields || {}) !== JSON.stringify(published.storefrontFields || {})) diffs++;
-  if (draft.marketplaceEnabled !== published.marketplaceEnabled) diffs++;
   if (draftExtra && publishedExtra) {
     if (draftExtra.username !== publishedExtra.username) diffs++;
     if (draftExtra.businessName !== publishedExtra.businessName) diffs++;
