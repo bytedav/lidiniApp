@@ -131,6 +131,9 @@ export async function findStoreThemeSummaryById(prisma: PrismaClient, storeId: s
       lastPublishedAt: true,
       isDisabled: true,
       disabledReason: true,
+      suspensionReason: true,
+      webBuilderDraft: true,
+      webBuilderPublished: true,
     },
   });
 }
@@ -157,7 +160,8 @@ export async function updateStoreAppearanceById(
       isDarkMode: true,
       hideDecimals: true,
       highlightMessage: true,
-      isDisabled: true,
+      webBuilderDraft: true,
+      webBuilderPublished: true,
     },
   });
 }

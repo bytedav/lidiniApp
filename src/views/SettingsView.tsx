@@ -248,7 +248,9 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     setTwitterUser(settings.twitterUser || '');
     setTiktokUser(settings.tiktokUser || '');
     setEmail(settings.email || 'asoranaperu@gmail.com');
-    setIsAccountDisabled(settings.isDisabled ?? false);
+    setIsAccountDisabled(
+      Boolean((settings.webBuilderPublished ?? settings.webBuilderDraft)?.webStatus?.isPaused)
+    );
     setTargetAudience(settings.targetAudience || '');
     setWebsiteUrl(settings.websiteUrl || '');
     setLastPublishedAt(settings.lastPublishedAt || '');
@@ -290,11 +292,15 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   const [showEmailModal, setShowEmailModal] = useState(false);
   const [showEnableAccountModal, setShowEnableAccountModal] = useState(false);
   const [showDisableAccountModal, setShowDisableAccountModal] = useState(false);
-  const [isAccountDisabled, setIsAccountDisabled] = useState(settings.isDisabled ?? false);
+  const [isAccountDisabled, setIsAccountDisabled] = useState(
+    Boolean((settings.webBuilderPublished ?? settings.webBuilderDraft)?.webStatus?.isPaused)
+  );
   const [isTogglingAccount, setIsTogglingAccount] = useState(false);
   useEffect(() => {
-    setIsAccountDisabled(settings.isDisabled ?? false);
-  }, [settings.isDisabled]);
+    setIsAccountDisabled(
+      Boolean((settings.webBuilderPublished ?? settings.webBuilderDraft)?.webStatus?.isPaused)
+    );
+  }, [settings.webBuilderPublished, settings.webBuilderDraft]);
   const [emailChangeNew, setEmailChangeNew] = useState(settings.email || 'asoranaperu@gmail.com');
   const [emailChangePassword, setEmailChangePassword] = useState('');
   const [emailChangeError, setEmailChangeError] = useState<string | null>(null);
@@ -647,6 +653,16 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           setTiktokUser={setTiktokUser}
           facebookPage={facebookPage}
           setFacebookPage={setFacebookPage}
+          twitterUser={twitterUser}
+          setTwitterUser={setTwitterUser}
+          address={address}
+          setAddress={setAddress}
+          hasBusinessHours={hasBusinessHours}
+          setHasBusinessHours={setHasBusinessHours}
+          businessHoursTimezone={businessHoursTimezone}
+          setBusinessHoursTimezone={setBusinessHoursTimezone}
+          businessHoursSchedule={businessHoursSchedule}
+          setBusinessHoursSchedule={setBusinessHoursSchedule}
           lastPublishedAt={lastPublishedAt}
           saveStatus={saveSyncStatus}
           hasPendingChanges={hasUnsavedFieldChanges}
@@ -884,10 +900,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 </button>
 
                 <h3 className="text-lg font-bold text-slate-900">
-                  Habilitar cuenta
+                  Habilitar tienda web
                 </h3>
                 <p className="text-xs text-slate-700 leading-relaxed">
-                  Vuelve a habilitar tu cuenta para que tus clientes puedan acceder a ella y hacer pedidos.
+                  Vuelve a habilitar tu tienda web para que tus clientes puedan acceder a tu catálogo público y hacer pedidos.
                 </p>
 
                 <div className="flex items-center justify-end gap-2 pt-3">
@@ -906,10 +922,40 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       if (isTogglingAccount) return;
                       setIsTogglingAccount(true);
                       try {
-                        const res = await onUpdateSettings({ isDisabled: false, disabledReason: '' });
+                        const baseBuilder = settings.webBuilderPublished || settings.webBuilderDraft;
+                        const nextDraft = settings.webBuilderDraft
+                          ? {
+                              ...settings.webBuilderDraft,
+                              webStatus: {
+                                isPaused: false,
+                                pausedMessage: settings.webBuilderDraft.webStatus?.pausedMessage || '',
+                              },
+                            }
+                          : baseBuilder
+                            ? {
+                                ...baseBuilder,
+                                webStatus: {
+                                  isPaused: false,
+                                  pausedMessage: baseBuilder.webStatus?.pausedMessage || '',
+                                },
+                              }
+                            : undefined;
+                        const nextPublished = settings.webBuilderPublished
+                          ? {
+                              ...settings.webBuilderPublished,
+                              webStatus: {
+                                isPaused: false,
+                                pausedMessage: settings.webBuilderPublished.webStatus?.pausedMessage || '',
+                              },
+                            }
+                          : nextDraft;
+                        const res = await onUpdateSettings({
+                          ...(nextDraft ? { webBuilderDraft: nextDraft } : {}),
+                          ...(nextPublished ? { webBuilderPublished: nextPublished } : {}),
+                        });
                         if (res && res.success === false) {
                           setShowEnableAccountModal(false);
-                          notifyAction(res.error || 'No se pudo habilitar la cuenta.', 'error', {
+                          notifyAction(res.error || 'No se pudo habilitar la tienda web.', 'error', {
                             title: 'Error al guardar',
                           });
                           return;
@@ -952,10 +998,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                 </button>
 
                 <h3 className="text-lg font-bold text-slate-900">
-                  Deshabilitar cuenta
+                  Pausar tienda web
                 </h3>
                 <p className="text-xs text-slate-700 leading-relaxed">
-                  Al deshabilitar tu cuenta, tu tienda NO será visible para tus clientes y no podrán hacer pedidos hasta que la vuelvas a habilitar.
+                  Al pausar tu tienda web, tu catálogo público NO será visible para tus clientes hasta que lo vuelvas a habilitar. Tu panel y caja seguirán activos.
                 </p>
 
                 <div className="flex items-center justify-end gap-2 pt-3">
@@ -974,13 +1020,32 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       if (isTogglingAccount) return;
                       setIsTogglingAccount(true);
                       try {
+                        const baseBuilder = settings.webBuilderPublished || settings.webBuilderDraft;
+                        const existingMsg = baseBuilder?.webStatus?.pausedMessage || '';
+                        const nextDraft = settings.webBuilderDraft
+                          ? {
+                              ...settings.webBuilderDraft,
+                              webStatus: { isPaused: true, pausedMessage: existingMsg },
+                            }
+                          : baseBuilder
+                            ? {
+                                ...baseBuilder,
+                                webStatus: { isPaused: true, pausedMessage: existingMsg },
+                              }
+                            : ({ webStatus: { isPaused: true, pausedMessage: '' } } as any);
+                        const nextPublished = settings.webBuilderPublished
+                          ? {
+                              ...settings.webBuilderPublished,
+                              webStatus: { isPaused: true, pausedMessage: existingMsg },
+                            }
+                          : nextDraft;
                         const res = await onUpdateSettings({
-                          isDisabled: true,
-                          disabledReason: 'Tienda pausada temporalmente',
+                          webBuilderDraft: nextDraft,
+                          webBuilderPublished: nextPublished,
                         });
                         if (res && res.success === false) {
                           setShowDisableAccountModal(false);
-                          notifyAction(res.error || 'No se pudo deshabilitar la cuenta.', 'error', {
+                          notifyAction(res.error || 'No se pudo pausar la tienda web.', 'error', {
                             title: 'Error al guardar',
                           });
                           return;

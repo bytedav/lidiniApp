@@ -97,6 +97,7 @@ export function stripLegacyMiWebConfig(rawConfig: any): any {
       enabled: _removedCheckoutEnabled,
       coordinatePayment: _removedCoordinatePayment,
       additionalFields: _removedAdditionalFields,
+      askDeliveryInStore: _removedAskDeliveryInStore,
       ...restCheckout
     } = cloned.checkout;
     cloned.checkout = restCheckout;
@@ -132,6 +133,13 @@ export function stripLegacyMiWebConfig(rawConfig: any): any {
   ) {
     const { productSort: _removedProductSort, ...restDisplay } = cloned.display;
     cloned.display = restDisplay;
+  }
+
+  if (cloned.webStatus && typeof cloned.webStatus === 'object' && !Array.isArray(cloned.webStatus)) {
+    cloned.webStatus = {
+      isPaused: Boolean(cloned.webStatus.isPaused),
+      pausedMessage: String(cloned.webStatus.pausedMessage || '').trim(),
+    };
   }
 
   delete cloned.marketplaceEnabled;
@@ -195,10 +203,19 @@ export function serializePublicStorefront(store: any) {
       }
     : null;
 
+  const publishedBuilder = stripLegacyStorefrontStyle(rawPublishedBuilder) || null;
+  const isWebPaused = Boolean(publishedBuilder?.webStatus?.isPaused);
+  const webPausedMessage = isWebPaused
+    ? String(publishedBuilder?.webStatus?.pausedMessage || '').trim()
+    : '';
+
   return {
     ...publicStoreFields,
-    webBuilderPublished: stripLegacyStorefrontStyle(rawPublishedBuilder) || null,
-    promotions: activePublicPromotions,
+    ...(isWebPaused ? { products: [], categories: [] } : {}),
+    isWebPaused,
+    webPausedMessage,
+    webBuilderPublished: publishedBuilder,
+    promotions: isWebPaused ? [] : activePublicPromotions,
     shippingZones: activePublicZones,
     paymentConfig: sanitizedPublicPaymentConfig,
     transactions: [],
@@ -218,15 +235,15 @@ export async function publishMiWebStorefront(
   params: {
     store: { id: string; username: string };
     cleanSlug: string;
-    isAdmin: boolean;
+    isAdmin?: boolean;
+    clearLegacyOwnerPause?: boolean;
     config: Record<string, any>;
     storePatch?: Record<string, any>;
     categories?: any[];
   }
 ) {
   const { prisma, invalidateStoreLookupCache } = deps;
-  const selfPauseReason = deps.selfPauseReason || 'Tienda pausada temporalmente';
-  const { store, cleanSlug, isAdmin, config, storePatch, categories: incomingCategories } = params;
+  const { store, cleanSlug, clearLegacyOwnerPause, config, storePatch, categories: incomingCategories } = params;
 
   let targetUsername = store.username;
   if (storePatch?.username !== undefined && String(storePatch.username).trim() !== '') {
@@ -316,23 +333,10 @@ export async function publishMiWebStorefront(
         ? Math.max(0, Number(storePatch.minOrderDelivery))
         : null;
   }
-  if (storePatch?.isDisabled !== undefined) {
-    const nextDisabled = Boolean(storePatch.isDisabled);
-    storeUpdate.isDisabled = nextDisabled;
-    if (!isAdmin) {
-      storeUpdate.disabledReason = nextDisabled ? selfPauseReason : null;
-      storeUpdate.suspensionReason = nextDisabled ? 'owner_pause' : null;
-    } else {
-      const resolvedReason = nextDisabled
-        ? String(storePatch.disabledReason || selfPauseReason)
-        : null;
-      storeUpdate.disabledReason = resolvedReason;
-      storeUpdate.suspensionReason = nextDisabled
-        ? resolvedReason && resolvedReason.toLowerCase() === selfPauseReason.toLowerCase()
-          ? 'owner_pause'
-          : 'admin_suspension'
-        : null;
-    }
+  if (clearLegacyOwnerPause) {
+    storeUpdate.isDisabled = false;
+    storeUpdate.disabledReason = null;
+    storeUpdate.suspensionReason = null;
   }
 
   const updatedStore = await updateStoreForMiWebPublish(prisma, store.id, storeUpdate).catch((e: any) => {
@@ -380,6 +384,7 @@ export async function publishMiWebStorefront(
       : null,
     webBuilderDraft: updatedStore.webBuilderDraft,
     webBuilderPublished: updatedStore.webBuilderPublished,
+    ...(clearLegacyOwnerPause ? { clearedLegacyPause: true } : {}),
   };
 }
 
@@ -524,13 +529,20 @@ export async function getMiWebSummaryForAgent(prisma: PrismaClient, storeId: str
 
   if (!storeRow) return null;
 
+  const builderCfg = stripLegacyMiWebConfig(
+    (storeRow as any).webBuilderPublished || (storeRow as any).webBuilderDraft || {}
+  );
+  const isWebPaused = Boolean(builderCfg?.webStatus?.isPaused);
+  const pausedMessage = String(builderCfg?.webStatus?.pausedMessage || '').trim();
+
   return {
     storefront: {
       slug: storeRow.username,
       businessName: storeRow.businessName,
       websiteUrl: storeRow.websiteUrl || null,
-      isDisabled: Boolean(storeRow.isDisabled),
-      disabledReason: storeRow.disabledReason || null,
+      isWebPaused,
+      pausedMessage: pausedMessage || null,
+      isAdminSuspended: Boolean(storeRow.isDisabled),
       lastPublishedAt: storeRow.lastPublishedAt
         ? new Date(storeRow.lastPublishedAt).toISOString()
         : null,
@@ -555,32 +567,68 @@ export async function updateMiWebAppearanceForAgent(
     isDarkMode?: boolean;
     hideDecimals?: boolean;
     highlightMessage?: string;
-    isDisabled?: boolean;
+    isWebPaused?: boolean;
+    pausedMessage?: string;
   }
 ) {
   const { prisma, invalidateStoreLookupCache } = deps;
-  const selfPauseReason = deps.selfPauseReason || 'Tienda pausada temporalmente';
 
-  const existing = await findStoreUsernameById(prisma, params.storeId);
+  const existing = await findStoreThemeSummaryById(prisma, params.storeId);
   if (!existing) return null;
 
   const updateData: Record<string, any> = {};
+  const updatedFields: string[] = [];
+
   if (typeof params.primaryColor === 'string' && params.primaryColor.trim()) {
     updateData.primaryColor = params.primaryColor.trim();
+    updatedFields.push('primaryColor');
   }
   if (typeof params.isDarkMode === 'boolean') {
     updateData.isDarkMode = params.isDarkMode;
+    updatedFields.push('isDarkMode');
   }
   if (typeof params.hideDecimals === 'boolean') {
     updateData.hideDecimals = params.hideDecimals;
+    updatedFields.push('hideDecimals');
   }
   if (typeof params.highlightMessage === 'string') {
     updateData.highlightMessage = params.highlightMessage.trim();
+    updatedFields.push('highlightMessage');
   }
-  if (typeof params.isDisabled === 'boolean') {
-    updateData.isDisabled = params.isDisabled;
-    updateData.disabledReason = params.isDisabled ? selfPauseReason : null;
-    updateData.suspensionReason = params.isDisabled ? 'owner_pause' : null;
+
+  if (typeof params.isWebPaused === 'boolean' || typeof params.pausedMessage === 'string') {
+    const rawDraft =
+      (existing as any).webBuilderDraft && typeof (existing as any).webBuilderDraft === 'object'
+        ? stripLegacyMiWebConfig((existing as any).webBuilderDraft)
+        : {};
+    const rawPublished =
+      (existing as any).webBuilderPublished &&
+      typeof (existing as any).webBuilderPublished === 'object'
+        ? stripLegacyMiWebConfig((existing as any).webBuilderPublished)
+        : { ...rawDraft };
+
+    const baseStatus =
+      (rawPublished?.webStatus && typeof rawPublished.webStatus === 'object'
+        ? rawPublished.webStatus
+        : rawDraft?.webStatus && typeof rawDraft.webStatus === 'object'
+          ? rawDraft.webStatus
+          : {}) as Record<string, any>;
+
+    const nextWebStatus = {
+      isPaused:
+        typeof params.isWebPaused === 'boolean'
+          ? params.isWebPaused
+          : Boolean(baseStatus.isPaused),
+      pausedMessage:
+        typeof params.pausedMessage === 'string'
+          ? params.pausedMessage.trim()
+          : String(baseStatus.pausedMessage || '').trim(),
+    };
+
+    updateData.webBuilderDraft = { ...rawDraft, webStatus: nextWebStatus };
+    updateData.webBuilderPublished = { ...rawPublished, webStatus: nextWebStatus };
+    if (typeof params.isWebPaused === 'boolean') updatedFields.push('isWebPaused');
+    if (typeof params.pausedMessage === 'string') updatedFields.push('pausedMessage');
   }
 
   if (Object.keys(updateData).length === 0) {
@@ -592,9 +640,17 @@ export async function updateMiWebAppearanceForAgent(
   invalidateStoreLookupCache(existing.id);
   invalidateStoreLookupCache(existing.username);
 
+  const publishedStatus = ((updated as any).webBuilderPublished?.webStatus || {}) as Record<string, any>;
   return {
-    ...updated,
-    updatedFields: Object.keys(updateData),
+    id: updated.id,
+    username: updated.username,
+    primaryColor: updated.primaryColor,
+    isDarkMode: updated.isDarkMode,
+    hideDecimals: updated.hideDecimals,
+    highlightMessage: updated.highlightMessage,
+    isWebPaused: Boolean(publishedStatus.isPaused),
+    pausedMessage: String(publishedStatus.pausedMessage || '').trim() || null,
+    updatedFields,
   };
 }
 

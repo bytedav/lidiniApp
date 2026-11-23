@@ -83,14 +83,14 @@ export const miWebModule: PlatformModule = {
         return {
           success: true,
           data,
-          summary: `Web "/${data.storefront.slug}": ${data.storefront.isDisabled ? 'pausada' : 'activa'}, ${data.liveContext?.products.total ?? 0} producto(s) visible(s), ${data.liveContext?.promotions.activeCount ?? 0} promoción(es) activa(s).`,
+          summary: `Web "/${data.storefront.slug}": ${data.storefront.isWebPaused ? 'pausada (oculta al público)' : 'activa'}, ${data.liveContext?.products.total ?? 0} producto(s) visible(s), ${data.liveContext?.promotions.activeCount ?? 0} promoción(es) activa(s).`,
         };
       },
     },
     {
       name: 'mi_web_update_settings',
       description:
-        'Actualiza ajustes visuales rápidos de Mi Web (color primario, modo oscuro, ocultar decimales, cintillo/mensaje destacado) o pausa/reactiva temporalmente la tienda pública.',
+        'Actualiza ajustes visuales rápidos de Mi Web (color primario, modo oscuro, ocultar decimales, cintillo/mensaje destacado) o pausa/reactiva temporalmente la tienda web pública.',
       parameters: {
         type: 'object',
         properties: {
@@ -98,7 +98,8 @@ export const miWebModule: PlatformModule = {
           isDarkMode: { type: 'boolean', description: 'Activa o desactiva el tema oscuro.' },
           hideDecimals: { type: 'boolean', description: 'Oculta decimales en precios enteros.' },
           highlightMessage: { type: 'string', description: 'Texto del cintillo o aviso destacado.' },
-          isDisabled: { type: 'boolean', description: 'true para pausar temporalmente la web; false para reactivarla.' },
+          isWebPaused: { type: 'boolean', description: 'true para ocultar temporalmente el catálogo web público; false para reactivarlo.' },
+          pausedMessage: { type: 'string', description: 'Mensaje opcional para mostrar mientras la tienda web esté pausada.' },
         },
       },
       inputSchema: miWebUpdateSettingsToolArgsSchema,
@@ -117,7 +118,8 @@ export const miWebModule: PlatformModule = {
             isDarkMode: args.isDarkMode,
             hideDecimals: args.hideDecimals,
             highlightMessage: args.highlightMessage,
-            isDisabled: args.isDisabled,
+            isWebPaused: args.isWebPaused,
+            pausedMessage: args.pausedMessage,
           }
         );
         if (!updated) {

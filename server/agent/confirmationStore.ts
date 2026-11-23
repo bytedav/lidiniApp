@@ -345,7 +345,8 @@ export async function buildToolImpactPreview(params: {
             isDarkMode: Boolean(sf.isDarkMode),
             hideDecimals: Boolean(sf.hideDecimals),
             highlightMessage: sf.highlightMessage ?? '',
-            isDisabled: Boolean(sf.isDisabled),
+            isWebPaused: Boolean(sf.isWebPaused),
+            pausedMessage: sf.pausedMessage ?? '',
           }
         : null;
       return {
@@ -824,7 +825,8 @@ export async function rollbackAiActionLog(params: {
             isDarkMode: before.isDarkMode,
             hideDecimals: before.hideDecimals,
             highlightMessage: before.highlightMessage,
-            isDisabled: before.isDisabled,
+            isWebPaused: before.isWebPaused,
+            pausedMessage: before.pausedMessage,
           }
         );
         rollbackSummary = 'Ajustes visuales/publicación de Mi Web restaurados.';

@@ -255,7 +255,6 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
       twitter: stored?.channels?.twitter ?? Boolean(settings.twitterUser),
     },
     checkout: {
-      askDeliveryInStore: stored?.checkout?.askDeliveryInStore ?? true,
       minShippingOrderEnabled:
         stored?.checkout?.minShippingOrderEnabled ??
         Boolean(settings.minOrder?.delivery && settings.minOrder.delivery > 0),
@@ -283,6 +282,10 @@ export function createDefaultMiWebConfig(settings: StoreSettings): MiWebConfig {
         stored?.storefrontFields?.desktopColumns ||
         (resolvedBlock === 'vertical' ? 4 : 2),
     },
+    webStatus: {
+      isPaused: Boolean(stored?.webStatus?.isPaused),
+      pausedMessage: String(stored?.webStatus?.pausedMessage ?? ''),
+    },
   };
 }
 
@@ -300,12 +303,10 @@ export function countMiWebPendingChanges(
   if (JSON.stringify(draft.channels) !== JSON.stringify(published.channels)) diffs++;
   if (
     JSON.stringify({
-      askDeliveryInStore: draft.checkout.askDeliveryInStore,
       minShippingOrderEnabled: draft.checkout.minShippingOrderEnabled,
       minShippingAmount: draft.checkout.minShippingAmount,
     }) !==
     JSON.stringify({
-      askDeliveryInStore: published.checkout?.askDeliveryInStore,
       minShippingOrderEnabled: published.checkout?.minShippingOrderEnabled,
       minShippingAmount: published.checkout?.minShippingAmount,
     })
@@ -315,6 +316,13 @@ export function countMiWebPendingChanges(
   if (JSON.stringify(draft.display) !== JSON.stringify(published.display)) diffs++;
   if (JSON.stringify(draft.blocks || []) !== JSON.stringify(published.blocks || [])) diffs++;
   if (JSON.stringify(draft.storefrontFields || {}) !== JSON.stringify(published.storefrontFields || {})) diffs++;
+  const draftPaused = Boolean(draft.webStatus?.isPaused);
+  const pubPaused = Boolean(published.webStatus?.isPaused);
+  const draftPausedMsg = String(draft.webStatus?.pausedMessage ?? '').trim();
+  const pubPausedMsg = String(published.webStatus?.pausedMessage ?? '').trim();
+  if (draftPaused !== pubPaused || (draftPaused && draftPausedMsg !== pubPausedMsg)) {
+    diffs++;
+  }
   if (draftExtra && publishedExtra) {
     if (draftExtra.username !== publishedExtra.username) diffs++;
     if (draftExtra.businessName !== publishedExtra.businessName) diffs++;

@@ -145,10 +145,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [draftBusinessHoursSchedule, setDraftBusinessHoursSchedule] = useState<DaySchedule[]>(() =>
     normalizeBusinessHoursSchedule(settings.businessHoursSchedule)
   );
-  const [draftIsDisabled, setDraftIsDisabled] = useState<boolean>(Boolean(settings.isDisabled));
-  const [draftDisabledReason, setDraftDisabledReason] = useState<string>(
-    settings.disabledReason || ''
-  );
   const [draftMinOrderGeneral, setDraftMinOrderGeneral] = useState<number>(
     Number(settings.minOrder?.general || 0)
   );
@@ -175,8 +171,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftHasBusinessHours(Boolean(settings.hasBusinessHours));
       setDraftBusinessHoursTimezone(settings.businessHoursTimezone || 'America/Lima');
       setDraftBusinessHoursSchedule(normalizeBusinessHoursSchedule(settings.businessHoursSchedule));
-      setDraftIsDisabled(Boolean(settings.isDisabled));
-      setDraftDisabledReason(settings.disabledReason || '');
       setDraftMinOrderGeneral(Number(settings.minOrder?.general || 0));
       setDraftMinOrderPickup(
         settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null
@@ -309,16 +303,30 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       });
     }
 
-    const prevDisabled = Boolean(prev.isDisabled);
-    const nextDisabled = Boolean(settings.isDisabled);
-    if (prevDisabled !== nextDisabled) {
-      setDraftIsDisabled((cur) => (cur === prevDisabled ? nextDisabled : cur));
-    }
-
-    const prevDisabledReason = prev.disabledReason || '';
-    const nextDisabledReason = settings.disabledReason || '';
-    if (prevDisabledReason !== nextDisabledReason) {
-      setDraftDisabledReason((cur) => (cur === prevDisabledReason ? nextDisabledReason : cur));
+    const prevWebPaused = Boolean(
+      (prev.webBuilderDraft || prev.webBuilderPublished)?.webStatus?.isPaused
+    );
+    const nextWebPaused = Boolean(
+      (settings.webBuilderDraft || settings.webBuilderPublished)?.webStatus?.isPaused
+    );
+    const prevPausedMsg = String(
+      (prev.webBuilderDraft || prev.webBuilderPublished)?.webStatus?.pausedMessage || ''
+    );
+    const nextPausedMsg = String(
+      (settings.webBuilderDraft || settings.webBuilderPublished)?.webStatus?.pausedMessage || ''
+    );
+    if (prevWebPaused !== nextWebPaused || prevPausedMsg !== nextPausedMsg) {
+      setDraft((cur) => {
+        const curPaused = Boolean(cur.webStatus?.isPaused);
+        const curMsg = String(cur.webStatus?.pausedMessage || '');
+        if (curPaused === prevWebPaused && curMsg === prevPausedMsg) {
+          return {
+            ...cur,
+            webStatus: { isPaused: nextWebPaused, pausedMessage: nextPausedMsg },
+          };
+        }
+        return cur;
+      });
     }
 
     const prevMinGeneral = Number(prev.minOrder?.general || 0);
@@ -377,7 +385,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       JSON.stringify(draftBusinessHoursSchedule) !==
         JSON.stringify(normalizeBusinessHoursSchedule(settings.businessHoursSchedule)) ||
       draftCountry !== (settings.country || 'Perú') ||
-      draftIsDisabled !== Boolean(settings.isDisabled) ||
       draftMinOrderGeneral !== Number(settings.minOrder?.general || 0) ||
       draftMinOrderPickup !==
         (settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null);
@@ -396,7 +403,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     draftBusinessHoursTimezone,
     draftBusinessHoursSchedule,
     draftCountry,
-    draftIsDisabled,
     draftMinOrderGeneral,
     draftMinOrderPickup,
   ]);
@@ -487,8 +493,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           minOrderDelivery: draft.checkout.minShippingOrderEnabled
             ? draft.checkout.minShippingAmount ?? 0
             : null,
-          isDisabled: draftIsDisabled,
-          disabledReason: draftDisabledReason.trim() || null,
         },
       });
 
@@ -538,8 +542,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             ? draft.checkout.minShippingAmount ?? 0
             : undefined,
         },
-        isDisabled: draftIsDisabled,
-        disabledReason: draftDisabledReason.trim() || undefined,
+        ...(res.clearedLegacyPause
+          ? { isDisabled: false, disabledReason: undefined, suspensionReason: null }
+          : {}),
         lastPublishedAt: res.lastPublishedAt || new Date().toISOString(),
         webBuilderDraft: res.webBuilderDraft || draft,
         webBuilderPublished: publishedConfig,
@@ -551,7 +556,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         setSlugInput(res.newUsername);
       }
       setPreviewRefreshKey((k) => k + 1);
-      notifyAction('Tu tienda se publicó en línea correctamente.');
+      notifyAction(
+        draft.webStatus?.isPaused
+          ? 'Tu tienda web se pausó y quedó oculta del público.'
+          : 'Tu tienda se publicó en línea correctamente.'
+      );
     } catch {
       notifyAction('Ocurrió un error al publicar tu web.', 'error');
     } finally {
@@ -1100,28 +1109,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         <div>
           {renderBackHeader('Entregas', 'Opciones de envío, dirección de retiro y pedido mínimo.')}
           <div className="p-5 space-y-5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-[14px] font-semibold text-slate-900">
-                  Preguntar modalidad de entrega
-                </p>
-                <p className="text-[12.5px] text-slate-500">
-                  Permite elegir entre envío a domicilio o retiro en tienda al comprar.
-                </p>
-              </div>
-              <EmeraldSwitch
-                checked={draft.checkout.askDeliveryInStore}
-                onChange={(v) =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    checkout: { ...prev.checkout, askDeliveryInStore: v },
-                  }))
-                }
-                label="Preguntar modalidad de entrega"
-              />
-            </div>
-
-            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <p className="text-[14px] font-semibold text-slate-900">
@@ -2017,16 +2005,32 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 </p>
               </div>
               <EmeraldSwitch
-                checked={draftIsDisabled}
-                onChange={(v) => setDraftIsDisabled(v)}
+                checked={Boolean(draft.webStatus?.isPaused)}
+                onChange={(v) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    webStatus: {
+                      isPaused: v,
+                      pausedMessage: prev.webStatus?.pausedMessage || '',
+                    },
+                  }))
+                }
                 label="Pausar tienda web"
               />
             </div>
-            {draftIsDisabled && (
+            {draft.webStatus?.isPaused && (
               <input
                 type="text"
-                value={draftDisabledReason}
-                onChange={(e) => setDraftDisabledReason(e.target.value)}
+                value={draft.webStatus?.pausedMessage || ''}
+                onChange={(e) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    webStatus: {
+                      isPaused: true,
+                      pausedMessage: e.target.value,
+                    },
+                  }))
+                }
                 placeholder="Mensaje para tus clientas mientras vuelve"
                 className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
               />
@@ -2227,7 +2231,22 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         </aside>
 
         {/* Center Preview Stage */}
-        <main className="flex-1 bg-[#f8fafc] flex flex-col items-center overflow-y-auto px-6 py-5 min-w-0">
+        <main className="flex-1 bg-[#f8fafc] flex flex-col items-center overflow-y-auto px-6 py-5 min-w-0 gap-3">
+          {draft.webStatus?.isPaused && (
+            <div className="w-full max-w-[960px] rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 flex items-center justify-between gap-3">
+              <div>
+                <span className="font-bold">Tienda web pausada:</span>{' '}
+                <span>
+                  El catálogo público está oculto temporalmente. Tu panel, caja y pedidos internos siguen activos.
+                </span>
+                {draft.webStatus?.pausedMessage?.trim() && (
+                  <span className="block text-[11px] text-amber-800 mt-0.5">
+                    Mensaje: “{draft.webStatus.pausedMessage.trim()}”
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
           {/* Live Company URL Embedded Web Preview */}
           {viewport === 'mobile' ? (
             <div className="w-[376px] max-w-full rounded-[28px] border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.10)] overflow-hidden shrink-0 flex flex-col">

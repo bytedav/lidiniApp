@@ -1733,7 +1733,7 @@ async function internalLoadStoreData(
 export async function syncStoreSettingsToSupabase(
   username: string,
   updatedSettings: Partial<StoreSettings>
-): Promise<{ success: boolean; error?: string; newUsername?: string; isDisabled?: boolean; disabledReason?: string }> {
+): Promise<{ success: boolean; error?: string; newUsername?: string }> {
   try {
     const currentSlug = username.toLowerCase().trim();
     let targetUsername = currentSlug;
@@ -1790,8 +1790,6 @@ export async function syncStoreSettingsToSupabase(
           return {
             success: true,
             newUsername: srvData.newUsername || targetUsername,
-            ...(srvData.isDisabled !== undefined ? { isDisabled: Boolean(srvData.isDisabled) } : {}),
-            ...(srvData.disabledReason !== undefined ? { disabledReason: srvData.disabledReason || '' } : {}),
           };
         }
         if (srvData?.error) {
@@ -2355,58 +2353,6 @@ export async function refreshBalanceData(
   } catch (e) {
     console.warn('No se pudo refrescar el saldo:', e);
     return null;
-  }
-}
-
-export async function toggleStoreDisabledStatus(
-  storeSlug: string,
-  isDisabled: boolean
-): Promise<{ success: boolean; error?: string }> {
-  try {
-    const cleanSlug = (storeSlug || '').toLowerCase().trim();
-    const resolvedReason = isDisabled ? 'Tienda pausada temporalmente' : null;
-
-    // 1. Ruta del servidor (evita que trg_protect_store_admin_fields bloquee al dueño autenticado)
-    try {
-      const srvRes = await fetchWithAuthRetry('/api/store/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          storeSlug: cleanSlug,
-          settings: { isDisabled, disabledReason: resolvedReason },
-        }),
-      });
-      const srvData = await srvRes.json().catch(() => null);
-      if (srvRes.ok && srvData?.success) {
-        return { success: true };
-      }
-      if (srvRes.status === 401 || srvRes.status === 403 || srvRes.status === 400) {
-        return { success: false, error: srvData?.error || 'No se pudo actualizar estado de la tienda' };
-      }
-    } catch {}
-
-    // 2. Fallback directo a Supabase
-    const store = await resolveStoreRecord(storeSlug);
-    if (!store?.id) {
-      return { success: false, error: 'Tienda no encontrada' };
-    }
-
-    const { error } = await supabase
-      .from('stores')
-      .update({
-        isDisabled,
-        disabledReason: resolvedReason,
-        updatedAt: new Date().toISOString(),
-      })
-      .eq('id', store.id);
-
-    if (error) {
-      return { success: false, error: error.message };
-    }
-
-    return { success: true };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error al actualizar estado' };
   }
 }
 

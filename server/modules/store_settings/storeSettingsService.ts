@@ -295,7 +295,6 @@ export async function updateStoreSettings(
     updatedSettings,
     isStoreOwnerOrAdmin,
     isStoreAdminSuspended,
-    selfPauseReason,
     deleteUnreferencedMediaUrls,
   } = params;
 
@@ -411,29 +410,40 @@ export async function updateStoreSettings(
       ? stripLegacyStorefrontStyle(updatedSettings.webBuilderPublished)
       : undefined;
 
-  if (updatedSettings.isDisabled !== undefined) {
+  const touchesAdminSuspensionFields =
+    updatedSettings.isDisabled !== undefined ||
+    updatedSettings.disabledReason !== undefined ||
+    updatedSettings.suspensionReason !== undefined;
+
+  if (touchesAdminSuspensionFields && !auth.isAdmin) {
+    return {
+      status: 403,
+      body: {
+        success: false,
+        error: 'Acción denegada: la suspensión de cuentas es exclusiva del administrador.',
+      },
+    };
+  }
+
+  if (auth.isAdmin && updatedSettings.isDisabled !== undefined) {
     const nextDisabled = Boolean(updatedSettings.isDisabled);
     storeUpdateData.isDisabled = nextDisabled;
-    if (!auth.isAdmin) {
-      // El dueño solo puede realizar pausa voluntaria temporal o reactivar esa misma pausa (nunca suspenderse)
-      storeUpdateData.disabledReason = nextDisabled ? selfPauseReason : null;
-      storeUpdateData.suspensionReason = nextDisabled ? 'owner_pause' : null;
-    } else {
-      const incomingReason =
-        updatedSettings.disabledReason !== undefined
-          ? String(updatedSettings.disabledReason || '').trim()
-          : '';
-      const resolvedReason = nextDisabled
-        ? incomingReason ||
-          (store.disabledReason && isStoreAdminSuspended(store) ? store.disabledReason : selfPauseReason)
-        : null;
-      storeUpdateData.disabledReason = resolvedReason;
-      storeUpdateData.suspensionReason = nextDisabled
-        ? resolvedReason && resolvedReason.toLowerCase() === selfPauseReason.toLowerCase()
-          ? 'owner_pause'
-          : 'admin_suspension'
-        : null;
-    }
+    const incomingReason =
+      updatedSettings.disabledReason !== undefined
+        ? String(updatedSettings.disabledReason || '').trim()
+        : '';
+    const resolvedReason = nextDisabled
+      ? incomingReason ||
+        (store.disabledReason && isStoreAdminSuspended(store)
+          ? store.disabledReason
+          : 'Cuenta suspendida por administración')
+      : null;
+    storeUpdateData.disabledReason = resolvedReason;
+    storeUpdateData.suspensionReason = nextDisabled
+      ? updatedSettings.suspensionReason === 'admin_deleted'
+        ? 'admin_deleted'
+        : 'admin_suspension'
+      : null;
   } else if (auth.isAdmin && updatedSettings.disabledReason !== undefined) {
     storeUpdateData.disabledReason = updatedSettings.disabledReason
       ? String(updatedSettings.disabledReason)

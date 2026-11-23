@@ -94,7 +94,7 @@ export const storeSettingsModule: PlatformModule = {
         return {
           success: true,
           data: profile,
-          summary: `Tienda "${profile.businessName}" (@${profile.username}), rubro "${profile.category || 'General'}", estado=${profile.isDisabled ? 'pausada' : 'activa'}.`,
+          summary: `Tienda "${profile.businessName}" (@${profile.username}), rubro "${profile.category || 'General'}", estado=${profile.isDisabled ? 'suspendida' : 'activa'}.`,
         };
       },
     },

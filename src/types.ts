@@ -432,7 +432,6 @@ export interface MiWebConfig {
     twitter: boolean;
   };
   checkout: {
-    askDeliveryInStore: boolean;
     minShippingOrderEnabled: boolean;
     minShippingAmount: number | null;
   };
@@ -448,6 +447,10 @@ export interface MiWebConfig {
   };
   blocks?: MiWebBlock[];
   storefrontFields?: MiWebStorefrontFields;
+  webStatus?: {
+    isPaused: boolean;
+    pausedMessage?: string;
+  };
 }
 
 export type ShippingDeliveryTemplate =

@@ -465,7 +465,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               <h3 className="text-[15px] font-bold text-slate-900">Zona de peligro</h3>
               <p className="text-[12.5px] text-slate-500 mt-0.5">
                 {isAccountDisabled
-                  ? 'Tu tienda se encuentra pausada y no es visible para tus clientes.'
+                  ? 'Tu tienda web se encuentra pausada y no es visible para tus clientes.'
                   : 'Pausa temporalmente tu catálogo público o solicita la baja permanente.'}
               </p>
             </div>
@@ -475,7 +475,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 onClick={onToggleDisableModal}
                 className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-[12.5px] font-semibold text-slate-700 cursor-pointer"
               >
-                {isAccountDisabled ? 'Habilitar tienda' : 'Pausar tienda'}
+                {isAccountDisabled ? 'Habilitar tienda web' : 'Pausar tienda web'}
               </button>
               <button
                 type="button"

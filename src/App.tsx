@@ -1368,8 +1368,6 @@ export default function App() {
     setSettings((prev) => ({
       ...prev,
       ...newSettings,
-      ...(res.isDisabled !== undefined ? { isDisabled: res.isDisabled } : {}),
-      ...(res.disabledReason !== undefined ? { disabledReason: res.disabledReason } : {}),
       username: finalUsername,
     }));
     return res;
@@ -1689,7 +1687,9 @@ export default function App() {
 
   const isClientSelfPaused =
     Boolean(settings.isDisabled) &&
-    (settings.disabledReason || '').trim().toLowerCase() === 'tienda pausada temporalmente';
+    (settings.suspensionReason === 'owner_pause' ||
+      (!settings.suspensionReason &&
+        (settings.disabledReason || '').trim().toLowerCase() === 'tienda pausada temporalmente'));
 
   const isSystemSuspended =
     Boolean(settings.isDisabled) && !isClientSelfPaused;

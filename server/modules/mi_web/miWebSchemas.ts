@@ -25,7 +25,8 @@ export const miWebUpdateSettingsToolArgsSchema = z.object({
   isDarkMode: z.boolean().optional(),
   hideDecimals: z.boolean().optional(),
   highlightMessage: z.string().optional(),
-  isDisabled: z.boolean().optional(),
+  isWebPaused: z.boolean().optional(),
+  pausedMessage: z.string().optional(),
 });
 
 export const miWebToggleCategoryVisibilityToolArgsSchema = z.object({
