@@ -154,9 +154,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const [draftIsDisabled, setDraftIsDisabled] = useState<boolean>(
     Boolean(settings.isDisabled)
   );
-  const [draftDisabledReason, setDraftDisabledReason] = useState<string>(
-    settings.disabledReason || ''
-  );
 
   // Sync if active store changes
   const storeIdRef = useRef<string | undefined>(settings.id);
@@ -182,7 +179,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null
       );
       setDraftIsDisabled(Boolean(settings.isDisabled));
-      setDraftDisabledReason(settings.disabledReason || '');
     }
   }, [settings]);
 
@@ -317,12 +313,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       setDraftIsDisabled((cur) => (cur === prevIsDisabled ? nextIsDisabled : cur));
     }
 
-    const prevDisabledReason = prev.disabledReason || '';
-    const nextDisabledReason = settings.disabledReason || '';
-    if (prevDisabledReason !== nextDisabledReason) {
-      setDraftDisabledReason((cur) => (cur === prevDisabledReason ? nextDisabledReason : cur));
-    }
-
     const prevMinGeneral = Number(prev.minOrder?.general || 0);
     const nextMinGeneral = Number(settings.minOrder?.general || 0);
     if (prevMinGeneral !== nextMinGeneral) {
@@ -382,9 +372,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       draftMinOrderGeneral !== Number(settings.minOrder?.general || 0) ||
       draftMinOrderPickup !==
         (settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null) ||
-      draftIsDisabled !== Boolean(settings.isDisabled) ||
-      (draftIsDisabled &&
-        draftDisabledReason.trim() !== (settings.disabledReason || '').trim());
+      draftIsDisabled !== Boolean(settings.isDisabled);
     return baseDiff + (extraDirty ? 1 : 0);
   }, [
     draft,
@@ -403,7 +391,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     draftMinOrderGeneral,
     draftMinOrderPickup,
     draftIsDisabled,
-    draftDisabledReason,
   ]);
 
   const activeSlug = (draftSlug || settings.username || 'tienda').trim().toLowerCase();
@@ -493,9 +480,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             ? draft.checkout.minShippingAmount ?? 0
             : null,
           isDisabled: draftIsDisabled,
-          disabledReason: draftIsDisabled
-            ? draftDisabledReason.trim() || 'Tienda pausada temporalmente'
-            : '',
+          disabledReason: draftIsDisabled ? 'Tienda pausada temporalmente' : '',
         },
       });
 
@@ -550,7 +535,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           res.disabledReason !== undefined
             ? res.disabledReason
             : draftIsDisabled
-              ? draftDisabledReason.trim() || 'Tienda pausada temporalmente'
+              ? 'Tienda pausada temporalmente'
               : '',
         suspensionReason:
           res.suspensionReason !== undefined
@@ -2009,29 +1994,18 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             />
           </div>
 
-          <div className="px-5 py-4 space-y-3">
-            <div className="flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-[15px] font-semibold text-slate-900">Pausar tienda web</p>
-                <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
-                  Oculta temporalmente el catálogo público.
-                </p>
-              </div>
-              <EmeraldSwitch
-                checked={draftIsDisabled}
-                onChange={(v) => setDraftIsDisabled(v)}
-                label="Pausar tienda web"
-              />
+          <div className="px-5 py-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[15px] font-semibold text-slate-900">Pausar tienda web</p>
+              <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
+                Oculta temporalmente el catálogo público.
+              </p>
             </div>
-            {draftIsDisabled && (
-              <input
-                type="text"
-                value={draftDisabledReason}
-                onChange={(e) => setDraftDisabledReason(e.target.value)}
-                placeholder="Mensaje para tus clientas mientras vuelve"
-                className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
-              />
-            )}
+            <EmeraldSwitch
+              checked={draftIsDisabled}
+              onChange={(v) => setDraftIsDisabled(v)}
+              label="Pausar tienda web"
+            />
           </div>
 
           <button
@@ -2236,12 +2210,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 <span>
                   El catálogo público está oculto temporalmente. Tu panel, caja y pedidos internos siguen activos.
                 </span>
-                {draftDisabledReason.trim() &&
-                  draftDisabledReason.trim().toLowerCase() !== 'tienda pausada temporalmente' && (
-                    <span className="block text-[11px] text-amber-800 mt-0.5">
-                      Mensaje: “{draftDisabledReason.trim()}”
-                    </span>
-                  )}
               </div>
             </div>
           )}
