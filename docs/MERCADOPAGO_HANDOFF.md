@@ -16,7 +16,7 @@ Documento de traspaso con el estado exacto de la integración multi-tienda de Me
   - **Bloque 3 (Webhook `POST /api/webhooks/mercadopago` + firma HMAC + conciliación de pedido)**: ✅ **COMPLETADO Y VERIFICADO**
   - **Bloque 4 (Tool del Agente IA `payments_send_order_payment_link` con `confirmationStore`)**: ✅ **COMPLETADO Y VERIFICADO**
   - **Bloque 5 (Job diario `refreshExpiringTokens` + monitor en arranque con lock multi-instancia)**: ✅ **COMPLETADO Y VERIFICADO**
-  - **Bloque 6 (Frontend UI en Métodos de pago y Detalle del pedido + Checklist de pruebas manuales)**: ⏳ **PENDIENTE** (ver Sección 6).
+  - **Bloque 6 (Frontend UI en Métodos de pago y Detalle del pedido + Checklist de pruebas manuales)**: ✅ **COMPLETADO Y VERIFICADO**
 
 ---
 
@@ -88,7 +88,7 @@ Documento de traspaso con el estado exacto de la integración multi-tienda de Me
 
 - `MP_CLIENT_ID`: ID de la aplicación en Mercado Pago Developers.
 - `MP_CLIENT_SECRET`: Client Secret OAuth de la aplicación MP.
-- `MP_TOKEN_ENCRYPTION_KEY`: Clave maestra (64 hex chars / base64 32 bytes o secreto largo) para AES-256-GCM de tokens MP en BD.
+- `MP_TOKEN_ENCRYPTION_SECRET`: Secreto maestro (>= 32 caracteres) para AES-256-GCM de tokens MP en BD (`MP_TOKEN_ENCRYPTION_KEY_VERSION` + `MP_TOKEN_ENCRYPTION_SECRET_PREVIOUS`).
 - `MP_WEBHOOK_SECRET`: **"Firma secreta"** generada al guardar la URL del webhook en el panel de Mercado Pago.
 - `MP_PLATFORM_FEE_PERCENT`: Mantener en `0` (comisión desactivada).
 - `WEBHOOK_BASE_URL` / `APP_URL`: URL HTTPS base pública de **este servidor backend/admin** (usada para `notification_url` y callback OAuth).
@@ -113,26 +113,12 @@ Documento de traspaso con el estado exacto de la integración multi-tienda de Me
 
 ## 6. Qué Falta por Hacer (Siguiente Bloque)
 
-### A. Bloque 6 — UI en Frontend y Checklist de Pruebas Manuales (Obligatorio)
-Archivos frontend principales detectados:
-- `src/views/settings/MetodosDePagoView.tsx` (gestión de métodos de pago y conexión OAuth de Mercado Pago).
-- `src/views/orders/OrderDetailModal.tsx` (detalle completo del pedido donde opera el vendedor).
-- `src/views/orders/PedidosModule.tsx` y `src/types.ts` / `src/services/storeService.ts` (o servicio cliente equivalente).
-- Revisar también serialización de pedidos en `server/modules/orders/ordersRepo.ts` y `ordersService.ts`: incluir el último registro / historial resumido de `order_online_payments` (SOLO campos seguros: `id`, `mpOrderId`, `checkoutUrl`, `status`, `statusDetail`, `amount`, `paidAt`, `updatedAt`; **NUNCA** `idempotencyKey`, tokens ni datos internos) para que el detalle del pedido muestre el estado actualizado al abrirse o refrescarse tras un webhook.
-
-Requisitos funcionales del Bloque 6:
-1. En **Detalle del pedido** (`OrderDetailModal.tsx`) y en **Métodos de pago** (`MetodosDePagoView.tsx`):
-   - Botón **"Generar link de pago"** que invoque `POST /api/payments/mercadopago/payment-link` con `{ orderId, storeSlug }` (y en `MetodosDePagoView.tsx` ofrecer acción/selector rápido de pedido pendiente o acceso coherente si aplica a esa vista, además de verificar estado MP conectado).
-   - Mostrar estado visual del pago online (`pending`, `approved`, `rejected`, `expired`, `refunded`, `cancelled`) y fecha de cobro si aplica.
-   - Botón para **copiar link** al portapapeles y opción rápida para **enviar/compartir por WhatsApp** al cliente.
-   - Manejo claro de errores (si MP no está conectado, pedido ya pagado o token expirado que requiere reconexión).
-2. Verificación final antes de entregar:
-   - `npx prisma generate`
-   - `npm run lint` (`tsc --noEmit`)
-   - `npm run test:contracts`
-   - Compilación completa del applet / `npm run build`
-   - Reinicio del servidor si hubo cambios en backend.
-3. Entregar al usuario **checklist completo de pruebas manuales end-to-end** (OAuth, generación de link, pago sandbox/real, llegada de webhook con firma, confirmación por agente IA, copiado y envío desde UI).
+### A. Bloque 6 — UI en Frontend y Checklist de Pruebas Manuales (Completado)
+Archivos implementados/actualizados:
+- `src/components/MercadoPagoPaymentLinkPanel.tsx`: componente compartido con botón `"Generar link de pago"`, badge de estado (`pending`, `approved`, `rejected`, `expired`, `cancelled`, `refunded`), copia al portapapeles, apertura de checkout y botón `"Enviar por WhatsApp"`.
+- `src/views/settings/MetodosDePagoView.tsx`: sección `"Links de pago por pedido"` con selector de pedidos activos cuando Mercado Pago está conectado.
+- `src/views/orders/OrderDetailModal.tsx`: bloque de cobro en línea dentro de `"Informaciones de pago"`.
+- `server/modules/store_settings/storeSettingsRepo.ts`, `server/modules/orders/ordersRepo.ts`, `ordersService.ts` y `src/services/storeService.ts`: serialización y mapeo de `onlinePayments` sin exponer `idempotencyKey` ni tokens.
 
 ### B. Mejora Opcional Pendiente de Confirmación
 - Soportar el tópico `Vinculación de aplicaciones` (`mp-connect` / `application.deauthorized`) en `mercadoPagoWebhookService.ts` para marcar automáticamente la credencial de la tienda como `revoked` si un vendedor desvincula la app directamente desde su cuenta de Mercado Pago (sin esperar al siguiente refresh o intento de cobro).

@@ -229,6 +229,26 @@ export const FULL_STORE_SUBQUERIES_SQL = `
           FROM order_items oi
           LEFT JOIN products pr ON pr.id = oi."productId"
           WHERE oi."orderId" = o.id
+        ), '[]'::json),
+        'onlinePayments', COALESCE((
+          SELECT json_agg(
+            json_build_object(
+              'id', op.id,
+              'provider', op.provider,
+              'mpOrderId', op."mpOrderId",
+              'checkoutUrl', op."checkoutUrl",
+              'providerPaymentId', op."providerPaymentId",
+              'status', op.status::text,
+              'amount', op.amount,
+              'statusDetail', op."statusDetail",
+              'paidAt', CASE WHEN op."paidAt" IS NOT NULL THEN to_char(op."paidAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
+              'createdAt', to_char(op."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+              'updatedAt', to_char(op."updatedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+            ) ORDER BY op."createdAt" DESC
+          )
+          FROM (
+            SELECT * FROM order_online_payments WHERE "orderId" = o.id ORDER BY "createdAt" DESC LIMIT 5
+          ) op
         ), '[]'::json)
       ) ORDER BY o."createdAt" DESC
     )
@@ -536,6 +556,23 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
         take: 30,
         include: {
           items: true,
+          onlinePayments: {
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+            select: {
+              id: true,
+              provider: true,
+              mpOrderId: true,
+              checkoutUrl: true,
+              providerPaymentId: true,
+              status: true,
+              amount: true,
+              statusDetail: true,
+              paidAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
         },
       },
       visits: {

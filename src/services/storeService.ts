@@ -12,6 +12,8 @@ import {
   OrderWorkflowStage,
   OrderPaymentCondition,
   OrderHistoryEntry,
+  OnlinePaymentStatus,
+  OrderOnlinePaymentSummary,
   StoreVisit,
   StoreCustomer,
   CajaOrderFieldsConfig,
@@ -857,6 +859,11 @@ function mapRawOrder(o: any): Order {
   const numOrNull = (v: any) => (v !== null && v !== undefined && v !== '' ? Number(v) : null);
   const rawItems = Array.isArray(o.items) ? o.items : Array.isArray(o.order_items) ? o.order_items : [];
   const rawHistory = Array.isArray(o.history) ? o.history : Array.isArray(o.order_history) ? o.order_history : [];
+  const rawOnlinePayments = Array.isArray(o.onlinePayments)
+    ? o.onlinePayments
+    : Array.isArray(o.order_online_payments)
+      ? o.order_online_payments
+      : [];
 
   return {
     id: o.id,
@@ -925,6 +932,21 @@ function mapRawOrder(o: any): Order {
       actor: h.actor || 'Sistema',
       createdAt: h.createdAt,
     })),
+    onlinePayments: rawOnlinePayments.map(
+      (op: any): OrderOnlinePaymentSummary => ({
+        id: op.id,
+        provider: op.provider || 'mercadopago',
+        mpOrderId: op.mpOrderId,
+        checkoutUrl: op.checkoutUrl,
+        providerPaymentId: op.providerPaymentId || null,
+        status: (op.status || 'pending') as OnlinePaymentStatus,
+        amount: Number(op.amount || 0),
+        statusDetail: op.statusDetail || null,
+        paidAt: op.paidAt || null,
+        createdAt: op.createdAt,
+        updatedAt: op.updatedAt || undefined,
+      })
+    ),
   };
 }
 
@@ -4244,5 +4266,53 @@ export async function disconnectMercadoPagoApi(storeSlug: string): Promise<{
     return { success: false, error: err?.message || 'Error de red' };
   }
 }
+
+export interface MercadoPagoPaymentLinkResult {
+  paymentId: string;
+  orderId: string;
+  storeId: string;
+  mpOrderId: string;
+  checkoutUrl: string;
+  status: 'pending' | 'approved' | 'rejected' | 'refunded' | 'cancelled' | 'expired';
+  amount: number;
+  currency: string;
+  reused: boolean;
+}
+
+export async function createMercadoPagoPaymentLinkApi(params: {
+  orderId: string;
+  storeSlug?: string;
+}): Promise<{
+  success: boolean;
+  payment?: MercadoPagoPaymentLinkResult;
+  code?: string;
+  error?: string;
+}> {
+  try {
+    const resp = await fetchWithAuthRetry('/api/payments/mercadopago/payment-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId: params.orderId,
+        ...(params.storeSlug ? { storeSlug: params.storeSlug } : {}),
+      }),
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok || !json?.success || !json?.payment?.checkoutUrl) {
+      return {
+        success: false,
+        code: json?.code,
+        error: json?.error || 'No se pudo generar el link de pago en Mercado Pago.',
+      };
+    }
+    return {
+      success: true,
+      payment: json.payment as MercadoPagoPaymentLinkResult,
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de red' };
+  }
+}
+
 
 

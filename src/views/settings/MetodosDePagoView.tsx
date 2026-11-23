@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { notifyAction } from '../../components/ActionToast';
+import { MercadoPagoPaymentLinkPanel } from '../../components/MercadoPagoPaymentLinkPanel';
 import {
   IoCheckmarkCircleOutline,
   IoCheckmarkOutline,
@@ -22,6 +23,8 @@ import {
   ManualPaymentCategory,
   ManualPaymentMethod,
   OnlinePaymentTiming,
+  Order,
+  OrderOnlinePaymentSummary,
   PaymentPageConfig,
   StoreSettings,
 } from '../../types';
@@ -45,6 +48,8 @@ interface MetodosDePagoViewProps {
   onNavigateSubTab?: (tab: ConfiguracionSubTab) => void;
   markDirty: () => void;
   onMercadoPagoStatusSync?: (patch: MercadoPagoStatusSyncPatch) => void;
+  orders?: Order[];
+  onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
 }
 
 const PAYMENT_CATEGORIES: ManualPaymentCategory[] = [
@@ -247,6 +252,8 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   markDirty,
   setConfig,
   onMercadoPagoStatusSync,
+  orders = [],
+  onOnlinePaymentGenerated,
 }) => {
   const [mpDetailsOpen, setMpDetailsOpen] = useState(false);
   const [mpConnecting, setMpConnecting] = useState(false);
@@ -256,6 +263,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   const [mpNeedsReconnectBanner, setMpNeedsReconnectBanner] = useState<string | null>(null);
   const [blockedPopupAuthUrl, setBlockedPopupAuthUrl] = useState<string | null>(null);
   const [timingModalOpen, setTimingModalOpen] = useState(false);
+  const [selectedLinkOrderId, setSelectedLinkOrderId] = useState<string>('');
 
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
@@ -647,6 +655,34 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
     });
   })();
 
+  const linkableOrders = React.useMemo(() => {
+    const eligible = orders.filter((o) => {
+      const st = o.workflowStage || '';
+      return st !== 'cancelado' && st !== 'rechazado' && st !== 'finalizado';
+    });
+    return [...eligible].sort((a, b) => {
+      const aUnpaid = a.paymentCondition !== 'completo' && a.onlinePayments?.[0]?.status !== 'approved' ? 0 : 1;
+      const bUnpaid = b.paymentCondition !== 'completo' && b.onlinePayments?.[0]?.status !== 'approved' ? 0 : 1;
+      if (aUnpaid !== bUnpaid) return aUnpaid - bUnpaid;
+      const aTime = new Date(a.createdAt || a.dateStr || 0).getTime();
+      const bTime = new Date(b.createdAt || b.dateStr || 0).getTime();
+      return bTime - aTime;
+    });
+  }, [orders]);
+
+  useEffect(() => {
+    if (linkableOrders.length === 0) {
+      if (selectedLinkOrderId) setSelectedLinkOrderId('');
+      return;
+    }
+    if (!selectedLinkOrderId || !linkableOrders.some((o) => o.id === selectedLinkOrderId)) {
+      setSelectedLinkOrderId(linkableOrders[0].id);
+    }
+  }, [linkableOrders, selectedLinkOrderId]);
+
+  const selectedLinkOrder =
+    linkableOrders.find((o) => o.id === selectedLinkOrderId) || linkableOrders[0] || null;
+
   return (
     <div className="max-w-[920px] space-y-7 animate-fade-in">
       <SellerPageHeader
@@ -884,6 +920,71 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
             </p>
           </div>
         </div>
+
+        {/* Links de pago rápido por pedido (Mercado Pago conectado) */}
+        {config.mercadoPagoConnected && (
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 className="text-[14px] font-bold text-slate-900">
+                  Links de pago por pedido
+                </h3>
+                <p className="text-[12.5px] text-slate-500 mt-0.5">
+                  Genera el enlace de cobro para cualquier pedido pendiente, revisa su estado y envíalo al cliente.
+                </p>
+              </div>
+            </div>
+
+            {linkableOrders.length === 0 ? (
+              <p className="text-[12.5px] text-slate-500 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+                No tienes pedidos activos disponibles para generar un link. Crea un pedido desde Pedidos o Caja y vuelve aquí.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="mp_settings_order_select"
+                    className="block text-[12px] font-semibold text-slate-700 mb-1.5"
+                  >
+                    Seleccionar pedido
+                  </label>
+                  <select
+                    id="mp_settings_order_select"
+                    value={selectedLinkOrder?.id || ''}
+                    onChange={(e) => setSelectedLinkOrderId(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] cursor-pointer"
+                  >
+                    {linkableOrders.map((ord) => {
+                      const num = String(ord.orderNumber || ord.id).replace(/^#/, '');
+                      const cust = ord.customerName ? ` · ${ord.customerName}` : '';
+                      const payTag =
+                        ord.paymentCondition === 'completo' ||
+                        ord.onlinePayments?.[0]?.status === 'approved'
+                          ? ' (Pagado)'
+                          : ord.onlinePayments?.[0]?.status === 'pending'
+                            ? ' (Link pendiente)'
+                            : '';
+                      return (
+                        <option key={ord.id} value={ord.id}>
+                          #{num}{cust} · S/ {Number(ord.amount || 0).toFixed(2)}{payTag}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                {selectedLinkOrder && (
+                  <MercadoPagoPaymentLinkPanel
+                    order={selectedLinkOrder}
+                    settings={{ ...settings, paymentConfig: config }}
+                    compact
+                    onOnlinePaymentGenerated={onOnlinePaymentGenerated}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* ======================================================

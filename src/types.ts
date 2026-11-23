@@ -740,6 +740,28 @@ export interface OrderItem {
   variantOptionIds?: string[];
 }
 
+export type OnlinePaymentStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'refunded'
+  | 'cancelled'
+  | 'expired';
+
+export interface OrderOnlinePaymentSummary {
+  id: string;
+  provider: string;
+  mpOrderId: string;
+  checkoutUrl: string;
+  providerPaymentId?: string | null;
+  status: OnlinePaymentStatus;
+  amount: number;
+  statusDetail?: string | null;
+  paidAt?: string | Date | null;
+  createdAt: string | Date;
+  updatedAt?: string | Date;
+}
+
 export interface Order {
   id: string;
   orderNumber?: string;
@@ -756,6 +778,7 @@ export interface Order {
   isTestOrder?: boolean;
   items: OrderItem[];
   history?: OrderHistoryEntry[];
+  onlinePayments?: OrderOnlinePaymentSummary[];
   customerId?: string;
   customerName?: string;
   customerPhone?: string;

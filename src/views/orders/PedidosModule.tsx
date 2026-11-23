@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
   Order,
+  OrderOnlinePaymentSummary,
   OrderPaymentCondition,
   OrderWorkflowStage,
   Product,
@@ -120,6 +121,7 @@ interface PedidosModuleProps {
   onBoardTabChange?: (tab: OrderBoardTab) => void;
   focusOrderId?: string | null;
   onClearFocusOrder?: () => void;
+  onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
 }
 
 const MONTH_NAMES_ES = [
@@ -165,6 +167,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   onBoardTabChange,
   focusOrderId,
   onClearFocusOrder,
+  onOnlinePaymentGenerated,
 }) => {
   const [internalViewMode, setInternalViewMode] = useState<'table' | 'board'>(
     controlledViewMode ?? 'table'
@@ -3161,6 +3164,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           setSelectedOrderId(null);
           onRequestDeleteOrder(ord);
         }}
+        onOnlinePaymentGenerated={onOnlinePaymentGenerated}
       />
 
       <ManualOrderModal

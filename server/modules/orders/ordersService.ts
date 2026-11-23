@@ -213,6 +213,21 @@ export function serializeFullOrder(order: any) {
       actor: h.actor || 'Tienda',
       createdAt: h.createdAt,
     })),
+    onlinePayments: Array.isArray(order.onlinePayments)
+      ? order.onlinePayments.map((op: any) => ({
+          id: op.id,
+          provider: op.provider || 'mercadopago',
+          mpOrderId: op.mpOrderId,
+          checkoutUrl: op.checkoutUrl,
+          providerPaymentId: op.providerPaymentId || null,
+          status: op.status || 'pending',
+          amount: Number(op.amount || 0),
+          statusDetail: op.statusDetail || null,
+          paidAt: op.paidAt || null,
+          createdAt: op.createdAt,
+          updatedAt: op.updatedAt,
+        }))
+      : [],
   };
 }
 

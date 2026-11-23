@@ -47,6 +47,23 @@ export async function findOrderWithItemsAndStoreByIdInRepo(
     where: { id: orderId },
     include: {
       items: true,
+      onlinePayments: {
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          providerPaymentId: true,
+          status: true,
+          amount: true,
+          statusDetail: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      },
       store: {
         select: {
           id: true,
@@ -86,6 +103,23 @@ export async function updateOrderWithHistoryInRepo(
     include: {
       items: true,
       history: { orderBy: { createdAt: 'desc' } },
+      onlinePayments: {
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          providerPaymentId: true,
+          status: true,
+          amount: true,
+          statusDetail: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      },
     },
   });
 }
@@ -163,6 +197,23 @@ export async function applyOrderPatchTransactionInRepo(
       include: {
         items: true,
         history: { orderBy: { createdAt: 'desc' } },
+        onlinePayments: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
       },
     });
   });
@@ -323,6 +374,23 @@ export async function createOrderRecordInRepo(prisma: PrismaClient, data: any) {
     include: {
       items: true,
       history: { orderBy: { createdAt: 'desc' } },
+      onlinePayments: {
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          provider: true,
+          mpOrderId: true,
+          checkoutUrl: true,
+          providerPaymentId: true,
+          status: true,
+          amount: true,
+          statusDetail: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      },
     },
   });
 }

@@ -8,6 +8,7 @@ import {
   Product,
   Order,
   OrderItem,
+  OrderOnlinePaymentSummary,
   OrderStatus,
   OrderWorkflowStage,
   PLANS_CONFIG,
@@ -114,6 +115,7 @@ interface HomeViewProps {
   onOrdersBoardTabChange?: (tab: OrderBoardTab) => void;
   focusOrderId?: string | null;
   onClearFocusOrder?: () => void;
+  onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -149,6 +151,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOrdersBoardTabChange,
   focusOrderId,
   onClearFocusOrder,
+  onOnlinePaymentGenerated,
 }) => {
   const [internalSubTab, setInternalSubTab] = useState<InicioSubTab>(controlledSubTab ?? 'general');
   const subTab = controlledSubTab ?? internalSubTab;
@@ -1947,6 +1950,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
             onRefreshStore?.();
           }}
+          onOnlinePaymentGenerated={onOnlinePaymentGenerated}
         />
       )}
 

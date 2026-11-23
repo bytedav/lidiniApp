@@ -13,6 +13,7 @@ import {
   BalanceTransaction,
   StoreVisit,
   Order,
+  OrderOnlinePaymentSummary,
   OrderStatus,
   OrderWorkflowStage,
   StoreCustomer,
@@ -2305,6 +2306,21 @@ export default function App() {
                     }).catch(() => {});
                   }
                 }}
+                onOnlinePaymentGenerated={(orderId, payment: OrderOnlinePaymentSummary) => {
+                  setOrders((prev) =>
+                    prev.map((o) => {
+                      if (o.id !== orderId) return o;
+                      const prevList = Array.isArray(o.onlinePayments) ? o.onlinePayments : [];
+                      const nextList = [
+                        payment,
+                        ...prevList.filter(
+                          (p) => p.id !== payment.id && p.mpOrderId !== payment.mpOrderId
+                        ),
+                      ];
+                      return { ...o, onlinePayments: nextList };
+                    })
+                  );
+                }}
               />
             )}
             <Suspense
@@ -2388,6 +2404,22 @@ export default function App() {
                   onToggleSellerActive={(next) => void handleUpdateTeamModules({ sellerActive: next })}
                   onLogout={handleLogout}
                   onOpenWhatsAppChannel={() => handleNavigateToTab('chatbot', 'canal-whatsapp')}
+                  orders={orders}
+                  onOnlinePaymentGenerated={(orderId, payment: OrderOnlinePaymentSummary) => {
+                    setOrders((prev) =>
+                      prev.map((o) => {
+                        if (o.id !== orderId) return o;
+                        const prevList = Array.isArray(o.onlinePayments) ? o.onlinePayments : [];
+                        const nextList = [
+                          payment,
+                          ...prevList.filter(
+                            (p) => p.id !== payment.id && p.mpOrderId !== payment.mpOrderId
+                          ),
+                        ];
+                        return { ...o, onlinePayments: nextList };
+                      })
+                    );
+                  }}
                   onMercadoPagoStatusSync={(patch) => {
                     setSettings((prev) => {
                       const baseCfg = prev.paymentConfig || {

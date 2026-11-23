@@ -7,7 +7,9 @@ import {
   MinimumOrderConfig,
   ShippingZone,
   PaymentPageConfig,
-  Product
+  Product,
+  Order,
+  OrderOnlinePaymentSummary,
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
@@ -46,6 +48,8 @@ interface SettingsViewProps {
   onLogout?: () => Promise<void> | void;
   onOpenWhatsAppChannel?: () => void;
   onMercadoPagoStatusSync?: (patch: MercadoPagoStatusSyncPatch) => void;
+  orders?: Order[];
+  onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
 }
 
 interface SettingsViewInnerProps extends SettingsViewProps {
@@ -102,6 +106,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onLogout,
   onOpenWhatsAppChannel,
   onMercadoPagoStatusSync,
+  orders = [],
+  onOnlinePaymentGenerated,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(
     normalizeSettingsSubTab(defaultSubTab)
@@ -1111,6 +1117,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           onNavigateSubTab={handleSubTabChange}
           markDirty={markFormDirty}
           onMercadoPagoStatusSync={handleMercadoPagoStatusSync}
+          orders={orders}
+          onOnlinePaymentGenerated={onOnlinePaymentGenerated}
         />
       )}
 

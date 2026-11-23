@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Order,
   OrderItem,
+  OrderOnlinePaymentSummary,
   OrderPaymentCondition,
   OrderWorkflowStage,
   Product,
@@ -61,6 +62,7 @@ import {
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
 import { AnchoredPopover } from '../../components/AnchoredPopover';
+import { MercadoPagoPaymentLinkPanel } from '../../components/MercadoPagoPaymentLinkPanel';
 
 interface OrderDetailModalProps {
   order: Order | null;
@@ -80,6 +82,7 @@ interface OrderDetailModalProps {
   ) => Promise<{ success: boolean; order?: Order; error?: string }>;
   onRequestReject: (order: Order) => void;
   onRequestDelete: (order: Order) => void;
+  onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
 }
 
 export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
@@ -91,6 +94,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   onPatchOrder,
   onRequestReject,
   onRequestDelete,
+  onOnlinePaymentGenerated,
 }) => {
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
@@ -1172,6 +1176,13 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 {payMeta.label}
               </span>
             </div>
+
+            <MercadoPagoPaymentLinkPanel
+              order={order}
+              settings={settings}
+              disabled={isReadOnly}
+              onOnlinePaymentGenerated={onOnlinePaymentGenerated}
+            />
 
             <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3">
               <div className="text-xs font-bold text-slate-800">Confirmar condición de pago</div>
