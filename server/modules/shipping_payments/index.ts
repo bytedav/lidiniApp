@@ -33,17 +33,38 @@ import {
   type MpConnectionStatusDto,
 } from './mercadoPagoService';
 
+import {
+  createMercadoPagoOrderPaymentLink,
+  decodeMpExternalReference,
+  encodeMpExternalReference,
+  MercadoPagoOrderError,
+  type MpOrderPaymentLinkResult,
+} from './mercadoPagoOrdersService';
+import {
+  createMercadoPagoWebhookHandler,
+  processMercadoPagoOrderWebhook,
+  verifyMercadoPagoWebhookSignature,
+  type MercadoPagoWebhookDeps,
+  type SignatureVerificationResult,
+} from './mercadoPagoWebhookService';
+
 export {
   ALL_DB_DAYS,
+  createMercadoPagoOrderPaymentLink,
+  createMercadoPagoWebhookHandler,
   createShippingPaymentsRouter,
+  decodeMpExternalReference,
   disconnectMercadoPago,
+  encodeMpExternalReference,
   getMercadoPagoConnectionStatus,
   getShippingAndPaymentsSummaryForAgent,
   getStoreAccessToken,
   handleMercadoPagoOAuthCallback,
   MercadoPagoAuthError,
+  MercadoPagoOrderError,
   normalizeServerSchedules,
   paymentsToggleManualMethodToolArgsSchema,
+  processMercadoPagoOrderWebhook,
   refreshExpiringTokens,
   saveStoreBusinessHoursSchedule,
   saveStorePaymentConfig,
@@ -56,9 +77,13 @@ export {
   toggleShippingZoneStatusForAgent,
   updateMinOrderSettingsForAgent,
   validateMpEncryptionConfig,
+  verifyMercadoPagoWebhookSignature,
+  type MercadoPagoWebhookDeps,
   type MpAccessTokenResult,
   type MpConnectionStatusDto,
+  type MpOrderPaymentLinkResult,
   type ShippingPaymentsRouterDeps,
+  type SignatureVerificationResult,
 };
 
 export const shippingPaymentsModule: PlatformModule = {
@@ -231,6 +256,6 @@ export const shippingPaymentsModule: PlatformModule = {
       },
     },
   ],
-  emits: [],
+  emits: ['order.status_changed'],
   subscribesTo: {},
 };

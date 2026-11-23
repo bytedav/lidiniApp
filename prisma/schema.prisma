@@ -98,6 +98,7 @@ model Store {
   paymentConfig              StorePaymentConfig?
   mercadoPagoCredential      StoreMercadoPagoCredential?
   mercadoPagoOAuthStates     MercadoPagoOAuthState[]
+  orderOnlinePayments        OrderOnlinePayment[]
   manualPaymentMethods       StoreManualPaymentMethod[]
   shippingZones              ShippingZone[]
   visits                     StoreVisit[]
@@ -361,6 +362,7 @@ model Order {
   updatedAt             DateTime              @default(now()) @updatedAt
   items                 OrderItem[]
   history               OrderHistory[]
+  onlinePayments        OrderOnlinePayment[]
   customer              StoreCustomer?        @relation(fields: [customerId], references: [id], onDelete: SetNull)
   promotion             Promotion?            @relation(fields: [promotionId], references: [id], onDelete: SetNull)
   chatbotConversation   ChatbotConversation?  @relation(fields: [chatbotConversationId], references: [id], onDelete: SetNull)
@@ -1348,6 +1350,43 @@ model MercadoPagoOAuthState {
   @@index([storeId, createdAt])
   @@index([expiresAt])
   @@map("mercadopago_oauth_states")
+}
+
+enum OnlinePaymentStatus {
+  pending
+  approved
+  rejected
+  refunded
+  cancelled
+  expired
+}
+
+/// TENANT (acceso exclusivo backend; RLS sin acceso para anon/authenticated): Pagos en línea por pedido (Mercado Pago Orders).
+model OrderOnlinePayment {
+  id                String              @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId           String
+  orderId           String
+  provider          String              @default("mercadopago")
+  mpOrderId         String?             @unique
+  checkoutUrl       String?
+  providerPaymentId String?
+  status            OnlinePaymentStatus @default(pending)
+  amount            Decimal             @db.Decimal(10, 2)
+  feeAmount         Decimal?            @db.Decimal(10, 2)
+  statusDetail      String?
+  idempotencyKey    String              @unique @default(dbgenerated("(gen_random_uuid())::text"))
+  paidAt            DateTime?           @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime            @default(now()) @updatedAt @db.Timestamptz(6)
+  store             Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  order             Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // Nota SQL: índice único parcial WHERE "providerPaymentId" IS NOT NULL (y WHERE "mpOrderId" IS NOT NULL)
+  @@unique([provider, providerPaymentId])
+  @@index([storeId, orderId])
+  @@index([orderId])
+  @@index([storeId, status])
+  @@map("order_online_payments")
 }
 
 /// TENANT: Configuración del Agente IA del Chatbot (borrador, snapshot publicado y preferencias de Flujos/Copiloto).

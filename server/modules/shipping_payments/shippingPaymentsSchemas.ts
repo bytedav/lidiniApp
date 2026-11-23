@@ -34,3 +34,8 @@ export const mercadoPagoOAuthStartSchema = z.object({
 export const mercadoPagoDisconnectSchema = z.object({
   storeSlug: z.string().trim().min(1).max(120),
 });
+
+export const mercadoPagoCreatePaymentLinkSchema = z.object({
+  orderId: z.string().trim().min(1).max(128),
+  storeSlug: z.string().trim().min(1).max(120).optional(),
+});

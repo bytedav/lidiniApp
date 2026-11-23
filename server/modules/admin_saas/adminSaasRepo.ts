@@ -475,6 +475,7 @@ export async function hardDeleteStoreGraphInTransaction(
         params.storeId
       );
 
+      await tx.orderOnlinePayment.deleteMany({ where: { storeId: params.storeId } });
       await tx.order.deleteMany({ where: { storeId: params.storeId } });
 
       await tx.$executeRawUnsafe(

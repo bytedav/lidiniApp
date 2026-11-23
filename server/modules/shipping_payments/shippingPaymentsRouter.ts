@@ -1,6 +1,7 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
 import {
+  mercadoPagoCreatePaymentLinkSchema,
   mercadoPagoDisconnectSchema,
   mercadoPagoOAuthStartSchema,
   mercadoPagoStatusQuerySchema,
@@ -12,6 +13,11 @@ import {
   MercadoPagoAuthError,
   startMercadoPagoOAuth,
 } from './mercadoPagoService';
+import {
+  createMercadoPagoOrderPaymentLink,
+  MercadoPagoOrderError,
+} from './mercadoPagoOrdersService';
+import { findOrderForOnlinePaymentLink } from './shippingPaymentsRepo';
 
 export interface ShippingPaymentsRouterDeps {
   prisma: PrismaClient;
@@ -198,6 +204,93 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
       return res.status(500).json({
         success: false,
         error: 'No se pudo desconectar la cuenta de Mercado Pago.',
+      });
+    }
+  });
+
+  router.post('/api/payments/mercadopago/payment-link', async (req: Request, res: Response) => {
+    try {
+      const parsed = mercadoPagoCreatePaymentLinkSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: 'orderId es requerido.' });
+      }
+
+      const auth = await deps.getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada.' });
+      }
+
+      let expectedStoreId: string | null = null;
+      if (parsed.data.storeSlug) {
+        const cleanSlug = parsed.data.storeSlug.toLowerCase().trim();
+        const storeSummary = await deps.getCachedStoreSummary(cleanSlug);
+        if (!storeSummary) {
+          return res.status(404).json({ success: false, error: 'Tienda no encontrada.' });
+        }
+        if (!deps.isStoreOwnerOrAdmin(auth, storeSummary.userId)) {
+          return res.status(403).json({
+            success: false,
+            error: 'Acceso denegado: no tienes permisos para gestionar pagos de esta tienda.',
+          });
+        }
+        if (!auth.isAdmin && deps.isStoreAdminSuspended(storeSummary)) {
+          return res.status(403).json({
+            success: false,
+            error: 'Tu cuenta está suspendida por el administrador.',
+          });
+        }
+        expectedStoreId = storeSummary.id;
+      }
+
+      const order = await findOrderForOnlinePaymentLink(deps.prisma, parsed.data.orderId);
+      if (!order || !order.store || order.store.deletedAt) {
+        return res.status(404).json({ success: false, error: 'Pedido no encontrado.' });
+      }
+
+      if (expectedStoreId && order.storeId !== expectedStoreId) {
+        return res.status(404).json({
+          success: false,
+          error: 'El pedido no pertenece a la tienda seleccionada.',
+        });
+      }
+
+      if (!deps.isStoreOwnerOrAdmin(auth, order.store.userId)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: no tienes permisos para cobrar este pedido.',
+        });
+      }
+
+      if (!auth.isAdmin && deps.isStoreAdminSuspended(order.store)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Tu cuenta está suspendida por el administrador.',
+        });
+      }
+
+      const paymentLink = await createMercadoPagoOrderPaymentLink({
+        prisma: deps.prisma,
+        order,
+        req,
+        invalidateStoreLookupCache: deps.invalidateStoreLookupCache,
+      });
+
+      return res.status(200).json({
+        success: true,
+        payment: paymentLink,
+      });
+    } catch (err: any) {
+      if (err instanceof MercadoPagoOrderError || err instanceof MercadoPagoAuthError) {
+        return res.status(err.statusCode).json({
+          success: false,
+          code: err.code,
+          error: err.message,
+        });
+      }
+      console.error('[MP Payment Link Error]', err?.message || err);
+      return res.status(500).json({
+        success: false,
+        error: 'No se pudo generar el link de pago en Mercado Pago.',
       });
     }
   });

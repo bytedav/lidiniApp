@@ -145,6 +145,13 @@ BEGIN
     RAISE NOTICE '✅ authenticated no puede leer mercadopago_oauth_states (%)', SQLERRM;
   END;
 
+  BEGIN
+    SELECT count(*) INTO n FROM public.order_online_payments;
+    RAISE NOTICE '❌ authenticated pudo leer order_online_payments (%)', n;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE '✅ authenticated no puede leer order_online_payments (%)', SQLERRM;
+  END;
+
   SELECT count(*) INTO n FROM public.plans;
   RAISE NOTICE '% Plans visibles para toda empresa (filas: %)', CASE WHEN n > 0 THEN '✅' ELSE '⚠️ sin planes: ejecutar npx prisma db seed' END, n;
 

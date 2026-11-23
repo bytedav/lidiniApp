@@ -433,3 +433,48 @@ export async function updateStoreMinOrderRecord(
     },
   });
 }
+
+export async function findOrderForOnlinePaymentLink(prisma: PrismaClient, orderId: string) {
+  return prisma.order.findUnique({
+    where: { id: orderId },
+    select: {
+      id: true,
+      storeId: true,
+      orderNumber: true,
+      amount: true,
+      currency: true,
+      status: true,
+      workflowStage: true,
+      paymentCondition: true,
+      pendingPaymentAmount: true,
+      shippingCost: true,
+      customerName: true,
+      customerEmail: true,
+      customerPhone: true,
+      customerDocType: true,
+      customerDocNumber: true,
+      items: {
+        select: {
+          id: true,
+          productId: true,
+          name: true,
+          price: true,
+          quantity: true,
+        },
+      },
+      store: {
+        select: {
+          id: true,
+          userId: true,
+          username: true,
+          businessName: true,
+          currency: true,
+          deletedAt: true,
+          isDisabled: true,
+          disabledReason: true,
+          suspensionReason: true,
+        },
+      },
+    },
+  });
+}

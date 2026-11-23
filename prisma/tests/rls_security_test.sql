@@ -289,7 +289,7 @@ BEGIN
   END;
 
   -- -----------------------------------------------------------------------
-  -- CASO 10: RLS y REVOKE ALL en store_mercadopago_credentials y mercadopago_oauth_states
+  -- CASO 10: RLS y REVOKE ALL en store_mercadopago_credentials, mercadopago_oauth_states y order_online_payments
   -- -----------------------------------------------------------------------
   BEGIN
     IF EXISTS (
@@ -298,18 +298,23 @@ BEGIN
     ) AND EXISTS (
       SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relname = 'mercadopago_oauth_states' AND c.relrowsecurity = true
+    ) AND EXISTS (
+      SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = 'order_online_payments' AND c.relrowsecurity = true
     ) AND NOT has_table_privilege('anon', 'public.store_mercadopago_credentials', 'SELECT')
       AND NOT has_table_privilege('authenticated', 'public.store_mercadopago_credentials', 'SELECT')
       AND NOT has_table_privilege('anon', 'public.mercadopago_oauth_states', 'SELECT')
-      AND NOT has_table_privilege('authenticated', 'public.mercadopago_oauth_states', 'SELECT') THEN
-      RAISE NOTICE '✅ PASÓ Caso 10: RLS activo y privilegios anon/authenticated revocados en tablas OAuth de Mercado Pago.';
+      AND NOT has_table_privilege('authenticated', 'public.mercadopago_oauth_states', 'SELECT')
+      AND NOT has_table_privilege('anon', 'public.order_online_payments', 'SELECT')
+      AND NOT has_table_privilege('authenticated', 'public.order_online_payments', 'SELECT') THEN
+      RAISE NOTICE '✅ PASÓ Caso 10: RLS activo y privilegios anon/authenticated revocados en tablas de Mercado Pago.';
       v_passed := v_passed + 1;
     ELSE
-      RAISE NOTICE '❌ FALLÓ Caso 10: Tablas OAuth de Mercado Pago accesibles por anon o authenticated.';
+      RAISE NOTICE '❌ FALLÓ Caso 10: Tablas de Mercado Pago accesibles por anon o authenticated.';
       v_failed := v_failed + 1;
     END IF;
   EXCEPTION WHEN OTHERS THEN
-    RAISE NOTICE '❌ FALLÓ Caso 10: Error verificando privilegios OAuth (% - %)', SQLSTATE, SQLERRM;
+    RAISE NOTICE '❌ FALLÓ Caso 10: Error verificando privilegios MP (% - %)', SQLSTATE, SQLERRM;
     v_failed := v_failed + 1;
   END;
 

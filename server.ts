@@ -49,6 +49,7 @@ import {
   registerStoreCacheInvalidator,
 } from './server/modules/store_settings';
 import {
+  createMercadoPagoWebhookHandler,
   createShippingPaymentsRouter,
   validateMpEncryptionConfig,
 } from './server/modules/shipping_payments';
@@ -164,10 +165,22 @@ const chatbotModule = createChatbotModule({
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule.invalidateStoreCache?.(keyOrId));
 
-// Rutas de webhook con límite propio de 30mb (soporta media inline en base64 cuando Evolution Go tiene WebhookFiles activo) ANTES del parser global de 50mb
+// Rutas de webhook con límite propio ANTES del parser global de 50mb
 const webhookJsonParser = express.json({ limit: '30mb' });
 app.post('/api/chatbot/webhook', webhookJsonParser, chatbotModule.handleWebhook);
 app.post('/api/chatbot/webhook/:storeId', webhookJsonParser, chatbotModule.handleWebhook);
+
+const mpWebhookJsonParser = express.json({ limit: '1mb' });
+app.post(
+  '/api/webhooks/mercadopago',
+  mpWebhookJsonParser,
+  createMercadoPagoWebhookHandler({
+    prisma,
+    invalidateStoreLookupCache,
+    notifyOrderStatusChangeToWhatsapp: (orderId, newStatus) =>
+      chatbotModule.notifyOrderStatusChangeToWhatsapp(orderId, newStatus),
+  })
+);
 
 // Body & Cookie parsers
 app.use(express.json({ limit: '50mb' }));
