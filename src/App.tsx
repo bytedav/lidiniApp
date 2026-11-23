@@ -1906,6 +1906,9 @@ export default function App() {
                 (o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')
               ).length
             }
+            onNewsSeen={(seenAt) =>
+              setSettings((prev) => ({ ...prev, lastSeenNewsAt: seenAt }))
+            }
             onClose={() => {
               handleNavigateToTab('inicio', 'pedidos');
             }}
@@ -2021,6 +2024,10 @@ export default function App() {
           storeName={settings.businessName}
           userEmail={settings.email}
           accountId={settings.id}
+          lastSeenNewsAt={settings.lastSeenNewsAt}
+          onNewsSeen={(seenAt) =>
+            setSettings((prev) => ({ ...prev, lastSeenNewsAt: seenAt }))
+          }
           balance={balance}
           pendingCount={pendingRechargesCount}
           pendingOrdersCount={orders.filter((o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')).length}

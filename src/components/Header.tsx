@@ -63,6 +63,7 @@ import {
   IoGlobeOutline,
   IoCloseOutline,
   IoDownloadOutline,
+  IoRefreshOutline,
 } from './Icons';
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { AnchoredPopover } from './AnchoredPopover';
@@ -76,6 +77,8 @@ import {
   pathFromState,
 } from '../routing/dashboardRoutes';
 import { loadWorkspaceConfig, saveWorkspaceConfigSection } from '../services/workspaceConfigService';
+import { useStoreAnnouncements } from '../hooks/useStoreAnnouncements';
+import { NEWS_BADGE_CONFIG } from '../services/saasPublicService';
 
 export interface HeaderProps {
   activeTab: any;
@@ -85,6 +88,8 @@ export interface HeaderProps {
   storeName?: string;
   userEmail?: string;
   accountId?: string;
+  lastSeenNewsAt?: string | null;
+  onNewsSeen?: (seenAt: string) => void;
   onLogout: () => void;
   onOpenHelp?: () => void;
   balance?: number;
@@ -341,6 +346,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   storeName,
   userEmail,
   accountId,
+  lastSeenNewsAt,
+  onNewsSeen,
   onLogout,
   onOpenHelp,
   balance = 0,
@@ -431,6 +438,22 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [pushBusy, setPushBusy] = useState<boolean>(false);
   const [pushTestBusy, setPushTestBusy] = useState<boolean>(false);
   const lastSwPushReceivedAtRef = useRef<number>(0);
+
+  const {
+    announcements,
+    isLoadingAnnouncements,
+    isRefreshingAnnouncements,
+    unreadAnnouncementsCount,
+    hasStoreSpecificUnread,
+    loadAnnouncements,
+  } = useStoreAnnouncements({
+    storeId: accountId,
+    storeSlug,
+    lastSeenNewsAt,
+    enabled: !isAdminMode && Boolean(accountId || storeSlug),
+    isOpen: isNotificationsOpen,
+    onNewsSeen,
+  });
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
@@ -1542,7 +1565,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     }
   };
 
-  const totalNotifCount = pendingOrdersCount + pendingCount;
+  const totalNotifCount = pendingOrdersCount + pendingCount + unreadAnnouncementsCount;
 
   const showCollapsedTooltip = (label: string, el: HTMLElement) => {
     if (!sidebarCollapsed) return;
@@ -1964,7 +1987,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             >
               <IoNotificationsOutline className="w-[21px] h-[21px]" />
               {totalNotifCount > 0 && (
-                <span className={`absolute w-2 h-2 rounded-full bg-amber-500 ${sidebarCollapsed ? 'top-1 right-1' : 'top-1.5 right-1.5'}`} />
+                <span
+                  className={`absolute w-2 h-2 rounded-full bg-amber-500 ${
+                    hasStoreSpecificUnread ? 'animate-pulse' : ''
+                  } ${sidebarCollapsed ? 'top-1 right-1' : 'top-1.5 right-1.5'}`}
+                />
               )}
             </button>
 
@@ -2622,28 +2649,48 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             notifAnchor === 'sidebar'
               ? {
                   top: sidebarCollapsed ? '48px' : '16px',
-                  left: `${Math.max(12, Math.min(sidebarCollapsed ? 76 : 256, typeof window !== 'undefined' ? window.innerWidth - 332 : 256))}px`,
+                  left: `${Math.max(12, Math.min(sidebarCollapsed ? 76 : 256, typeof window !== 'undefined' ? window.innerWidth - 400 : 256))}px`,
                 }
               : undefined
           }
           className={
             notifAnchor === 'sidebar'
-              ? 'hidden md:flex flex-col fixed z-[75] w-80 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in'
-              : 'flex flex-col fixed top-[54px] inset-x-3 sm:inset-x-auto sm:right-5 sm:w-[340px] z-[75] max-h-[calc(100dvh-76px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in'
+              ? 'hidden md:flex flex-col fixed z-[75] w-96 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in'
+              : 'flex flex-col fixed top-[54px] inset-x-3 sm:inset-x-auto sm:right-5 sm:w-[390px] z-[75] max-h-[calc(100dvh-76px)] overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in'
           }
         >
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-            <span className="text-[14px] font-bold text-slate-900">Notificaciones</span>
-            {totalNotifCount > 0 && (
-              <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80">
-                {totalNotifCount}
-              </span>
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="text-[14px] font-bold text-slate-900">Notificaciones</span>
+              {totalNotifCount > 0 && (
+                <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80">
+                  {totalNotifCount}
+                </span>
+              )}
+            </div>
+            {!isAdminMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  void loadAnnouncements(announcements.length > 0, true);
+                }}
+                disabled={isLoadingAnnouncements || isRefreshingAnnouncements}
+                className="w-7 h-7 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
+                title="Actualizar notificaciones"
+                aria-label="Actualizar notificaciones"
+              >
+                <IoRefreshOutline
+                  className={`w-3.5 h-3.5 ${
+                    isRefreshingAnnouncements ? 'animate-spin text-[#164e43]' : ''
+                  }`}
+                />
+              </button>
             )}
           </div>
 
-          <div className="p-3 min-h-[108px] flex flex-col justify-center">
-            {totalNotifCount > 0 ? (
-              <div className="space-y-1.5">
+          <div className="p-3 min-h-[120px] max-h-[380px] overflow-y-auto flex-1 flex flex-col">
+            {pendingOrdersCount > 0 || pendingCount > 0 || announcements.length > 0 ? (
+              <div className="space-y-2.5">
                 {pendingOrdersCount > 0 && (
                   <a
                     href={pathFromState({ tab: 'inicio', subtab: 'pedidos' })}
@@ -2676,9 +2723,65 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     <IoChevronForwardOutline className="w-4 h-4 text-[#164e43] shrink-0" />
                   </button>
                 )}
+
+                {announcements.length > 0 && (
+                  <div className="space-y-3">
+                    {announcements.map((item, idx) => {
+                      const isStoreSpecific = Boolean(item.storeId);
+                      const bName = item.badge || 'NUEVO';
+                      const cfg = NEWS_BADGE_CONFIG[bName] || {
+                        bg: 'bg-emerald-100',
+                        text: 'text-emerald-800',
+                        border: 'border-emerald-200',
+                      };
+                      return (
+                        <div
+                          key={item.id || idx}
+                          className={`space-y-1.5 ${
+                            isStoreSpecific
+                              ? 'bg-amber-50/70 p-3 rounded-xl border border-amber-200/80 shadow-2xs'
+                              : idx > 0
+                                ? 'pt-3 border-t border-slate-100'
+                                : 'pt-1'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span
+                              className={`text-[10.5px] font-bold uppercase px-1.5 py-0.5 rounded border tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                            >
+                              {bName}
+                            </span>
+                            {isStoreSpecific && (
+                              <span className="text-[10.5px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 tracking-wide">
+                                Para tu negocio
+                              </span>
+                            )}
+                            <span className="text-[11px] text-slate-400 font-medium">
+                              {item.dateStr ||
+                                (item.createdAt
+                                  ? new Date(item.createdAt).toLocaleString('es-PE')
+                                  : '')}
+                            </span>
+                          </div>
+                          <h4 className="font-bold text-slate-900 text-[13px] leading-snug">
+                            {item.title}
+                          </h4>
+                          <p className="text-slate-600 text-[12px] leading-relaxed whitespace-pre-line">
+                            {item.description || item.desc || ''}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : isLoadingAnnouncements ? (
+              <div className="py-6 flex flex-col items-center justify-center text-slate-400 gap-2 m-auto">
+                <div className="w-5 h-5 border-2 border-[#164e43] border-t-transparent rounded-full animate-spin" />
+                <span className="text-[12.5px]">Cargando notificaciones...</span>
               </div>
             ) : (
-              <div className="py-5 text-center text-[13px] text-slate-400 font-medium">
+              <div className="py-5 text-center text-[13px] text-slate-400 font-medium m-auto">
                 No tienes notificaciones
               </div>
             )}
@@ -3440,7 +3543,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               >
                 <IoNotificationsOutline className="w-[18px] h-[18px]" />
                 {totalNotifCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500" />
+                  <span
+                    className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-500 ${
+                      hasStoreSpecificUnread ? 'animate-pulse' : ''
+                    }`}
+                  />
                 )}
               </button>
 

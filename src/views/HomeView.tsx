@@ -17,9 +17,7 @@ import {
   deleteOrderFromSupabase, 
   submitFeedbackToSupabase,
   atomicPayPlanWithBalance,
-  cancelAndDowngradeToFreePlan,
-  fetchNewsFromSupabase,
-  markStoreNewsSeenInBackend
+  cancelAndDowngradeToFreePlan
 } from '../services/storeService';
 import { formatOrderDate } from '../utils/orderPdfGenerator';
 import { PedidosModule } from './orders/PedidosModule';
@@ -27,11 +25,10 @@ import { getEffectiveWorkflowStage, getOrderDisplayNumber, OrderBoardTab, OrderT
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
-import { NEWS_BADGE_CONFIG, fetchPublicPlans } from '../services/saasPublicService';
+import { fetchPublicPlans } from '../services/saasPublicService';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
 import { 
-  IoNotificationsOutline, 
   IoHelpCircleOutline, 
   IoAlertCircleOutline,
   IoCheckmarkCircleOutline, 
@@ -58,7 +55,6 @@ import {
   IoCloudUploadOutline,
   IoBusinessOutline,
   IoImageOutline,
-  IoRefreshOutline,
   IoTimeOutline,
 } from '../components/Icons';
 
@@ -167,7 +163,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [copiedLink, setCopiedLink] = useState(false);
   const [showWelcomeModal, setShowWelcomeModal] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
-  const [showNewsModal, setShowNewsModal] = useState(false);
   const [feedbackText, setFeedbackText] = useState('');
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [orderToDelete, setOrderToDelete] = useState<Order | null>(null);
@@ -725,114 +720,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   const pendingCount = orders.filter((o) => getEffectiveWorkflowStage(o) === 'en_validacion').length;
-
-
-  // Dynamic announcements fetched from Supabase / API con soporte de negocio específico
-  const [novedadesList, setNovedadesList] = useState<any[]>([]);
-  const [isLoadingNews, setIsLoadingNews] = useState<boolean>(false);
-  const [isRefreshingNews, setIsRefreshingNews] = useState<boolean>(false);
-  const newsRequestSeqRef = useRef(0);
-  const newsAbortRef = useRef<AbortController | null>(null);
-  const [lastSeenNewsTime, setLastSeenNewsTime] = useState<string>(() => {
-    if (settings?.lastSeenNewsAt) return String(settings.lastSeenNewsAt);
-    if (typeof window !== 'undefined' && settings?.username) {
-      return localStorage.getItem(`lidini_news_seen_${settings.username}`) || '';
-    }
-    return '';
-  });
-
-  useEffect(() => {
-    if (!settings?.lastSeenNewsAt) return;
-    const dbIso = String(settings.lastSeenNewsAt);
-    setLastSeenNewsTime((prev) => {
-      const prevTs = prev ? new Date(prev).getTime() : 0;
-      const dbTs = new Date(dbIso).getTime();
-      return !Number.isNaN(dbTs) && dbTs > prevTs ? dbIso : prev;
-    });
-  }, [settings?.lastSeenNewsAt]);
-
-  const loadNewsData = async (silent = false, forceFresh = false) => {
-    const seq = ++newsRequestSeqRef.current;
-    newsAbortRef.current?.abort();
-    const controller = new AbortController();
-    newsAbortRef.current = controller;
-
-    if (!silent) {
-      setIsLoadingNews(true);
-    } else {
-      setIsRefreshingNews(true);
-    }
-
-    try {
-      const data = await fetchNewsFromSupabase(
-        settings?.id,
-        settings?.username,
-        forceFresh,
-        controller.signal
-      );
-      if (seq !== newsRequestSeqRef.current) return;
-      const next = Array.isArray(data) ? data : [];
-      setNovedadesList((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-    } catch (err: any) {
-      if (err?.name === 'AbortError' || seq !== newsRequestSeqRef.current) return;
-      console.warn('Error cargando novedades desde la base de datos:', err);
-      if (!silent) setNovedadesList([]);
-    } finally {
-      if (seq === newsRequestSeqRef.current) {
-        setIsLoadingNews(false);
-        setIsRefreshingNews(false);
-      }
-    }
-  };
-
-  useEffect(() => {
-    return () => {
-      newsRequestSeqRef.current += 1;
-      newsAbortRef.current?.abort();
-    };
-  }, []);
-
-  // Novedades en vivo: las que publica el admin aparecen sin recargar.
-  useLiveSync({
-    enabled: Boolean(settings?.id || settings?.username),
-    channelName: `news-live-${settings?.id || settings?.username}`,
-    tables: [{ table: 'news' }],
-    onSync: () => { void loadNewsData(true, true); },
-    pollMs: 12000,
-    safetyPollMs: 30000,
-  });
-
-  // Mientras el panel de Novedades está abierto, sincronizar vía AJAX cada 4s y marcar leído automáticamente
-  useEffect(() => {
-    if (!showNewsModal) return;
-    void loadNewsData(novedadesList.length > 0, true);
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void loadNewsData(true, true);
-      }
-    }, 4000);
-    return () => window.clearInterval(interval);
-  }, [showNewsModal, settings?.id, settings?.username]);
-
-  useEffect(() => {
-    if (!showNewsModal || novedadesList.length === 0) return;
-    const now = new Date().toISOString();
-    setLastSeenNewsTime(now);
-    if (settings?.username) {
-      localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
-      void markStoreNewsSeenInBackend(settings.username, now);
-    }
-  }, [showNewsModal, novedadesList, settings?.username]);
-
-  // Cálculo de novedades no leídas
-  const unreadNews = novedadesList.filter((item) => {
-    if (!lastSeenNewsTime) return true;
-    const itemDate = new Date(item.createdAt || item.dateStr).getTime();
-    const seenDate = new Date(lastSeenNewsTime).getTime();
-    return itemDate > seenDate;
-  });
-  const hasUnreadNews = unreadNews.length > 0;
-  const hasStoreSpecificUnread = unreadNews.some((item) => Boolean(item.storeId));
 
   // Dynamic report metrics computed from actual store orders & visits in the database
   const toHomeLocalYMD = (d: Date): string => {
@@ -1689,101 +1576,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         document.body
       )}
 
-      {/* Novedades Slide-Over Right Drawer matching image_59855007.png & image_39bd55ec.png */}
-      {showNewsModal && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in">
-          <div className="bg-white shadow-2xl w-full max-w-md h-full flex flex-col relative border-l border-slate-200">
-            {/* Drawer Header */}
-            <div className="flex items-center justify-between p-6 pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-1.5">
-                <h3 className="text-lg font-bold text-slate-900">
-                  Novedades
-                </h3>
-                <IoHelpCircleOutline className="w-4 h-4 text-slate-400" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => { void loadNewsData(novedadesList.length > 0, true); }}
-                  disabled={isLoadingNews || isRefreshingNews}
-                  className="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
-                  title="Actualizar novedades"
-                >
-                  <IoRefreshOutline className={`w-4 h-4 ${isRefreshingNews ? 'animate-spin text-emerald-700' : ''}`} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowNewsModal(false)}
-                  className="w-8 h-8 rounded-md border border-slate-300 text-slate-600 hover:text-slate-900 flex items-center justify-center cursor-pointer transition-colors"
-                  title="Cerrar novedades"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Announcements List */}
-            <div className="overflow-y-auto flex-1 p-6 space-y-6 text-xs text-slate-700 divide-y divide-slate-100">
-              {isLoadingNews ? (
-                <div className="py-16 flex flex-col items-center justify-center text-slate-400 gap-2">
-                  <div className="w-5 h-5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
-                  <span className="text-xs">Cargando novedades...</span>
-                </div>
-              ) : novedadesList.length > 0 ? (
-                novedadesList.map((item, idx) => {
-                  const isStoreSpecific = Boolean(item.storeId);
-                  const bName = item.badge || 'NUEVO';
-                  const cfg = NEWS_BADGE_CONFIG[bName] || {
-                    bg: 'bg-emerald-100',
-                    text: 'text-emerald-800',
-                    border: 'border-emerald-200',
-                  };
-
-                  return (
-                    <div
-                      key={item.id || idx}
-                      className={`space-y-2 transition-all ${idx > 0 ? 'pt-5' : ''} ${
-                        isStoreSpecific
-                          ? 'bg-amber-50/60 p-3.5 rounded-xl border border-amber-200/80 shadow-2xs'
-                          : ''
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          className={`text-xs font-bold uppercase px-1.5 py-0.5 rounded border tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}
-                        >
-                          {bName}
-                        </span>
-                        {isStoreSpecific && (
-                          <span className="text-xs font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 tracking-wide">
-                            Para tu negocio
-                          </span>
-                        )}
-                        <span className="text-xs text-slate-400 font-medium">
-                          {item.dateStr || (item.createdAt ? new Date(item.createdAt).toLocaleString('es-PE') : '')}
-                        </span>
-                      </div>
-                      <h4 className="font-bold text-slate-900 text-xs sm:text-sm leading-snug">
-                        {item.title}
-                      </h4>
-                      <p className="text-slate-600 text-xs leading-relaxed whitespace-pre-line">
-                        {item.description || item.desc || ''}
-                      </p>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="py-16 text-center text-slate-400 space-y-1">
-                  <p className="text-xs font-semibold text-slate-600">No hay novedades registradas</p>
-                  <p className="text-xs text-slate-400">Las nuevas publicaciones aparecerán aquí cuando estén disponibles en la base de datos.</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
       {/* Modal de confirmación para eliminar pedido matching image_7fef2fd6.png */}
       {orderToDelete && createPortal(
         <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
@@ -1862,33 +1654,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ]}
           activeTab={subTab}
           onChange={(t) => setSubTab(t)}
-          rightAction={
-            <button
-              type="button"
-              onClick={() => {
-                setShowNewsModal(true);
-                const now = new Date().toISOString();
-                setLastSeenNewsTime(now);
-                if (settings?.username) {
-                  localStorage.setItem(`lidini_news_seen_${settings.username}`, now);
-                  void markStoreNewsSeenInBackend(settings.username, now);
-                }
-              }}
-              className="relative inline-flex items-center gap-1.5 py-1.5 text-sm sm:text-base font-bold text-slate-900 hover:text-[#164e43] transition-colors cursor-pointer"
-            >
-              <span>Novedades</span>
-              <span className="relative inline-flex">
-                <IoNotificationsOutline className="w-[18px] h-[18px] text-[#164e43]" />
-                {hasUnreadNews && (
-                  <span
-                    className={`absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full ${
-                      hasStoreSpecificUnread ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
-                    }`}
-                  />
-                )}
-              </span>
-            </button>
-          }
         />
       )}
 

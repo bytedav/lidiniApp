@@ -13,6 +13,8 @@ import { createContactApi, fetchContactsData } from '../services/contactService'
 import { printOrderPdf } from '../utils/orderPdfGenerator';
 import { getMergedPaymentOptions, getOrderDisplayNumber } from './orders/orderHelpers';
 import { notifyAction } from '../components/ActionToast';
+import { useStoreAnnouncements } from '../hooks/useStoreAnnouncements';
+import { NEWS_BADGE_CONFIG } from '../services/saasPublicService';
 import {
   IoAddOutline,
   IoBagHandleOutline,
@@ -30,6 +32,7 @@ import {
   IoPersonAddOutline,
   IoPersonOutline,
   IoPrintOutline,
+  IoRefreshOutline,
   IoSearchOutline,
   IoSettingsOutline,
   IoSparklesOutline,
@@ -72,6 +75,7 @@ interface CajaViewProps {
   onContactsSynced?: (contacts: StoreCustomer[]) => void;
   onOpenInContacts?: (customerId?: string) => void;
   onSaveFieldsConfig?: (fields: CajaOrderFieldsConfig) => Promise<{ success: boolean; error?: string }> | void;
+  onNewsSeen?: (seenAt: string) => void;
 }
 
 const COUNTRY_CODES = [
@@ -266,6 +270,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
   onContactsSynced,
   onOpenInContacts,
   onSaveFieldsConfig,
+  onNewsSeen,
 }) => {
   const storeKey = settings.username || settings.id || 'default';
 
@@ -276,6 +281,22 @@ export const CajaView: React.FC<CajaViewProps> = ({
   const [mobileStep, setMobileStep] = useState<'catalog' | 'checkout'>('catalog');
   const [showMobileMoreMenu, setShowMobileMoreMenu] = useState(false);
   const [showMobileNotifications, setShowMobileNotifications] = useState(false);
+
+  const {
+    announcements,
+    isLoadingAnnouncements,
+    isRefreshingAnnouncements,
+    unreadAnnouncementsCount,
+    hasStoreSpecificUnread,
+    loadAnnouncements,
+  } = useStoreAnnouncements({
+    storeId: settings.id,
+    storeSlug: settings.username,
+    lastSeenNewsAt: settings.lastSeenNewsAt,
+    enabled: Boolean(settings.id || settings.username),
+    isOpen: showMobileNotifications,
+    onNewsSeen,
+  });
   const [mobileUndoNotice, setMobileUndoNotice] = useState<{
     productName: string;
     addedQty: number;
@@ -1360,8 +1381,12 @@ export const CajaView: React.FC<CajaViewProps> = ({
               className="relative w-9 h-9 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
             >
               <IoNotificationsOutline className="w-[20px] h-[20px]" />
-              {pendingOrdersCount > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500" />
+              {pendingOrdersCount + unreadAnnouncementsCount > 0 && (
+                <span
+                  className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
+                    hasStoreSpecificUnread ? 'bg-amber-500 animate-pulse' : 'bg-rose-500'
+                  }`}
+                />
               )}
             </button>
 
@@ -1391,32 +1416,108 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
           {/* Mobile Bell Popover */}
           {showMobileNotifications && (
-            <div className="lg:hidden absolute top-14 right-3.5 z-[65] w-72 max-w-[calc(100vw-1.75rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in">
+            <div className="lg:hidden absolute top-14 right-3.5 z-[65] w-80 max-w-[calc(100vw-1.75rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                <span className="text-[13.5px] font-bold text-slate-900">Notificaciones</span>
-                <button
-                  type="button"
-                  onClick={() => setShowMobileNotifications(false)}
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[13.5px] font-bold text-slate-900">Notificaciones</span>
+                  {pendingOrdersCount + unreadAnnouncementsCount > 0 && (
+                    <span className="px-1.5 py-0.5 text-[10.5px] font-bold rounded-full bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80">
+                      {pendingOrdersCount + unreadAnnouncementsCount}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void loadAnnouncements(announcements.length > 0, true);
+                    }}
+                    disabled={isLoadingAnnouncements || isRefreshingAnnouncements}
+                    aria-label="Actualizar notificaciones"
+                    className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer disabled:opacity-50"
+                  >
+                    <IoRefreshOutline
+                      className={`w-4 h-4 ${isRefreshingAnnouncements ? 'animate-spin text-[#164e43]' : ''}`}
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowMobileNotifications(false)}
+                    className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <IoCloseOutline className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              {pendingOrdersCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileNotifications(false);
-                    onOpenPendingOrders?.();
-                  }}
-                  className="mt-2.5 w-full px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-between text-left text-xs font-semibold text-slate-800 cursor-pointer"
-                >
-                  <span>
-                    {pendingOrdersCount}{' '}
-                    {pendingOrdersCount === 1 ? 'pedido pendiente' : 'pedidos pendientes'}
-                  </span>
-                  <IoChevronForwardOutline className="w-4 h-4 text-amber-700" />
-                </button>
+              {pendingOrdersCount > 0 || announcements.length > 0 ? (
+                <div className="mt-2.5 space-y-2.5">
+                  {pendingOrdersCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMobileNotifications(false);
+                        onOpenPendingOrders?.();
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-between text-left text-xs font-semibold text-slate-800 cursor-pointer"
+                    >
+                      <span>
+                        {pendingOrdersCount}{' '}
+                        {pendingOrdersCount === 1 ? 'pedido pendiente' : 'pedidos pendientes'}
+                      </span>
+                      <IoChevronForwardOutline className="w-4 h-4 text-amber-700" />
+                    </button>
+                  )}
+                  {announcements.map((item, idx) => {
+                    const isStoreSpecific = Boolean(item.storeId);
+                    const bName = item.badge || 'NUEVO';
+                    const cfg = NEWS_BADGE_CONFIG[bName] || {
+                      bg: 'bg-emerald-100',
+                      text: 'text-emerald-800',
+                      border: 'border-emerald-200',
+                    };
+                    return (
+                      <div
+                        key={item.id || idx}
+                        className={`space-y-1 ${
+                          isStoreSpecific
+                            ? 'bg-amber-50/70 p-2.5 rounded-xl border border-amber-200/80'
+                            : idx > 0
+                              ? 'pt-2.5 border-t border-slate-100'
+                              : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded border ${cfg.bg} ${cfg.text} ${cfg.border}`}
+                          >
+                            {bName}
+                          </span>
+                          {isStoreSpecific && (
+                            <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                              Para tu negocio
+                            </span>
+                          )}
+                          <span className="text-[10.5px] text-slate-400">
+                            {item.dateStr ||
+                              (item.createdAt
+                                ? new Date(item.createdAt).toLocaleString('es-PE')
+                                : '')}
+                          </span>
+                        </div>
+                        <p className="text-xs font-bold text-slate-900 leading-snug">
+                          {item.title}
+                        </p>
+                        <p className="text-[11.5px] text-slate-600 leading-relaxed whitespace-pre-line">
+                          {item.description || item.desc || ''}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : isLoadingAnnouncements ? (
+                <p className="py-4 text-center text-xs text-slate-400">
+                  Cargando notificaciones...
+                </p>
               ) : (
                 <p className="py-4 text-center text-xs text-slate-400">
                   No tienes notificaciones

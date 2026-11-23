@@ -632,7 +632,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       showToast(
         reviewIsApprove
           ? 'Recarga aprobada y saldo acreditado con éxito.'
-          : 'Comprobante rechazado y aviso enviado a Novedades de la empresa.'
+          : 'Comprobante rechazado y aviso enviado a Notificaciones de la empresa.'
       );
       skipNextModalRefreshRef.current = true;
       setTxForReview(null);
@@ -1344,7 +1344,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 <div className="p-2.5 rounded-lg bg-amber-50/80 border border-amber-200/80 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-amber-900">
-                      Etiqueta / Badge para Novedades:
+                      Etiqueta / Badge para Notificaciones:
                     </span>
                     <div className="flex gap-1.5">
                       <button
@@ -1372,7 +1372,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     </div>
                   </div>
                   <p className="text-xs text-amber-800 leading-tight">
-                    📢 Se creará automáticamente un aviso en <b>Novedades</b> exclusivo para <b>{txForReview.storeName}</b> con la observación para que sepa por qué se rechazó.
+                    📢 Se creará automáticamente un aviso en <b>Notificaciones</b> exclusivo para <b>{txForReview.storeName}</b> con la observación para que sepa por qué se rechazó.
                   </p>
                 </div>
               )}
