@@ -11,7 +11,6 @@ import {
 } from '../types';
 import {
   areMiWebValuesEqual,
-  countMiWebPendingChanges,
   createDefaultMiWebConfig,
   DEFAULT_STOREFRONT_FIELDS,
 } from './miweb/miWebUtils';
@@ -21,7 +20,6 @@ import { uploadImageToR2 } from '../services/r2Service';
 import { notifyAction } from '../components/ActionToast';
 import {
   IoAddOutline,
-  IoCheckmarkOutline,
   IoChevronBackOutline,
   IoChevronForwardOutline,
   IoCloseOutline,
@@ -349,57 +347,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
   const coverFileInputRef = useRef<HTMLInputElement | null>(null);
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
-
-  const pendingChangesCount = useMemo(() => {
-    const baseDiff = countMiWebPendingChanges(
-      draft,
-      settings.webBuilderPublished,
-      {
-        username: draftSlug,
-        businessName: draftBusinessName,
-        whatsappNumber: draftWhatsapp,
-      },
-      {
-        username: settings.username,
-        businessName: settings.businessName,
-        whatsappNumber: settings.whatsappNumber,
-      }
-    );
-    const extraDirty =
-      draftInstagram !== (settings.instagramUser || '') ||
-      draftTiktok !== (settings.tiktokUser || '') ||
-      draftFacebook !== (settings.facebookPage || '') ||
-      draftTwitter !== (settings.twitterUser || '') ||
-      draftHasBusinessHours !== Boolean(settings.hasBusinessHours) ||
-      draftBusinessHoursTimezone !== (settings.businessHoursTimezone || 'America/Lima') ||
-      !areMiWebValuesEqual(
-        draftBusinessHoursSchedule,
-        normalizeBusinessHoursSchedule(settings.businessHoursSchedule)
-      ) ||
-      draftCountry !== (settings.country || 'Perú') ||
-      draftMinOrderGeneral !== Number(settings.minOrder?.general || 0) ||
-      draftMinOrderPickup !==
-        (settings.minOrder?.pickup != null ? Number(settings.minOrder.pickup) : null) ||
-      draftIsDisabled !== Boolean(settings.isDisabled);
-    return baseDiff + (extraDirty ? 1 : 0);
-  }, [
-    draft,
-    settings,
-    draftSlug,
-    draftBusinessName,
-    draftWhatsapp,
-    draftInstagram,
-    draftTiktok,
-    draftFacebook,
-    draftTwitter,
-    draftHasBusinessHours,
-    draftBusinessHoursTimezone,
-    draftBusinessHoursSchedule,
-    draftCountry,
-    draftMinOrderGeneral,
-    draftMinOrderPickup,
-    draftIsDisabled,
-  ]);
 
   const activeSlug = (draftSlug || settings.username || 'tienda').trim().toLowerCase();
   const displayDomainUrl = `lidini.com/${activeSlug}`;
@@ -2042,11 +1989,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
   const activeRailLabel = railItems.find((r) => r.id === activeRail)?.label || 'Diseño';
 
-  const publishButtonLabel =
-    pendingChangesCount === 1
-      ? 'Publicar 1 cambio'
-      : `Publicar ${pendingChangesCount} cambios`;
-
   return (
     <div className="flex flex-col h-[100dvh] w-full bg-white text-slate-900 overflow-hidden">
       <input
@@ -2164,21 +2106,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <IoOpenOutline className="w-3.5 h-3.5 text-slate-600" />
           </a>
 
-          {pendingChangesCount === 0 ? (
-            <span className="px-3 py-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#164e43] whitespace-nowrap shrink-0">
-              <IoCheckmarkOutline className="w-4 h-4" />
-              <span>En línea</span>
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={handlePublish}
-              disabled={isPublishing}
-              className="px-4 py-2 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shadow-sm text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-60"
-            >
-              {isPublishing ? 'Publicando...' : publishButtonLabel}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handlePublish}
+            disabled={isPublishing}
+            className="px-4 py-2 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shadow-sm text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-60"
+          >
+            {isPublishing ? 'Publicando...' : 'Publicar'}
+          </button>
         </div>
       </header>
 
@@ -2348,14 +2283,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             type="button"
             onClick={handlePublish}
             disabled={isPublishing}
-            className="px-3.5 py-2.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold flex items-center gap-1.5 shrink-0 shadow-xs cursor-pointer disabled:opacity-70"
+            className="px-4 py-2.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold flex items-center justify-center shrink-0 shadow-xs cursor-pointer disabled:opacity-70"
           >
             <span>{isPublishing ? '...' : 'Publicar'}</span>
-            {pendingChangesCount > 0 && (
-              <span className="w-5 h-5 rounded-full bg-[#10b981] text-[#062019] text-[11px] font-extrabold flex items-center justify-center leading-none">
-                {pendingChangesCount}
-              </span>
-            )}
           </button>
         </nav>
       </div>
