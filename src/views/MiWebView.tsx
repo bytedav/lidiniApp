@@ -2164,9 +2164,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       {/* ===================================================================
           DESKTOP STUDIO (>= md)
           =================================================================== */}
-      <header className="hidden md:flex items-center justify-between gap-4 px-5 h-16 bg-white border-b border-slate-200/80 shrink-0">
+      <header className="hidden md:flex items-center justify-between gap-3 px-5 h-16 bg-white border-b border-slate-200/80 shrink-0">
         {/* Left: Back arrow + Title */}
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0 shrink-0">
           <button
             type="button"
             onClick={onBackToHome}
@@ -2180,12 +2180,36 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           </h1>
         </div>
 
-        {/* Right Cluster: URL + WhatsApp share + Copy + Ver tienda + Online / Publish */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="text-[13.5px] font-semibold text-slate-800 truncate max-w-[220px] hidden lg:inline">
-            {displayDomainUrl}
-          </span>
+        {/* Center: Celular / Computador Segmented Switcher */}
+        <div className="inline-flex items-center bg-white border border-slate-200/90 rounded-full p-1 shadow-2xs shrink-0">
+          <button
+            type="button"
+            onClick={() => setViewport('mobile')}
+            className={`px-4 py-1.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              viewport === 'mobile'
+                ? 'bg-[#ecfdf5] text-[#164e43] shadow-2xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <IoPhonePortraitOutline className="w-3.5 h-3.5" />
+            <span>Celular</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewport('desktop')}
+            className={`px-4 py-1.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+              viewport === 'desktop'
+                ? 'bg-[#ecfdf5] text-[#164e43] shadow-2xs'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <DesktopLaptopIcon className="w-3.5 h-3.5" />
+            <span>Computador</span>
+          </button>
+        </div>
 
+        {/* Right Cluster: WhatsApp share + Copy + Ver tienda + Online / Publish */}
+        <div className="flex items-center gap-2 min-w-0">
           <button
             type="button"
             onClick={handleShareWhatsapp}
@@ -2261,34 +2285,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
         {/* Center Preview Stage */}
         <main className="flex-1 bg-[#f8fafc] flex flex-col items-center overflow-y-auto px-6 py-5 min-w-0">
-          {/* Centered Celular / Computador Segmented Switcher */}
-          <div className="inline-flex items-center bg-white border border-slate-200/90 rounded-full p-1 shadow-xs mb-5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setViewport('mobile')}
-              className={`px-5 py-1.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
-                viewport === 'mobile'
-                  ? 'bg-[#ecfdf5] text-[#164e43] shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <IoPhonePortraitOutline className="w-3.5 h-3.5" />
-              <span>Celular</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewport('desktop')}
-              className={`px-5 py-1.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
-                viewport === 'desktop'
-                  ? 'bg-[#ecfdf5] text-[#164e43] shadow-2xs'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <DesktopLaptopIcon className="w-3.5 h-3.5" />
-              <span>Computador</span>
-            </button>
-          </div>
-
           {/* Live Company URL Embedded Web Preview */}
           {viewport === 'mobile' ? (
             <div className="w-[376px] max-w-full rounded-[28px] border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(15,23,42,0.10)] overflow-hidden shrink-0 flex flex-col">
@@ -2331,33 +2327,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </div>
           ) : (
             <div className="w-full max-w-[960px] rounded-2xl border border-slate-200/90 bg-white shadow-[0_12px_36px_rgba(15,23,42,0.08)] overflow-hidden shrink-0 flex flex-col">
-              <div className="h-9 px-4 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between gap-3 shrink-0">
-                <div className="flex items-center gap-1.5 min-w-0 text-[12px] font-medium text-slate-600 truncate">
-                  <IoLockClosedOutline className="w-3.5 h-3.5 text-[#164e43] shrink-0" />
-                  <span className="truncate">{publishedDomainUrl}</span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setPreviewRefreshKey((k) => k + 1)}
-                    aria-label="Recargar vista previa"
-                    title="Recargar vista previa"
-                    className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
-                  >
-                    <IoRefreshOutline className="w-3.5 h-3.5" />
-                  </button>
-                  <a
-                    href={livePreviewUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Abrir tienda en nueva pestaña"
-                    title="Abrir en nueva pestaña"
-                    className="w-6 h-6 rounded-full hover:bg-slate-200/70 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors"
-                  >
-                    <IoOpenOutline className="w-3.5 h-3.5" />
-                  </a>
-                </div>
-              </div>
               <div className="relative h-[calc(100dvh-230px)] min-h-[560px] w-full bg-white overflow-hidden">
                 <iframe
                   key={`desktop-${previewRefreshKey}-${publishedSlug}`}
