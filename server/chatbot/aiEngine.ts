@@ -2609,6 +2609,18 @@ function splitLongBubble(text: string, limits: { target: number; max: number }):
   return out.length > 0 ? out : [clean];
 }
 
+/** Divide un texto en varias burbujas según el "Largo de las respuestas" configurado ("Largo" no divide). */
+function splitReplyByConfiguredLength(text: string, ctx: ChatbotStoreContext): string[] {
+  const limits = BUBBLE_LIMITS[ctx.agentConfig?.personality?.responseLength ?? 'medio'];
+  const clean = (text || '').trim();
+  if (!clean) return [];
+  if (!limits || clean.length < 150) return [clean];
+  const split = splitLongBubble(clean, limits);
+  return split.length > MAX_REPLY_BUBBLES
+    ? [...split.slice(0, MAX_REPLY_BUBBLES - 1), split.slice(MAX_REPLY_BUBBLES - 1).join(' ')]
+    : split;
+}
+
 function enforceReplyLength(parsed: ParsedUserIntent, ctx: ChatbotStoreContext): ParsedUserIntent {
   const limits = BUBBLE_LIMITS[ctx.agentConfig?.personality?.responseLength ?? 'medio'];
   if (!limits) return parsed;
@@ -4171,8 +4183,19 @@ async function runChatbotAiTurnCore(params: {
       ...(existingOnlineOrderStatus ? [`Estado: ${existingOnlineOrderStatus}`] : []),
       `Rastreo: ${detectedOnlineOrder.trackingUrl}`,
     ];
+    // Se excluyen del historial los resúmenes de pedidos anteriores reenviados por el cliente: si el
+    // modelo los ve, tiende a preguntar "¿cuál de todos tus pedidos quieres concretar?".
+    const historyWithoutOrderForwards = recentHistory.filter((m) => {
+      if (m.sender === 'bot' || m.sender === 'ai' || m.sender === 'store') return true;
+      const t = normStr(m.text || '');
+      return !(t.includes('nuevo pedido') || t.includes('detalle del pedido'));
+    });
     const composed = await composeContextualReplyWithAi({
-      task: 'Confirma de manera natural según tu Personalidad que ya recibimos el pedido de la tienda online manteniendo intactos el código de pedido, el estado si existe y el enlace exacto de rastreo.',
+      task: [
+        'Confirma de manera natural según tu Personalidad que ya recibimos ESTE pedido de la tienda online, manteniendo intactos el código de pedido, el estado si existe y el enlace exacto de rastreo.',
+        'Habla únicamente de este pedido: NO menciones otros pedidos del cliente ni le preguntes cuál de sus pedidos quiere concretar.',
+        'NO prometas verificar el pago ni coordinar el envío, salvo que DATOS.facts.hasPaymentReceiptAttachment sea true.',
+      ].join(' '),
       facts: {
         orderId: detectedOnlineOrder.orderId,
         status: existingOnlineOrderStatus || null,
@@ -4181,16 +4204,17 @@ async function runChatbotAiTurnCore(params: {
       },
       ctx,
       state,
-      recentHistory,
+      recentHistory: historyWithoutOrderForwards,
       customerName,
       fallbackMessages: [fallbackLines.join('\n')],
       maxMessages: 1,
     });
     const ackText = composed[0] || fallbackLines.join('\n');
+    const ackBubbles = splitReplyByConfiguredLength(ackText, ctx);
     return {
-      replyText: ackText,
-      replyMessages: [ackText],
-      outboundMessages: [{ text: ackText }],
+      replyText: ackBubbles.join('\n\n'),
+      replyMessages: ackBubbles,
+      outboundMessages: ackBubbles.map((text) => ({ text })),
       nextState: preserveSessionMediaHistory(state, createEmptyCartState()),
       ...(hasPaymentReceiptAttachment ? { escalateToPersonal: true } : {}),
     };
