@@ -9,10 +9,12 @@ import {
 import {
   fetchFullStoreBySlug,
   fetchPublicStorefrontBySlug,
+  fetchStoreSectionsBySlug,
   getActiveRubros,
   getCachedStoreSummary,
   getTeamModulesState,
   markStoreNewsSeen,
+  parseRequestedStoreSections,
   saveStoreWorkspaceSettings,
   updateStoreSettings,
   updateTeamModulesState,
@@ -91,6 +93,14 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
       }
 
       if (auth.authenticated && isStoreOwnerOrAdmin(auth, summary.userId)) {
+        const requestedSections = parseRequestedStoreSections(req.query.sections);
+        if (requestedSections.length > 0) {
+          const partialStore = await fetchStoreSectionsBySlug(prisma, cleanSlug, requestedSections);
+          if (!partialStore) {
+            return res.status(404).json({ error: 'Tienda no encontrada' });
+          }
+          return res.status(200).json({ success: true, store: partialStore, sections: requestedSections });
+        }
         const fullStore = await fetchFullStoreBySlug(prisma, cleanSlug);
         if (!fullStore) {
           return res.status(404).json({ error: 'Tienda no encontrada' });

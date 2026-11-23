@@ -30,6 +30,7 @@ import {
   getOrCreateChatbotConfig,
   isPhoneExcludedFromBot,
   listConversationsForStore,
+  listMessagesForConversation,
   listTagsForStore,
   removeMatchingExcludedPhones,
   setConversationTags,
@@ -368,9 +369,12 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
       const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
       void runChatbotRetentionCleanup(false).catch(() => {});
+      const rawLimit = Number(req.query.messagesLimit);
+      const messagesLimit =
+        Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.max(Math.trunc(rawLimit), 1), 150) : undefined;
       const [cfg, rawConversations, tags] = await Promise.all([
         getOrCreateChatbotConfig(prisma, authCtx.store.id),
-        listConversationsForStore(prisma, authCtx.store.id),
+        listConversationsForStore(prisma, authCtx.store.id, { messagesLimit }),
         listTagsForStore(prisma, authCtx.store.id),
       ]);
       let conversations = rawConversations;
@@ -401,6 +405,22 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
       return res.json({ success: true, conversations, tags });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error cargando conversaciones' });
+    }
+  });
+
+  router.get('/conversations/:id/messages', async (req, res) => {
+    try {
+      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      if (!authCtx) return;
+      const rawLimit = Number(req.query.limit);
+      const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.max(Math.trunc(rawLimit), 1), 300) : 120;
+      const result = await listMessagesForConversation(prisma, authCtx.store.id, req.params.id, limit);
+      if (!result.found) {
+        return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
+      }
+      return res.json({ success: true, messages: result.messages });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Error cargando mensajes' });
     }
   });
 

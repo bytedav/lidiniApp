@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
+import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   applyBulkProductPriceUpdatesInRepo,
   type BulkProductColumnArrays,
@@ -70,6 +71,9 @@ export async function deleteCatalogProduct(
 
   if (resolvedStoreId || cleanSlug) {
     invalidateStoreLookupCache(resolvedStoreId || cleanSlug);
+  }
+  if (resolvedStoreId) {
+    publishStoreInvalidate(resolvedStoreId, ['catalog'], productId);
   }
 
   return { success: true, deleted: true, productId };
@@ -377,14 +381,23 @@ export async function syncCatalogProduct(
         productId: product.id,
         productName: String(product.name || ''),
         oldStock: oldStk,
-        newStock: newStk,
-        delta: oldStk !== null && newStk !== null ? newStk - oldStk : null,
+        newStock: nextStockQty ?? null,
+        delta: oldStk !== null && nextStockQty !== null ? nextStockQty - oldStk : null,
         source: 'manual',
         actor: actorLabel,
         changedAt: nowIso,
       },
       'catalog'
     );
+  } else if (
+    !(
+      existingProdOwner &&
+      existingProdOwner.price !== undefined &&
+      existingProdOwner.price !== null &&
+      Number(existingProdOwner.price) !== numericPrice
+    )
+  ) {
+    publishStoreInvalidate(storeId, ['catalog'], product.id);
   }
 
   return { success: true, product: { ...saved, categoryName } };
@@ -668,6 +681,7 @@ export async function bulkSyncCatalogProducts(
   }
 
   invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['catalog']);
   return { status: 200, body: { success: true, count: filtered.length } };
 }
 
@@ -732,6 +746,7 @@ export async function reorderCatalog(
   });
 
   invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['catalog']);
   return { success: true };
 }
 
@@ -741,6 +756,7 @@ export async function reorderCatalog(
 export async function createCategory(prisma: PrismaClient, storeId: string, name: string) {
   const newId = `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   await createCategoryInRepo(prisma, storeId, newId, name);
+  publishStoreInvalidate(storeId, ['catalog']);
   return { success: true };
 }
 
@@ -754,6 +770,7 @@ export async function renameCategory(
   newName: string
 ) {
   await renameCategoryInRepo(prisma, storeId, oldName, newName);
+  publishStoreInvalidate(storeId, ['catalog']);
   return { success: true };
 }
 

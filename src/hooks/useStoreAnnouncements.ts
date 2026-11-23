@@ -115,26 +115,46 @@ export function useStoreAnnouncements({
     };
   }, []);
 
+  const [sseConnected, setSseConnected] = useState(false);
+
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return;
+    const onSseStatus = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ connected?: boolean }>)?.detail;
+      if (typeof detail?.connected === 'boolean') {
+        setSseConnected(detail.connected);
+      }
+    };
+    const onPlatformInvalidate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ scope?: string }>)?.detail;
+      if (detail?.scope === 'news') {
+        void loadAnnouncements(true, true);
+      }
+    };
+    window.addEventListener('lidini:sse-status', onSseStatus);
+    window.addEventListener('lidini:platform-invalidate', onPlatformInvalidate);
+    return () => {
+      window.removeEventListener('lidini:sse-status', onSseStatus);
+      window.removeEventListener('lidini:platform-invalidate', onPlatformInvalidate);
+    };
+  }, [enabled, loadAnnouncements]);
+
   useLiveSync({
     enabled: enabled && Boolean(storeId || storeSlug),
     channelName: `news-live-${storeId || storeSlug || 'none'}`,
-    tables: [{ table: 'news' }],
+    tables: [],
     onSync: () => {
       void loadAnnouncements(true, true);
     },
-    pollMs: 12000,
-    safetyPollMs: 30000,
+    syncOnMount: false,
+    paused: sseConnected,
+    pollMs: 45000,
+    safetyPollMs: 120000,
   });
 
   useEffect(() => {
     if (!enabled || !isOpen) return;
     void loadAnnouncements(announcements.length > 0, true);
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void loadAnnouncements(true, true);
-      }
-    }, 4000);
-    return () => window.clearInterval(interval);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, isOpen, storeId, storeSlug]);
 

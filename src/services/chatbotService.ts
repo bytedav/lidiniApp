@@ -107,24 +107,89 @@ export interface ChatbotStatusResponse {
   error?: string;
 }
 
-function storeParam(storeSlug?: string, storeId?: string): string {
+function storeParam(
+  storeSlug?: string,
+  storeId?: string,
+  extra?: Record<string, string | number | undefined>
+): string {
   const params = new URLSearchParams();
   if (storeSlug) params.set('storeSlug', storeSlug);
   if (storeId) params.set('storeId', storeId);
+  if (extra) {
+    for (const [k, v] of Object.entries(extra)) {
+      if (v !== undefined && v !== null && String(v) !== '') {
+        params.set(k, String(v));
+      }
+    }
+  }
   const qs = params.toString();
   return qs ? `?${qs}` : '';
 }
 
+const inFlightChatbotStatus = new Map<string, Promise<ChatbotStatusResponse | null>>();
+const inFlightConvMessages = new Map<
+  string,
+  Promise<{ success: boolean; messages?: ChatbotMessageDTO[]; error?: string }>
+>();
+
 export async function fetchChatbotStatus(
   storeSlug?: string,
-  storeId?: string
+  storeId?: string,
+  options?: { messagesLimit?: number }
 ): Promise<ChatbotStatusResponse | null> {
-  try {
-    const res = await fetchWithAuthRetry(`/api/chatbot/status${storeParam(storeSlug, storeId)}`);
-    return await res.json();
-  } catch {
-    return null;
-  }
+  const messagesLimit = options?.messagesLimit ?? 25;
+  const key = `${(storeSlug || '').toLowerCase()}|${storeId || ''}|${messagesLimit}`;
+  const existing = inFlightChatbotStatus.get(key);
+  if (existing) return existing;
+
+  const task = (async () => {
+    try {
+      const res = await fetchWithAuthRetry(
+        `/api/chatbot/status${storeParam(storeSlug, storeId, { messagesLimit })}`
+      );
+      return await res.json();
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    if (inFlightChatbotStatus.get(key) === task) {
+      inFlightChatbotStatus.delete(key);
+    }
+  });
+
+  inFlightChatbotStatus.set(key, task);
+  return task;
+}
+
+export async function fetchConversationMessages(
+  conversationId: string,
+  storeSlug?: string,
+  storeId?: string,
+  limit = 120
+): Promise<{ success: boolean; messages?: ChatbotMessageDTO[]; error?: string }> {
+  const cleanId = (conversationId || '').trim();
+  if (!cleanId) return { success: false, error: 'Conversación inválida' };
+  const key = `${(storeSlug || '').toLowerCase()}|${storeId || ''}|${cleanId}|${limit}`;
+  const existing = inFlightConvMessages.get(key);
+  if (existing) return existing;
+
+  const task = (async () => {
+    try {
+      const res = await fetchWithAuthRetry(
+        `/api/chatbot/conversations/${encodeURIComponent(cleanId)}/messages${storeParam(storeSlug, storeId, { limit })}`
+      );
+      return await res.json();
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Error cargando mensajes' };
+    }
+  })().finally(() => {
+    if (inFlightConvMessages.get(key) === task) {
+      inFlightConvMessages.delete(key);
+    }
+  });
+
+  inFlightConvMessages.set(key, task);
+  return task;
 }
 
 export async function connectChatbotWhatsapp(
@@ -335,6 +400,22 @@ export async function updateConversationMetadataApi(
   return res.json();
 }
 
+export type StoreInvalidateScope =
+  | 'core'
+  | 'catalog'
+  | 'orders'
+  | 'visits'
+  | 'workspace'
+  | 'balance'
+  | 'settings'
+  | 'shipping'
+  | 'payment'
+  | 'promotions'
+  | 'contacts'
+  | 'all';
+
+export type PlatformInvalidateScope = 'plans' | 'news' | 'saas_config' | 'rubros';
+
 export type ChatbotRealtimeEvent =
   | {
       type: 'message:created';
@@ -383,38 +464,119 @@ export type ChatbotRealtimeEvent =
       customerName?: string | null;
       customerPhone?: string | null;
       receivedAt: string;
+    }
+  | {
+      type: 'store:invalidate';
+      storeId: string;
+      scopes: StoreInvalidateScope[];
+      entityId?: string | null;
+      emittedAt: string;
+    }
+  | {
+      type: 'platform:invalidate';
+      storeId?: string;
+      scope: PlatformInvalidateScope;
+      emittedAt: string;
     };
 
-export function subscribeChatbotEvents(params: {
-  storeSlug?: string;
-  storeId?: string;
+interface SseListenerEntry {
   onEvent: (event: ChatbotRealtimeEvent) => void;
   onConnectionChange?: (connected: boolean) => void;
-}): () => void {
-  let stopped = false;
-  let controller: AbortController | null = null;
-  let retryAttempt = 0;
-  let retryTimer: number | null = null;
+}
 
+interface SseChannelState {
+  key: string;
+  storeSlug?: string;
+  storeId?: string;
+  listeners: Set<SseListenerEntry>;
+  connected: boolean;
+  stopped: boolean;
+  controller: AbortController | null;
+  retryAttempt: number;
+  retryTimer: number | null;
+}
+
+const sseChannels = new Map<string, SseChannelState>();
+
+function resolveSseChannelKey(storeSlug?: string, storeId?: string): string {
+  const cleanId = (storeId || '').trim();
+  if (cleanId) return cleanId;
+  const cleanSlug = (storeSlug || '').toLowerCase().trim();
+  return cleanSlug ? `slug:${cleanSlug}` : '';
+}
+
+export function isStoreRealtimeConnected(storeSlug?: string, storeId?: string): boolean {
+  const key = resolveSseChannelKey(storeSlug, storeId);
+  if (key) {
+    return Boolean(sseChannels.get(key)?.connected);
+  }
+  for (const ch of sseChannels.values()) {
+    if (ch.connected) return true;
+  }
+  return false;
+}
+
+function setChannelConnected(channel: SseChannelState, connected: boolean): void {
+  if (channel.connected === connected) return;
+  channel.connected = connected;
+  for (const listener of Array.from(channel.listeners)) {
+    try {
+      listener.onConnectionChange?.(connected);
+    } catch {
+      /* ignore */
+    }
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('lidini:sse-status', {
+        detail: {
+          connected,
+          storeId: channel.storeId,
+          storeSlug: channel.storeSlug,
+        },
+      })
+    );
+  }
+}
+
+function dispatchRealtimeEvent(channel: SseChannelState, event: ChatbotRealtimeEvent): void {
+  if (typeof window !== 'undefined') {
+    if (event.type === 'platform:invalidate') {
+      window.dispatchEvent(new CustomEvent('lidini:platform-invalidate', { detail: event }));
+    } else if (event.type === 'store:invalidate') {
+      window.dispatchEvent(new CustomEvent('lidini:store-invalidate', { detail: event }));
+    }
+  }
+  for (const listener of Array.from(channel.listeners)) {
+    try {
+      listener.onEvent(event);
+    } catch {
+      /* isolate listener errors */
+    }
+  }
+}
+
+function startSseChannelLoop(channel: SseChannelState): void {
   const scheduleReconnect = () => {
-    if (stopped) return;
-    params.onConnectionChange?.(false);
-    const delay = Math.min(10000, 800 * Math.pow(1.6, retryAttempt));
-    retryAttempt += 1;
-    retryTimer = window.setTimeout(() => {
+    if (channel.stopped) return;
+    setChannelConnected(channel, false);
+    const delay = Math.min(10000, 800 * Math.pow(1.6, channel.retryAttempt));
+    channel.retryAttempt += 1;
+    channel.retryTimer = window.setTimeout(() => {
+      channel.retryTimer = null;
       void connect();
     }, delay);
   };
 
   const connect = async () => {
-    if (stopped) return;
-    controller = new AbortController();
+    if (channel.stopped) return;
+    channel.controller = new AbortController();
     try {
-      const url = `/api/chatbot/events${storeParam(params.storeSlug, params.storeId)}`;
+      const url = `/api/chatbot/events${storeParam(channel.storeSlug, channel.storeId)}`;
       const res = await fetchWithAuthRetry(url, {
         method: 'GET',
         headers: { Accept: 'text/event-stream' },
-        signal: controller.signal,
+        signal: channel.controller.signal,
       });
 
       if (!res.ok || !res.body) {
@@ -422,14 +584,14 @@ export function subscribeChatbotEvents(params: {
         return;
       }
 
-      retryAttempt = 0;
-      params.onConnectionChange?.(true);
+      channel.retryAttempt = 0;
+      setChannelConnected(channel, true);
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
 
-      while (!stopped) {
+      while (!channel.stopped) {
         const { done, value } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
@@ -456,7 +618,7 @@ export function subscribeChatbotEvents(params: {
           try {
             const parsed = JSON.parse(dataLines.join('\n')) as ChatbotRealtimeEvent;
             if (parsed && parsed.type) {
-              params.onEvent(parsed);
+              dispatchRealtimeEvent(channel, parsed);
             }
           } catch {
             /* ignore malformed frame */
@@ -464,25 +626,73 @@ export function subscribeChatbotEvents(params: {
         }
       }
 
-      if (!stopped) scheduleReconnect();
+      if (!channel.stopped) scheduleReconnect();
     } catch {
-      if (!stopped) scheduleReconnect();
+      if (!channel.stopped) scheduleReconnect();
     }
   };
 
   void connect();
+}
+
+export function subscribeChatbotEvents(params: {
+  storeSlug?: string;
+  storeId?: string;
+  onEvent: (event: ChatbotRealtimeEvent) => void;
+  onConnectionChange?: (connected: boolean) => void;
+}): () => void {
+  const key = resolveSseChannelKey(params.storeSlug, params.storeId);
+  if (!key) {
+    return () => {};
+  }
+
+  let channel = sseChannels.get(key);
+  const listener: SseListenerEntry = {
+    onEvent: params.onEvent,
+    onConnectionChange: params.onConnectionChange,
+  };
+
+  if (!channel) {
+    channel = {
+      key,
+      storeSlug: params.storeSlug,
+      storeId: params.storeId,
+      listeners: new Set([listener]),
+      connected: false,
+      stopped: false,
+      controller: null,
+      retryAttempt: 0,
+      retryTimer: null,
+    };
+    sseChannels.set(key, channel);
+    startSseChannelLoop(channel);
+  } else {
+    if (!channel.storeSlug && params.storeSlug) channel.storeSlug = params.storeSlug;
+    if (!channel.storeId && params.storeId) channel.storeId = params.storeId;
+    channel.listeners.add(listener);
+    if (channel.connected) {
+      params.onConnectionChange?.(true);
+    }
+  }
 
   return () => {
-    stopped = true;
+    const active = sseChannels.get(key);
+    if (!active) return;
+    active.listeners.delete(listener);
     params.onConnectionChange?.(false);
-    if (retryTimer !== null) {
-      window.clearTimeout(retryTimer);
-      retryTimer = null;
-    }
-    try {
-      controller?.abort();
-    } catch {
-      /* ignore */
+    if (active.listeners.size === 0) {
+      active.stopped = true;
+      setChannelConnected(active, false);
+      if (active.retryTimer !== null) {
+        window.clearTimeout(active.retryTimer);
+        active.retryTimer = null;
+      }
+      try {
+        active.controller?.abort();
+      } catch {
+        /* ignore */
+      }
+      sseChannels.delete(key);
     }
   };
 }

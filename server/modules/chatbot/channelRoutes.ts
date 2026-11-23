@@ -1,6 +1,4 @@
 import express from 'express';
-import { gzip } from 'node:zlib';
-import { promisify } from 'node:util';
 import {
   getEvolutionConfig,
   normalizeEvolutionInstanceName,
@@ -46,8 +44,6 @@ import {
   type ChatbotRuntime,
 } from './chatbotRuntime';
 
-const gzipAsync = promisify(gzip);
-
 export function registerChatbotChannelRoutes(router: express.Router, runtime: ChatbotRuntime) {
   const {
     prisma,
@@ -89,9 +85,13 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
 
       void runChatbotRetentionCleanup(false).catch(() => {});
 
+      const rawLimit = Number(req.query.messagesLimit);
+      const messagesLimit =
+        Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.max(Math.trunc(rawLimit), 1), 150) : undefined;
+
       let [cfg, conversations, tags] = await Promise.all([
         getOrCreateChatbotConfig(prisma, store.id),
-        listConversationsForStore(prisma, store.id),
+        listConversationsForStore(prisma, store.id, { messagesLimit }),
         listTagsForStore(prisma, store.id),
       ]);
 
@@ -218,8 +218,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         }
       }
 
-      // La respuesta incluye hasta 60 chats con sus mensajes: se comprime con gzip (reduce ~10x el peso).
-      const body = JSON.stringify({
+      return res.json({
         success: true,
         evolutionConfigured: evoCfg.isConfigured,
         config: cfg,
@@ -227,15 +226,6 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         tags,
         typingConversationIds: getActiveTypingConversationIds(store.id),
       });
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Vary', 'Accept-Encoding');
-      if (body.length > 1024 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
-        const zipped = await gzipAsync(body);
-        res.setHeader('Content-Encoding', 'gzip');
-        res.setHeader('Content-Length', String(zipped.length));
-        return res.end(zipped);
-      }
-      return res.end(body);
     } catch (err: any) {
       console.error('[Chatbot /status]', err);
       return res

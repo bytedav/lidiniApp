@@ -1042,10 +1042,12 @@ export async function autoResumeExpiredConversations(
 
 export async function listConversationsForStore(
   prisma: PrismaClient,
-  storeId: string
+  storeId: string,
+  opts?: { messagesLimit?: number }
 ): Promise<ChatbotConversationRecord[]> {
   const cutoff = getChatbotRetentionCutoff();
   const cutoffMs = cutoff.getTime();
+  const safeMsgLimit = Math.min(Math.max(Math.trunc(Number(opts?.messagesLimit) || 25), 1), 150);
 
   if (!useDb()) {
     const list = Array.from(memConversations.values())
@@ -1082,7 +1084,7 @@ export async function listConversationsForStore(
                 lastMessagePreview: '',
               }
             : {}),
-          messages: [...recentMessages],
+          messages: recentMessages.slice(-safeMsgLimit),
         };
       });
     return list;
@@ -1097,7 +1099,7 @@ export async function listConversationsForStore(
       messages: {
         where: { createdAt: { gte: cutoff } },
         orderBy: { createdAt: 'desc' },
-        take: 100,
+        take: safeMsgLimit,
       },
     },
   });
@@ -1154,6 +1156,61 @@ export async function listConversationsForStore(
       })),
     };
   });
+}
+
+export async function listMessagesForConversation(
+  prisma: PrismaClient,
+  storeId: string,
+  conversationId: string,
+  limit = 120
+): Promise<{ found: boolean; messages: ChatbotMessageRecord[] }> {
+  const cutoff = getChatbotRetentionCutoff();
+  const cutoffMs = cutoff.getTime();
+  const safeLimit = Math.min(Math.max(Math.trunc(Number(limit) || 120), 1), 300);
+
+  if (!useDb()) {
+    const conv = memConversations.get(conversationId);
+    if (!conv || conv.storeId !== storeId) {
+      return { found: false, messages: [] };
+    }
+    const recent = (memMessages.get(conversationId) || [])
+      .filter((m) => new Date(m.createdAt).getTime() >= cutoffMs)
+      .slice(-safeLimit);
+    return { found: true, messages: recent };
+  }
+
+  const conv = await prisma.chatbotConversation.findFirst({
+    where: { id: conversationId, storeId },
+    select: { id: true },
+  });
+  if (!conv) {
+    return { found: false, messages: [] };
+  }
+
+  const rows = await prisma.chatbotMessage.findMany({
+    where: {
+      conversationId,
+      createdAt: { gte: cutoff },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: safeLimit,
+  });
+
+  const messages: ChatbotMessageRecord[] = [...rows].reverse().map((m) => ({
+    id: m.id,
+    conversationId: m.conversationId,
+    sender: m.sender,
+    text: m.text,
+    mediaUrl: (m as any).mediaUrl ?? null,
+    mediaType: ((m as any).mediaType as ChatbotMediaType | null) ?? null,
+    mediaMimeType: (m as any).mediaMimeType ?? null,
+    mediaFileName: (m as any).mediaFileName ?? null,
+    externalMessageId: m.externalMessageId,
+    deliveryStatus: m.deliveryStatus,
+    createdAt: m.createdAt.toISOString(),
+  }));
+
+  return { found: true, messages };
 }
 
 function inferEffectiveRealPhone(customerPhone: string, cleanRealPhone: string | null): string | null {

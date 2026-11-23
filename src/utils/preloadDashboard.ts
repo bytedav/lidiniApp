@@ -37,18 +37,20 @@ export function preloadDashboardViews(storeSlug: string, storeId: string): void 
     ]);
   });
 
-  // 2) Módulos + datos de las vistas con listas pesadas (llenan su caché).
+  // 2) Módulos de Chatbot/Contactos/Promociones primero; datos pesados escalonados tras el arranque inicial.
   runWhenIdle(() => {
     window.setTimeout(() => {
       void import('../views/ChatbotView')
         .then((m) => m.prefetchChatbotInbox(storeSlug, storeId))
         .catch(() => {});
+    }, 2200);
+    window.setTimeout(() => {
       void import('../views/ContactsView')
         .then((m) => m.prefetchContactsData(storeSlug))
         .catch(() => {});
       void import('../views/PromotionsView')
         .then((m) => m.prefetchPromotionsData(storeSlug))
         .catch(() => {});
-    }, 800);
+    }, 3800);
   });
 }

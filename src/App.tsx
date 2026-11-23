@@ -26,6 +26,9 @@ import {
 } from './mockData';
 import { 
   loadStoreData, 
+  fetchStoreSections,
+  type PartialStoreSectionsPayload,
+  type StoreSectionKey,
   syncStoreSettingsToSupabase, 
   syncProductToSupabase, 
   syncProductsBulkToSupabase,
@@ -58,7 +61,11 @@ import {
   hydrateStoreWorkspaceFromSettings,
 } from './services/workspaceConfigService';
 import { deleteImageFromR2 } from './services/r2Service';
-import { subscribeChatbotEvents } from './services/chatbotService';
+import {
+  subscribeChatbotEvents,
+  type StoreInvalidateScope,
+} from './services/chatbotService';
+import { usePlatformRealtimeInvalidator } from './hooks/usePlatformQueries';
 import { supabase } from './utils/supabase';
 import { isDraftOnlyField } from './utils/dirtyIgnore';
 import { DashboardLayout } from './components/Header';
@@ -232,6 +239,9 @@ export default function App() {
   const [adminActiveTab, setAdminActiveTab] = useState<AdminTabId>('resumen');
   const [targetChatPhone, setTargetChatPhone] = useState<string | null>(null);
   const [contactsSyncTick, setContactsSyncTick] = useState<number>(0);
+  const [sseConnected, setSseConnected] = useState<boolean>(false);
+
+  usePlatformRealtimeInvalidator(screen === 'dashboard');
   const [hideMobileBottomNav, setHideMobileBottomNav] = useState<boolean>(false);
   const [teamModules, setTeamModules] = useState<TeamModulesConfig>({
     sellerActive: true,
@@ -539,9 +549,9 @@ export default function App() {
         setCustomers(data.customers);
       }
     } else {
-      // Arranque con datos mínimos: hidratar catálogo, pedidos y visitas en segundo plano
+      // Arranque con datos mínimos: hidratar solo las secciones que faltan en segundo plano
       window.setTimeout(() => {
-        void syncCatalog();
+        void syncStoreSections(['catalog', 'orders', 'visits', 'balance', 'core']);
       }, 0);
     }
 
@@ -963,29 +973,23 @@ export default function App() {
     preloadDashboardViews(settings.username, storeId);
   }, [screen, settings.username, storeId]);
 
-  useLiveSync({
-    enabled: liveEnabled,
-    channelName: `balance-sync-${storeId}`,
-    tables: [
-      { table: 'stores', filter: `id=eq.${storeId}` },
-      { table: 'balance_transactions', filter: `storeId=eq.${storeId}` },
-    ],
-    onSync: () => syncBalance(),
-    syncOnMount: false,
-    pollMs: 8000,
-    safetyPollMs: 30000,
-  });
-
   // Sincronización en vivo de productos (con variantes), categorías, pedidos y plan.
   // No toca `settings` para no pisar formularios que el usuario esté editando.
   const pendingWritesRef = useRef(0);
   const lastWriteAtRef = useRef(0);
   const isSyncingCatalogRef = useRef(false);
   const syncTimerRef = useRef<number | null>(null);
+  const pendingWriteScopesRef = useRef<Set<StoreInvalidateScope>>(new Set());
+  const sseFlushTimerRef = useRef<number | null>(null);
+  const pendingSseScopesRef = useRef<Set<StoreInvalidateScope>>(new Set());
 
   // Envuelve cualquier escritura a la BD: mientras haya una en curso no se sobrescribe el estado local.
-  const trackWrite = async <T,>(job: () => Promise<T> | T): Promise<T> => {
+  const trackWrite = async <T,>(
+    job: () => Promise<T> | T,
+    scopes: StoreInvalidateScope[] = ['all']
+  ): Promise<T> => {
     pendingWritesRef.current += 1;
+    scopes.forEach((s) => pendingWriteScopesRef.current.add(s));
     try {
       return await job();
     } finally {
@@ -997,7 +1001,13 @@ export default function App() {
       }
       syncTimerRef.current = window.setTimeout(() => {
         syncTimerRef.current = null;
-        syncCatalog();
+        const collected = Array.from(pendingWriteScopesRef.current);
+        pendingWriteScopesRef.current.clear();
+        if (collected.length === 0 || collected.includes('all')) {
+          void syncCatalog();
+        } else {
+          void syncStoreSections(collected);
+        }
       }, 1600);
     }
   };
@@ -1045,6 +1055,214 @@ export default function App() {
     try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; }
   };
 
+  const applySuspensionAndMpPatch = (
+    prev: StoreSettings,
+    patch: {
+      isDisabled?: boolean;
+      disabledReason?: string;
+      suspensionReason?: string | null;
+      paymentConfig?: StoreSettings['paymentConfig'];
+    }
+  ): StoreSettings => {
+    const freshMpConnected = Boolean(patch.paymentConfig?.mercadoPagoConnected);
+    const prevMpConnected = Boolean(prev.paymentConfig?.mercadoPagoConnected);
+    const freshMpLabel = String(patch.paymentConfig?.mercadoPagoAccountLabel || '');
+    const prevMpLabel = String(prev.paymentConfig?.mercadoPagoAccountLabel || '');
+    const freshMpAt = patch.paymentConfig?.mercadoPagoConnectedAt || null;
+    const prevMpAt = prev.paymentConfig?.mercadoPagoConnectedAt || null;
+    const mpChanged =
+      Boolean(patch.paymentConfig) &&
+      (prevMpConnected !== freshMpConnected ||
+        prevMpLabel !== freshMpLabel ||
+        prevMpAt !== freshMpAt ||
+        (!freshMpConnected && Boolean(prev.paymentConfig?.onlinePaymentEnabled)));
+
+    const nextDisabled =
+      patch.isDisabled !== undefined ? patch.isDisabled : prev.isDisabled;
+    const nextDisabledReason =
+      patch.disabledReason !== undefined ? patch.disabledReason : prev.disabledReason;
+    const nextSuspensionReason =
+      patch.suspensionReason !== undefined ? patch.suspensionReason : prev.suspensionReason ?? null;
+
+    const suspensionChanged =
+      prev.isDisabled !== nextDisabled ||
+      (prev.disabledReason || '') !== (nextDisabledReason || '') ||
+      (prev.suspensionReason || null) !== (nextSuspensionReason || null);
+
+    if (!suspensionChanged && !mpChanged) {
+      return prev;
+    }
+
+    return {
+      ...prev,
+      isDisabled: nextDisabled,
+      disabledReason: nextDisabledReason,
+      suspensionReason: nextSuspensionReason,
+      ...(mpChanged && prev.paymentConfig
+        ? {
+            paymentConfig: {
+              ...prev.paymentConfig,
+              mercadoPagoConnected: freshMpConnected,
+              mercadoPagoAccountLabel: freshMpLabel,
+              mercadoPagoConnectedAt: freshMpAt,
+              onlinePaymentEnabled: freshMpConnected
+                ? prev.paymentConfig.onlinePaymentEnabled
+                : false,
+            },
+          }
+        : {}),
+    };
+  };
+
+  const applyPartialSectionsPayload = (partial: PartialStoreSectionsPayload) => {
+    const slug = settingsRef.current.username;
+    const skipWorkspaceHydration =
+      (activeTabRef.current === 'configuracion' && settingsDirtyRef.current) ||
+      hasPendingWorkspaceWrites(slug);
+
+    if (partial.settings) {
+      if (!skipWorkspaceHydration) {
+        hydrateStoreWorkspaceFromSettings(partial.settings);
+        setSettings((prev) => {
+          const strip = (s: StoreSettings) => ({ ...s, balance: 0, transactions: [] });
+          const next = { ...partial.settings! };
+          if (partial.shippingZones) next.shippingZones = partial.shippingZones;
+          if (partial.paymentConfig) next.paymentConfig = partial.paymentConfig;
+          if (partial.workspacePatch) {
+            Object.assign(next, partial.workspacePatch);
+          }
+          return sameJson(strip(prev), strip(next)) ? prev : { ...next, balance: prev.balance };
+        });
+      } else {
+        setSettings((prev) =>
+          applySuspensionAndMpPatch(prev, {
+            isDisabled: partial.settings!.isDisabled,
+            disabledReason: partial.settings!.disabledReason,
+            suspensionReason: partial.settings!.suspensionReason,
+            paymentConfig: partial.paymentConfig || partial.settings!.paymentConfig,
+          })
+        );
+      }
+    } else {
+      if (!skipWorkspaceHydration && (partial.shippingZones || partial.paymentConfig || partial.workspacePatch || partial.promotions || partial.categoriesFull)) {
+        setSettings((prev) => {
+          const next: StoreSettings = { ...prev };
+          if (partial.suspensionPatch) {
+            next.isDisabled = partial.suspensionPatch.isDisabled;
+            next.disabledReason = partial.suspensionPatch.disabledReason;
+            next.suspensionReason = partial.suspensionPatch.suspensionReason;
+          }
+          if (partial.shippingZones) next.shippingZones = partial.shippingZones;
+          if (partial.paymentConfig) next.paymentConfig = partial.paymentConfig;
+          if (partial.workspacePatch) Object.assign(next, partial.workspacePatch);
+          if (partial.promotions) next.promotions = partial.promotions;
+          if (partial.categoriesFull) next.categoriesFull = partial.categoriesFull;
+          return sameJson(prev, next) ? prev : next;
+        });
+      } else if (partial.suspensionPatch || partial.paymentConfig) {
+        setSettings((prev) =>
+          applySuspensionAndMpPatch(prev, {
+            isDisabled: partial.suspensionPatch?.isDisabled,
+            disabledReason: partial.suspensionPatch?.disabledReason,
+            suspensionReason: partial.suspensionPatch?.suspensionReason,
+            paymentConfig: partial.paymentConfig,
+          })
+        );
+      }
+    }
+
+    if (partial.products !== undefined) {
+      setProducts((prev) => (sameJson(prev, partial.products) ? prev : partial.products!));
+    }
+    if (partial.categories !== undefined) {
+      setCategories((prev) => (sameJson(prev, partial.categories) ? prev : partial.categories!));
+    }
+    if (partial.orders !== undefined) {
+      setOrders((prev) => (sameJson(prev, partial.orders) ? prev : partial.orders!));
+    }
+    if (partial.visits !== undefined) {
+      setVisits((prev) => (sameJson(prev, partial.visits) ? prev : partial.visits!));
+    }
+    if (partial.subscription !== undefined) {
+      setSubscription((prev: any) =>
+        sameJson(prev, partial.subscription || null) ? prev : partial.subscription || null
+      );
+    }
+    if (typeof partial.balance === 'number') {
+      setBalance((prev) => (prev === partial.balance ? prev : partial.balance!));
+    }
+    if (partial.transactions !== undefined) {
+      setTransactions((prev) => (sameJson(prev, partial.transactions) ? prev : partial.transactions!));
+    }
+  };
+
+  const syncStoreSections = async (scopes: StoreInvalidateScope[]) => {
+    const slug = settingsRef.current.username;
+    if (!slug || scopes.length === 0) return;
+    if (scopes.includes('all')) {
+      await syncCatalog();
+      return;
+    }
+    if (pendingWritesRef.current > 0 || Date.now() - lastWriteAtRef.current < 1500) {
+      return;
+    }
+
+    const scopeSet = new Set(scopes);
+    if (scopeSet.has('contacts')) {
+      setContactsSyncTick((t) => t + 1);
+      if (customersLoadedRef.current) {
+        void loadCustomersOnDemand(slug, true);
+      }
+    }
+
+    const sectionKeys = new Set<StoreSectionKey>();
+    if (scopeSet.has('core')) sectionKeys.add('core');
+    if (scopeSet.has('catalog')) sectionKeys.add('catalog');
+    if (scopeSet.has('orders')) sectionKeys.add('orders');
+    if (scopeSet.has('visits')) sectionKeys.add('visits');
+    if (scopeSet.has('balance')) sectionKeys.add('balance');
+    if (scopeSet.has('promotions')) sectionKeys.add('promotions');
+    if (scopeSet.has('workspace')) sectionKeys.add('workspace');
+    if (scopeSet.has('shipping')) sectionKeys.add('shipping');
+    if (scopeSet.has('payment')) sectionKeys.add('payment');
+    if (scopeSet.has('settings')) {
+      sectionKeys.add('settings');
+      sectionKeys.add('shipping');
+      sectionKeys.add('payment');
+    }
+
+    if (sectionKeys.size === 0) return;
+
+    const startedAt = Date.now();
+    const partial = await fetchStoreSections(slug, Array.from(sectionKeys));
+    if (
+      !partial ||
+      pendingWritesRef.current > 0 ||
+      lastWriteAtRef.current >= startedAt ||
+      Date.now() - lastWriteAtRef.current < 1500
+    ) {
+      return;
+    }
+    hasFullStoreRef.current = true;
+    lastStoreLoadedAtRef.current = Date.now();
+    applyPartialSectionsPayload(partial);
+  };
+
+  const enqueueSseStoreSync = (scopes: StoreInvalidateScope[]) => {
+    scopes.forEach((s) => pendingSseScopesRef.current.add(s));
+    if (sseFlushTimerRef.current) {
+      window.clearTimeout(sseFlushTimerRef.current);
+    }
+    sseFlushTimerRef.current = window.setTimeout(() => {
+      sseFlushTimerRef.current = null;
+      const batch = Array.from(pendingSseScopesRef.current);
+      pendingSseScopesRef.current.clear();
+      if (batch.length > 0) {
+        void syncStoreSections(batch);
+      }
+    }, 160);
+  };
+
   const syncCatalog = async () => {
     const slug = settingsRef.current.username;
     if (!slug || isSyncingCatalogRef.current) return;
@@ -1076,49 +1294,14 @@ export default function App() {
           return sameJson(strip(prev), strip(fresh.settings)) ? prev : { ...fresh.settings, balance: prev.balance };
         });
       } else {
-        // Incluso con el formulario sucio, sincronizar estado de suspensión/pausa y OAuth de Mercado Pago del servidor
-        setSettings((prev) => {
-          const prevMpConnected = Boolean(prev.paymentConfig?.mercadoPagoConnected);
-          const freshMpConnected = Boolean(fresh.settings.paymentConfig?.mercadoPagoConnected);
-          const prevMpLabel = String(prev.paymentConfig?.mercadoPagoAccountLabel || '');
-          const freshMpLabel = String(fresh.settings.paymentConfig?.mercadoPagoAccountLabel || '');
-          const prevMpAt = prev.paymentConfig?.mercadoPagoConnectedAt || null;
-          const freshMpAt = fresh.settings.paymentConfig?.mercadoPagoConnectedAt || null;
-          const mpChanged =
-            prevMpConnected !== freshMpConnected ||
-            prevMpLabel !== freshMpLabel ||
-            prevMpAt !== freshMpAt ||
-            (!freshMpConnected && Boolean(prev.paymentConfig?.onlinePaymentEnabled));
-
-          const suspensionChanged =
-            prev.isDisabled !== fresh.settings.isDisabled ||
-            (prev.disabledReason || '') !== (fresh.settings.disabledReason || '') ||
-            (prev.suspensionReason || null) !== (fresh.settings.suspensionReason || null);
-
-          if (!suspensionChanged && !mpChanged) {
-            return prev;
-          }
-
-          return {
-            ...prev,
+        setSettings((prev) =>
+          applySuspensionAndMpPatch(prev, {
             isDisabled: fresh.settings.isDisabled,
             disabledReason: fresh.settings.disabledReason,
-            suspensionReason: fresh.settings.suspensionReason ?? null,
-            ...(mpChanged && prev.paymentConfig
-              ? {
-                  paymentConfig: {
-                    ...prev.paymentConfig,
-                    mercadoPagoConnected: freshMpConnected,
-                    mercadoPagoAccountLabel: freshMpLabel,
-                    mercadoPagoConnectedAt: freshMpAt,
-                    onlinePaymentEnabled: freshMpConnected
-                      ? prev.paymentConfig.onlinePaymentEnabled
-                      : false,
-                  },
-                }
-              : {}),
-          };
-        });
+            suspensionReason: fresh.settings.suspensionReason,
+            paymentConfig: fresh.settings.paymentConfig,
+          })
+        );
       }
       setProducts((prev) => (sameJson(prev, fresh.products || []) ? prev : fresh.products || []));
       setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
@@ -1138,41 +1321,20 @@ export default function App() {
     }
   };
 
-  // Catálogo, pedidos, categorías, configuración y plan en vivo.
-  // Los cambios en variantes/opciones llegan por `products` (trigger en BD que actualiza el producto padre).
+  // Respaldo de sincronización: SSE multiplexado cubre todos los cambios inmediatos por sección;
+  // este hook permanece pausado mientras SSE está vivo y solo hace fallback si SSE cae o al despertar la pestaña.
   useLiveSync({
     enabled: liveEnabled,
-    channelName: `catalog-sync-${storeId}`,
-    tables: [
-      { table: 'products', filter: `storeId=eq.${storeId}` },
-      { table: 'orders', filter: `storeId=eq.${storeId}` },
-      { table: 'order_items' },
-      { table: 'order_history' },
-      { table: 'store_customers', filter: `storeId=eq.${storeId}` },
-      { table: 'store_customer_tags' },
-      { table: 'store_customer_events', filter: `storeId=eq.${storeId}` },
-      { table: 'contact_custom_fields', filter: `storeId=eq.${storeId}` },
-      { table: 'store_customer_field_values' },
-      { table: 'contact_segments', filter: `storeId=eq.${storeId}` },
-      { table: 'store_visits', filter: `storeId=eq.${storeId}` },
-      { table: 'categories', filter: `storeId=eq.${storeId}` },
-      { table: 'stores', filter: `id=eq.${storeId}` },
-      { table: 'day_schedules', filter: `storeId=eq.${storeId}` },
-      { table: 'time_ranges' },
-      { table: 'shipping_zones', filter: `storeId=eq.${storeId}` },
-      { table: 'shipping_delivery_types' },
-      { table: 'store_payment_configs', filter: `storeId=eq.${storeId}` },
-      { table: 'store_manual_payment_methods', filter: `storeId=eq.${storeId}` },
-      { table: 'subscriptions', filter: `storeId=eq.${storeId}` },
-      { table: 'plans' },
-    ],
+    channelName: `store-fallback-${storeId}`,
+    tables: [],
     onSync: () => {
       void syncCatalog();
       setContactsSyncTick((t) => t + 1);
     },
     syncOnMount: false,
-    pollMs: 8000,
-    safetyPollMs: 30000,
+    paused: sseConnected,
+    pollMs: 25000,
+    safetyPollMs: 120000,
   });
 
   useEffect(() => {
@@ -1185,9 +1347,16 @@ export default function App() {
     return subscribeChatbotEvents({
       storeId,
       storeSlug: settings.username,
+      onConnectionChange: (connected) => {
+        setSseConnected(connected);
+      },
       onEvent: (ev) => {
+        if (ev.type === 'store:invalidate') {
+          enqueueSseStoreSync(ev.scopes);
+          return;
+        }
         if (ev.type === 'receipt:received') {
-          void syncCatalog();
+          enqueueSseStoreSync(['orders']);
           if (settingsRef.current.paymentConfig?.notifyNewReceipts) {
             const customer = ev.customerName || ev.customerPhone || 'Un cliente';
             const ref = ev.orderNumber
@@ -1209,7 +1378,7 @@ export default function App() {
       const msg = event.data;
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'LIDINI_PUSH_RECEIVED') {
-        void syncCatalog();
+        void syncStoreSections(['orders', 'contacts']);
       } else if (msg.type === 'LIDINI_PUSH_NOTIFICATION_CLICK') {
         if (msg.payload?.orderId) {
           setFocusOrderId(String(msg.payload.orderId));
@@ -1225,7 +1394,7 @@ export default function App() {
           'push',
           { force: true }
         );
-        void syncCatalog();
+        void syncStoreSections(['orders']);
       } else if (msg.type === 'LIDINI_PUSH_SUBSCRIPTION_CHANGED' && storeId) {
         void syncExistingPushSubscription(storeId);
       }
@@ -1235,10 +1404,10 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeId]);
 
-  // Al cambiar de pestaña del panel o volver desde /admin, revalida por AJAX si pasaron >20s (Realtime cubre cambios inmediatos)
+  // Al cambiar de pestaña del panel o volver desde /admin, revalida por AJAX si pasaron >45s (SSE cubre cambios inmediatos)
   useEffect(() => {
     if (screen !== 'dashboard') return;
-    if (!hasFullStoreRef.current || Date.now() - lastStoreLoadedAtRef.current >= 20_000) {
+    if (!hasFullStoreRef.current || Date.now() - lastStoreLoadedAtRef.current >= 45_000) {
       syncCatalog();
       syncBalance();
     }
@@ -1418,7 +1587,10 @@ export default function App() {
     suspensionReason?: string | null;
   }> => {
     const editRevisionAtStart = settingsEditRevisionRef.current;
-    const res = await trackWrite(() => syncStoreSettingsToSupabase(settings.username, newSettings));
+    const res = await trackWrite(
+      () => syncStoreSettingsToSupabase(settings.username, newSettings),
+      ['settings']
+    );
     if (!res.success) {
       return res;
     }
@@ -1456,7 +1628,7 @@ export default function App() {
     }
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     try {
-      return await trackWrite(() => syncProductToSupabase(finalProd, targetSlug));
+      return await trackWrite(() => syncProductToSupabase(finalProd, targetSlug), ['catalog']);
     } catch (err) {
       setProducts((prev) => prev.filter((p) => p.id !== finalProd.id));
       if (isNewCategory) {
@@ -1493,7 +1665,7 @@ export default function App() {
     syncLocalCategoriesFromProducts(nextProducts);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     try {
-      return await trackWrite(() => syncProductToSupabase(updatedProd, targetSlug));
+      return await trackWrite(() => syncProductToSupabase(updatedProd, targetSlug), ['catalog']);
     } catch (err) {
       setProducts(prevProducts);
       setCategories(prevCategories);
@@ -1514,7 +1686,7 @@ export default function App() {
     });
     const toSync = changed.length > 0 ? changed : updatedProducts;
     try {
-      return await trackWrite(() => syncProductsBulkToSupabase(toSync, targetSlug));
+      return await trackWrite(() => syncProductsBulkToSupabase(toSync, targetSlug), ['catalog']);
     } catch (err) {
       setProducts(prevProducts);
       setCategories(prevCategories);
@@ -1524,14 +1696,14 @@ export default function App() {
 
   const handleRenameCategory = (oldName: string, newName: string) => {
     setCategories((prev) => prev.map((c) => (c === oldName ? newName : c)));
-    trackWrite(() => syncCategoryRenameToSupabase(oldName, newName, settings.username));
+    void trackWrite(() => syncCategoryRenameToSupabase(oldName, newName, settings.username), ['catalog']);
   };
 
   const handleAddCategory = (catName: string) => {
     const clean = catName.trim();
     if (!clean || categories.includes(clean)) return;
     setCategories((prev) => [...prev, clean]);
-    trackWrite(() => addCategoryToSupabase(clean, settings.username));
+    void trackWrite(() => addCategoryToSupabase(clean, settings.username), ['catalog']);
   };
 
   const handleSaveCatalogOrder = async (orderedCategories: string[], orderedProducts: Product[]) => {
@@ -1542,7 +1714,7 @@ export default function App() {
     setProducts(orderedProducts);
     setCategories(filteredCats);
     const targetSlug = settings.username || getActiveSession()?.slug || '';
-    await trackWrite(() => syncCatalogOrderToSupabase(filteredCats, orderedProducts, targetSlug));
+    await trackWrite(() => syncCatalogOrderToSupabase(filteredCats, orderedProducts, targetSlug), ['catalog']);
   };
 
   const handleDeleteProduct = async (id: string) => {
@@ -1550,7 +1722,7 @@ export default function App() {
     const nextProducts = products.filter((p) => p.id !== id);
     setProducts(nextProducts);
     syncLocalCategoriesFromProducts(nextProducts);
-    const delResult = await trackWrite(() => deleteProductFromSupabase(id, settings.username));
+    const delResult = await trackWrite(() => deleteProductFromSupabase(id, settings.username), ['catalog']);
     if (delResult?.success && !delResult.mediaCleanedOnServer && prodToDelete) {
       const allImgs = [
         ...(prodToDelete.images || []),
@@ -1706,7 +1878,10 @@ export default function App() {
     opts?: { silentToast?: boolean }
   ): Promise<{ success: boolean; order?: Order; error?: string }> => {
     setOrders((prev) => [newOrder, ...prev]);
-    const res = await trackWrite(() => createOrderInSupabase(newOrder, settings.username));
+    const res = await trackWrite(
+      () => createOrderInSupabase(newOrder, settings.username),
+      ['orders', 'catalog', 'contacts']
+    );
     if (!res.success) {
       setOrders((prev) => prev.filter((o) => o.id !== newOrder.id));
       notifyAction(res.error || 'No se pudo guardar el pedido en la base de datos', 'error');
@@ -1715,14 +1890,10 @@ export default function App() {
     const savedOrder = res.order || newOrder;
     setOrders((prev) => prev.map((o) => (o.id === newOrder.id ? savedOrder : o)));
     if (settings.username) {
-      void loadStoreData(settings.username, { forceFull: true })
-        .then((refreshed) => {
-          if (refreshed?.orders) setOrders(refreshed.orders);
-          if (refreshed?.products) setProducts(refreshed.products);
-          if (refreshed?.customers && refreshed.customers.length > 0) {
-            customersLoadedRef.current = true;
-            setCustomers(refreshed.customers);
-          }
+      void fetchStoreSections(settings.username, ['orders', 'catalog'])
+        .then((partial) => {
+          if (partial?.orders) setOrders(partial.orders);
+          if (partial?.products) setProducts(partial.products);
           setContactsSyncTick((t) => t + 1);
           if (customersLoadedRef.current) {
             void loadCustomersOnDemand(settings.username, true);
@@ -1776,16 +1947,25 @@ export default function App() {
   useEffect(() => {
     if (!isSystemSuspended && !isHelpModalOpen) return;
     syncSupportConfig(false);
+    const onPlatformInvalidate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ scope?: string }>)?.detail;
+      if (detail?.scope === 'saas_config') {
+        syncSupportConfig(true);
+      }
+    };
+    window.addEventListener('lidini:platform-invalidate', onPlatformInvalidate);
+    return () => window.removeEventListener('lidini:platform-invalidate', onPlatformInvalidate);
   }, [isSystemSuspended, isHelpModalOpen]);
 
   useLiveSync({
     enabled: Boolean(isSystemSuspended || isHelpModalOpen),
     channelName: 'saas-support-live',
-    tables: [{ table: 'saas_settings' }],
+    tables: [],
     onSync: () => syncSupportConfig(true),
     syncOnMount: false,
-    pollMs: 12000,
-    safetyPollMs: 45000,
+    paused: sseConnected,
+    pollMs: 30000,
+    safetyPollMs: 120000,
   });
 
   const hasExceededProductLimit =
@@ -2260,11 +2440,13 @@ export default function App() {
                         : o
                     )
                   );
-                  const res = await trackWrite(() =>
-                    updateOrderStatusInBackend(orderId, {
-                      ...payload,
-                      actor: settings.businessName || settings.email || 'Admin',
-                    })
+                  const res = await trackWrite(
+                    () =>
+                      updateOrderStatusInBackend(orderId, {
+                        ...payload,
+                        actor: settings.businessName || settings.email || 'Admin',
+                      }),
+                    ['orders']
                   );
                   if (!res.success) {
                     if (prevOrder) {
@@ -2280,11 +2462,13 @@ export default function App() {
                 }}
                 onPatchOrder={async (orderId, payload) => {
                   const prevOrder = orders.find((o) => o.id === orderId);
-                  const res = await trackWrite(() =>
-                    patchOrderInBackend(orderId, {
-                      ...payload,
-                      actor: settings.businessName || settings.email || 'Admin',
-                    })
+                  const res = await trackWrite(
+                    () =>
+                      patchOrderInBackend(orderId, {
+                        ...payload,
+                        actor: settings.businessName || settings.email || 'Admin',
+                      }),
+                    ['orders']
                   );
                   if (!res.success) {
                     if (prevOrder) {
@@ -2300,11 +2484,13 @@ export default function App() {
                 }}
                 onBulkUpdateOrderStatus={async (orderIds, payload) => {
                   const prevOrders = orders;
-                  const res = await trackWrite(() =>
-                    bulkUpdateOrderStatusInBackend(orderIds, {
-                      ...payload,
-                      actor: settings.businessName || settings.email || 'Admin',
-                    })
+                  const res = await trackWrite(
+                    () =>
+                      bulkUpdateOrderStatusInBackend(orderIds, {
+                        ...payload,
+                        actor: settings.businessName || settings.email || 'Admin',
+                      }),
+                    ['orders']
                   );
                   if (!res.success) {
                     setOrders(prevOrders);
@@ -2325,7 +2511,10 @@ export default function App() {
                     return { success: false, error: 'Un pedido finalizado es de solo vista y no se puede eliminar.' };
                   }
                   setOrders((prev) => prev.filter((o) => o.id !== orderId));
-                  const res = await trackWrite(() => deleteOrderFromSupabase(orderId, settings.username));
+                  const res = await trackWrite(
+                    () => deleteOrderFromSupabase(orderId, settings.username),
+                    ['orders']
+                  );
                   if (!res.success) {
                     if (prevOrder) {
                       setOrders((prev) => (prev.some((o) => o.id === orderId) ? prev : [prevOrder, ...prev]));
@@ -2339,17 +2528,12 @@ export default function App() {
                 onUpdateSubscription={(newSub) => {
                   setSubscription(newSub);
                   if (settings.username) {
-                    void loadStoreData(settings.username).then((refreshed) => {
-                      if (!refreshed) return;
-                      setProducts(refreshed.products || []);
-                      setSubscription(refreshed.subscription || newSub);
-                      if (typeof refreshed.balance === 'number') {
-                        setBalance(refreshed.balance);
-                      }
-                      if (refreshed.transactions) {
-                        setTransactions(refreshed.transactions);
-                      }
-                    }).catch(() => {});
+                    void fetchStoreSections(settings.username, ['core', 'balance', 'catalog'])
+                      .then((partial) => {
+                        if (!partial) return;
+                        applyPartialSectionsPayload(partial);
+                      })
+                      .catch(() => {});
                   }
                 }}
                 onOnlinePaymentGenerated={(orderId, payment: OrderOnlinePaymentSummary) => {
@@ -2496,7 +2680,7 @@ export default function App() {
                         },
                       };
                     });
-                    void syncCatalog();
+                    void syncStoreSections(['settings']);
                   }}
                 />
               )}
@@ -2598,17 +2782,10 @@ export default function App() {
                   onUpdateSubscription={(newSub) => {
                     setSubscription(newSub);
                     if (settings.username) {
-                      void loadStoreData(settings.username, { forceFull: true })
-                        .then((refreshed) => {
-                          if (!refreshed) return;
-                          setProducts(refreshed.products || []);
-                          setSubscription(refreshed.subscription || newSub);
-                          if (typeof refreshed.balance === 'number') {
-                            setBalance(refreshed.balance);
-                          }
-                          if (refreshed.transactions) {
-                            setTransactions(refreshed.transactions);
-                          }
+                      void fetchStoreSections(settings.username, ['core', 'balance', 'catalog'])
+                        .then((partial) => {
+                          if (!partial) return;
+                          applyPartialSectionsPayload(partial);
                         })
                         .catch(() => {});
                     }
@@ -2634,7 +2811,7 @@ export default function App() {
                   inboxFilter={chatbotFilter}
                   onInboxFilterChange={handleChatbotFilterChange}
                   onMobileThreadOpenChange={setHideMobileBottomNav}
-                  onOrderCreated={() => void syncCatalog()}
+                  onOrderCreated={() => void syncStoreSections(['orders', 'contacts'])}
                   onNavigateToProducts={() => handleNavigateToTab('productos')}
                   onNavigateToAgentSection={(subTab) => handleNavigateToTab('configuracion', subTab)}
                   initialConversationPhone={targetChatPhone}

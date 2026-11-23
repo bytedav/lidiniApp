@@ -23,6 +23,11 @@ function writeCache<T>(prefix: string, storeSlug: string, value: T): void {
   }
 }
 
+const inFlightPromotionsFetch = new Map<
+  string,
+  Promise<{ promotions: Promotion[]; history: PromotionHistoryEntry[] }>
+>();
+
 export async function fetchPromotions(storeSlug: string): Promise<{
   promotions: Promotion[];
   history: PromotionHistoryEntry[];
@@ -30,26 +35,38 @@ export async function fetchPromotions(storeSlug: string): Promise<{
   const cleanSlug = (storeSlug || '').toLowerCase().trim();
   if (!cleanSlug) return { promotions: [], history: [] };
 
-  try {
-    const res = await fetchWithAuthRetry(
-      `/api/promotions?storeSlug=${encodeURIComponent(cleanSlug)}`
-    );
-    const data = await res.json().catch(() => null);
-    if (res.ok && data?.success) {
-      const promotions = Array.isArray(data.promotions) ? (data.promotions as Promotion[]) : [];
-      const history = Array.isArray(data.history) ? (data.history as PromotionHistoryEntry[]) : [];
-      writeCache(PROMOTIONS_CACHE_PREFIX, cleanSlug, promotions);
-      writeCache(HISTORY_CACHE_PREFIX, cleanSlug, history);
-      return { promotions, history };
-    }
-  } catch {
-    // fallback to session cache
-  }
+  const existing = inFlightPromotionsFetch.get(cleanSlug);
+  if (existing) return existing;
 
-  return {
-    promotions: readCache<Promotion[]>(PROMOTIONS_CACHE_PREFIX, cleanSlug) || [],
-    history: readCache<PromotionHistoryEntry[]>(HISTORY_CACHE_PREFIX, cleanSlug) || [],
-  };
+  const task = (async () => {
+    try {
+      const res = await fetchWithAuthRetry(
+        `/api/promotions?storeSlug=${encodeURIComponent(cleanSlug)}`
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        const promotions = Array.isArray(data.promotions) ? (data.promotions as Promotion[]) : [];
+        const history = Array.isArray(data.history) ? (data.history as PromotionHistoryEntry[]) : [];
+        writeCache(PROMOTIONS_CACHE_PREFIX, cleanSlug, promotions);
+        writeCache(HISTORY_CACHE_PREFIX, cleanSlug, history);
+        return { promotions, history };
+      }
+    } catch {
+      // fallback to session cache
+    }
+
+    return {
+      promotions: readCache<Promotion[]>(PROMOTIONS_CACHE_PREFIX, cleanSlug) || [],
+      history: readCache<PromotionHistoryEntry[]>(HISTORY_CACHE_PREFIX, cleanSlug) || [],
+    };
+  })().finally(() => {
+    if (inFlightPromotionsFetch.get(cleanSlug) === task) {
+      inFlightPromotionsFetch.delete(cleanSlug);
+    }
+  });
+
+  inFlightPromotionsFetch.set(cleanSlug, task);
+  return task;
 }
 
 export async function savePromotion(

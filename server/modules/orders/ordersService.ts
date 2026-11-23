@@ -3,7 +3,7 @@ import type { Request } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
 import { getOrCreateChatbotConfig, updateConversationFields } from '../../chatbot/chatbotStoreRepo';
-import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
+import { publishStoreEvent, publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import { cancelAllChatbotDebounceForStore } from '../chatbot/chatbotRuntime';
 import { evaluatePromotionForOrder } from '../promotions';
 import { createMercadoPagoOrderPaymentLink } from '../shipping_payments/mercadoPagoOrdersService';
@@ -880,6 +880,8 @@ export async function patchFullOrder(
       },
       'orders'
     );
+  } else {
+    publishStoreInvalidate(updatedOrder.storeId, ['orders'], updatedOrder.id);
   }
 
   return { ok: true, order: serializeFullOrder(updatedOrder) };
@@ -2201,6 +2203,7 @@ export async function deleteAuthorizedOrder(
     }
     if (r.storeId) {
       invalidateStoreLookupCache(r.storeId);
+      publishStoreInvalidate(r.storeId, ['orders'], orderId);
     }
     return { ok: true };
   }
@@ -2226,6 +2229,7 @@ export async function deleteAuthorizedOrder(
   await deleteOrderByIdInRepo(prisma, orderId);
   if ((order as any).storeId) {
     invalidateStoreLookupCache((order as any).storeId);
+    publishStoreInvalidate((order as any).storeId, ['orders'], orderId);
   }
   return { ok: true };
 }

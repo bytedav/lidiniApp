@@ -77,6 +77,140 @@ export async function deleteNewsItemById(prisma: PrismaClient, id: string) {
 }
 
 export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
+  if (process.env.DATABASE_URL && typeof prisma.$queryRawUnsafe === 'function') {
+    try {
+      const [
+        storeAggRows,
+        disabledStoreRows,
+        expiringRows,
+        txAggRows,
+        newsCount,
+      ] = await Promise.all([
+        prisma.$queryRawUnsafe<any[]>(`
+          SELECT
+            COUNT(*)::int AS "totalStores",
+            COUNT(*) FILTER (WHERE NOT s."isDisabled")::int AS "activeStores",
+            COALESCE(SUM(s.balance), 0)::double precision AS "totalCirculatingBalance",
+            COUNT(*) FILTER (WHERE s."createdAt" >= NOW() - INTERVAL '7 days')::int AS "newStoresThisWeek",
+            COUNT(*) FILTER (
+              WHERE to_char(s."createdAt" AT TIME ZONE 'America/Lima', 'YYYY-MM') =
+                    to_char(NOW() AT TIME ZONE 'America/Lima', 'YYYY-MM')
+            )::int AS "newStoresThisMonth",
+            COUNT(*) FILTER (
+              WHERE NOT EXISTS (SELECT 1 FROM products p WHERE p."storeId" = s.id)
+            )::int AS "storesWithoutProducts",
+            COUNT(*) FILTER (WHERE sub."planIsActive" IS TRUE)::int AS "activeSubs",
+            COUNT(*) FILTER (
+              WHERE LOWER(COALESCE(pl."planKey", 'gratuito')) = 'gratuito'
+                 OR sub.id IS NULL
+                 OR sub."isCancelled" IS TRUE
+                 OR sub."planIsActive" IS NOT TRUE
+            )::int AS "freeSubs",
+            COUNT(*) FILTER (
+              WHERE LOWER(COALESCE(pl."planKey", '')) = 'inicial'
+                AND sub."isCancelled" IS NOT TRUE
+                AND sub."planIsActive" IS TRUE
+            )::int AS "inicialSubs",
+            COUNT(*) FILTER (
+              WHERE LOWER(COALESCE(pl."planKey", '')) = 'comercial'
+                AND sub."isCancelled" IS NOT TRUE
+                AND sub."planIsActive" IS TRUE
+            )::int AS "commercialSubs",
+            COUNT(*) FILTER (
+              WHERE LOWER(COALESCE(pl."planKey", '')) = 'premium'
+                AND sub."isCancelled" IS NOT TRUE
+                AND sub."planIsActive" IS TRUE
+            )::int AS "premiumSubs"
+          FROM stores s
+          LEFT JOIN subscriptions sub ON sub."storeId" = s.id
+          LEFT JOIN plans pl ON pl.id = sub."planConfigId"
+          WHERE s."deletedAt" IS NULL
+        `),
+        prisma.$queryRawUnsafe<any[]>(`
+          SELECT "isDisabled", "disabledReason", "suspensionReason"
+          FROM stores
+          WHERE "deletedAt" IS NULL AND "isDisabled" IS TRUE
+        `),
+        prisma.$queryRawUnsafe<any[]>(`
+          SELECT
+            s.id AS "storeId",
+            s.username,
+            COALESCE(NULLIF(s."businessName", ''), s.username) AS "businessName",
+            COALESCE(s."whatsappNumber", '') AS "whatsappNumber",
+            COALESCE(s.email, '') AS email,
+            'PLAN_' || UPPER(COALESCE(pl."planKey", 'gratuito')) AS "planName",
+            sub."billingCycle"::text AS "billingCycle",
+            to_char(sub."planExpiryDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "planExpiryDate"
+          FROM subscriptions sub
+          JOIN stores s ON s.id = sub."storeId"
+          LEFT JOIN plans pl ON pl.id = sub."planConfigId"
+          WHERE s."deletedAt" IS NULL
+            AND sub."isCancelled" IS NOT TRUE
+            AND sub."planIsActive" IS TRUE
+            AND LOWER(COALESCE(pl."planKey", 'gratuito')) <> 'gratuito'
+            AND sub."planExpiryDate" IS NOT NULL
+            AND sub."planExpiryDate" <= NOW() + INTERVAL '7 days'
+        `),
+        prisma.$queryRawUnsafe<any[]>(`
+          SELECT
+            COUNT(*) FILTER (WHERE bt.status = 'pendiente_verificacion')::int AS "pendingRecharges",
+            COALESCE(SUM(CASE WHEN bt.status = 'completado' AND bt.type IN ('recarga_yape', 'recarga_transferencia') THEN bt.amount ELSE 0 END), 0)::double precision AS "revenueTotal",
+            COALESCE(SUM(CASE
+              WHEN bt.status = 'completado'
+               AND bt.type IN ('recarga_yape', 'recarga_transferencia')
+               AND to_char(COALESCE(bt."approvedAt", bt."createdAt") AT TIME ZONE 'America/Lima', 'YYYY-MM') =
+                   to_char(NOW() AT TIME ZONE 'America/Lima', 'YYYY-MM')
+              THEN bt.amount ELSE 0 END), 0)::double precision AS "revenueThisMonth",
+            COALESCE(SUM(CASE
+              WHEN bt.status = 'completado'
+               AND bt.type IN ('recarga_yape', 'recarga_transferencia')
+               AND to_char(COALESCE(bt."approvedAt", bt."createdAt") AT TIME ZONE 'America/Lima', 'YYYY-MM') =
+                   to_char((NOW() AT TIME ZONE 'America/Lima') - INTERVAL '1 month', 'YYYY-MM')
+              THEN bt.amount ELSE 0 END), 0)::double precision AS "revenueLastMonth",
+            COALESCE(SUM(CASE
+              WHEN bt.status = 'completado'
+               AND bt.type IN ('recarga_yape', 'recarga_transferencia')
+               AND COALESCE(bt."approvedAt", bt."createdAt") >= NOW() - INTERVAL '30 days'
+              THEN bt.amount ELSE 0 END), 0)::double precision AS "revenueLast30Days",
+            COALESCE(SUM(CASE
+              WHEN bt.status = 'completado'
+               AND bt.type = 'pago_plan'
+               AND to_char(COALESCE(bt."approvedAt", bt."createdAt") AT TIME ZONE 'America/Lima', 'YYYY-MM') =
+                   to_char(NOW() AT TIME ZONE 'America/Lima', 'YYYY-MM')
+              THEN ABS(bt.amount) ELSE 0 END), 0)::double precision AS "planSalesThisMonth",
+            COALESCE(SUM(CASE
+              WHEN bt.status = 'completado' AND bt.type IN ('recarga_yape', 'recarga_transferencia')
+              THEN COALESCE(bt."bonusAmount", 0)
+              WHEN bt.status = 'completado' AND bt.type = 'recarga_manual_admin'
+               AND (COALESCE(bt.title, '') ~* 'bienvenida' OR bt.id ~* '^tx[-_]bono')
+              THEN bt.amount + COALESCE(bt."bonusAmount", 0)
+              WHEN bt.status = 'completado' AND bt.type = 'recarga_manual_admin'
+              THEN COALESCE(bt."bonusAmount", 0)
+              ELSE 0 END), 0)::double precision AS "bonusesGrantedTotal"
+          FROM balance_transactions bt
+          JOIN stores s ON s.id = bt."storeId"
+          WHERE s."deletedAt" IS NULL
+        `),
+        prisma.newsItem.count(),
+      ]);
+
+      return {
+        aggregated: {
+          storeAgg: storeAggRows?.[0] || {},
+          disabledStoreRows: disabledStoreRows || [],
+          expiringRows: expiringRows || [],
+          txAgg: txAggRows?.[0] || {},
+          newsCount,
+        },
+        stores: [],
+        txs: [],
+        newsCount,
+      };
+    } catch (err) {
+      console.warn('[findAdminMetricsSnapshot] SQL aggregate fallback to Prisma:', err);
+    }
+  }
+
   const [stores, txs, newsCount] = await Promise.all([
     prisma.store.findMany({
       where: { deletedAt: null },
@@ -129,7 +263,7 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
     prisma.newsItem.count(),
   ]);
 
-  return { stores, txs, newsCount };
+  return { aggregated: null, stores, txs, newsCount };
 }
 
 export async function findAdminStoresWithPlanCounts(

@@ -18,6 +18,7 @@ import { BalanceTransaction } from '../types';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { fetchSaasConfig, SaasConfig } from '../services/saasPublicService';
 import { useLiveSync } from '../hooks/useLiveSync';
+import { isStoreRealtimeConnected } from '../services/chatbotService';
 import { isPrivateMediaUrl, usePrivateMediaStatus, usePrivateMediaUrl } from '../utils/privateMedia';
 import { Skeleton } from './Skeleton';
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet';
@@ -79,6 +80,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   const { invalidateSaasConfig } = useInvalidatePlatformQueries();
   const [saasConfig, setSaasConfig] = useState<SaasConfig | null>(null);
   const [isLoadingConfig, setIsLoadingConfig] = useState(false);
+  const [sseConnected, setSseConnected] = useState(() => isStoreRealtimeConnected());
 
   // Selection: '20' | '50' | '100' | 'otro'
   const [selectedTierAmount, setSelectedTierAmount] = useState<number | 'otro'>(50);
@@ -97,60 +99,76 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     viewingReceipt?.url
   );
 
-  useEffect(() => {
-    if (queriedSaasConfig && !saasConfig) {
-      setSaasConfig(queriedSaasConfig);
+  const applyModalConfigSelection = (cfg: SaasConfig, isInitial: boolean) => {
+    setSaasConfig(cfg);
+    if (isInitial) {
+      if (cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
+        setRechargeMethod('transferencia');
+      } else if (cfg.transferEnabled === false && cfg.yapeEnabled !== false) {
+        setRechargeMethod('yape');
+      }
+      if (Array.isArray(cfg.rechargeTiers) && cfg.rechargeTiers.length > 0) {
+        const popular = cfg.rechargeTiers.find((t) => t.isPopular) || cfg.rechargeTiers[0];
+        setSelectedTierAmount(popular.amount);
+        setCustomAmount(String(popular.amount));
+      }
+    } else {
+      setRechargeMethod((prev) => {
+        if (prev === 'yape' && cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
+          return 'transferencia';
+        }
+        if (prev === 'transferencia' && cfg.transferEnabled === false && cfg.yapeEnabled !== false) {
+          return 'yape';
+        }
+        return prev;
+      });
     }
-  }, [queriedSaasConfig, saasConfig]);
+  };
+
+  useEffect(() => {
+    if (queriedSaasConfig) {
+      applyModalConfigSelection(queriedSaasConfig, !saasConfig);
+      setIsLoadingConfig(false);
+    } else if (isOpen && isQueryLoadingConfig && !saasConfig) {
+      setIsLoadingConfig(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queriedSaasConfig, isOpen, isQueryLoadingConfig]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setSseConnected(isStoreRealtimeConnected());
+    const onSseStatus = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ connected?: boolean }>)?.detail;
+      if (typeof detail?.connected === 'boolean') {
+        setSseConnected(detail.connected);
+      }
+    };
+    window.addEventListener('lidini:sse-status', onSseStatus);
+    return () => window.removeEventListener('lidini:sse-status', onSseStatus);
+  }, []);
 
   const syncModalConfig = async (initial = false, forceFresh = false) => {
     if (initial && !saasConfig && !queriedSaasConfig && isQueryLoadingConfig) setIsLoadingConfig(true);
     try {
       const cfg = await fetchSaasConfig(forceFresh);
       if (!cfg) return;
-      setSaasConfig(cfg);
+      applyModalConfigSelection(cfg, initial);
       if (forceFresh) void invalidateSaasConfig();
-      if (initial) {
-        if (cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
-          setRechargeMethod('transferencia');
-        } else if (cfg.transferEnabled === false && cfg.yapeEnabled !== false) {
-          setRechargeMethod('yape');
-        }
-        if (Array.isArray(cfg.rechargeTiers) && cfg.rechargeTiers.length > 0) {
-          const popular = cfg.rechargeTiers.find((t) => t.isPopular) || cfg.rechargeTiers[0];
-          setSelectedTierAmount(popular.amount);
-          setCustomAmount(String(popular.amount));
-        }
-      } else {
-        setRechargeMethod((prev) => {
-          if (prev === 'yape' && cfg.yapeEnabled === false && cfg.transferEnabled !== false) {
-            return 'transferencia';
-          }
-          if (prev === 'transferencia' && cfg.transferEnabled === false && cfg.yapeEnabled !== false) {
-            return 'yape';
-          }
-          return prev;
-        });
-      }
     } finally {
       if (initial) setIsLoadingConfig(false);
     }
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    void syncModalConfig(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
-
   useLiveSync({
     enabled: isOpen,
     channelName: 'balance-modal-saas-config',
-    tables: [{ table: 'saas_settings' }],
+    tables: [],
     onSync: () => syncModalConfig(false, true),
     syncOnMount: false,
-    pollMs: 10000,
-    safetyPollMs: 45000,
+    paused: sseConnected,
+    pollMs: 30000,
+    safetyPollMs: 120000,
   });
 
   if (!isOpen) return null;

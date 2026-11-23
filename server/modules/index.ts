@@ -1,4 +1,5 @@
-import { moduleRegistry } from '../core';
+import { domainEventBus, moduleRegistry } from '../core';
+import { publishStoreInvalidate } from '../chatbot/chatbotRealtime';
 import { catalogModule } from './catalog';
 import { promotionsModule } from './promotions';
 import { ordersModule } from './orders';
@@ -36,6 +37,29 @@ export function registerAllPlatformModules() {
     moduleRegistry.register(adminSaasModule);
     moduleRegistry.register(mediaR2Module);
     moduleRegistry.register(storeSettingsModule);
+
+    domainEventBus.subscribe('order.created', (p) => {
+      publishStoreInvalidate(p.storeId, ['orders', 'contacts'], p.orderId);
+    }, 'sse_order_created');
+    domainEventBus.subscribe('order.status_changed', (p) => {
+      publishStoreInvalidate(p.storeId, ['orders'], p.orderId);
+    }, 'sse_order_status_changed');
+    domainEventBus.subscribe('product.price_changed', (p) => {
+      publishStoreInvalidate(p.storeId, ['catalog'], p.productId);
+    }, 'sse_product_price_changed');
+    domainEventBus.subscribe('product.stock_changed', (p) => {
+      publishStoreInvalidate(p.storeId, ['catalog'], p.productId);
+    }, 'sse_product_stock_changed');
+    domainEventBus.subscribe('promotion.activated', (p) => {
+      publishStoreInvalidate(p.storeId, ['promotions', 'catalog'], p.promotionId);
+    }, 'sse_promotion_activated');
+    domainEventBus.subscribe('contact.updated', (p) => {
+      publishStoreInvalidate(p.storeId, ['contacts'], p.customerId);
+    }, 'sse_contact_updated');
+    domainEventBus.subscribe('agent.config_changed', (p) => {
+      publishStoreInvalidate(p.storeId, ['workspace', 'core']);
+    }, 'sse_agent_config_changed');
+
     initialized = true;
   }
   return moduleRegistry.listAllModules();

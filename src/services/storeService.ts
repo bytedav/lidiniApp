@@ -952,112 +952,54 @@ function mapRawOrder(o: any): Order {
   };
 }
 
-function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
-  const baseSettings: StoreSettings = {
-    id: storeRow.id,
-    businessName: storeRow.businessName || cleanSlug,
-    username: storeRow.username || cleanSlug,
-    description: storeRow.description ?? '',
-    category: storeRow.category ?? '',
-    keywords: storeRow.keywords ?? '',
-    country: storeRow.country ?? 'Perú',
-    whatsappNumber: storeRow.whatsappNumber ?? '',
-    isWhatsappVerified: storeRow.isWhatsappVerified ?? true,
-    personalPhone: storeRow.personalPhone ?? '',
-    isPersonalPhoneVerified: storeRow.isPersonalPhoneVerified ?? true,
-    email: storeRow.email ?? '',
-    address: storeRow.address ?? '',
-    highlightMessage: storeRow.highlightMessage ?? '',
-    isDisabled: storeRow.isDisabled ?? false,
-    disabledReason: storeRow.disabledReason ?? '',
-    suspensionReason: storeRow.suspensionReason ?? null,
-    showMiWebModule: storeRow.showMiWebModule ?? true,
-    moduleMayoristas: Boolean(storeRow.moduleMayoristas),
-    moduleAsesores: Boolean(storeRow.moduleAsesores),
-    notifySoundEnabled: storeRow.notifySoundEnabled !== undefined ? Boolean(storeRow.notifySoundEnabled) : true,
-    notifyEmailNewOrder: storeRow.notifyEmailNewOrder !== undefined ? Boolean(storeRow.notifyEmailNewOrder) : true,
-    notifyEmailLowStock: storeRow.notifyEmailLowStock !== undefined ? Boolean(storeRow.notifyEmailLowStock) : true,
-    notifyEmailDailySummary: Boolean(storeRow.notifyEmailDailySummary),
-    notifyRecipientEmails: Array.isArray(storeRow.notifyRecipientEmails) ? storeRow.notifyRecipientEmails : [],
-    metricsConfigJson: storeRow.metricsConfigJson ?? null,
-    lastSeenNewsAt: storeRow.lastSeenNewsAt ?? null,
-    cajaAskName: storeRow.cajaAskName !== undefined ? Boolean(storeRow.cajaAskName) : true,
-    cajaAskEmail: Boolean(storeRow.cajaAskEmail),
-    cajaAskNote: Boolean(storeRow.cajaAskNote),
-    hasBusinessHours: storeRow.hasBusinessHours ?? false,
-    businessHoursTimezone: storeRow.businessHoursTimezone ?? 'America/Lima',
-    businessHoursSchedule: [],
-    facebookPage: storeRow.facebookPage ?? '',
-    instagramUser: storeRow.instagramUser ?? '',
-    twitterUser: storeRow.twitterUser ?? '',
-    tiktokUser: storeRow.tiktokUser ?? '',
-    primaryColor: storeRow.primaryColor || '#1e5144',
-    isDarkMode: storeRow.isDarkMode ?? false,
-    hideDecimals: storeRow.hideDecimals ?? false,
-    groupingMode: storeRow.groupingMode || 'fluida',
-    layoutBlock: storeRow.layoutBlock || 'horizontal',
-    logoUrl: storeRow.logoUrl || '',
-    bannerUrl: storeRow.bannerUrl || '',
-    mobileBannerUrl: storeRow.mobileBannerUrl || '',
-    balance: storeRow.balance != null ? Number(storeRow.balance) : 15.00,
-    minOrder: {
-      general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
-      pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
-      delivery: storeRow.minOrderDelivery != null ? Number(storeRow.minOrderDelivery) : undefined,
-    },
-    targetAudience: storeRow.targetAudience ?? '',
-    websiteUrl: storeRow.websiteUrl ?? '',
-    lastPublishedAt: storeRow.lastPublishedAt ?? '',
-    currency: storeRow.currency || 'PEN',
-    shippingZones:
-      Array.isArray(storeRow.shippingZones) && storeRow.shippingZones.length > 0
-        ? storeRow.shippingZones.map((z: any) => ({
-            id: String(z.id || ''),
-            name: String(z.name || 'Zona'),
-            isActive: z.isActive !== false,
-            regions: Array.isArray(z.regions) ? z.regions : [],
-            deliveryTypes: Array.isArray(z.deliveryTypes)
-              ? z.deliveryTypes.map((dt: any) =>
-                  normalizeDeliveryTypeForClient({
-                    ...dt,
-                    deliverySchedules: Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : [],
-                    pickupHours: Array.isArray(dt.pickupHours) ? dt.pickupHours : [],
-                    requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields : [],
-                  })
-                )
-              : [],
-          }))
-        : createDefaultShippingZones(),
-    webBuilderDraft: storeRow.webBuilderDraft || null,
-    webBuilderPublished: storeRow.webBuilderPublished || null,
-    categoriesFull: Array.isArray(storeRow.categories)
-      ? storeRow.categories.map((c: any, idx: number) => ({
-          id: String(c.id),
-          name: String(c.name || ''),
-          sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
-          isVisible: c.isVisible !== false,
-          imageUrl: c.imageUrl || null,
-        }))
-      : [],
-    promotions: Array.isArray(storeRow.promotions) ? storeRow.promotions : [],
-    members: Array.isArray(storeRow.members) ? storeRow.members : undefined,
-    mayaNumbers: Array.isArray(storeRow.mayaNumbers) ? storeRow.mayaNumbers : undefined,
-    billingCards: Array.isArray(storeRow.billingCards) ? storeRow.billingCards : undefined,
-    apiKeys: Array.isArray(storeRow.apiKeys) ? storeRow.apiKeys : undefined,
-    integrations: Array.isArray(storeRow.integrations) ? storeRow.integrations : undefined,
-    transactions: [],
-    links: [],
-  };
+export type StoreSectionKey =
+  | 'core'
+  | 'catalog'
+  | 'orders'
+  | 'visits'
+  | 'balance'
+  | 'promotions'
+  | 'shipping'
+  | 'payment'
+  | 'workspace'
+  | 'settings';
 
-  if (storeRow.paymentConfig && typeof storeRow.paymentConfig === 'object') {
+export interface PartialStoreSectionsPayload {
+  sections: StoreSectionKey[];
+  storeId?: string;
+  username?: string;
+  balance?: number;
+  suspensionPatch?: {
+    isDisabled: boolean;
+    disabledReason: string;
+    suspensionReason: string | null;
+  };
+  settings?: StoreSettings;
+  shippingZones?: StoreSettings['shippingZones'];
+  paymentConfig?: StoreSettings['paymentConfig'];
+  workspacePatch?: Pick<
+    StoreSettings,
+    'members' | 'mayaNumbers' | 'billingCards' | 'apiKeys' | 'integrations'
+  >;
+  products?: Product[];
+  categories?: string[];
+  categoriesFull?: StoreSettings['categoriesFull'];
+  orders?: Order[];
+  visits?: StoreVisit[];
+  transactions?: BalanceTransaction[];
+  promotions?: any[];
+  subscription?: any;
+}
+
+function mapRawPaymentConfig(rawPaymentConfig: any): StoreSettings['paymentConfig'] {
+  if (rawPaymentConfig && typeof rawPaymentConfig === 'object') {
     const defaults = createDefaultPaymentPageConfig();
-    const rawPc = storeRow.paymentConfig as any;
-    baseSettings.paymentConfig = {
+    return {
       ...defaults,
-      ...rawPc,
-      qrImages: Array.isArray(rawPc.qrImages) ? rawPc.qrImages : defaults.qrImages,
-      manualMethods: Array.isArray(rawPc.manualMethods)
-        ? rawPc.manualMethods.map((m: any) => ({
+      ...rawPaymentConfig,
+      qrImages: Array.isArray(rawPaymentConfig.qrImages) ? rawPaymentConfig.qrImages : defaults.qrImages,
+      manualMethods: Array.isArray(rawPaymentConfig.manualMethods)
+        ? rawPaymentConfig.manualMethods.map((m: any) => ({
             ...m,
             qrAttachmentEnabled: Boolean(m?.qrAttachmentEnabled),
             qrImages: Array.isArray(m?.qrImages) ? m.qrImages : [],
@@ -1065,14 +1007,33 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
         : defaults.manualMethods,
     };
   }
+  return createDefaultPaymentPageConfig();
+}
 
-  baseSettings.businessHoursSchedule = normalizeBusinessHoursSchedule(storeRow.schedules);
-
-  if (!baseSettings.paymentConfig) {
-    baseSettings.paymentConfig = createDefaultPaymentPageConfig();
+function mapRawShippingZones(rawZones: any): StoreSettings['shippingZones'] {
+  if (Array.isArray(rawZones) && rawZones.length > 0) {
+    return rawZones.map((z: any) => ({
+      id: String(z.id || ''),
+      name: String(z.name || 'Zona'),
+      isActive: z.isActive !== false,
+      regions: Array.isArray(z.regions) ? z.regions : [],
+      deliveryTypes: Array.isArray(z.deliveryTypes)
+        ? z.deliveryTypes.map((dt: any) =>
+            normalizeDeliveryTypeForClient({
+              ...dt,
+              deliverySchedules: Array.isArray(dt.deliverySchedules) ? dt.deliverySchedules : [],
+              pickupHours: Array.isArray(dt.pickupHours) ? dt.pickupHours : [],
+              requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields : [],
+            })
+          )
+        : [],
+    }));
   }
+  return createDefaultShippingZones();
+}
 
-  const products: Product[] = (storeRow.products || []).map((p: any) => ({
+function mapRawProducts(rawProducts: any[]): Product[] {
+  return (rawProducts || []).map((p: any) => ({
     id: p.id,
     name: p.name,
     price: Number(p.price),
@@ -1085,7 +1046,8 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     hasStock: p.hasStock ?? true,
     stockQuantity: p.stockQuantity ?? undefined,
     manageStock: p.manageStock ?? false,
-    previousPrice: p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : undefined,
+    previousPrice:
+      p.previousPrice !== null && p.previousPrice !== undefined ? Number(p.previousPrice) : undefined,
     isFeatured: p.isFeatured ?? false,
     badges: p.badges || [],
     isArchived: p.isArchived ?? false,
@@ -1127,14 +1089,21 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
     barcode: p.barcode || undefined,
     sortOrder: typeof p.sortOrder === 'number' ? p.sortOrder : undefined,
   }));
+}
 
-  const categories: string[] = (storeRow.categories || []).map((c: any) => c.name);
-
-  const transactions: BalanceTransaction[] = (storeRow.transactions || []).map((t: any) => {
-    const isPureBonus = (t.title && /bienvenida/i.test(t.title)) || (t.id && /^tx[-_]bono/i.test(t.id)) || (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
+function mapRawTransactions(rawTransactions: any[]): BalanceTransaction[] {
+  return (rawTransactions || []).map((t: any) => {
+    const isPureBonus =
+      (t.title && /bienvenida/i.test(t.title)) ||
+      (t.id && /^tx[-_]bono/i.test(t.id)) ||
+      (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
     const amountNum = Number(t.amount || 0);
-    const bonusNum = (!isPureBonus && t.bonusAmount) ? Number(t.bonusAmount) : undefined;
-    const totalCredit = t.totalCredit ? Number(t.totalCredit) : (isPureBonus ? (amountNum || Number(t.bonusAmount) || 15.00) : (amountNum + (bonusNum || 0)));
+    const bonusNum = !isPureBonus && t.bonusAmount ? Number(t.bonusAmount) : undefined;
+    const totalCredit = t.totalCredit
+      ? Number(t.totalCredit)
+      : isPureBonus
+        ? amountNum || Number(t.bonusAmount) || 15.0
+        : amountNum + (bonusNum || 0);
 
     return {
       id: t.id,
@@ -1143,7 +1112,11 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       amount: amountNum,
       bonusAmount: bonusNum,
       totalCredit,
-      date: t.date || (t.createdAt ? new Date(t.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
+      date:
+        t.date ||
+        (t.createdAt
+          ? new Date(t.createdAt).toLocaleString('es-PE')
+          : new Date().toLocaleString('es-PE')),
       status: t.status,
       receiptUrl: t.receiptUrl || undefined,
       receiptName: t.receiptName || undefined,
@@ -1152,36 +1125,24 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       approvedAt: t.approvedAt || undefined,
     };
   });
+}
 
-  const orders: Order[] = (storeRow.orders || []).map(mapRawOrder);
-
-  const visits: StoreVisit[] = (storeRow.visits || []).map((v: any, idx: number) => ({
+function mapRawVisits(rawVisits: any[]): StoreVisit[] {
+  return (rawVisits || []).map((v: any, idx: number) => ({
     id: String(v.id || `day_${v.day || idx}`),
     visitedAt: v.visitedAt
-      ? (v.visitedAt instanceof Date ? v.visitedAt.toISOString() : String(v.visitedAt))
-      : (v.day ? `${v.day}T12:00:00.000Z` : new Date().toISOString()),
+      ? v.visitedAt instanceof Date
+        ? v.visitedAt.toISOString()
+        : String(v.visitedAt)
+      : v.day
+        ? `${v.day}T12:00:00.000Z`
+        : new Date().toISOString(),
     ...(v.count != null ? { count: Number(v.count) || 0 } : {}),
   }));
+}
 
-  const customers: StoreCustomer[] = Array.isArray(storeRow.customers)
-    ? storeRow.customers.map((c: any) => ({
-        id: String(c.id),
-        storeId: c.storeId || storeRow.id,
-        name: c.name || '',
-        phone: c.phone || '',
-        countryCode: c.countryCode || '+51',
-        email: c.email || undefined,
-        docType: c.docType || undefined,
-        docNumber: c.docNumber || undefined,
-        notes: c.notes || undefined,
-        ordersCount: Number(c.ordersCount || 0),
-        totalSpent: c.totalSpent != null ? Number(c.totalSpent) : 0,
-        lastOrderAt: c.lastOrderAt || null,
-        createdAt: c.createdAt || undefined,
-      }))
-    : [];
-
-  let subscription: any = storeRow.subscription ? { ...storeRow.subscription } : null;
+function mapRawSubscription(rawSubscription: any) {
+  let subscription: any = rawSubscription ? { ...rawSubscription } : null;
   if (subscription) {
     const derivedKey = String(
       subscription.planKey ||
@@ -1214,6 +1175,114 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
       isCancelled: false,
     };
   }
+  return subscription;
+}
+
+function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
+  const baseSettings: StoreSettings = {
+    id: storeRow.id,
+    businessName: storeRow.businessName || cleanSlug,
+    username: storeRow.username || cleanSlug,
+    description: storeRow.description ?? '',
+    category: storeRow.category ?? '',
+    keywords: storeRow.keywords ?? '',
+    country: storeRow.country ?? 'Perú',
+    whatsappNumber: storeRow.whatsappNumber ?? '',
+    isWhatsappVerified: storeRow.isWhatsappVerified ?? true,
+    personalPhone: storeRow.personalPhone ?? '',
+    isPersonalPhoneVerified: storeRow.isPersonalPhoneVerified ?? true,
+    email: storeRow.email ?? '',
+    address: storeRow.address ?? '',
+    highlightMessage: storeRow.highlightMessage ?? '',
+    isDisabled: storeRow.isDisabled ?? false,
+    disabledReason: storeRow.disabledReason ?? '',
+    suspensionReason: storeRow.suspensionReason ?? null,
+    showMiWebModule: storeRow.showMiWebModule ?? true,
+    moduleMayoristas: Boolean(storeRow.moduleMayoristas),
+    moduleAsesores: Boolean(storeRow.moduleAsesores),
+    notifySoundEnabled: storeRow.notifySoundEnabled !== undefined ? Boolean(storeRow.notifySoundEnabled) : true,
+    notifyEmailNewOrder: storeRow.notifyEmailNewOrder !== undefined ? Boolean(storeRow.notifyEmailNewOrder) : true,
+    notifyEmailLowStock: storeRow.notifyEmailLowStock !== undefined ? Boolean(storeRow.notifyEmailLowStock) : true,
+    notifyEmailDailySummary: Boolean(storeRow.notifyEmailDailySummary),
+    notifyRecipientEmails: Array.isArray(storeRow.notifyRecipientEmails) ? storeRow.notifyRecipientEmails : [],
+    metricsConfigJson: storeRow.metricsConfigJson ?? null,
+    lastSeenNewsAt: storeRow.lastSeenNewsAt ?? null,
+    cajaAskName: storeRow.cajaAskName !== undefined ? Boolean(storeRow.cajaAskName) : true,
+    cajaAskEmail: Boolean(storeRow.cajaAskEmail),
+    cajaAskNote: Boolean(storeRow.cajaAskNote),
+    hasBusinessHours: storeRow.hasBusinessHours ?? false,
+    businessHoursTimezone: storeRow.businessHoursTimezone ?? 'America/Lima',
+    businessHoursSchedule: normalizeBusinessHoursSchedule(storeRow.schedules),
+    facebookPage: storeRow.facebookPage ?? '',
+    instagramUser: storeRow.instagramUser ?? '',
+    twitterUser: storeRow.twitterUser ?? '',
+    tiktokUser: storeRow.tiktokUser ?? '',
+    primaryColor: storeRow.primaryColor || '#1e5144',
+    isDarkMode: storeRow.isDarkMode ?? false,
+    hideDecimals: storeRow.hideDecimals ?? false,
+    groupingMode: storeRow.groupingMode || 'fluida',
+    layoutBlock: storeRow.layoutBlock || 'horizontal',
+    logoUrl: storeRow.logoUrl || '',
+    bannerUrl: storeRow.bannerUrl || '',
+    mobileBannerUrl: storeRow.mobileBannerUrl || '',
+    balance: storeRow.balance != null ? Number(storeRow.balance) : 15.00,
+    minOrder: {
+      general: storeRow.minOrderGeneral != null ? Number(storeRow.minOrderGeneral) : 0,
+      pickup: storeRow.minOrderPickup != null ? Number(storeRow.minOrderPickup) : undefined,
+      delivery: storeRow.minOrderDelivery != null ? Number(storeRow.minOrderDelivery) : undefined,
+    },
+    targetAudience: storeRow.targetAudience ?? '',
+    websiteUrl: storeRow.websiteUrl ?? '',
+    lastPublishedAt: storeRow.lastPublishedAt ?? '',
+    currency: storeRow.currency || 'PEN',
+    shippingZones: mapRawShippingZones(storeRow.shippingZones),
+    paymentConfig: mapRawPaymentConfig(storeRow.paymentConfig),
+    webBuilderDraft: storeRow.webBuilderDraft || null,
+    webBuilderPublished: storeRow.webBuilderPublished || null,
+    categoriesFull: Array.isArray(storeRow.categories)
+      ? storeRow.categories.map((c: any, idx: number) => ({
+          id: String(c.id),
+          name: String(c.name || ''),
+          sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+          isVisible: c.isVisible !== false,
+          imageUrl: c.imageUrl || null,
+        }))
+      : [],
+    promotions: Array.isArray(storeRow.promotions) ? storeRow.promotions : [],
+    members: Array.isArray(storeRow.members) ? storeRow.members : undefined,
+    mayaNumbers: Array.isArray(storeRow.mayaNumbers) ? storeRow.mayaNumbers : undefined,
+    billingCards: Array.isArray(storeRow.billingCards) ? storeRow.billingCards : undefined,
+    apiKeys: Array.isArray(storeRow.apiKeys) ? storeRow.apiKeys : undefined,
+    integrations: Array.isArray(storeRow.integrations) ? storeRow.integrations : undefined,
+    transactions: [],
+    links: [],
+  };
+
+  const products: Product[] = mapRawProducts(storeRow.products || []);
+  const categories: string[] = (storeRow.categories || []).map((c: any) => c.name);
+  const transactions: BalanceTransaction[] = mapRawTransactions(storeRow.transactions || []);
+  const orders: Order[] = (storeRow.orders || []).map(mapRawOrder);
+  const visits: StoreVisit[] = mapRawVisits(storeRow.visits || []);
+
+  const customers: StoreCustomer[] = Array.isArray(storeRow.customers)
+    ? storeRow.customers.map((c: any) => ({
+        id: String(c.id),
+        storeId: c.storeId || storeRow.id,
+        name: c.name || '',
+        phone: c.phone || '',
+        countryCode: c.countryCode || '+51',
+        email: c.email || undefined,
+        docType: c.docType || undefined,
+        docNumber: c.docNumber || undefined,
+        notes: c.notes || undefined,
+        ordersCount: Number(c.ordersCount || 0),
+        totalSpent: c.totalSpent != null ? Number(c.totalSpent) : 0,
+        lastOrderAt: c.lastOrderAt || null,
+        createdAt: c.createdAt || undefined,
+      }))
+    : [];
+
+  const subscription = mapRawSubscription(storeRow.subscription);
 
   return {
     settings: baseSettings,
@@ -1243,6 +1312,112 @@ type LoadedStoreData = {
 };
 
 const inFlightStoreLoad = new Map<string, Promise<LoadedStoreData | null>>();
+const inFlightStoreSectionsLoad = new Map<string, Promise<PartialStoreSectionsPayload | null>>();
+
+export async function fetchStoreSections(
+  slug: string,
+  sections: StoreSectionKey[]
+): Promise<PartialStoreSectionsPayload | null> {
+  const cleanSlug = sanitizeSlug(slug);
+  const uniqueSections = Array.from(new Set(sections)).sort();
+  if (!cleanSlug || uniqueSections.length === 0) return null;
+
+  const cacheKey = `${cleanSlug}:${uniqueSections.join(',')}`;
+  const existing = inFlightStoreSectionsLoad.get(cacheKey);
+  if (existing) return existing;
+
+  const task = (async (): Promise<PartialStoreSectionsPayload | null> => {
+    try {
+      const authHeader = hasBrowserAuthHints() ? await getClientAuthHeader() : '';
+      const res = await fetch(
+        `/api/store/${encodeURIComponent(cleanSlug)}?sections=${encodeURIComponent(uniqueSections.join(','))}`,
+        {
+          credentials: 'include',
+          cache: 'no-store',
+          headers: authHeader ? { Authorization: authHeader } : undefined,
+        }
+      );
+      if (!res.ok) return null;
+      const json = await res.json().catch(() => null);
+      if (!json?.success || !json.store) return null;
+
+      const s = json.store as Record<string, any>;
+      const hasCoreOrSettings = 'businessName' in s || 'schedules' in s;
+      const out: PartialStoreSectionsPayload = {
+        sections: Array.isArray(json.sections) ? (json.sections as StoreSectionKey[]) : uniqueSections,
+        storeId: s.id ? String(s.id) : undefined,
+        username: s.username ? String(s.username) : cleanSlug,
+        ...(s.balance !== undefined && s.balance !== null ? { balance: Number(s.balance) } : {}),
+        suspensionPatch: {
+          isDisabled: Boolean(s.isDisabled),
+          disabledReason: s.disabledReason ?? '',
+          suspensionReason: s.suspensionReason ?? null,
+        },
+      };
+
+      if (hasCoreOrSettings) {
+        const mapped = transformPrismaStoreToStoreData(s, cleanSlug);
+        out.settings = mapped.settings;
+        if ('subscription' in s) out.subscription = mapped.subscription;
+      } else if ('subscription' in s) {
+        out.subscription = mapRawSubscription(s.subscription);
+      }
+
+      if ('shippingZones' in s) {
+        out.shippingZones = mapRawShippingZones(s.shippingZones);
+      }
+      if ('paymentConfig' in s) {
+        out.paymentConfig = mapRawPaymentConfig(s.paymentConfig);
+      }
+      if ('members' in s || 'mayaNumbers' in s || 'billingCards' in s || 'apiKeys' in s || 'integrations' in s) {
+        out.workspacePatch = {
+          ...(Array.isArray(s.members) ? { members: s.members } : {}),
+          ...(Array.isArray(s.mayaNumbers) ? { mayaNumbers: s.mayaNumbers } : {}),
+          ...(Array.isArray(s.billingCards) ? { billingCards: s.billingCards } : {}),
+          ...(Array.isArray(s.apiKeys) ? { apiKeys: s.apiKeys } : {}),
+          ...(Array.isArray(s.integrations) ? { integrations: s.integrations } : {}),
+        };
+      }
+      if ('products' in s) {
+        out.products = mapRawProducts(Array.isArray(s.products) ? s.products : []);
+      }
+      if ('categories' in s && Array.isArray(s.categories)) {
+        out.categories = s.categories.map((c: any) => c.name);
+        out.categoriesFull = s.categories.map((c: any, idx: number) => ({
+          id: String(c.id),
+          name: String(c.name || ''),
+          sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+          isVisible: c.isVisible !== false,
+          imageUrl: c.imageUrl || null,
+        }));
+      }
+      if ('orders' in s) {
+        out.orders = (Array.isArray(s.orders) ? s.orders : []).map(mapRawOrder);
+      }
+      if ('visits' in s) {
+        out.visits = mapRawVisits(Array.isArray(s.visits) ? s.visits : []);
+      }
+      if ('transactions' in s) {
+        out.transactions = mapRawTransactions(Array.isArray(s.transactions) ? s.transactions : []);
+      }
+      if ('promotions' in s) {
+        out.promotions = Array.isArray(s.promotions) ? s.promotions : [];
+      }
+
+      return out;
+    } catch (err) {
+      console.warn('Error en fetchStoreSections:', err);
+      return null;
+    }
+  })().finally(() => {
+    if (inFlightStoreSectionsLoad.get(cacheKey) === task) {
+      inFlightStoreSectionsLoad.delete(cacheKey);
+    }
+  });
+
+  inFlightStoreSectionsLoad.set(cacheKey, task);
+  return task;
+}
 
 export async function loadStoreData(
   slug: string,
@@ -2352,96 +2527,91 @@ export async function resolveStoreRecord(slugOrUsername?: string): Promise<{ id:
 // ----------------------------------------------------------------------------
 // REFRESCO LIGERO DE SALDO + MOVIMIENTOS (1 sola llamada API en PostgreSQL)
 // ----------------------------------------------------------------------------
+const inFlightBalanceRefresh = new Map<
+  string,
+  Promise<{ storeId: string; balance: number; transactions: BalanceTransaction[] } | null>
+>();
+
 export async function refreshBalanceData(
   slug: string
 ): Promise<{ storeId: string; balance: number; transactions: BalanceTransaction[] } | null> {
   const cleanSlug = sanitizeSlug(slug);
   if (!cleanSlug) return null;
 
-  const mapTxList = (txData: any[]): BalanceTransaction[] =>
-    (txData || []).map((t: any) => {
-      const isPureBonus = (t.title && /bienvenida/i.test(t.title)) || (t.id && /^tx[-_]bono/i.test(t.id)) || (t.bonusAmount && Number(t.bonusAmount) === Number(t.amount));
-      const amountNum = Number(t.amount || 0);
-      const bonusNum = (!isPureBonus && t.bonusAmount) ? Number(t.bonusAmount) : undefined;
-      const totalCredit = t.totalCredit ? Number(t.totalCredit) : (isPureBonus ? (amountNum || Number(t.bonusAmount) || 15.00) : (amountNum + (bonusNum || 0)));
+  const existing = inFlightBalanceRefresh.get(cleanSlug);
+  if (existing) return existing;
 
-      return {
-        id: t.id,
-        type: t.type,
-        title: t.title,
-        amount: amountNum,
-        bonusAmount: bonusNum,
-        totalCredit,
-        date: t.date || (t.createdAt ? new Date(t.createdAt).toLocaleString('es-PE') : new Date().toLocaleString('es-PE')),
-        status: t.status,
-        receiptUrl: t.receiptUrl || undefined,
-        receiptName: t.receiptName || undefined,
-        operationCode: t.operationCode || undefined,
-        planName: t.planName || undefined,
-        approvedAt: t.approvedAt || undefined,
-      };
-    });
+  const task = (async () => {
+    const mapTxList = (txData: any[]): BalanceTransaction[] => mapRawTransactions(txData);
 
-  // 1. Ruta rápida vía servidor (1 RTT en PostgreSQL con caché de JWKS)
-  try {
-    let authHeader = await getClientAuthHeader();
-    let res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
-      credentials: 'include',
-      cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        ...(authHeader ? { Authorization: authHeader } : {}),
-      },
-    });
-    if (res.status === 401) {
-      const refreshed = await refreshClientSessionToken();
-      if (refreshed && refreshed !== authHeader) {
-        res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
-          credentials: 'include',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            Authorization: refreshed,
-          },
-        });
+    // 1. Ruta rápida vía servidor (1 RTT en PostgreSQL con caché de JWKS)
+    try {
+      let authHeader = await getClientAuthHeader();
+      let res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
+        credentials: 'include',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+          ...(authHeader ? { Authorization: authHeader } : {}),
+        },
+      });
+      if (res.status === 401) {
+        const refreshed = await refreshClientSessionToken();
+        if (refreshed && refreshed !== authHeader) {
+          res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
+            credentials: 'include',
+            cache: 'no-store',
+            headers: {
+              Accept: 'application/json',
+              Authorization: refreshed,
+            },
+          });
+        }
       }
-    }
-    if (res.ok) {
-      const json = await res.json().catch(() => null);
-      if (json?.success && json.storeId) {
-        return {
-          storeId: json.storeId,
-          balance: Number(json.balance) || 0,
-          transactions: mapTxList(json.transactions || []),
-        };
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json?.success && json.storeId) {
+          return {
+            storeId: json.storeId,
+            balance: Number(json.balance) || 0,
+            transactions: mapTxList(json.transactions || []),
+          };
+        }
       }
-    }
-    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      if (res.status === 401 || res.status === 403 || res.status === 404) {
+        return null;
+      }
+    } catch {}
+
+    // 2. Fallback directo a Supabase
+    try {
+      const store = await resolveStoreRecord(cleanSlug);
+      if (!store?.id) return null;
+
+      const [{ data: storeRow, error: storeErr }, { data: txData, error: txErr }] = await Promise.all([
+        supabase.from('stores').select('balance').eq('id', store.id).maybeSingle(),
+        supabase
+          .from('balance_transactions')
+          .select('*')
+          .eq('storeId', store.id)
+          .order('createdAt', { ascending: false }),
+      ]);
+
+      if (storeErr || txErr || !storeRow) return null;
+
+      return { storeId: store.id, balance: Number(storeRow.balance) || 0, transactions: mapTxList(txData || []) };
+    } catch (e) {
+      console.warn('No se pudo refrescar el saldo:', e);
       return null;
     }
-  } catch {}
+  })().finally(() => {
+    if (inFlightBalanceRefresh.get(cleanSlug) === task) {
+      inFlightBalanceRefresh.delete(cleanSlug);
+    }
+  });
 
-  // 2. Fallback directo a Supabase
-  try {
-    const store = await resolveStoreRecord(cleanSlug);
-    if (!store?.id) return null;
-
-    const [{ data: storeRow, error: storeErr }, { data: txData, error: txErr }] = await Promise.all([
-      supabase.from('stores').select('balance').eq('id', store.id).maybeSingle(),
-      supabase
-        .from('balance_transactions')
-        .select('*')
-        .eq('storeId', store.id)
-        .order('createdAt', { ascending: false }),
-    ]);
-
-    if (storeErr || txErr || !storeRow) return null;
-
-    return { storeId: store.id, balance: Number(storeRow.balance) || 0, transactions: mapTxList(txData || []) };
-  } catch (e) {
-    console.warn('No se pudo refrescar el saldo:', e);
-    return null;
-  }
+  inFlightBalanceRefresh.set(cleanSlug, task);
+  return task;
 }
 
 // ----------------------------------------------------------------------------
@@ -3466,56 +3636,73 @@ export async function submitFeedbackToSupabase(storeSlug: string, message: strin
   }
 }
 
+const inFlightNewsFetch = new Map<string, Promise<any[]>>();
+
 export async function fetchNewsFromSupabase(
   storeId?: string,
   username?: string,
   forceFresh: boolean = false,
   signal?: AbortSignal
 ): Promise<any[]> {
-  // 1. Intentar endpoint directo del backend con soporte de resiliencia
-  try {
-    const params = new URLSearchParams();
-    if (storeId) params.set('storeId', storeId);
-    if (username) params.set('username', username);
-    if (forceFresh) {
-      params.set('fresh', '1');
-      params.set('_t', String(Date.now()));
-    }
-    const queryString = params.toString() ? `?${params.toString()}` : '';
-    const res = await fetch(`/api/news${queryString}`, {
-      headers: {
-        Accept: 'application/json',
-        ...(forceFresh ? { 'Cache-Control': 'no-cache' } : {}),
-      },
-      ...(forceFresh ? { cache: 'no-store' as const } : {}),
-      signal,
-    });
-    if (res.ok) {
-      const json = await res.json();
-      if (Array.isArray(json)) return json;
-      if (json.success && Array.isArray(json.news)) return json.news;
-    }
-  } catch (err: any) {
-    if (err?.name === 'AbortError') throw err;
-    // Continuar con Supabase
+  const key = `${storeId || ''}|${username || ''}|${forceFresh ? '1' : '0'}`;
+  if (!signal) {
+    const pending = inFlightNewsFetch.get(key);
+    if (pending) return pending;
   }
 
-  // 2. Consulta a Supabase
-  try {
-    let query = supabase.from('news').select('*').eq('isPublished', true);
-    if (storeId) {
-      query = query.or(`storeId.is.null,storeId.eq.${storeId}`);
-    } else {
-      query = query.is('storeId', null);
+  const task = (async () => {
+    // 1. Intentar endpoint directo del backend con soporte de resiliencia
+    try {
+      const params = new URLSearchParams();
+      if (storeId) params.set('storeId', storeId);
+      if (username) params.set('username', username);
+      if (forceFresh) {
+        params.set('fresh', '1');
+        params.set('_t', String(Date.now()));
+      }
+      const queryString = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(`/api/news${queryString}`, {
+        headers: {
+          Accept: 'application/json',
+          ...(forceFresh ? { 'Cache-Control': 'no-cache' } : {}),
+        },
+        ...(forceFresh ? { cache: 'no-store' as const } : {}),
+        signal,
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json)) return json;
+        if (json.success && Array.isArray(json.news)) return json.news;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') throw err;
+      // Continuar con Supabase
     }
-    const { data, error } = await query.order('createdAt', { ascending: false });
-    if (!error && Array.isArray(data)) {
-      return data;
+
+    // 2. Consulta a Supabase
+    try {
+      let query = supabase.from('news').select('*').eq('isPublished', true);
+      if (storeId) {
+        query = query.or(`storeId.is.null,storeId.eq.${storeId}`);
+      } else {
+        query = query.is('storeId', null);
+      }
+      const { data, error } = await query.order('createdAt', { ascending: false });
+      if (!error && Array.isArray(data)) {
+        return data;
+      }
+    } catch (err) {
+      console.warn('Error al consultar tabla news en Supabase:', err);
     }
-  } catch (err) {
-    console.warn('Error al consultar tabla news en Supabase:', err);
-  }
-  return [];
+    return [];
+  })().finally(() => {
+    if (!signal && inFlightNewsFetch.get(key) === task) {
+      inFlightNewsFetch.delete(key);
+    }
+  });
+
+  if (!signal) inFlightNewsFetch.set(key, task);
+  return task;
 }
 
 // ----------------------------------------------------------------------------

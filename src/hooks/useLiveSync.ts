@@ -24,6 +24,10 @@ interface UseLiveSyncOptions {
   debounceMs?: number;
   /** Consulta inmediata al montar (por defecto sí). */
   syncOnMount?: boolean;
+  /** Cuando es true, pausa el polling periódico (p. ej. porque SSE ya está conectado). */
+  paused?: boolean;
+  /** Si es false, no abre canal de Supabase Realtime aunque haya tablas (por defecto true si tables.length > 0). */
+  realtimeEnabled?: boolean;
   /** Cambia este valor para forzar la recreación del canal (rara vez necesario). */
   deps?: ReadonlyArray<unknown>;
 }
@@ -31,7 +35,7 @@ interface UseLiveSyncOptions {
 /**
  * Mantiene los datos en vivo sin recargar la página:
  *  1. Realtime de Supabase (postgres_changes) con debounce para agrupar ráfagas.
- *  2. Polling de respaldo: rápido si Realtime no conecta, lento (seguridad) si conecta.
+ *  2. Polling de respaldo: rápido si Realtime no conecta, pausable cuando SSE está vivo.
  *  3. Re-sincroniza al volver a la pestaña, al recuperar el foco, al volver la red
  *     y al reconectar el canal.
  */
@@ -44,12 +48,17 @@ export function useLiveSync({
   safetyPollMs = 30000,
   debounceMs = 350,
   syncOnMount = true,
+  paused = false,
+  realtimeEnabled,
   deps = [],
 }: UseLiveSyncOptions): void {
   const syncRef = useRef(onSync);
   syncRef.current = onSync;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   const tablesKey = JSON.stringify(tables);
+  const shouldOpenRealtime = (realtimeEnabled ?? tables.length > 0) && tables.length > 0;
 
   useEffect(() => {
     if (!enabled) return;
@@ -94,9 +103,11 @@ export function useLiveSync({
 
     const schedulePoll = () => {
       window.clearTimeout(pollTimer);
-      if (disposed) return;
+      if (disposed || pausedRef.current) return;
       pollTimer = window.setTimeout(() => {
-        runIfVisible();
+        if (!pausedRef.current) {
+          runIfVisible();
+        }
         schedulePoll();
       }, connected ? safetyPollMs : pollMs);
     };
@@ -106,6 +117,7 @@ export function useLiveSync({
     window.addEventListener('online', run);
 
     const open = async () => {
+      if (!shouldOpenRealtime) return;
       // Asegura que Realtime use el token de la sesión actual sin competir por el lock interno de Supabase.
       try {
         const authHdr = await getClientAuthHeader();
@@ -144,7 +156,7 @@ export function useLiveSync({
 
     if (syncOnMount) run(); // consulta inicial
     schedulePoll();
-    open();
+    void open();
 
     return () => {
       disposed = true;
@@ -156,5 +168,5 @@ export function useLiveSync({
       if (channel) supabase.removeChannel(channel);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, channelName, tablesKey, pollMs, safetyPollMs, debounceMs, ...deps]);
+  }, [enabled, paused, shouldOpenRealtime, channelName, tablesKey, pollMs, safetyPollMs, debounceMs, ...deps]);
 }

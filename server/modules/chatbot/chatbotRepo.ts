@@ -21,6 +21,7 @@ export {
   isPhoneExcludedFromBot,
   listConversationsForStore,
   listCopilotSessionsForStore,
+  listMessagesForConversation,
   listTagsForStore,
   markCopilotMessageAppliedForStore,
   normalizeExcludedPhonesList,

@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   listStoreVisits,
   recordPublicStoreVisit,
@@ -149,6 +150,9 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
           targetStore.id,
           sessionKey
         );
+        if (recorded) {
+          publishStoreInvalidate(targetStore.id, ['visits']);
+        }
         return res.status(visitId ? 201 : 200).json({
           success: true,
           recorded,

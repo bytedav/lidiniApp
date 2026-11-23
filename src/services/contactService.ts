@@ -255,37 +255,56 @@ export function downloadSampleCsvTemplate(): void {
   URL.revokeObjectURL(url);
 }
 
+const inFlightContactsFetch = new Map<
+  string,
+  Promise<{ success: boolean; data?: ContactsBootstrapPayload; error?: string }>
+>();
+
 export async function fetchContactsData(
   storeSlug: string
 ): Promise<{ success: boolean; data?: ContactsBootstrapPayload; error?: string }> {
-  try {
-    const res = await fetchWithAuthRetry(
-      `/api/contacts?storeSlug=${encodeURIComponent(storeSlug)}`,
-      { method: 'GET' }
-    );
-    const json = await res.json();
-    if (!res.ok || !json.success) {
-      return { success: false, error: json.error || 'No se pudieron cargar los contactos.' };
-    }
-    return {
-      success: true,
-      data: {
-        contacts: json.contacts || [],
-        tags: json.tags || [],
-        customFields: json.customFields || [],
-        segments: json.segments || [],
-        whatsappStatus: json.whatsappStatus || {
-          connectionStatus: 'disconnected',
-          connectedPhone: null,
-          isEnabled: false,
-          hasConnectedBefore: false,
+  const clean = (storeSlug || '').toLowerCase().trim();
+  if (!clean) return { success: false, error: 'Tienda no identificada.' };
+  const existing = inFlightContactsFetch.get(clean);
+  if (existing) return existing;
+
+  const task = (async () => {
+    try {
+      const res = await fetchWithAuthRetry(
+        `/api/contacts?storeSlug=${encodeURIComponent(clean)}`,
+        { method: 'GET' }
+      );
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        return { success: false, error: json.error || 'No se pudieron cargar los contactos.' };
+      }
+      return {
+        success: true,
+        data: {
+          contacts: json.contacts || [],
+          tags: json.tags || [],
+          customFields: json.customFields || [],
+          segments: json.segments || [],
+          whatsappStatus: json.whatsappStatus || {
+            connectionStatus: 'disconnected',
+            connectedPhone: null,
+            isEnabled: false,
+            hasConnectedBefore: false,
+          },
+          balance: Number(json.balance || 0),
         },
-        balance: Number(json.balance || 0),
-      },
-    };
-  } catch (err: any) {
-    return { success: false, error: err?.message || 'Error de conexión al cargar contactos.' };
-  }
+      };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Error de conexión al cargar contactos.' };
+    }
+  })().finally(() => {
+    if (inFlightContactsFetch.get(clean) === task) {
+      inFlightContactsFetch.delete(clean);
+    }
+  });
+
+  inFlightContactsFetch.set(clean, task);
+  return task;
 }
 
 export async function createContactApi(

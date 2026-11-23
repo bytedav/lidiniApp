@@ -94,6 +94,10 @@ export interface SaasConfig {
 let saasConfigClientCache: { data: SaasConfig; expiresAt: number } | null = null;
 let saasConfigInFlight: Promise<SaasConfig | null> | null = null;
 
+export function clearSaasConfigCache(): void {
+  saasConfigClientCache = null;
+}
+
 export async function fetchSaasConfig(forceFresh: boolean = false): Promise<SaasConfig | null> {
   if (!forceFresh && saasConfigClientCache && saasConfigClientCache.expiresAt > Date.now()) {
     return saasConfigClientCache.data;
@@ -130,6 +134,10 @@ export async function fetchSaasConfig(forceFresh: boolean = false): Promise<Saas
 
 let publicPlansClientCache: { data: any[]; expiresAt: number } | null = null;
 let publicPlansInFlight: Promise<any[]> | null = null;
+
+export function clearPublicPlansCache(): void {
+  publicPlansClientCache = null;
+}
 
 export async function fetchPublicPlans(forceFresh: boolean = false): Promise<any[]> {
   if (!forceFresh && publicPlansClientCache && publicPlansClientCache.expiresAt > Date.now()) {

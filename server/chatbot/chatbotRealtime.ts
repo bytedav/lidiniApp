@@ -94,7 +94,47 @@ export type ChatbotRealtimeEvent =
       customerName?: string | null;
       customerPhone?: string | null;
       receivedAt: string;
+    }
+  | {
+      type: 'store:invalidate';
+      storeId: string;
+      scopes: Array<
+        | 'core'
+        | 'catalog'
+        | 'orders'
+        | 'visits'
+        | 'workspace'
+        | 'balance'
+        | 'settings'
+        | 'shipping'
+        | 'payment'
+        | 'promotions'
+        | 'contacts'
+        | 'all'
+      >;
+      entityId?: string | null;
+      emittedAt: string;
+    }
+  | {
+      type: 'platform:invalidate';
+      storeId?: string;
+      scope: 'plans' | 'news' | 'saas_config' | 'rubros';
+      emittedAt: string;
     };
+
+export type StoreInvalidateScope =
+  | 'core'
+  | 'catalog'
+  | 'orders'
+  | 'visits'
+  | 'workspace'
+  | 'balance'
+  | 'settings'
+  | 'shipping'
+  | 'payment'
+  | 'promotions'
+  | 'contacts'
+  | 'all';
 
 type Subscriber = {
   res: express.Response;
@@ -190,11 +230,12 @@ export function subscribeStoreEvents(storeId: string, res: express.Response): ()
 
   const heartbeatTimer = setInterval(() => {
     try {
+      if (res.writableEnded || res.destroyed) return;
       res.write(': ping\n\n');
     } catch {
       /* handled by close */
     }
-  }, 20000);
+  }, 25000);
   heartbeatTimer.unref?.();
 
   const sub: Subscriber = { res, heartbeatTimer };
@@ -217,18 +258,73 @@ export function subscribeStoreEvents(storeId: string, res: express.Response): ()
   };
 }
 
-export function publishStoreEvent(event: ChatbotRealtimeEvent): void {
-  updateActiveTypingFromEvent(event);
-  const subs = subscribersByStore.get(event.storeId);
-  if (!subs || subs.size === 0) return;
-  const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+function writeFrameToSubscribers(storeId: string, subs: Set<Subscriber>, payload: string): void {
   for (const sub of subs) {
+    if (sub.res.writableEnded || sub.res.destroyed) {
+      clearInterval(sub.heartbeatTimer);
+      subs.delete(sub);
+      continue;
+    }
     try {
       sub.res.write(payload);
     } catch {
-      /* socket closed */
+      clearInterval(sub.heartbeatTimer);
+      subs.delete(sub);
     }
   }
+  if (subs.size === 0) {
+    subscribersByStore.delete(storeId);
+  }
+}
+
+export function publishStoreEvent(event: ChatbotRealtimeEvent): void {
+  updateActiveTypingFromEvent(event);
+  if (event.type === 'platform:invalidate') {
+    const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+    if (event.storeId) {
+      const subs = subscribersByStore.get(event.storeId);
+      if (subs && subs.size > 0) writeFrameToSubscribers(event.storeId, subs, payload);
+      return;
+    }
+    for (const [sid, subs] of subscribersByStore.entries()) {
+      if (subs.size > 0) writeFrameToSubscribers(sid, subs, payload);
+    }
+    return;
+  }
+
+  const storeId = event.storeId;
+  if (!storeId) return;
+  const subs = subscribersByStore.get(storeId);
+  if (!subs || subs.size === 0) return;
+  const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+  writeFrameToSubscribers(storeId, subs, payload);
+}
+
+export function publishStoreInvalidate(
+  storeId: string | null | undefined,
+  scopes: StoreInvalidateScope[],
+  entityId?: string | null
+): void {
+  if (!storeId || scopes.length === 0) return;
+  publishStoreEvent({
+    type: 'store:invalidate',
+    storeId,
+    scopes,
+    entityId: entityId ?? null,
+    emittedAt: new Date().toISOString(),
+  });
+}
+
+export function broadcastGlobalRealtimeEvent(
+  scope: 'plans' | 'news' | 'saas_config' | 'rubros',
+  storeId?: string
+): void {
+  publishStoreEvent({
+    type: 'platform:invalidate',
+    ...(storeId ? { storeId } : {}),
+    scope,
+    emittedAt: new Date().toISOString(),
+  });
 }
 
 export function hasActiveStoreSubscribers(storeId: string): boolean {

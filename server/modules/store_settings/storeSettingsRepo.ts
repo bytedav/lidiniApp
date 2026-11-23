@@ -13,7 +13,32 @@ export const REMOVED_INTEGRATION_PROVIDER_KEYS = [
 
 export const REMOVED_INTEGRATION_PROVIDER_SET = new Set<string>(REMOVED_INTEGRATION_PROVIDER_KEYS);
 
-export const FULL_STORE_SUBQUERIES_SQL = `
+export type StoreSectionKey =
+  | 'core'
+  | 'catalog'
+  | 'orders'
+  | 'visits'
+  | 'balance'
+  | 'promotions'
+  | 'shipping'
+  | 'payment'
+  | 'workspace'
+  | 'settings';
+
+export const ALL_STORE_SECTION_KEYS: readonly StoreSectionKey[] = [
+  'core',
+  'catalog',
+  'orders',
+  'visits',
+  'balance',
+  'promotions',
+  'shipping',
+  'payment',
+  'workspace',
+  'settings',
+];
+
+const STORE_CORE_ROW_SQL = `
   (
     to_jsonb(s) - 'adminNotes'
     || jsonb_build_object(
@@ -33,6 +58,28 @@ export const FULL_STORE_SUBQUERIES_SQL = `
       (SELECT bc.name FROM business_categories bc WHERE bc.id = s."businessCategoryId" LIMIT 1)
     )
   ) AS store,
+  (
+    SELECT json_build_object(
+      'id', sub.id,
+      'storeId', sub."storeId",
+      'planName', 'PLAN_' || UPPER(COALESCE(p."planKey", 'gratuito')),
+      'billingCycle', sub."billingCycle"::text,
+      'planExpiryDate', CASE WHEN LOWER(COALESCE(p."planKey", 'gratuito')) = 'gratuito' OR sub."planExpiryDate" IS NULL THEN NULL ELSE to_char(sub."planExpiryDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+      'planIsActive', sub."planIsActive",
+      'isCancelled', sub."isCancelled",
+      'productLimit', p."productLimit",
+      'planConfigId', COALESCE(p.id, sub."planConfigId"),
+      'planConfigName', p.name,
+      'planKey', p."planKey"
+    )
+    FROM subscriptions sub
+    LEFT JOIN plans p ON p.id = sub."planConfigId"
+    WHERE sub."storeId" = s.id
+    LIMIT 1
+  ) AS subscription
+`;
+
+const STORE_CATALOG_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -87,7 +134,10 @@ export const FULL_STORE_SUBQUERIES_SQL = `
     LEFT JOIN categories cat ON cat.id = pr."categoryId"
     WHERE pr."storeId" = s.id
   ), '[]'::json) AS products,
-  COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json) AS categories,
+  COALESCE((SELECT json_agg(row_to_json(c) ORDER BY c."sortOrder" ASC) FROM categories c WHERE c."storeId" = s.id), '[]'::json) AS categories
+`;
+
+const STORE_SCHEDULES_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -108,7 +158,10 @@ export const FULL_STORE_SUBQUERIES_SQL = `
       END
     )
     FROM day_schedules ds WHERE ds."storeId" = s.id
-  ), '[]'::json) AS schedules,
+  ), '[]'::json) AS schedules
+`;
+
+const STORE_PROMOTIONS_SQL = `
   COALESCE((
     SELECT json_agg(
       (to_jsonb(prmt) || jsonb_build_object(
@@ -119,26 +172,10 @@ export const FULL_STORE_SUBQUERIES_SQL = `
       ORDER BY prmt."createdAt" DESC
     )
     FROM promotions prmt WHERE prmt."storeId" = s.id
-  ), '[]'::json) AS promotions,
-  (
-    SELECT json_build_object(
-      'id', sub.id,
-      'storeId', sub."storeId",
-      'planName', 'PLAN_' || UPPER(COALESCE(p."planKey", 'gratuito')),
-      'billingCycle', sub."billingCycle"::text,
-      'planExpiryDate', CASE WHEN LOWER(COALESCE(p."planKey", 'gratuito')) = 'gratuito' OR sub."planExpiryDate" IS NULL THEN NULL ELSE to_char(sub."planExpiryDate" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
-      'planIsActive', sub."planIsActive",
-      'isCancelled', sub."isCancelled",
-      'productLimit', p."productLimit",
-      'planConfigId', COALESCE(p.id, sub."planConfigId"),
-      'planConfigName', p.name,
-      'planKey', p."planKey"
-    )
-    FROM subscriptions sub
-    LEFT JOIN plans p ON p.id = sub."planConfigId"
-    WHERE sub."storeId" = s.id
-    LIMIT 1
-  ) AS subscription,
+  ), '[]'::json) AS promotions
+`;
+
+const STORE_BALANCE_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -162,7 +199,10 @@ export const FULL_STORE_SUBQUERIES_SQL = `
       SELECT * FROM balance_transactions WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 50
     ) bt
     LEFT JOIN plans btp ON btp.id = bt."planConfigId"
-  ), '[]'::json) AS transactions,
+  ), '[]'::json) AS transactions
+`;
+
+const STORE_ORDERS_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -253,7 +293,10 @@ export const FULL_STORE_SUBQUERIES_SQL = `
       ) ORDER BY o."createdAt" DESC
     )
     FROM (SELECT * FROM orders WHERE "storeId" = s.id ORDER BY "createdAt" DESC LIMIT 30) o
-  ), '[]'::json) AS orders,
+  ), '[]'::json) AS orders
+`;
+
+const STORE_VISITS_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -271,8 +314,10 @@ export const FULL_STORE_SUBQUERIES_SQL = `
         AND sv."visitedAt" >= NOW() - INTERVAL '90 days'
       GROUP BY 1
     ) d
-  ), '[]'::json) AS visits,
-  '[]'::json AS customers,
+  ), '[]'::json) AS visits
+`;
+
+const STORE_SHIPPING_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -360,29 +405,21 @@ export const FULL_STORE_SUBQUERIES_SQL = `
     )
     FROM shipping_zones sz
     WHERE sz."storeId" = s.id
-  ), '[]'::json) AS "shippingZones",
+  ), '[]'::json) AS "shippingZones"
+`;
+
+const STORE_PAYMENT_SQL = `
   (
     SELECT json_build_object(
       'id', spc.id,
-      'onlinePaymentEnabled', CASE WHEN EXISTS (
-        SELECT 1 FROM store_mercadopago_credentials mpc
-        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
-      ) THEN spc."onlinePaymentEnabled" ELSE FALSE END,
-      'mercadoPagoConnected', EXISTS (
-        SELECT 1 FROM store_mercadopago_credentials mpc
-        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
-      ),
-      'mercadoPagoAccountLabel', COALESCE((
-        SELECT mpc."accountLabel" FROM store_mercadopago_credentials mpc
-        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
-        LIMIT 1
-      ), ''),
-      'mercadoPagoConnectedAt', (
-        SELECT CASE WHEN mpc."connectedAt" IS NOT NULL THEN to_char(mpc."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END
-        FROM store_mercadopago_credentials mpc
-        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
-        LIMIT 1
-      ),
+      'onlinePaymentEnabled', CASE WHEN COALESCE(mpc.has_mp, FALSE) THEN spc."onlinePaymentEnabled" ELSE FALSE END,
+      'mercadoPagoConnected', COALESCE(mpc.has_mp, FALSE),
+      'mercadoPagoAccountLabel', COALESCE(mpc."accountLabel", ''),
+      'mercadoPagoConnectedAt', CASE
+        WHEN mpc.has_mp AND mpc."connectedAt" IS NOT NULL
+        THEN to_char(mpc."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        ELSE NULL
+      END,
       'paymentTiming', spc."paymentTiming"::text,
       'qrAttachmentEnabled', spc."qrAttachmentEnabled",
       'qrImages', COALESCE(spc."qrImages", ARRAY[]::TEXT[]),
@@ -405,9 +442,18 @@ export const FULL_STORE_SUBQUERIES_SQL = `
       ), '[]'::json)
     )
     FROM store_payment_configs spc
+    LEFT JOIN LATERAL (
+      SELECT TRUE AS has_mp, cred."accountLabel", cred."connectedAt"
+      FROM store_mercadopago_credentials cred
+      WHERE cred."storeId" = s.id AND cred.status = 'active' AND cred."accessTokenEnc" <> ''
+      LIMIT 1
+    ) mpc ON TRUE
     WHERE spc."storeId" = s.id
     LIMIT 1
-  ) AS "paymentConfig",
+  ) AS "paymentConfig"
+`;
+
+const STORE_WORKSPACE_SQL = `
   COALESCE((
     SELECT json_agg(
       json_build_object(
@@ -481,6 +527,20 @@ export const FULL_STORE_SUBQUERIES_SQL = `
     WHERE si."storeId" = s.id
       AND LOWER(TRIM(si."providerKey")) NOT IN ('claude_mcp', 'claude-mcp', 'claude', 'chatgpt_mcp', 'chatgpt-mcp', 'chatgpt', 'shopify', 'mercadopago')
   ), '[]'::json) AS integrations
+`;
+
+export const FULL_STORE_SUBQUERIES_SQL = `
+  ${STORE_CORE_ROW_SQL},
+  ${STORE_CATALOG_SQL},
+  ${STORE_SCHEDULES_SQL},
+  ${STORE_PROMOTIONS_SQL},
+  ${STORE_BALANCE_SQL},
+  ${STORE_ORDERS_SQL},
+  ${STORE_VISITS_SQL},
+  '[]'::json AS customers,
+  ${STORE_SHIPPING_SQL},
+  ${STORE_PAYMENT_SQL},
+  ${STORE_WORKSPACE_SQL}
 `;
 
 export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
@@ -715,14 +775,8 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
   ), '[]'::json) AS "shippingZones",
   (
     SELECT json_build_object(
-      'onlinePaymentEnabled', CASE WHEN EXISTS (
-        SELECT 1 FROM store_mercadopago_credentials mpc
-        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
-      ) THEN spc."onlinePaymentEnabled" ELSE FALSE END,
-      'mercadoPagoConnected', EXISTS (
-        SELECT 1 FROM store_mercadopago_credentials mpc
-        WHERE mpc."storeId" = s.id AND mpc.status = 'active' AND mpc."accessTokenEnc" <> ''
-      ),
+      'onlinePaymentEnabled', CASE WHEN COALESCE(mpc.has_mp, FALSE) THEN spc."onlinePaymentEnabled" ELSE FALSE END,
+      'mercadoPagoConnected', COALESCE(mpc.has_mp, FALSE),
       'paymentTiming', COALESCE(spc."paymentTiming"::text, 'al_confirmar'),
       'qrAttachmentEnabled', COALESCE(spc."qrAttachmentEnabled", FALSE),
       'qrImages', COALESCE(spc."qrImages", ARRAY[]::TEXT[]),
@@ -744,6 +798,12 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
       ), '[]'::json)
     )
     FROM store_payment_configs spc
+    LEFT JOIN LATERAL (
+      SELECT TRUE AS has_mp
+      FROM store_mercadopago_credentials cred
+      WHERE cred."storeId" = s.id AND cred.status = 'active' AND cred."accessTokenEnc" <> ''
+      LIMIT 1
+    ) mpc ON TRUE
     WHERE spc."storeId" = s.id
     LIMIT 1
   ) AS "paymentConfig"
@@ -791,6 +851,64 @@ export async function findBusinessCategoryIdByName(
 export async function findFullStoreBySlugRaw(prisma: PrismaClient, cleanSlug: string) {
   const rows = await prisma.$queryRawUnsafe<any[]>(
     `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+     FROM stores s
+     WHERE s.username = $1 OR s.id = $1
+     ORDER BY CASE WHEN s.username = $1 THEN 0 ELSE 1 END ASC
+     LIMIT 1`,
+    cleanSlug
+  );
+  return rows?.[0] || null;
+}
+
+export async function findStoreSectionsBySlugRaw(
+  prisma: PrismaClient,
+  cleanSlug: string,
+  sections: StoreSectionKey[]
+) {
+  const set = new Set<StoreSectionKey>(sections);
+  const selectParts: string[] = [
+    `s.id AS _store_id`,
+    `s.username AS _store_username`,
+    `s."userId" AS _store_user_id`,
+    `s.balance AS _store_balance`,
+    `s."isDisabled" AS _store_is_disabled`,
+    `s."disabledReason" AS _store_disabled_reason`,
+    `s."suspensionReason" AS _store_suspension_reason`,
+  ];
+
+  if (set.has('core') || set.has('settings')) {
+    selectParts.push(STORE_CORE_ROW_SQL);
+  }
+  if (set.has('catalog')) {
+    selectParts.push(STORE_CATALOG_SQL);
+  }
+  if (set.has('settings')) {
+    selectParts.push(STORE_SCHEDULES_SQL);
+  }
+  if (set.has('promotions')) {
+    selectParts.push(STORE_PROMOTIONS_SQL);
+  }
+  if (set.has('balance')) {
+    selectParts.push(STORE_BALANCE_SQL);
+  }
+  if (set.has('orders')) {
+    selectParts.push(STORE_ORDERS_SQL);
+  }
+  if (set.has('visits')) {
+    selectParts.push(STORE_VISITS_SQL);
+  }
+  if (set.has('shipping')) {
+    selectParts.push(STORE_SHIPPING_SQL);
+  }
+  if (set.has('payment')) {
+    selectParts.push(STORE_PAYMENT_SQL);
+  }
+  if (set.has('workspace')) {
+    selectParts.push(STORE_WORKSPACE_SQL);
+  }
+
+  const rows = await prisma.$queryRawUnsafe<any[]>(
+    `SELECT ${selectParts.join(',\n')}
      FROM stores s
      WHERE s.username = $1 OR s.id = $1
      ORDER BY CASE WHEN s.username = $1 THEN 0 ELSE 1 END ASC
@@ -985,6 +1103,144 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
         orderBy: { createdAt: 'asc' },
       },
     },
+  });
+}
+
+export async function findStoreSectionsBySlugPrismaFallback(
+  prisma: PrismaClient,
+  cleanSlug: string,
+  sections: StoreSectionKey[]
+): Promise<any> {
+  const set = new Set<StoreSectionKey>(sections);
+  const include: Record<string, any> = {};
+
+  if (set.has('core') || set.has('settings')) {
+    include.subscription = { include: { planConfig: true } };
+  }
+  if (set.has('catalog')) {
+    include.products = {
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      include: {
+        category: { select: { name: true } },
+        variants: {
+          orderBy: { sortOrder: 'asc' },
+          include: { options: { orderBy: { sortOrder: 'asc' } } },
+        },
+      },
+    };
+    include.categories = { orderBy: { sortOrder: 'asc' } };
+  }
+  if (set.has('settings')) {
+    include.schedules = { include: { ranges: true } };
+  }
+  if (set.has('promotions')) {
+    include.promotions = {
+      orderBy: { createdAt: 'desc' },
+      include: {
+        promotionProducts: { select: { productId: true, isExcluded: true } },
+        promotionCategories: { include: { category: { select: { name: true } } } },
+      },
+    };
+  }
+  if (set.has('balance')) {
+    include.transactions = { orderBy: { createdAt: 'desc' }, take: 50 };
+  }
+  if (set.has('orders')) {
+    include.orders = {
+      orderBy: { createdAt: 'desc' },
+      take: 30,
+      include: {
+        items: true,
+        onlinePayments: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
+    };
+  }
+  if (set.has('visits')) {
+    include.visits = {
+      where: { visitedAt: { gte: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) } },
+      orderBy: { visitedAt: 'desc' },
+      select: { id: true, visitedAt: true },
+    };
+  }
+  if (set.has('shipping')) {
+    include.shippingZones = {
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      include: {
+        deliveryTypes: {
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+          include: {
+            deliverySchedules: { orderBy: { sortOrder: 'asc' } },
+            pickupHours: {
+              orderBy: { sortOrder: 'asc' },
+              include: { slots: { orderBy: { sortOrder: 'asc' } } },
+            },
+          },
+        },
+      },
+    };
+  }
+  if (set.has('payment')) {
+    include.paymentConfig = {
+      include: {
+        manualMethods: { orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }] },
+      },
+    };
+    include.mercadoPagoCredential = {
+      select: {
+        status: true,
+        accountLabel: true,
+        connectedAt: true,
+      },
+    };
+  }
+  if (set.has('workspace')) {
+    include.members = { orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }] };
+    include.mayaNumbers = { orderBy: { createdAt: 'asc' } };
+    include.billingCards = { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] };
+    include.apiKeys = {
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        prefix: true,
+        secretPreview: true,
+        scope: true,
+        active: true,
+        lastUsedAt: true,
+        createdAt: true,
+      },
+    };
+    include.integrations = {
+      where: {
+        NOT: REMOVED_INTEGRATION_PROVIDER_KEYS.map((key) => ({
+          providerKey: { equals: key, mode: 'insensitive' as const },
+        })),
+      },
+      orderBy: { createdAt: 'asc' },
+    };
+  }
+
+  return prisma.store.findFirst({
+    where: {
+      OR: [{ username: cleanSlug }, { id: cleanSlug }],
+    },
+    ...(Object.keys(include).length > 0 ? { include } : {}),
   });
 }
 

@@ -262,23 +262,36 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     let active = true;
     const hasCached = Boolean(storeSlug && promotionsSwrCache.has(storeSlug));
     if (!hasCached) setIsLoading(true);
-    fetchPromotions(storeSlug)
-      .then((res) => {
-        if (!active) return;
-        setPromotions(res.promotions);
-        setHistory(res.history);
-        if (storeSlug) {
-          promotionsSwrCache.set(storeSlug, {
-            promotions: res.promotions,
-            history: res.history,
-          });
-        }
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
+    const refresh = () =>
+      fetchPromotions(storeSlug)
+        .then((res) => {
+          if (!active) return;
+          setPromotions(res.promotions);
+          setHistory(res.history);
+          if (storeSlug) {
+            promotionsSwrCache.set(storeSlug, {
+              promotions: res.promotions,
+              history: res.history,
+            });
+          }
+        })
+        .finally(() => {
+          if (active) setIsLoading(false);
+        });
+
+    void refresh();
+
+    const onStoreInvalidate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ scopes?: string[] }>)?.detail;
+      const scopes = detail?.scopes || [];
+      if (scopes.includes('promotions') || scopes.includes('all')) {
+        void refresh();
+      }
+    };
+    window.addEventListener('lidini:store-invalidate', onStoreInvalidate);
     return () => {
       active = false;
+      window.removeEventListener('lidini:store-invalidate', onStoreInvalidate);
     };
   }, [storeSlug]);
 

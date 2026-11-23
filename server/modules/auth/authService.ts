@@ -1,6 +1,7 @@
 import type express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
+import { LRUCache } from 'lru-cache';
 import {
   fetchFullStoreByOwner,
   fetchFullStoreBySlug,
@@ -60,9 +61,12 @@ export async function getCachedJwks(forceRefresh = false): Promise<{ keys: any[]
 }
 
 // Cache corto en memoria de usuarios de PostgreSQL para omitir consultas repetidas en rutas de tienda
-type CachedDbUser = { id: string; email: string; role: string; isActive: boolean; expiresAt: number };
-const USER_CACHE_TTL_MS = 30_000;
-const userCacheById = new Map<string, CachedDbUser>();
+type CachedDbUser = { id: string; email: string; role: string; isActive: boolean };
+const USER_CACHE_TTL_MS = 60_000;
+const userCacheById = new LRUCache<string, CachedDbUser>({
+  max: 2000,
+  ttl: USER_CACHE_TTL_MS,
+});
 
 export function primeUserCache(
   u: { id: string; email: string; role: string; isActive: boolean } | null | undefined,
@@ -74,7 +78,6 @@ export function primeUserCache(
     email: u.email,
     role: u.role,
     isActive: Boolean(u.isActive),
-    expiresAt: Date.now() + USER_CACHE_TTL_MS,
   };
   userCacheById.set(u.id, entry);
   if (aliasId && aliasId !== u.id) {
@@ -92,10 +95,6 @@ export function getCachedDbUser(
 ): { id: string; email: string; role: string; isActive: boolean } | null {
   const hit = userCacheById.get(userId);
   if (!hit) return null;
-  if (hit.expiresAt <= Date.now()) {
-    userCacheById.delete(userId);
-    return null;
-  }
   return { id: hit.id, email: hit.email, role: hit.role, isActive: hit.isActive };
 }
 
@@ -272,8 +271,17 @@ export async function extractVerifiedUser(req: express.Request, res: express.Res
 
 export function createApiAuthContextMiddleware(): express.RequestHandler {
   return async (req, res, next) => {
-    res.setHeader('Cache-Control', 'no-store');
     const p = req.path;
+    const isCacheablePublicGet =
+      req.method === 'GET' &&
+      (p === '/plans' ||
+        p === '/rubros' ||
+        p === '/saas/config' ||
+        (p === '/news' && !req.query.storeSlug && !req.query.storeId && req.query.fresh !== '1'));
+    res.setHeader(
+      'Cache-Control',
+      isCacheablePublicGet ? 'public, max-age=15, stale-while-revalidate=30' : 'no-store'
+    );
     if (
       p === '/auth/login' ||
       p === '/auth/register' ||

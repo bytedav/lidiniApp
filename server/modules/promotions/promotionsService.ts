@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
+import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   countPromotionOrderUses,
   createPromotionHistoryInRepo,
@@ -311,6 +312,8 @@ export async function savePromotionWithHistory(
       },
       'promotions'
     );
+  } else {
+    publishStoreInvalidate(storeId, ['promotions', 'catalog'], saved.id);
   }
 
   invalidateStoreLookupCache(storeId);
@@ -347,6 +350,7 @@ export async function undoPromotionHistoryEntry(
   ]);
 
   invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['promotions', 'catalog']);
   const updated = await listStorePromotionsAndHistory(prisma, storeId);
   return { found: true, ...updated };
 }
@@ -444,6 +448,7 @@ export async function deletePromotionRecord(
   ]);
 
   invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['promotions', 'catalog'], promoId);
   const updated = await listStorePromotionsAndHistory(prisma, storeId);
   return { deletedId: promoId, ...updated };
 }

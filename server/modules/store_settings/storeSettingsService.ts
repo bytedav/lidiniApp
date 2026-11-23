@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
+import { LRUCache } from 'lru-cache';
 import { domainEventBus, invalidateStoreFeatureFlagsCache } from '../../core';
 import { getOrCreateChatbotConfig, updateChatbotConfig } from '../../chatbot/chatbotStoreRepo';
-import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
+import { publishStoreEvent, publishStoreInvalidate, type StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import {
   cancelAllChatbotDebounceForStore,
@@ -19,6 +20,7 @@ import {
 } from '../shipping_payments';
 import type { StoreSettingsUpdateProfileToolArgs } from './storeSettingsSchemas';
 import {
+  ALL_STORE_SECTION_KEYS,
   REMOVED_INTEGRATION_PROVIDER_SET,
   findActiveBusinessCategories,
   findBusinessCategoryIdByName,
@@ -29,10 +31,13 @@ import {
   findPublicStorefrontBySlugRaw,
   findStoreMediaUrlsById,
   findStoreProfileSummaryById,
+  findStoreSectionsBySlugPrismaFallback,
+  findStoreSectionsBySlugRaw,
   findStoreSummaryBySlugOrId,
   markStoreNewsSeenInRepo,
   saveWorkspaceSettingsInRepo,
   updateStoreSettingsRecord,
+  type StoreSectionKey,
 } from './storeSettingsRepo';
 
 export type CachedStoreSummary = {
@@ -42,7 +47,6 @@ export type CachedStoreSummary = {
   isDisabled: boolean;
   disabledReason: string | null;
   suspensionReason: string | null;
-  expiresAt: number;
 };
 
 export type StoreSummaryInfo = {
@@ -56,16 +60,32 @@ export type StoreSummaryInfo = {
 
 const STORE_LOOKUP_TTL_MS = 30_000;
 const PUBLIC_CACHE_TTL_MS = 20_000;
-const MAX_PUBLIC_STOREFRONT_CACHE = 500;
+const FULL_STORE_CACHE_TTL_MS = 12_000;
+const STORE_SECTIONS_CACHE_TTL_MS = 10_000;
 
-const storeLookupCache = new Map<string, CachedStoreSummary>();
-const publicStorefrontCache = new Map<
-  string,
-  { id: string; username: string; data: any; expiresAt: number }
->();
+type StoreCacheEnvelope = { id: string; username: string; data: any };
+
+const storeLookupCache = new LRUCache<string, CachedStoreSummary>({
+  max: 1000,
+  ttl: STORE_LOOKUP_TTL_MS,
+});
+const publicStorefrontCache = new LRUCache<string, StoreCacheEnvelope>({
+  max: 500,
+  ttl: PUBLIC_CACHE_TTL_MS,
+});
+const fullStoreCache = new LRUCache<string, StoreCacheEnvelope>({
+  max: 200,
+  ttl: FULL_STORE_CACHE_TTL_MS,
+});
+const storeSectionsCache = new LRUCache<string, StoreCacheEnvelope>({
+  max: 400,
+  ttl: STORE_SECTIONS_CACHE_TTL_MS,
+});
+
 const storeSummaryInFlight = new Map<string, Promise<StoreSummaryInfo | null>>();
 const publicStorefrontInFlight = new Map<string, Promise<any>>();
 const fullStoreInFlight = new Map<string, Promise<any>>();
+const storeSectionsInFlight = new Map<string, Promise<any>>();
 let rubrosInFlight: Promise<any[]> | null = null;
 let rubrosCache: { data: any[]; expiresAt: number } | null = null;
 let externalStoreCacheInvalidator: ((keyOrId?: string) => void) | null = null;
@@ -76,19 +96,26 @@ export function registerStoreCacheInvalidator(invalidator: ((keyOrId?: string) =
 
 function primePublicStorefrontCache(store: any, extraKey?: string) {
   if (!store?.id) return;
-  if (publicStorefrontCache.size >= MAX_PUBLIC_STOREFRONT_CACHE) {
-    const oldestKey = publicStorefrontCache.keys().next().value;
-    if (oldestKey) publicStorefrontCache.delete(oldestKey);
-  }
-  const entry = {
+  const entry: StoreCacheEnvelope = {
     id: String(store.id),
     username: String(store.username || ''),
     data: store,
-    expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
   };
   publicStorefrontCache.set(String(store.id).toLowerCase(), entry);
   if (store.username) publicStorefrontCache.set(String(store.username).toLowerCase(), entry);
   if (extraKey) publicStorefrontCache.set(extraKey.toLowerCase(), entry);
+}
+
+function primeFullStoreCache(store: any, extraKey?: string) {
+  if (!store?.id) return;
+  const entry: StoreCacheEnvelope = {
+    id: String(store.id),
+    username: String(store.username || ''),
+    data: store,
+  };
+  fullStoreCache.set(String(store.id).toLowerCase(), entry);
+  if (store.username) fullStoreCache.set(String(store.username).toLowerCase(), entry);
+  if (extraKey) fullStoreCache.set(extraKey.toLowerCase(), entry);
 }
 
 export function primeStoreLookupCache(
@@ -113,11 +140,31 @@ export function primeStoreLookupCache(
     isDisabled: Boolean(s.isDisabled),
     disabledReason: s.disabledReason || null,
     suspensionReason: s.suspensionReason || null,
-    expiresAt: Date.now() + STORE_LOOKUP_TTL_MS,
   };
   storeLookupCache.set(s.id.toLowerCase(), entry);
   if (s.username) storeLookupCache.set(s.username.toLowerCase(), entry);
   if (extraKey) storeLookupCache.set(extraKey.toLowerCase(), entry);
+}
+
+function evictStoreEnvelopeCache(
+  cache: LRUCache<string, StoreCacheEnvelope>,
+  low: string
+) {
+  const direct = cache.get(low);
+  cache.delete(low);
+  const targetId = direct?.id.toLowerCase() || low;
+  const targetUser = direct?.username.toLowerCase() || '';
+  if (direct) {
+    cache.delete(direct.id.toLowerCase());
+    if (direct.username) cache.delete(direct.username.toLowerCase());
+  }
+  for (const [k, v] of cache.entries()) {
+    const vId = v.id.toLowerCase();
+    const vUser = v.username.toLowerCase();
+    if (vId === low || vUser === low || vId === targetId || (targetUser && vUser === targetUser)) {
+      cache.delete(k);
+    }
+  }
 }
 
 export function invalidateStoreLookupCache(keyOrId?: string) {
@@ -129,6 +176,8 @@ export function invalidateStoreLookupCache(keyOrId?: string) {
   if (!keyOrId) {
     storeLookupCache.clear();
     publicStorefrontCache.clear();
+    fullStoreCache.clear();
+    storeSectionsCache.clear();
     return;
   }
   const low = keyOrId.toLowerCase().trim();
@@ -138,16 +187,13 @@ export function invalidateStoreLookupCache(keyOrId?: string) {
     storeLookupCache.delete(hit.id.toLowerCase());
     if (hit.username) storeLookupCache.delete(hit.username.toLowerCase());
   }
-  const pubHit = publicStorefrontCache.get(low);
-  publicStorefrontCache.delete(low);
-  if (pubHit) {
-    publicStorefrontCache.delete(pubHit.id.toLowerCase());
-    if (pubHit.username) publicStorefrontCache.delete(pubHit.username.toLowerCase());
-  }
-  for (const [k, v] of publicStorefrontCache.entries()) {
-    if (v.id.toLowerCase() === low || v.username.toLowerCase() === low) {
-      publicStorefrontCache.delete(k);
-    }
+  evictStoreEnvelopeCache(publicStorefrontCache, low);
+  evictStoreEnvelopeCache(fullStoreCache, low);
+  evictStoreEnvelopeCache(storeSectionsCache, low);
+  if (hit) {
+    evictStoreEnvelopeCache(publicStorefrontCache, hit.id.toLowerCase());
+    evictStoreEnvelopeCache(fullStoreCache, hit.id.toLowerCase());
+    evictStoreEnvelopeCache(storeSectionsCache, hit.id.toLowerCase());
   }
 }
 
@@ -162,7 +208,7 @@ export async function getCachedStoreSummary(
   const cleanSlug = (slugOrId || '').toLowerCase().trim();
   if (!cleanSlug) return null;
   const hit = storeLookupCache.get(cleanSlug);
-  if (hit && hit.expiresAt > Date.now()) {
+  if (hit) {
     return hit;
   }
   const pending = storeSummaryInFlight.get(cleanSlug);
@@ -267,7 +313,7 @@ export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlu
   const key = (cleanSlug || '').toLowerCase().trim();
   if (!key) return null;
   const hit = publicStorefrontCache.get(key);
-  if (hit && hit.expiresAt > Date.now()) {
+  if (hit) {
     return hit.data;
   }
   const pending = publicStorefrontInFlight.get(key);
@@ -355,13 +401,17 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
   if (!process.env.DATABASE_URL) return null;
   const key = (cleanSlug || '').toLowerCase().trim();
   if (!key) return null;
+  const cached = fullStoreCache.get(key);
+  if (cached) return cached.data;
   const pending = fullStoreInFlight.get(key);
   if (pending) return pending;
 
   const task = (async () => {
     try {
       const row = await findFullStoreBySlugRaw(prisma, key);
-      return mapSqlRowToFullStore(row);
+      const mapped = mapSqlRowToFullStore(row);
+      if (mapped) primeFullStoreCache(mapped, key);
+      return mapped;
     } catch (err) {
       console.warn('SQL fullStore lookup failed, using Prisma fallback:', err);
       const fallbackStore = await findFullStoreBySlugPrismaFallback(prisma, key);
@@ -398,7 +448,7 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
         visitedAt: `${dayStr}T12:00:00.000Z`,
         count,
       }));
-    return {
+    const result = {
       ...safeFallbackStore,
       shippingZones: normalizeShippingZonesForRead((safeFallbackStore as any).shippingZones || []),
       paymentConfig: normalizedFallbackPaymentConfig,
@@ -423,12 +473,222 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
         : null,
       integrations: filterActiveStoreIntegrations((fallbackStore as any).integrations),
     };
+    primeFullStoreCache(result, key);
+    return result;
     }
   })().finally(() => {
     fullStoreInFlight.delete(key);
   });
 
   fullStoreInFlight.set(key, task);
+  return task;
+}
+
+const VALID_STORE_SECTION_SET = new Set<string>(ALL_STORE_SECTION_KEYS);
+
+export function parseRequestedStoreSections(raw: unknown): StoreSectionKey[] {
+  if (!raw) return [];
+  const rawList = Array.isArray(raw)
+    ? raw.flatMap((v) => String(v || '').split(','))
+    : String(raw).split(',');
+  const deduped = new Set<StoreSectionKey>();
+  for (const token of rawList) {
+    const clean = token.trim().toLowerCase();
+    if (VALID_STORE_SECTION_SET.has(clean)) {
+      deduped.add(clean as StoreSectionKey);
+    }
+  }
+  return Array.from(deduped).sort();
+}
+
+export async function fetchStoreSectionsBySlug(
+  prisma: PrismaClient,
+  cleanSlug: string,
+  sections: StoreSectionKey[]
+) {
+  if (!process.env.DATABASE_URL || sections.length === 0) return null;
+  const key = (cleanSlug || '').toLowerCase().trim();
+  if (!key) return null;
+
+  const fullCached = fullStoreCache.get(key);
+  if (fullCached) {
+    return fullCached.data;
+  }
+
+  const normalizedSections = [...sections].sort();
+  const cacheKey = `${key}::${normalizedSections.join(',')}`;
+  const sectionHit = storeSectionsCache.get(cacheKey);
+  if (sectionHit) {
+    return sectionHit.data;
+  }
+  const pending = storeSectionsInFlight.get(cacheKey);
+  if (pending) return pending;
+
+  const sectionSet = new Set<StoreSectionKey>(normalizedSections);
+
+  const task = (async () => {
+    try {
+      const r = await findStoreSectionsBySlugRaw(prisma, key, normalizedSections);
+      if (!r || !r._store_id) return null;
+      const partial: Record<string, any> = r.store
+        ? { ...r.store }
+        : {
+            id: r._store_id,
+            username: r._store_username,
+            userId: r._store_user_id,
+            balance: r._store_balance,
+            isDisabled: Boolean(r._store_is_disabled),
+            disabledReason: r._store_disabled_reason ?? null,
+            suspensionReason: r._store_suspension_reason ?? null,
+          };
+      if (sectionSet.has('core') || sectionSet.has('settings')) {
+        partial.subscription = r.subscription || null;
+      }
+      if (sectionSet.has('catalog')) {
+        partial.products = r.products || [];
+        partial.categories = r.categories || [];
+      }
+      if (sectionSet.has('settings')) {
+        partial.schedules = normalizeServerSchedules(r.schedules || []);
+      }
+      if (sectionSet.has('promotions')) {
+        partial.promotions = Array.isArray(r.promotions)
+          ? r.promotions.map(mapDbPromotionRow).filter(Boolean)
+          : [];
+      }
+      if (sectionSet.has('balance')) {
+        partial.transactions = r.transactions || [];
+      }
+      if (sectionSet.has('orders')) {
+        partial.orders = r.orders || [];
+      }
+      if (sectionSet.has('visits')) {
+        partial.visits = r.visits || [];
+      }
+      if (sectionSet.has('shipping')) {
+        partial.shippingZones = normalizeShippingZonesForRead(r.shippingZones || []);
+      }
+      if (sectionSet.has('payment')) {
+        partial.paymentConfig = r.paymentConfig || null;
+      }
+      if (sectionSet.has('workspace')) {
+        partial.members = Array.isArray(r.members) ? r.members : [];
+        partial.mayaNumbers = Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [];
+        partial.billingCards = Array.isArray(r.billingCards) ? r.billingCards : [];
+        partial.apiKeys = Array.isArray(r.apiKeys) ? r.apiKeys : [];
+        partial.integrations = filterActiveStoreIntegrations(r.integrations);
+      }
+
+      storeSectionsCache.set(cacheKey, {
+        id: String(partial.id),
+        username: String(partial.username || ''),
+        data: partial,
+      });
+      return partial;
+    } catch (err) {
+      console.warn('SQL partitioned store lookup failed, using Prisma fallback:', err);
+      const fb = await findStoreSectionsBySlugPrismaFallback(prisma, key, normalizedSections);
+      if (!fb) return null;
+      const { adminNotes: _omitNotes, mercadoPagoCredential: mpCred, ...safeFb } = fb as any;
+      const partial: Record<string, any> =
+        sectionSet.has('core') || sectionSet.has('settings')
+          ? { ...safeFb }
+          : {
+              id: safeFb.id,
+              username: safeFb.username,
+              userId: safeFb.userId,
+              balance: safeFb.balance,
+              isDisabled: Boolean(safeFb.isDisabled),
+              disabledReason: safeFb.disabledReason ?? null,
+              suspensionReason: safeFb.suspensionReason ?? null,
+            };
+
+      if (sectionSet.has('core') || sectionSet.has('settings')) {
+        partial.subscription = fb.subscription
+          ? {
+              ...fb.subscription,
+              planName: `PLAN_${String(fb.subscription.planConfig?.planKey || 'gratuito').toUpperCase()}`,
+              productLimit: fb.subscription.planConfig?.productLimit ?? null,
+              planConfigName: fb.subscription.planConfig?.name,
+              planKey: fb.subscription.planConfig?.planKey,
+            }
+          : null;
+      }
+      if (sectionSet.has('catalog')) {
+        partial.products = (fb.products || []).map((pr: any) => ({
+          ...pr,
+          categoryName: pr.category?.name || 'General',
+        }));
+        partial.categories = fb.categories || [];
+      }
+      if (sectionSet.has('settings')) {
+        partial.schedules = normalizeServerSchedules(fb.schedules || []);
+      }
+      if (sectionSet.has('promotions')) {
+        partial.promotions = Array.isArray((fb as any).promotions)
+          ? (fb as any).promotions.map(mapDbPromotionRow).filter(Boolean)
+          : [];
+      }
+      if (sectionSet.has('balance')) {
+        partial.transactions = fb.transactions || [];
+      }
+      if (sectionSet.has('orders')) {
+        partial.orders = fb.orders || [];
+      }
+      if (sectionSet.has('visits')) {
+        const visitDayCounts = new Map<string, number>();
+        for (const v of fb.visits || []) {
+          const dt = v.visitedAt instanceof Date ? v.visitedAt : new Date(String(v.visitedAt));
+          if (!Number.isNaN(dt.getTime())) {
+            const dayStr = dt.toISOString().slice(0, 10);
+            visitDayCounts.set(dayStr, (visitDayCounts.get(dayStr) || 0) + 1);
+          }
+        }
+        partial.visits = Array.from(visitDayCounts.entries())
+          .sort((a, b) => b[0].localeCompare(a[0]))
+          .map(([dayStr, count]) => ({
+            id: `day_${dayStr}`,
+            day: dayStr,
+            visitedAt: `${dayStr}T12:00:00.000Z`,
+            count,
+          }));
+      }
+      if (sectionSet.has('shipping')) {
+        partial.shippingZones = normalizeShippingZonesForRead((safeFb as any).shippingZones || []);
+      }
+      if (sectionSet.has('payment')) {
+        const hasActiveMpCred = Boolean(mpCred && mpCred.status === 'active');
+        partial.paymentConfig = safeFb.paymentConfig
+          ? {
+              ...safeFb.paymentConfig,
+              onlinePaymentEnabled:
+                hasActiveMpCred && Boolean(safeFb.paymentConfig.onlinePaymentEnabled),
+              mercadoPagoConnected: hasActiveMpCred,
+              mercadoPagoAccountLabel: hasActiveMpCred ? String(mpCred.accountLabel || '') : '',
+              mercadoPagoConnectedAt: hasActiveMpCred && mpCred.connectedAt ? mpCred.connectedAt : null,
+            }
+          : null;
+      }
+      if (sectionSet.has('workspace')) {
+        partial.members = Array.isArray(safeFb.members) ? safeFb.members : [];
+        partial.mayaNumbers = Array.isArray(safeFb.mayaNumbers) ? safeFb.mayaNumbers : [];
+        partial.billingCards = Array.isArray(safeFb.billingCards) ? safeFb.billingCards : [];
+        partial.apiKeys = Array.isArray(safeFb.apiKeys) ? safeFb.apiKeys : [];
+        partial.integrations = filterActiveStoreIntegrations(safeFb.integrations);
+      }
+
+      storeSectionsCache.set(cacheKey, {
+        id: String(partial.id),
+        username: String(partial.username || ''),
+        data: partial,
+      });
+      return partial;
+    }
+  })().finally(() => {
+    storeSectionsInFlight.delete(cacheKey);
+  });
+
+  storeSectionsInFlight.set(cacheKey, task);
   return task;
 }
 
@@ -803,6 +1063,14 @@ export async function updateStoreSettings(
   invalidateStoreLookupCache(store.id);
   if (targetUsername) invalidateStoreLookupCache(targetUsername);
 
+  const invalidateScopes: StoreInvalidateScope[] = ['core'];
+  if (Object.keys(storeUpdateData).length > 0 || updatedSettings.businessHoursSchedule) {
+    invalidateScopes.push('settings');
+  }
+  if (updatedSettings.shippingZones !== undefined) invalidateScopes.push('shipping');
+  if (updatedSettings.paymentConfig !== undefined) invalidateScopes.push('payment');
+  publishStoreInvalidate(store.id, invalidateScopes);
+
   return {
     status: 200,
     body: {
@@ -1015,6 +1283,7 @@ export async function saveStoreWorkspaceSettings(params: {
 
   invalidateStoreLookupCache(cleanSlug);
   invalidateStoreLookupCache(store.id);
+  publishStoreInvalidate(store.id, ['workspace', 'settings', 'core']);
 
   return { status: 200, body: { success: true } };
 }
@@ -1084,6 +1353,7 @@ export async function updateStoreProfileForAgent(
     await updateStoreSettingsRecord(prisma, storeId, updateData, existing.username);
     invalidateStoreLookupCache(storeId);
     invalidateStoreLookupCache(existing.username);
+    publishStoreInvalidate(storeId, ['core', 'settings']);
   }
 
   return findStoreProfileSummaryById(prisma, storeId);
@@ -1139,6 +1409,8 @@ export async function updateTeamModulesState(
   ]);
 
   invalidateStoreFeatureFlagsCache(storeId);
+  invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['workspace', 'core']);
 
   const nextSellerActive = updatedCfg?.sellerActive ?? cfg.sellerActive;
   if (typeof patch.sellerActive === 'boolean') {

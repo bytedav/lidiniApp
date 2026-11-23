@@ -1,5 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { invalidateStoreFeatureFlagsCache } from '../../core';
+import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
+import { invalidateStoreLookupCache } from '../store_settings';
 import {
   createBalanceTransactionRecord,
   executeCancelAndDowngradeRpc,
@@ -150,6 +152,8 @@ export async function createBalanceTransaction(
         : null,
   });
 
+  invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['balance']);
   return { ok: true, transaction: created };
 }
 
@@ -240,6 +244,8 @@ export async function payPlanWithBalance(
   }
 
   invalidateStoreFeatureFlagsCache(storeId);
+  invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['balance', 'core']);
 
   return {
     ok: true,
@@ -256,12 +262,17 @@ export async function cancelSubscriptionToFreePlan(
 ) {
   const result = await executeCancelAndDowngradeRpc(prisma, storeId, verifiedCallerId);
   invalidateStoreFeatureFlagsCache(storeId);
+  invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['balance', 'core']);
   return result;
 }
 
 export async function syncStoreProductLimits(prisma: PrismaClient, storeId: string) {
   if (!process.env.DATABASE_URL) return null;
-  return executeSyncStoreProductLimitsRpc(prisma, storeId);
+  const res = await executeSyncStoreProductLimitsRpc(prisma, storeId);
+  invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['catalog', 'core']);
+  return res;
 }
 
 // ---------------------------------------------------------------------------

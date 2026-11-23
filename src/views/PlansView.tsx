@@ -11,9 +11,7 @@ import {
   atomicPayPlanWithBalance,
   cancelAndDowngradeToFreePlan,
 } from '../services/storeService';
-import { fetchPublicPlans } from '../services/saasPublicService';
-import { useLiveSync } from '../hooks/useLiveSync';
-import { usePublicPlansQuery, useInvalidatePlatformQueries } from '../hooks/usePlatformQueries';
+import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
 import { notifyAction } from '../components/ActionToast';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -131,7 +129,6 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const [cancelPlanError, setCancelPlanError] = useState<string>('');
 
   const { data: publicPlansRows = [] } = usePublicPlansQuery(true);
-  const { invalidatePublicPlans } = useInvalidatePlatformQueries();
 
   const { plansConfig, freePlanLimit, freePlanName } = useMemo(() => {
     let resolvedFreeLimit: number | null = 25;
@@ -233,18 +230,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     };
   }, [publicPlansRows]);
 
-  useLiveSync({
-    enabled: Boolean(settings?.id || settings?.username),
-    channelName: `plans-view-live-${settings?.id || settings?.username || 'global'}`,
-    tables: [{ table: 'plans' }],
-    onSync: async () => {
-      await fetchPublicPlans(true);
-      await invalidatePublicPlans();
-    },
-    syncOnMount: false,
-    pollMs: checkoutPlan ? 10000 : 25000,
-    safetyPollMs: 60000,
-  });
+
 
   // Resolve current plan status cleanly from subscription
   const rawSubPlanName = String(subscription?.planName || '').toUpperCase();

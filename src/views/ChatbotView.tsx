@@ -54,6 +54,7 @@ import {
   deleteChatbotTagApi,
   disconnectChatbotWhatsapp,
   fetchChatbotStatus,
+  fetchConversationMessages,
   markConversationRead,
   markConversationUnread,
   pollChatbotQr,
@@ -419,7 +420,7 @@ const chatbotViewSwrCache = new Map<
 export async function prefetchChatbotInbox(storeSlug: string, storeId: string): Promise<void> {
   const key = storeId || storeSlug || 'default';
   if (chatbotViewSwrCache.has(key)) return;
-  const res = await fetchChatbotStatus(storeSlug, storeId);
+  const res = await fetchChatbotStatus(storeSlug, storeId, { messagesLimit: 25 });
   if (res && res.success && !chatbotViewSwrCache.has(key)) {
     chatbotViewSwrCache.set(key, {
       evolutionConfigured: Boolean(res.evolutionConfigured),
@@ -916,15 +917,63 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     [sortConversationsByRecent, storeId]
   );
 
+  const loadedFullMessagesRef = useRef<Set<string>>(new Set());
+
+  const ensureConversationMessagesLoaded = useCallback(
+    async (conv: ChatbotConversationDTO) => {
+      if (!conv?.id) return;
+      if (loadedFullMessagesRef.current.has(conv.id)) return;
+      if ((conv.messages?.length || 0) < 25) {
+        loadedFullMessagesRef.current.add(conv.id);
+        return;
+      }
+      loadedFullMessagesRef.current.add(conv.id);
+      const res = await fetchConversationMessages(conv.id, storeSlug, storeId, 120);
+      if (res?.success && Array.isArray(res.messages) && res.messages.length > 0) {
+        setConversations((prev) =>
+          prev.map((c) => {
+            if (c.id !== conv.id) return c;
+            const seenIds = new Set(c.messages.map((m) => m.id));
+            const extra = res.messages!.filter((m) => !seenIds.has(m.id));
+            if (extra.length === 0) return c;
+            const merged = [...extra, ...c.messages].sort(
+              (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+            );
+            return { ...c, messages: merged };
+          })
+        );
+      }
+    },
+    [storeSlug, storeId]
+  );
+
   const loadStatus = useCallback(
     async (silent = false) => {
       const reqSeq = ++statusSyncSeqRef.current;
       const typingReqSeq = ++typingStatusSyncSeqRef.current;
       if (!silent) setLoading(true);
-      const res = await fetchChatbotStatus(storeSlug, storeId);
+      const res = await fetchChatbotStatus(storeSlug, storeId, { messagesLimit: 25 });
       if (res && res.success) {
         setEvolutionConfigured(Boolean(res.evolutionConfigured));
-        setConversations(res.conversations || []);
+        setConversations((prev) => {
+          const prevMap = new Map(prev.map((c) => [c.id, c]));
+          return (res.conversations || []).map((incoming) => {
+            const existing = prevMap.get(incoming.id);
+            if (
+              existing &&
+              loadedFullMessagesRef.current.has(incoming.id) &&
+              existing.messages.length > (incoming.messages?.length || 0)
+            ) {
+              const seenIds = new Set(incoming.messages.map((m) => m.id));
+              const older = existing.messages.filter((m) => !seenIds.has(m.id));
+              const merged = [...older, ...(incoming.messages || [])].sort(
+                (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+              );
+              return { ...incoming, messages: merged };
+            }
+            return incoming;
+          });
+        });
         setStoreTags(res.tags || []);
         if (typingReqSeq === typingStatusSyncSeqRef.current) {
           const activeFromServer = new Set(res.typingConversationIds || []);
@@ -1004,9 +1053,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       if (match) {
         deepLinkedChatDoneRef.current = true;
         setSelectedConvId(match.id);
+        void ensureConversationMessagesLoaded(match);
       }
     }
-  }, [conversations]);
+  }, [conversations, ensureConversationMessagesLoaded]);
 
   useEffect(() => {
     if (!initialConversationPhone || conversations.length === 0) return;
@@ -1022,11 +1072,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     });
     if (match) {
       setSelectedConvId(match.id);
+      void ensureConversationMessagesLoaded(match);
     } else {
       notifyAction('Aún no existe un chat activo con este contacto en Conversaciones.', 'info');
     }
     onConsumeInitialConversationPhone?.();
-  }, [initialConversationPhone, conversations, onConsumeInitialConversationPhone]);
+  }, [initialConversationPhone, conversations, onConsumeInitialConversationPhone, ensureConversationMessagesLoaded]);
 
   // Keep relative elapsed timer ("Sin respuesta hace Xmin" & 24h countdown) updated every minute
   useEffect(() => {
@@ -1163,23 +1214,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     });
   }, [storeId, storeSlug, appendOrReconcileMessage, applyConversationPatch, notifyGlobalSellerActive]);
 
-  // Safety background sync fallback (slow when SSE is healthy, quick 4s fallback if SSE drops)
+  // Safety background sync fallback (paused while multiplexed SSE is live, 12s fallback only if SSE drops)
   useLiveSync({
     enabled: Boolean(storeId),
     channelName: `chatbot-sync-${storeId || storeSlug || 'default'}`,
-    tables: storeId
-      ? [
-          { table: 'chatbot_configs', filter: `storeId=eq.${storeId}` },
-          { table: 'chatbot_conversations', filter: `storeId=eq.${storeId}` },
-          { table: 'chatbot_tags', filter: `storeId=eq.${storeId}` },
-          { table: 'chatbot_channel_configs', filter: `storeId=eq.${storeId}` },
-          { table: 'chatbot_pause_rules', filter: `storeId=eq.${storeId}` },
-        ]
-      : [],
+    tables: [],
     onSync: () => loadStatus(true),
     syncOnMount: false,
-    pollMs: sseConnected ? 25000 : 4000,
-    safetyPollMs: 30000,
+    paused: sseConnected,
+    pollMs: 12000,
+    safetyPollMs: 60000,
     debounceMs: 300,
   });
 
@@ -1509,6 +1553,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   const handleSelectConversation = async (conv: ChatbotConversationDTO) => {
     setSelectedConvId(conv.id);
+    void ensureConversationMessagesLoaded(conv);
     if (conv.unreadCount > 0) {
       setConversations((prev) =>
         prev.map((c) => (c.id === conv.id ? { ...c, unreadCount: 0 } : c))

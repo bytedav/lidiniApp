@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
+import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import { SELF_PAUSE_REASON, isStoreAdminSuspended } from '../auth/authService';
 import {
   normalizeShippingZonesForRead,
@@ -392,6 +393,7 @@ export async function publishMiWebStorefront(
   invalidateStoreLookupCache(store.id);
   invalidateStoreContextCache(store.id);
   if (targetUsername) invalidateStoreLookupCache(targetUsername);
+  publishStoreInvalidate(store.id, ['catalog', 'core', 'settings']);
 
   return {
     newUsername: updatedStore.username,
@@ -437,6 +439,7 @@ export async function updateMiWebCategories(
   const updatedCats = await findCategoriesOrderedByStoreId(prisma, storeId);
   invalidateStoreLookupCache(cleanSlug);
   invalidateStoreLookupCache(storeId);
+  publishStoreInvalidate(storeId, ['catalog']);
   return updatedCats;
 }
 
@@ -644,6 +647,7 @@ export async function updateMiWebAppearanceForAgent(
 
   invalidateStoreLookupCache(existing.id);
   invalidateStoreLookupCache(existing.username);
+  publishStoreInvalidate(params.storeId, ['core', 'settings']);
 
   return {
     id: updated.id,
@@ -679,6 +683,7 @@ export async function toggleMiWebCategoryVisibilityForAgent(
 
   invalidateStoreLookupCache(params.storeId);
   if (store?.username) invalidateStoreLookupCache(store.username);
+  publishStoreInvalidate(params.storeId, ['catalog']);
 
   return updated;
 }

@@ -1,7 +1,10 @@
 import type { AdminAuditAction, AdminAuditTargetEntity, PrismaClient } from '@prisma/client';
+import { LRUCache } from 'lru-cache';
 import { invalidateStoreFeatureFlagsCache } from '../../core';
+import { broadcastGlobalRealtimeEvent, publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import { deletedProductIds } from '../catalog';
 import { invalidatePlansCache } from '../plans_billing';
+import { invalidateStoreLookupCache } from '../store_settings';
 import {
   deleteEvolutionInstance,
   getEvolutionConfig,
@@ -73,11 +76,21 @@ export interface AdminAuditContext {
 
 const PUBLIC_CACHE_TTL_MS = 20_000;
 const NEWS_GLOBAL_CACHE_TTL_MS = 15_000;
+const ADMIN_METRICS_CACHE_TTL_MS = 15_000;
 
 let saasConfigCache: { data: any; expiresAt: number } | null = null;
 let saasConfigInFlight: Promise<any> | null = null;
 let newsGlobalCache: { data: any[]; expiresAt: number } | null = null;
 let newsGlobalInFlight: Promise<any[]> | null = null;
+const adminMetricsCache = new LRUCache<string, any>({
+  max: 5,
+  ttl: ADMIN_METRICS_CACHE_TTL_MS,
+});
+let adminMetricsInFlight: Promise<any> | null = null;
+
+export function invalidateAdminMetricsCache() {
+  adminMetricsCache.clear();
+}
 
 export function invalidateNewsGlobalCache() {
   newsGlobalCache = null;
@@ -225,6 +238,7 @@ export async function updateAdminSaasConfig(
   const serialized = serializeSaasConfig(saved);
   saasConfigCache = { data: serialized, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
   invalidateStoreFeatureFlagsCache();
+  broadcastGlobalRealtimeEvent('saas_config');
 
   recordAdminAuditLog(prisma, {
     audit,
@@ -338,6 +352,8 @@ export async function upsertAdminNews(
     : await createNewsItemRecord(prisma, payload);
 
   newsGlobalCache = null;
+  invalidateAdminMetricsCache();
+  broadcastGlobalRealtimeEvent('news', saved.storeId || undefined);
 
   recordAdminAuditLog(prisma, {
     audit,
@@ -372,6 +388,8 @@ export async function deleteAdminNews(
   if (newsItem) {
     await deleteNewsItemById(prisma, newsId);
     newsGlobalCache = null;
+    invalidateAdminMetricsCache();
+    broadcastGlobalRealtimeEvent('news', newsItem.storeId || undefined);
 
     recordAdminAuditLog(prisma, {
       audit,
@@ -393,50 +411,132 @@ export async function getAdminSaasMetrics(
     suspensionReason?: string | null;
   }) => boolean
 ) {
-  const now = new Date();
-  const limaParts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Lima',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  })
-    .format(now)
-    .split('-');
-  const currentYear = Number(limaParts[0]);
-  const currentMonth = Number(limaParts[1]);
-  const lastMonthDate = new Date(Date.UTC(currentYear, currentMonth - 2, 1));
-  const lastMonthYear = lastMonthDate.getUTCFullYear();
-  const lastMonthNum = lastMonthDate.getUTCMonth() + 1;
-  const sevenDaysAgoMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
-  const thirtyDaysAgoMs = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+  const cached = adminMetricsCache.get('default');
+  if (cached) return cached;
+  if (adminMetricsInFlight) return adminMetricsInFlight;
 
-  const getLimaYearMonth = (dt: Date) => {
-    const parts = new Intl.DateTimeFormat('en-CA', {
+  const task = (async () => {
+    const now = new Date();
+    const limaParts = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'America/Lima',
       year: 'numeric',
       month: '2-digit',
+      day: '2-digit',
     })
-      .format(dt)
+      .format(now)
       .split('-');
-    return { y: Number(parts[0]), m: Number(parts[1]) };
-  };
+    const currentYear = Number(limaParts[0]);
+    const currentMonth = Number(limaParts[1]);
+    const lastMonthDate = new Date(Date.UTC(currentYear, currentMonth - 2, 1));
+    const lastMonthYear = lastMonthDate.getUTCFullYear();
+    const lastMonthNum = lastMonthDate.getUTCMonth() + 1;
+    const sevenDaysAgoMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+    const thirtyDaysAgoMs = now.getTime() - 30 * 24 * 60 * 60 * 1000;
 
-  const { stores, txs, newsCount } = await findAdminMetricsSnapshot(prisma);
+    const getLimaYearMonth = (dt: Date) => {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Lima',
+        year: 'numeric',
+        month: '2-digit',
+      })
+        .format(dt)
+        .split('-');
+      return { y: Number(parts[0]), m: Number(parts[1]) };
+    };
 
-  const totalStores = stores.length;
-  const activeStores = stores.filter((s) => !s.isDisabled).length;
-  const disabledStores = stores.filter((s) => isStoreAdminSuspended(s)).length;
-  const pausedStores = stores.filter((s) => s.isDisabled && !isStoreAdminSuspended(s)).length;
-  const totalCirculatingBalance = stores.reduce((acc, s) => acc + (Number(s.balance) || 0), 0);
-  const newStoresThisWeek = stores.filter(
-    (s) => s.createdAt && new Date(s.createdAt).getTime() >= sevenDaysAgoMs
-  ).length;
-  const newStoresThisMonth = stores.filter((s) => {
-    if (!s.createdAt) return false;
-    const ym = getLimaYearMonth(new Date(s.createdAt));
-    return ym.y === currentYear && ym.m === currentMonth;
-  }).length;
-  const storesWithoutProducts = stores.filter((s) => (s._count?.products ?? 0) === 0).length;
+    const snapshot = await findAdminMetricsSnapshot(prisma);
+
+    if (snapshot.aggregated) {
+      const { storeAgg, disabledStoreRows, expiringRows, txAgg, newsCount } = snapshot.aggregated;
+      const totalStores = Number(storeAgg.totalStores) || 0;
+      const activeStores = Number(storeAgg.activeStores) || 0;
+      let disabledStores = 0;
+      let pausedStores = 0;
+      for (const ds of disabledStoreRows) {
+        if (isStoreAdminSuspended(ds)) disabledStores++;
+        else pausedStores++;
+      }
+      const totalCirculatingBalance = Number(storeAgg.totalCirculatingBalance) || 0;
+      const newStoresThisWeek = Number(storeAgg.newStoresThisWeek) || 0;
+      const newStoresThisMonth = Number(storeAgg.newStoresThisMonth) || 0;
+      const storesWithoutProducts = Number(storeAgg.storesWithoutProducts) || 0;
+
+      const activeSubs = Number(storeAgg.activeSubs) || 0;
+      const freeSubs = Number(storeAgg.freeSubs) || 0;
+      const inicialSubs = Number(storeAgg.inicialSubs) || 0;
+      const commercialSubs = Number(storeAgg.commercialSubs) || 0;
+      const premiumSubs = Number(storeAgg.premiumSubs) || 0;
+
+      const nowMs = now.getTime();
+      const expiringSoonSubs: any[] = [];
+      const expiredSubs: any[] = [];
+
+      for (const item of expiringRows) {
+        if (!item.planExpiryDate) continue;
+        const expMs = new Date(item.planExpiryDate).getTime();
+        if (isNaN(expMs)) continue;
+        const daysRemaining = Math.ceil((expMs - nowMs) / (1000 * 60 * 60 * 24));
+        const formatted = {
+          ...item,
+          daysRemaining,
+        };
+        if (expMs < nowMs) expiredSubs.push(formatted);
+        else expiringSoonSubs.push(formatted);
+      }
+
+      expiringSoonSubs.sort((a, b) => a.daysRemaining - b.daysRemaining);
+      expiredSubs.sort((a, b) => b.daysRemaining - a.daysRemaining);
+
+      const paidSubs = inicialSubs + commercialSubs + premiumSubs;
+      const conversionRate = totalStores > 0 ? Number(((paidSubs / totalStores) * 100).toFixed(1)) : 0;
+
+      const result = {
+        totalStores,
+        activeStores,
+        disabledStores,
+        pausedStores,
+        totalCirculatingBalance: Number(totalCirculatingBalance.toFixed(2)),
+        activeSubs,
+        freeSubs,
+        inicialSubs,
+        commercialSubs,
+        premiumSubs,
+        paidSubs,
+        conversionRate,
+        pendingRecharges: Number(txAgg.pendingRecharges) || 0,
+        totalNews: newsCount,
+        revenueThisMonth: Number((Number(txAgg.revenueThisMonth) || 0).toFixed(2)),
+        revenueLastMonth: Number((Number(txAgg.revenueLastMonth) || 0).toFixed(2)),
+        revenueLast30Days: Number((Number(txAgg.revenueLast30Days) || 0).toFixed(2)),
+        revenueTotal: Number((Number(txAgg.revenueTotal) || 0).toFixed(2)),
+        planSalesThisMonth: Number((Number(txAgg.planSalesThisMonth) || 0).toFixed(2)),
+        bonusesGrantedTotal: Number((Number(txAgg.bonusesGrantedTotal) || 0).toFixed(2)),
+        newStoresThisWeek,
+        newStoresThisMonth,
+        storesWithoutProducts,
+        expiringSoonSubs,
+        expiredSubs,
+      };
+      adminMetricsCache.set('default', result);
+      return result;
+    }
+
+    const { stores, txs, newsCount } = snapshot;
+
+    const totalStores = stores.length;
+    const activeStores = stores.filter((s) => !s.isDisabled).length;
+    const disabledStores = stores.filter((s) => isStoreAdminSuspended(s)).length;
+    const pausedStores = stores.filter((s) => s.isDisabled && !isStoreAdminSuspended(s)).length;
+    const totalCirculatingBalance = stores.reduce((acc, s) => acc + (Number(s.balance) || 0), 0);
+    const newStoresThisWeek = stores.filter(
+      (s) => s.createdAt && new Date(s.createdAt).getTime() >= sevenDaysAgoMs
+    ).length;
+    const newStoresThisMonth = stores.filter((s) => {
+      if (!s.createdAt) return false;
+      const ym = getLimaYearMonth(new Date(s.createdAt));
+      return ym.y === currentYear && ym.m === currentMonth;
+    }).length;
+    const storesWithoutProducts = stores.filter((s) => (s._count?.products ?? 0) === 0).length;
 
   let activeSubs = 0;
   let freeSubs = 0;
@@ -541,33 +641,41 @@ export async function getAdminSaasMetrics(
     }
   }
 
-  return {
-    totalStores,
-    activeStores,
-    disabledStores,
-    pausedStores,
-    totalCirculatingBalance: Number(totalCirculatingBalance.toFixed(2)),
-    activeSubs,
-    freeSubs,
-    inicialSubs,
-    commercialSubs,
-    premiumSubs,
-    paidSubs,
-    conversionRate,
-    pendingRecharges,
-    totalNews: newsCount,
-    revenueThisMonth: Number(revenueThisMonth.toFixed(2)),
-    revenueLastMonth: Number(revenueLastMonth.toFixed(2)),
-    revenueLast30Days: Number(revenueLast30Days.toFixed(2)),
-    revenueTotal: Number(revenueTotal.toFixed(2)),
-    planSalesThisMonth: Number(planSalesThisMonth.toFixed(2)),
-    bonusesGrantedTotal: Number(bonusesGrantedTotal.toFixed(2)),
-    newStoresThisWeek,
-    newStoresThisMonth,
-    storesWithoutProducts,
-    expiringSoonSubs,
-    expiredSubs,
-  };
+    const fallbackResult = {
+      totalStores,
+      activeStores,
+      disabledStores,
+      pausedStores,
+      totalCirculatingBalance: Number(totalCirculatingBalance.toFixed(2)),
+      activeSubs,
+      freeSubs,
+      inicialSubs,
+      commercialSubs,
+      premiumSubs,
+      paidSubs,
+      conversionRate,
+      pendingRecharges,
+      totalNews: newsCount,
+      revenueThisMonth: Number(revenueThisMonth.toFixed(2)),
+      revenueLastMonth: Number(revenueLastMonth.toFixed(2)),
+      revenueLast30Days: Number(revenueLast30Days.toFixed(2)),
+      revenueTotal: Number(revenueTotal.toFixed(2)),
+      planSalesThisMonth: Number(planSalesThisMonth.toFixed(2)),
+      bonusesGrantedTotal: Number(bonusesGrantedTotal.toFixed(2)),
+      newStoresThisWeek,
+      newStoresThisMonth,
+      storesWithoutProducts,
+      expiringSoonSubs,
+      expiredSubs,
+    };
+    adminMetricsCache.set('default', fallbackResult);
+    return fallbackResult;
+  })().finally(() => {
+    adminMetricsInFlight = null;
+  });
+
+  adminMetricsInFlight = task;
+  return task;
 }
 
 export async function listAdminStores(
@@ -740,6 +848,10 @@ export async function adjustAdminStoreBalance(
     },
   });
 
+  invalidateAdminMetricsCache();
+  invalidateStoreLookupCache(params.storeId);
+  publishStoreInvalidate(params.storeId, ['balance', 'core']);
+
   return result.nextBalance;
 }
 
@@ -785,6 +897,9 @@ export async function updateAdminStoreSubscription(
   });
 
   invalidateStoreFeatureFlagsCache(params.storeId);
+  invalidateStoreLookupCache(params.storeId);
+  invalidateAdminMetricsCache();
+  publishStoreInvalidate(params.storeId, ['core']);
 
   recordAdminAuditLog(prisma, {
     audit: params.audit,
@@ -828,6 +943,8 @@ export async function toggleAdminStoreStatus(
 
   params.invalidateStoreLookupCache(updated.id);
   params.invalidateStoreLookupCache(updated.username);
+  invalidateAdminMetricsCache();
+  publishStoreInvalidate(updated.id, ['core', 'settings']);
 
   recordAdminAuditLog(prisma, {
     audit: params.audit,
@@ -1147,6 +1264,13 @@ export async function reviewAdminRecharge(
     });
   }
 
+  invalidateAdminMetricsCache();
+  invalidateStoreLookupCache(tx.storeId);
+  publishStoreInvalidate(tx.storeId, ['balance', 'core']);
+  if (!isApprove && createdNewsId) {
+    broadcastGlobalRealtimeEvent('news', tx.storeId);
+  }
+
   return {
     ok: true,
     status: isApprove ? 'completado' : 'rechazado',
@@ -1219,6 +1343,7 @@ export async function updateAdminPlan(
 
   invalidatePlansCache();
   invalidateStoreFeatureFlagsCache();
+  broadcastGlobalRealtimeEvent('plans');
 
   recordAdminAuditLog(prisma, {
     audit: params.audit,
@@ -1275,6 +1400,7 @@ export async function upsertAdminRubro(
   });
 
   params.invalidateRubrosCache?.();
+  broadcastGlobalRealtimeEvent('rubros');
 
   recordAdminAuditLog(prisma, {
     audit: params.audit,
@@ -1301,6 +1427,7 @@ export async function deleteAdminRubro(
 
   await deleteBusinessCategoryById(prisma, params.id);
   params.invalidateRubrosCache?.();
+  broadcastGlobalRealtimeEvent('rubros');
 
   recordAdminAuditLog(prisma, {
     audit: params.audit,

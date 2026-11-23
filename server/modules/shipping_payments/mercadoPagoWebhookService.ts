@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import type { OnlinePaymentStatus, PrismaClient } from '@prisma/client';
 import { domainEventBus } from '../../core';
+import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import { decodeMpExternalReference } from './mercadoPagoOrdersService';
 import { getStoreAccessToken, MercadoPagoAuthError } from './mercadoPagoService';
 
@@ -881,6 +882,8 @@ async function processMercadoPagoOrderWebhookLocked(
     };
   }
 
+  invalidateStoreLookupCache?.(resolvedTarget.storeId);
+
   const eventPayload = txOutcome.statusChangedEventPayload;
   if (eventPayload) {
     if (notifyOrderStatusChangeToWhatsapp) {
@@ -898,6 +901,8 @@ async function processMercadoPagoOrderWebhookLocked(
       },
       'shipping_payments'
     );
+  } else {
+    publishStoreInvalidate(resolvedTarget.storeId, ['orders'], resolvedTarget.orderId);
   }
 
   return {

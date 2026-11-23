@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { 
   InicioSubTab, 
@@ -24,9 +24,8 @@ import { formatOrderDate } from '../utils/orderPdfGenerator';
 import { PedidosModule } from './orders/PedidosModule';
 import { getEffectiveWorkflowStage, getOrderDisplayNumber, OrderBoardTab, OrderTableTab } from './orders/orderHelpers';
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
-import { useLiveSync } from '../hooks/useLiveSync';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
-import { fetchPublicPlans } from '../services/saasPublicService';
+import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
 import { 
@@ -176,13 +175,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     return !sub || !sub.planName || sub.isCancelled || sub.planIsActive === false || raw === 'PLAN_GRATUITO';
   };
 
-  const [freePlanLimit, setFreePlanLimit] = useState<number | null>(() => {
-    if (subscription && isSubFree(subscription) && 'productLimit' in subscription && subscription.productLimit !== undefined) {
-      return subscription.productLimit;
-    }
-    return 25;
-  });
-  const [freePlanName, setFreePlanName] = useState<string>('PLAN GRATUITO');
+  const { data: publicPlansRows = [] } = usePublicPlansQuery(true);
 
   const [currentPlan, setCurrentPlan] = useState<'PLAN GRATUITO' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM'>(() => {
     if (subscription?.planName && !subscription?.isCancelled && subscription?.planIsActive !== false) {
@@ -265,7 +258,103 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [planBillingCycle, setPlanBillingCycle] = useState<'mensual' | 'trimestral' | 'anual'>('trimestral');
   const [selectedMobilePlan, setSelectedMobilePlan] = useState<'inicial' | 'comercial' | 'premium'>('inicial');
   const [showMobileFeatures, setShowMobileFeatures] = useState(true);
-  const [plansConfig, setPlansConfig] = useState(PLANS_CONFIG);
+
+  const { plansConfig, freePlanLimit, freePlanName } = useMemo(() => {
+    let resolvedFreeLimit: number | null =
+      subscription && isSubFree(subscription) && 'productLimit' in subscription && subscription.productLimit !== undefined
+        ? subscription.productLimit
+        : 25;
+    let resolvedFreeName = 'PLAN GRATUITO';
+    const newConfig = { ...PLANS_CONFIG };
+
+    publicPlansRows.forEach((p: any) => {
+      const rawKey = String(p.planKey || '').toLowerCase();
+      if (rawKey === 'gratuito') {
+        resolvedFreeLimit = p.productLimit ?? null;
+        if (p.name) resolvedFreeName = p.name;
+        return;
+      }
+      const key = rawKey as 'inicial' | 'comercial' | 'premium';
+      if (newConfig[key]) {
+        const monthlyRate =
+          p.monthlyRatePEN !== undefined && p.monthlyRatePEN !== null
+            ? Number(p.monthlyRatePEN)
+            : newConfig[key].pricing.mensual.monthlyRatePEN;
+        const trimTotal =
+          p.trimestralTotalPricePEN !== undefined && p.trimestralTotalPricePEN !== null
+            ? Number(p.trimestralTotalPricePEN)
+            : newConfig[key].pricing.trimestral.totalPricePEN;
+        const trimMonthly =
+          trimTotal > 0
+            ? Number((trimTotal / 3).toFixed(2))
+            : newConfig[key].pricing.trimestral.monthlyRatePEN;
+        const trimOrig =
+          p.trimestralOriginalPricePEN !== undefined && p.trimestralOriginalPricePEN !== null
+            ? Number(p.trimestralOriginalPricePEN)
+            : newConfig[key].pricing.trimestral.originalPricePEN;
+        const anualTotal =
+          p.anualTotalPricePEN !== undefined && p.anualTotalPricePEN !== null
+            ? Number(p.anualTotalPricePEN)
+            : newConfig[key].pricing.anual.totalPricePEN;
+        const anualMonthly =
+          anualTotal > 0
+            ? Number((anualTotal / 12).toFixed(2))
+            : newConfig[key].pricing.anual.monthlyRatePEN;
+        const anualOrig =
+          p.anualOriginalPricePEN !== undefined && p.anualOriginalPricePEN !== null
+            ? Number(p.anualOriginalPricePEN)
+            : newConfig[key].pricing.anual.originalPricePEN;
+
+        newConfig[key] = {
+          ...newConfig[key],
+          name: p.name,
+          productLimit: p.productLimit ?? null,
+          maxProducts:
+            p.maxProducts ||
+            (p.productLimit !== null && p.productLimit !== undefined
+              ? `Hasta ${p.productLimit} productos.`
+              : 'Sin límite.'),
+          features: p.features && p.features.length > 0 ? p.features : newConfig[key].features,
+          pricing: {
+            mensual: {
+              monthlyRatePEN: monthlyRate,
+              monthlyRateCents: Math.round(monthlyRate * 100),
+              totalPricePEN: monthlyRate,
+              totalPriceCents: Math.round(monthlyRate * 100),
+              originalPricePEN: monthlyRate,
+              originalPriceCents: Math.round(monthlyRate * 100),
+              discountPercent: 0,
+            },
+            trimestral: {
+              monthlyRatePEN: trimMonthly,
+              monthlyRateCents: Math.round(trimMonthly * 100),
+              totalPricePEN: trimTotal,
+              totalPriceCents: Math.round(trimTotal * 100),
+              originalPricePEN: trimOrig,
+              originalPriceCents: Math.round(trimOrig * 100),
+              discountPercent:
+                p.trimestralDiscountPercent ?? newConfig[key].pricing.trimestral.discountPercent,
+            },
+            anual: {
+              monthlyRatePEN: anualMonthly,
+              monthlyRateCents: Math.round(anualMonthly * 100),
+              totalPricePEN: anualTotal,
+              totalPriceCents: Math.round(anualTotal * 100),
+              originalPricePEN: anualOrig,
+              originalPriceCents: Math.round(anualOrig * 100),
+              discountPercent: p.anualDiscountPercent ?? newConfig[key].pricing.anual.discountPercent,
+            },
+          },
+        };
+      }
+    });
+
+    return {
+      plansConfig: newConfig,
+      freePlanLimit: resolvedFreeLimit,
+      freePlanName: resolvedFreeName,
+    };
+  }, [publicPlansRows, subscription]);
 
   useEffect(() => {
     if (subscription) {
@@ -323,97 +412,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
     return [capacityText, ...standardFeatures];
   };
-
-  // Cargar configuración vigente de planes desde caché/API optimizado (incluye Plan Gratuito y límites reales)
-  const fetchPlansConfig = async (forceFresh: boolean = false): Promise<void> => {
-    const rows = await fetchPublicPlans(forceFresh);
-
-    if (rows.length > 0) {
-      const newConfig = { ...PLANS_CONFIG };
-      rows.forEach((p: any) => {
-        const rawKey = String(p.planKey || '').toLowerCase();
-        if (rawKey === 'gratuito') {
-          setFreePlanLimit(p.productLimit ?? null);
-          if (p.name) setFreePlanName(p.name);
-          return;
-        }
-        const key = rawKey as 'inicial' | 'comercial' | 'premium';
-        if (newConfig[key]) {
-          const monthlyRate = p.monthlyRatePEN !== undefined && p.monthlyRatePEN !== null
-            ? Number(p.monthlyRatePEN)
-            : newConfig[key].pricing.mensual.monthlyRatePEN;
-          const trimTotal = p.trimestralTotalPricePEN !== undefined && p.trimestralTotalPricePEN !== null
-            ? Number(p.trimestralTotalPricePEN)
-            : newConfig[key].pricing.trimestral.totalPricePEN;
-          const trimMonthly = trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : newConfig[key].pricing.trimestral.monthlyRatePEN;
-          const trimOrig = p.trimestralOriginalPricePEN !== undefined && p.trimestralOriginalPricePEN !== null
-            ? Number(p.trimestralOriginalPricePEN)
-            : newConfig[key].pricing.trimestral.originalPricePEN;
-          const anualTotal = p.anualTotalPricePEN !== undefined && p.anualTotalPricePEN !== null
-            ? Number(p.anualTotalPricePEN)
-            : newConfig[key].pricing.anual.totalPricePEN;
-          const anualMonthly = anualTotal > 0 ? Number((anualTotal / 12).toFixed(2)) : newConfig[key].pricing.anual.monthlyRatePEN;
-          const anualOrig = p.anualOriginalPricePEN !== undefined && p.anualOriginalPricePEN !== null
-            ? Number(p.anualOriginalPricePEN)
-            : newConfig[key].pricing.anual.originalPricePEN;
-
-          newConfig[key] = {
-            ...newConfig[key],
-            name: p.name,
-            productLimit: p.productLimit ?? null,
-            maxProducts: p.maxProducts || (p.productLimit !== null && p.productLimit !== undefined ? `Hasta ${p.productLimit} productos.` : 'Sin límite.'),
-            features: p.features && p.features.length > 0 ? p.features : newConfig[key].features,
-            pricing: {
-              mensual: {
-                monthlyRatePEN: monthlyRate,
-                monthlyRateCents: Math.round(monthlyRate * 100),
-                totalPricePEN: monthlyRate,
-                totalPriceCents: Math.round(monthlyRate * 100),
-                originalPricePEN: monthlyRate,
-                originalPriceCents: Math.round(monthlyRate * 100),
-                discountPercent: 0,
-              },
-              trimestral: {
-                monthlyRatePEN: trimMonthly,
-                monthlyRateCents: Math.round(trimMonthly * 100),
-                totalPricePEN: trimTotal,
-                totalPriceCents: Math.round(trimTotal * 100),
-                originalPricePEN: trimOrig,
-                originalPriceCents: Math.round(trimOrig * 100),
-                discountPercent: p.trimestralDiscountPercent ?? newConfig[key].pricing.trimestral.discountPercent,
-              },
-              anual: {
-                monthlyRatePEN: anualMonthly,
-                monthlyRateCents: Math.round(anualMonthly * 100),
-                totalPricePEN: anualTotal,
-                totalPriceCents: Math.round(anualTotal * 100),
-                originalPricePEN: anualOrig,
-                originalPriceCents: Math.round(anualOrig * 100),
-                discountPercent: p.anualDiscountPercent ?? newConfig[key].pricing.anual.discountPercent,
-              },
-            },
-          };
-        }
-      });
-      setPlansConfig(newConfig);
-    }
-  };
-
-  useEffect(() => {
-    void fetchPlansConfig();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Planes y límites en vivo vía AJAX: cualquier ajuste del admin se refleja sin recargar.
-  useLiveSync({
-    enabled: Boolean(settings?.id || settings?.username),
-    channelName: `plans-live-${settings?.id || settings?.username || 'global'}`,
-    tables: [{ table: 'plans' }],
-    onSync: () => fetchPlansConfig(true),
-    syncOnMount: false,
-    pollMs: showPlanModal ? 10000 : 25000,
-    safetyPollMs: 60000,
-  });
 
   // Checkout & Payment State (Yape / Transferencia / Saldo con precio en Soles)
   const [checkoutPlan, setCheckoutPlan] = useState<{
