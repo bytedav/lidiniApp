@@ -1830,7 +1830,7 @@ async function executeWithRetry(params) {
         await sleep(delayMs);
         continue;
       }
-      const bodySnippet = String(res.bodyText || "").replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]").replace(/\b(?:AIza|sk-ant-|sk-)[A-Za-z0-9._-]+/g, "[REDACTED]").replace(/\s+/g, " ").trim().slice(0, 240);
+      const bodySnippet = String(res.bodyText || "").replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]").replace(/\b(?:AIza|AQ\.|sk-ant-|sk-)[A-Za-z0-9._-]+/g, "[REDACTED]").replace(/\s+/g, " ").trim().slice(0, 240);
       console.warn(
         `[Chatbot AI] Error de proveedor: provider=${params.provider} model=${params.model} latencyMs=${latencyMs} code=${lastErrorCode}${bodySnippet ? ` body="${bodySnippet}"` : ""}`
       );
@@ -4109,7 +4109,7 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
       where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
       select: { id: true }
     }) : [];
-    const badZoneIds = new Set(collidingZones.map((z17) => z17.id));
+    const badZoneIds = new Set(collidingZones.map((z18) => z18.id));
     const collidingDts = candidateDtIds.length ? await tx.shippingDeliveryType.findMany({
       where: { id: { in: candidateDtIds }, zone: { storeId: { not: storeId } } },
       select: { id: true }
@@ -4118,23 +4118,23 @@ async function replaceStoreShippingZonesInTx(prisma2, storeId, candidateZoneIds,
     await tx.shippingZone.deleteMany({ where: { storeId } });
     const zones = buildZones(badZoneIds, badDtIds);
     if (zones.length === 0) return zones;
-    const zoneRows = zones.map((z17) => ({
-      id: z17.id,
+    const zoneRows = zones.map((z18) => ({
+      id: z18.id,
       storeId,
-      name: z17.name,
-      isActive: z17.isActive,
-      regions: z17.regions,
-      sortOrder: z17.sortOrder
+      name: z18.name,
+      isActive: z18.isActive,
+      regions: z18.regions,
+      sortOrder: z18.sortOrder
     }));
     const dtRows = [];
     const spRows = [];
     const phRows = [];
     const slotRows = [];
-    for (const z17 of zones) {
-      for (const dt of z17.deliveryTypes) {
+    for (const z18 of zones) {
+      for (const dt of z18.deliveryTypes) {
         dtRows.push({
           id: dt.id,
-          zoneId: z17.id,
+          zoneId: z18.id,
           template: dt.template,
           customName: dt.customName,
           isReady: dt.isReady,
@@ -4564,11 +4564,11 @@ function normalizeShippingDeliveryTypeForRead(dt) {
 }
 function normalizeShippingZonesForRead(zones) {
   if (!Array.isArray(zones)) return [];
-  return zones.map((z17) => {
-    if (!z17 || typeof z17 !== "object") return z17;
+  return zones.map((z18) => {
+    if (!z18 || typeof z18 !== "object") return z18;
     return {
-      ...z17,
-      deliveryTypes: Array.isArray(z17.deliveryTypes) ? z17.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
+      ...z18,
+      deliveryTypes: Array.isArray(z18.deliveryTypes) ? z18.deliveryTypes.map((dt) => normalizeShippingDeliveryTypeForRead(dt)) : []
     };
   });
 }
@@ -4641,8 +4641,8 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     "personalizado"
   ]);
   const validCostModes = /* @__PURE__ */ new Set(["gratis", "fijo", "rango", "transportista"]);
-  const candidateZoneIds = rawZones.map((z17) => String(z17?.id || "").trim()).filter(Boolean);
-  const candidateDtIds = rawZones.flatMap((z17) => Array.isArray(z17?.deliveryTypes) ? z17.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
+  const candidateZoneIds = rawZones.map((z18) => String(z18?.id || "").trim()).filter(Boolean);
+  const candidateDtIds = rawZones.flatMap((z18) => Array.isArray(z18?.deliveryTypes) ? z18.deliveryTypes : []).map((dt) => String(dt?.id || "").trim()).filter(Boolean);
   const savedZones = await replaceStoreShippingZonesInTx(
     prisma2,
     storeId,
@@ -4651,11 +4651,11 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     (badZoneIds, badDtIds) => {
       const normalizedZones = [];
       for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
-        const z17 = rawZones[zIdx];
-        if (!z17) continue;
-        const rawZoneId = String(z17.id || "").trim();
+        const z18 = rawZones[zIdx];
+        if (!z18) continue;
+        const rawZoneId = String(z18.id || "").trim();
         const zoneId = rawZoneId && !badZoneIds.has(rawZoneId) ? rawZoneId : `${storeId}_${rawZoneId || globalThis.crypto.randomUUID()}`;
-        const dts = Array.isArray(z17.deliveryTypes) ? z17.deliveryTypes : [];
+        const dts = Array.isArray(z18.deliveryTypes) ? z18.deliveryTypes : [];
         const normalizedDts = [];
         for (let dtIdx = 0; dtIdx < dts.length; dtIdx++) {
           const dt = dts[dtIdx];
@@ -4727,9 +4727,9 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
         }
         normalizedZones.push({
           id: zoneId,
-          name: String(z17.name || "Zona").trim() || "Zona",
-          isActive: z17.isActive !== false,
-          regions: Array.isArray(z17.regions) ? z17.regions.map((r) => String(r)) : [],
+          name: String(z18.name || "Zona").trim() || "Zona",
+          isActive: z18.isActive !== false,
+          regions: Array.isArray(z18.regions) ? z18.regions.map((r) => String(r)) : [],
           sortOrder: zIdx,
           deliveryTypes: normalizedDts
         });
@@ -4738,12 +4738,12 @@ async function saveStoreShippingZones(prisma2, storeId, rawZones) {
     }
   );
   return normalizeShippingZonesForRead(
-    savedZones.map((z17) => ({
-      id: z17.id,
-      name: z17.name,
-      isActive: z17.isActive,
-      regions: z17.regions,
-      deliveryTypes: z17.deliveryTypes.map((dt) => ({
+    savedZones.map((z18) => ({
+      id: z18.id,
+      name: z18.name,
+      isActive: z18.isActive,
+      regions: z18.regions,
+      deliveryTypes: z18.deliveryTypes.map((dt) => ({
         ...dt,
         deliverySchedules: dt.schedules.map((sp) => ({
           id: sp.id,
@@ -4825,12 +4825,12 @@ async function getShippingAndPaymentsSummaryForAgent(prisma2, storeId) {
         ranges: (d.ranges || []).map((r) => ({ open: r.open, close: r.close }))
       }))
     },
-    shippingZones: zones.map((z17) => ({
-      id: z17.id,
-      name: z17.name,
-      isActive: z17.isActive,
-      regions: z17.regions,
-      deliveryTypes: z17.deliveryTypes.map((dt) => {
+    shippingZones: zones.map((z18) => ({
+      id: z18.id,
+      name: z18.name,
+      isActive: z18.isActive,
+      regions: z18.regions,
+      deliveryTypes: z18.deliveryTypes.map((dt) => {
         const cleanCustomName = (dt.customName || "").trim();
         const fallbackName = DEFAULT_COURIER_CUSTOM_NAMES[dt.template] || (dt.template === "motorizado" ? "Motorizado" : dt.template === "recojo_tienda" ? "Recojo en tienda" : dt.template);
         return {
@@ -5330,11 +5330,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
     recojo_tienda: "Recojo en tienda",
     personalizado: "Env\xEDo personalizado"
   };
-  const shippingZones = rawZones.filter((z17) => z17 && z17.isActive !== false).map((z17) => ({
-    id: String(z17.id || ""),
-    name: String(z17.name || "Zona").trim(),
-    regions: Array.isArray(z17.regions) ? z17.regions.map(String) : [],
-    deliveryTypes: (Array.isArray(z17.deliveryTypes) ? z17.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
+  const shippingZones = rawZones.filter((z18) => z18 && z18.isActive !== false).map((z18) => ({
+    id: String(z18.id || ""),
+    name: String(z18.name || "Zona").trim(),
+    regions: Array.isArray(z18.regions) ? z18.regions.map(String) : [],
+    deliveryTypes: (Array.isArray(z18.deliveryTypes) ? z18.deliveryTypes : []).filter((dt) => dt && dt.isReady !== false).map((dt) => {
       const tpl = String(dt.template || "personalizado");
       const isPickup = tpl === "recojo_tienda";
       const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
@@ -5380,7 +5380,7 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
         }))
       };
     })
-  })).filter((z17) => z17.deliveryTypes.length > 0);
+  })).filter((z18) => z18.deliveryTypes.length > 0);
   const rawPayCfg = fullStore?.paymentConfig;
   const legacyManualMethods = (Array.isArray(fullStore?.paymentMethods) ? fullStore.paymentMethods : []).filter((m) => m && m.isActive !== false && m.name).map((m) => ({
     id: String(m.id || m.methodKey || ""),
@@ -5467,11 +5467,11 @@ function buildStoreContextFromFullStore(fullStore, publicAppUrl, options) {
 }
 function buildCompactStoreSummaryForPrompt(ctx) {
   const pickupPoints = [];
-  for (const z17 of ctx.shippingZones || []) {
-    for (const dt of z17.deliveryTypes || []) {
+  for (const z18 of ctx.shippingZones || []) {
+    for (const dt of z18.deliveryTypes || []) {
       if (dt.template === "recojo_tienda" || dt.pickupAddress || dt.pickupPointName) {
         pickupPoints.push({
-          name: dt.pickupPointName || dt.label || z17.name,
+          name: dt.pickupPointName || dt.label || z18.name,
           address: dt.pickupAddress || ctx.address || "",
           promise: dt.pickupPromiseText || "",
           hoursCount: Array.isArray(dt.pickupHours) ? dt.pickupHours.filter((h) => h.isOpen !== void 0 ? h.isOpen : h.enabled).length : 0
@@ -5509,6 +5509,324 @@ function generateOrderCode(businessName) {
     suffix += chars[Math.floor(Math.random() * chars.length)];
   }
   return `${letters}-${suffix}`;
+}
+
+// server/config/env.ts
+import { z } from "zod";
+var emptyToUndefined = (val) => {
+  if (typeof val !== "string") return void 0;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : void 0;
+};
+var optionalString = () => z.preprocess(emptyToUndefined, z.string().optional());
+var optionalHttpUrl = (varName) => z.preprocess(
+  emptyToUndefined,
+  z.string().refine(
+    (val) => {
+      try {
+        const u = new URL(val);
+        return u.protocol === "http:" || u.protocol === "https:";
+      } catch {
+        return false;
+      }
+    },
+    { message: `${varName} debe ser una URL http(s) v\xE1lida.` }
+  ).optional()
+);
+var optionalPostgresUrl = (varName) => z.preprocess(
+  emptyToUndefined,
+  z.string().refine(
+    (val) => {
+      try {
+        const u = new URL(val);
+        return u.protocol === "postgresql:" || u.protocol === "postgres:";
+      } catch {
+        return false;
+      }
+    },
+    { message: `${varName} debe ser una URL PostgreSQL v\xE1lida (postgresql://...).` }
+  ).optional()
+);
+var optionalRedisUrl = (varName) => z.preprocess(
+  emptyToUndefined,
+  z.string().refine(
+    (val) => {
+      try {
+        const u = new URL(val);
+        return u.protocol === "redis:" || u.protocol === "rediss:";
+      } catch {
+        return false;
+      }
+    },
+    { message: `${varName} debe ser una URL Redis v\xE1lida (redis:// o rediss://).` }
+  ).optional()
+);
+var optionalInt = (varName, min, max, defaultValue) => z.preprocess(
+  emptyToUndefined,
+  z.string().refine((v) => /^-?\d+$/.test(v), {
+    message: `${varName} debe ser un n\xFAmero entero.`
+  }).transform((v) => Number.parseInt(v, 10)).refine((n) => Number.isSafeInteger(n) && n >= min && n <= max, {
+    message: `${varName} debe ser un entero entre ${min} y ${max}.`
+  }).optional().transform((v) => v === void 0 ? defaultValue : v)
+);
+var optionalIntNullable = (varName, min, max) => z.preprocess(
+  emptyToUndefined,
+  z.string().refine((v) => /^-?\d+$/.test(v), {
+    message: `${varName} debe ser un n\xFAmero entero.`
+  }).transform((v) => Number.parseInt(v, 10)).refine((n) => Number.isSafeInteger(n) && n >= min && n <= max, {
+    message: `${varName} debe ser un entero entre ${min} y ${max}.`
+  }).optional()
+);
+var optionalNumber = (varName, min, max, defaultValue) => z.preprocess(
+  emptyToUndefined,
+  z.string().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n >= min && n <= max, {
+    message: `${varName} debe ser un n\xFAmero entre ${min} y ${max}.`
+  }).optional().transform((v) => v === void 0 ? defaultValue : v)
+);
+var aiProviderEnum = z.preprocess(
+  (v) => {
+    const clean = emptyToUndefined(v);
+    return clean ? clean.toLowerCase() : void 0;
+  },
+  z.enum(["openai-compatible", "openai", "anthropic", "gemini"]).optional()
+);
+function normalizeWebhookOriginUrl(rawUrl) {
+  const clean = String(rawUrl || "").trim().replace(/\/+$/, "");
+  if (!clean) return "";
+  return clean.replace(/\/api\/chatbot\/webhook(?:\/.*)?$/i, "").replace(/\/+$/, "");
+}
+var envBaseSchema = z.object({
+  // Runtime
+  NODE_ENV: z.preprocess(
+    (v) => emptyToUndefined(v) ?? "development",
+    z.enum(["development", "production", "test"])
+  ),
+  PORT: optionalInt("PORT", 1, 65535, 3e3),
+  SLOW_TIMING_THRESHOLD_MS: optionalInt("SLOW_TIMING_THRESHOLD_MS", 0, 6e4, 200),
+  // Base de datos PostgreSQL / Supabase
+  DATABASE_URL: optionalPostgresUrl("DATABASE_URL"),
+  DIRECT_URL: optionalPostgresUrl("DIRECT_URL"),
+  DB_CONNECTION_LIMIT: optionalInt("DB_CONNECTION_LIMIT", 1, 100, 10),
+  DB_POOL_TIMEOUT: optionalInt("DB_POOL_TIMEOUT", 1, 120, 20),
+  // Supabase Auth (públicas)
+  VITE_SUPABASE_URL: optionalHttpUrl("VITE_SUPABASE_URL"),
+  VITE_SUPABASE_PUBLISHABLE_KEY: optionalString(),
+  // Redis opcional
+  REDIS_URL: optionalRedisUrl("REDIS_URL"),
+  // URLs públicas
+  APP_URL: optionalHttpUrl("APP_URL"),
+  PUBLIC_APP_URL: optionalHttpUrl("PUBLIC_APP_URL").transform((v) => v ?? "https://lidini.com"),
+  PUBLIC_ORDERS_URL: optionalHttpUrl("PUBLIC_ORDERS_URL"),
+  WEBHOOK_BASE_URL: optionalHttpUrl("WEBHOOK_BASE_URL"),
+  // IA multi-proveedor
+  AI_PROVIDER: aiProviderEnum,
+  AI_API_KEY: optionalString(),
+  AI_MODEL: optionalString(),
+  AI_BASE_URL: optionalHttpUrl("AI_BASE_URL"),
+  AI_MAX_RETRIES: optionalInt("AI_MAX_RETRIES", 0, 4, 2),
+  AI_TEMPERATURE: optionalNumber("AI_TEMPERATURE", 0, 2, 0),
+  AI_TIMEOUT_MS: optionalInt("AI_TIMEOUT_MS", 1e3, 18e4, 25e3),
+  AI_MEDIA_PROVIDER: aiProviderEnum,
+  AI_MEDIA_API_KEY: optionalString(),
+  AI_MEDIA_MODEL: optionalString(),
+  AI_MEDIA_BASE_URL: optionalHttpUrl("AI_MEDIA_BASE_URL"),
+  AI_AUDIO_PROVIDER: aiProviderEnum,
+  AI_AUDIO_API_KEY: optionalString(),
+  AI_AUDIO_MODEL: optionalString(),
+  AI_AUDIO_BASE_URL: optionalHttpUrl("AI_AUDIO_BASE_URL"),
+  AI_FALLBACK_PROVIDER: aiProviderEnum,
+  AI_FALLBACK_API_KEY: optionalString(),
+  AI_FALLBACK_MODEL: optionalString(),
+  AI_FALLBACK_BASE_URL: optionalHttpUrl("AI_FALLBACK_BASE_URL"),
+  GEMINI_API_KEY: optionalString(),
+  GOOGLE_API_KEY: optionalString(),
+  // Chatbot y Evolution Go
+  EVOLUTION_GO_URL: optionalHttpUrl("EVOLUTION_GO_URL"),
+  EVOLUTION_GO_API_KEY: optionalString(),
+  EVOLUTION_GO_WEBHOOK_SECRET: optionalString(),
+  EVOLUTION_SYSTEM_INSTANCE: optionalString(),
+  CHATBOT_INCOMING_DEBOUNCE_MS: optionalIntNullable("CHATBOT_INCOMING_DEBOUNCE_MS", 0, 6e4),
+  CHATBOT_HUMAN_READ_DELAY_MIN_MS: optionalInt("CHATBOT_HUMAN_READ_DELAY_MIN_MS", 0, 3e4, 1500),
+  CHATBOT_HUMAN_READ_DELAY_MAX_MS: optionalInt("CHATBOT_HUMAN_READ_DELAY_MAX_MS", 0, 6e4, 4e3),
+  CHATBOT_HUMAN_MS_PER_CHAR: optionalInt("CHATBOT_HUMAN_MS_PER_CHAR", 1, 500, 50),
+  CHATBOT_HUMAN_TYPING_JITTER_PCT: optionalInt("CHATBOT_HUMAN_TYPING_JITTER_PCT", 0, 80, 20),
+  CHATBOT_HUMAN_TYPING_MIN_MS: optionalInt("CHATBOT_HUMAN_TYPING_MIN_MS", 0, 3e4, 1e3),
+  CHATBOT_HUMAN_TYPING_MAX_MS: optionalInt("CHATBOT_HUMAN_TYPING_MAX_MS", 0, 6e4, 7e3),
+  CHATBOT_HUMAN_CHUNK_GAP_MIN_MS: optionalInt("CHATBOT_HUMAN_CHUNK_GAP_MIN_MS", 0, 3e4, 500),
+  CHATBOT_HUMAN_CHUNK_GAP_MAX_MS: optionalInt("CHATBOT_HUMAN_CHUNK_GAP_MAX_MS", 0, 6e4, 1500),
+  CHATBOT_HUMAN_CHUNK_MAX_CHARS: optionalInt("CHATBOT_HUMAN_CHUNK_MAX_CHARS", 80, 2e3, 300),
+  CHATBOT_HUMAN_CHUNK_MAX_PARTS: optionalInt("CHATBOT_HUMAN_CHUNK_MAX_PARTS", 1, 10, 3),
+  CHATBOT_INSTANCE_SEND_MIN_INTERVAL_MS: optionalInt("CHATBOT_INSTANCE_SEND_MIN_INTERVAL_MS", 0, 3e4, 2e3),
+  CHATBOT_STATUS_ALERT_TYPING_MS: optionalInt("CHATBOT_STATUS_ALERT_TYPING_MS", 0, 1e4, 800),
+  // Almacenamiento R2 y cifrado de medios privados
+  PRIVATE_MEDIA_SECRET: optionalString(),
+  PRIVATE_MEDIA_SECRET_PREVIOUS: optionalString(),
+  PRIVATE_MEDIA_KEY_VERSION: optionalInt("PRIVATE_MEDIA_KEY_VERSION", 1, 255, 2),
+  R2_ACCOUNT_ID: optionalString(),
+  R2_ACCESS_KEY_ID: optionalString(),
+  R2_SECRET_ACCESS_KEY: optionalString(),
+  R2_BUCKET_NAME: optionalString().transform((v) => v ?? "lidini"),
+  R2_PRIVATE_BUCKET_NAME: optionalString(),
+  R2_PUBLIC_URL: optionalHttpUrl("R2_PUBLIC_URL"),
+  // Web Push VAPID
+  VAPID_PUBLIC_KEY: optionalString(),
+  VAPID_PRIVATE_KEY: optionalString(),
+  VAPID_SUBJECT: z.preprocess(
+    emptyToUndefined,
+    z.string().refine(
+      (v) => v.startsWith("mailto:") || v.startsWith("https://") || v.startsWith("http://") || v.includes("@"),
+      { message: "VAPID_SUBJECT debe ser un correo o una URL https:// v\xE1lida." }
+    ).optional()
+  ),
+  // Mercado Pago OAuth
+  MP_CLIENT_ID: optionalString(),
+  MP_CLIENT_SECRET: optionalString(),
+  MP_WEBHOOK_SECRET: optionalString(),
+  MP_REDIRECT_URI: optionalHttpUrl("MP_REDIRECT_URI"),
+  MP_TOKEN_ENCRYPTION_SECRET: optionalString(),
+  MP_TOKEN_ENCRYPTION_SECRET_PREVIOUS: optionalString(),
+  MP_TOKEN_ENCRYPTION_KEY_VERSION: optionalInt("MP_TOKEN_ENCRYPTION_KEY_VERSION", 1, 255, 1)
+});
+function validateEnv(rawEnv = process.env, options) {
+  const isStrict = Boolean(options?.strict ?? rawEnv.NODE_ENV === "production");
+  const parsed = envBaseSchema.safeParse(rawEnv);
+  const errors = [];
+  const warnings = [];
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const key = issue.path.join(".") || "ENV";
+      errors.push(`[${key}] ${issue.message}`);
+    }
+    return { ok: false, isStrict, env: null, errors, warnings };
+  }
+  const data = parsed.data;
+  if (isStrict) {
+    if (!data.DATABASE_URL) {
+      errors.push("[DATABASE_URL] Obligatoria en producci\xF3n.");
+    }
+    if (!data.VITE_SUPABASE_URL || data.VITE_SUPABASE_URL.includes("placeholder")) {
+      errors.push("[VITE_SUPABASE_URL] Obligatoria en producci\xF3n.");
+    }
+    if (!data.VITE_SUPABASE_PUBLISHABLE_KEY || data.VITE_SUPABASE_PUBLISHABLE_KEY === "placeholder-key") {
+      errors.push("[VITE_SUPABASE_PUBLISHABLE_KEY] Obligatoria en producci\xF3n.");
+    }
+    if (!data.PRIVATE_MEDIA_SECRET || data.PRIVATE_MEDIA_SECRET.length < 32) {
+      errors.push(
+        `[PRIVATE_MEDIA_SECRET] Obligatoria en producci\xF3n con al menos 32 caracteres (actual: ${data.PRIVATE_MEDIA_SECRET?.length ?? 0}).`
+      );
+    }
+    if (!data.MP_TOKEN_ENCRYPTION_SECRET || data.MP_TOKEN_ENCRYPTION_SECRET.length < 32) {
+      errors.push(
+        `[MP_TOKEN_ENCRYPTION_SECRET] Obligatoria en producci\xF3n con al menos 32 caracteres (actual: ${data.MP_TOKEN_ENCRYPTION_SECRET?.length ?? 0}).`
+      );
+    }
+  } else {
+    if (data.PRIVATE_MEDIA_SECRET && data.PRIVATE_MEDIA_SECRET.length < 32) {
+      warnings.push(
+        `[PRIVATE_MEDIA_SECRET] Tiene menos de 32 caracteres (${data.PRIVATE_MEDIA_SECRET.length}); en desarrollo usar\xE1 clave temporal.`
+      );
+    }
+    if (data.MP_TOKEN_ENCRYPTION_SECRET && data.MP_TOKEN_ENCRYPTION_SECRET.length < 32) {
+      warnings.push(
+        `[MP_TOKEN_ENCRYPTION_SECRET] Tiene menos de 32 caracteres (${data.MP_TOKEN_ENCRYPTION_SECRET.length}); en desarrollo usar\xE1 clave temporal.`
+      );
+    }
+  }
+  if (data.PRIVATE_MEDIA_SECRET_PREVIOUS && data.PRIVATE_MEDIA_SECRET_PREVIOUS.length < 32) {
+    warnings.push("[PRIVATE_MEDIA_SECRET_PREVIOUS] Tiene menos de 32 caracteres.");
+  }
+  if (data.MP_TOKEN_ENCRYPTION_SECRET_PREVIOUS && data.MP_TOKEN_ENCRYPTION_SECRET_PREVIOUS.length < 32) {
+    warnings.push("[MP_TOKEN_ENCRYPTION_SECRET_PREVIOUS] Tiene menos de 32 caracteres.");
+  }
+  if (data.AI_PROVIDER) {
+    const effectiveAiKey = data.AI_API_KEY || (data.AI_PROVIDER === "gemini" ? data.GEMINI_API_KEY || data.GOOGLE_API_KEY : void 0);
+    if (!effectiveAiKey) {
+      errors.push("[AI_API_KEY] Obligatoria cuando AI_PROVIDER est\xE1 configurado.");
+    }
+    if (!data.AI_MODEL) {
+      errors.push("[AI_MODEL] Obligatorio cuando AI_PROVIDER est\xE1 configurado.");
+    }
+    if (data.AI_PROVIDER === "gemini" && (data.GEMINI_API_KEY || data.GOOGLE_API_KEY) && data.AI_API_KEY) {
+      warnings.push(
+        "[GEMINI_API_KEY/GOOGLE_API_KEY] Redundantes: AI_API_KEY ya est\xE1 configurada y tiene prioridad."
+      );
+    }
+  }
+  if (data.EVOLUTION_GO_URL || data.EVOLUTION_GO_API_KEY) {
+    if (!data.EVOLUTION_GO_URL) {
+      errors.push("[EVOLUTION_GO_URL] Obligatoria cuando EVOLUTION_GO_API_KEY est\xE1 configurada.");
+    }
+    if (!data.EVOLUTION_GO_API_KEY) {
+      errors.push("[EVOLUTION_GO_API_KEY] Obligatoria cuando EVOLUTION_GO_URL est\xE1 configurada.");
+    }
+    if (!data.EVOLUTION_GO_WEBHOOK_SECRET) {
+      errors.push(
+        "[EVOLUTION_GO_WEBHOOK_SECRET] Obligatoria cuando Evolution Go est\xE1 habilitado (sin ella el webhook responde 503)."
+      );
+    }
+  }
+  if (data.EVOLUTION_SYSTEM_INSTANCE) {
+    const inst = data.EVOLUTION_SYSTEM_INSTANCE;
+    if (inst.includes("://") || inst.includes(".") || inst.includes("/")) {
+      warnings.push(
+        '[EVOLUTION_SYSTEM_INSTANCE] Parece una URL o dominio; debe ser el nombre exacto de la instancia en Evolution Go (ej. "lidini_system").'
+      );
+    }
+  }
+  if (data.WEBHOOK_BASE_URL && /\/api\/chatbot\/webhook/i.test(data.WEBHOOK_BASE_URL)) {
+    warnings.push(
+      '[WEBHOOK_BASE_URL] Incluye "/api/chatbot/webhook"; define solo el origen base HTTPS (ej. https://app.tu-dominio.com).'
+    );
+  }
+  if (data.MP_CLIENT_ID || data.MP_CLIENT_SECRET) {
+    if (!data.MP_CLIENT_ID) {
+      errors.push("[MP_CLIENT_ID] Obligatoria cuando MP_CLIENT_SECRET est\xE1 configurado.");
+    }
+    if (!data.MP_CLIENT_SECRET) {
+      errors.push("[MP_CLIENT_SECRET] Obligatorio cuando MP_CLIENT_ID est\xE1 configurado.");
+    }
+    if (!data.MP_WEBHOOK_SECRET) {
+      errors.push("[MP_WEBHOOK_SECRET] Obligatorio cuando Mercado Pago OAuth est\xE1 habilitado.");
+    }
+  }
+  const r2CredCount = [data.R2_ACCOUNT_ID, data.R2_ACCESS_KEY_ID, data.R2_SECRET_ACCESS_KEY].filter(
+    Boolean
+  ).length;
+  if (r2CredCount > 0 && r2CredCount < 3) {
+    errors.push(
+      "[R2_*] Si configuras Cloudflare R2 debes definir R2_ACCOUNT_ID, R2_ACCESS_KEY_ID y R2_SECRET_ACCESS_KEY juntos."
+    );
+  }
+  if (Boolean(data.VAPID_PUBLIC_KEY) !== Boolean(data.VAPID_PRIVATE_KEY)) {
+    errors.push("[VAPID_*] VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY deben definirse juntas.");
+  }
+  if (isStrict && !data.DIRECT_URL && data.DATABASE_URL) {
+    warnings.push(
+      "[DIRECT_URL] No configurada; necesaria si ejecutas migraciones Prisma contra Supabase sin PgBouncer."
+    );
+  }
+  return {
+    ok: errors.length === 0,
+    isStrict,
+    env: data,
+    errors,
+    warnings
+  };
+}
+function validateEnvOrThrow(rawEnv = process.env, options) {
+  const result = validateEnv(rawEnv, options);
+  for (const w of result.warnings) {
+    console.warn(`[ENV WARNING] ${w}`);
+  }
+  if (!result.ok || !result.env) {
+    for (const e of result.errors) {
+      console.error(`[ENV ERROR] ${e}`);
+    }
+    throw new Error(
+      `Configuraci\xF3n de entorno inv\xE1lida (${result.errors.length} error(es)). Ejecuta "npm run check:env" para ver detalles.`
+    );
+  }
+  return result.env;
 }
 
 // server/chatbot/aiEngine.ts
@@ -6197,13 +6515,13 @@ function getCanonicalPaymentLabels(ctx, allowOnlineOverride) {
 }
 function getCanonicalDeliveryOptions(ctx) {
   const flat = [];
-  for (const z17 of ctx.shippingZones || []) {
-    for (const dt of z17.deliveryTypes || []) {
+  for (const z18 of ctx.shippingZones || []) {
+    for (const dt of z18.deliveryTypes || []) {
       flat.push({
         optionLabel: dt.label,
-        zoneId: z17.id,
-        zoneName: z17.name,
-        regions: Array.isArray(z17.regions) ? z17.regions : [],
+        zoneId: z18.id,
+        zoneName: z18.name,
+        regions: Array.isArray(z18.regions) ? z18.regions : [],
         dt
       });
     }
@@ -7177,8 +7495,8 @@ function collectAllowedContextUrls(ctx) {
       if (img) urls.push(img);
     }
   }
-  for (const z17 of ctx.shippingZones || []) {
-    for (const dt of z17.deliveryTypes || []) {
+  for (const z18 of ctx.shippingZones || []) {
+    for (const dt of z18.deliveryTypes || []) {
       if (dt.pickupMapsUrl) urls.push(dt.pickupMapsUrl);
     }
   }
@@ -7812,7 +8130,7 @@ ${otherNodes.map(formatNodeSummary).join("\n")}`
   const handoffIdHint = handoffNode?.id || "derivacion";
   const isAntiSpamEnabled = messagesCfg?.antiSpamEnabled !== false;
   const onlinePaymentAllowedForTurn = activeCheckoutVar ? Boolean(activeCheckoutVar.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected) : Boolean(ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected);
-  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z17) => z17.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
+  const dynamicDeliveryHint = ctx.shippingZones.flatMap((z18) => z18.deliveryTypes.map((d) => d.label)).slice(0, 3).join(", ");
   const dynamicPayHint = [
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...onlinePaymentAllowedForTurn ? ["Mercado Pago"] : []
@@ -10811,9 +11129,9 @@ async function generateAiReminderMessage(params) {
     ...(ctx.paymentConfig?.manualMethods || []).map((m) => m.name),
     ...ctx.paymentConfig?.onlinePaymentEnabled && ctx.paymentConfig?.mercadoPagoConnected ? ["Mercado Pago"] : []
   ];
-  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z17) => ({
-    zone: z17.name,
-    methods: z17.deliveryTypes.map((d) => ({
+  const shippingSummary = ctx.shippingZones.slice(0, 6).map((z18) => ({
+    zone: z18.name,
+    methods: z18.deliveryTypes.map((d) => ({
       label: d.label,
       costMode: d.costMode,
       fixedCost: d.fixedCost,
@@ -13944,7 +14262,7 @@ function getPublicBaseUrl(req) {
   return "https://lidini.com";
 }
 function buildOrderTrackingUrl(orderId, baseUrl) {
-  const explicitOrdersUrl = (process.env.PUBLIC_ORDERS_URL || process.env.ORDERS_APP_URL || "").trim().replace(/\/+$/, "");
+  const explicitOrdersUrl = (process.env.PUBLIC_ORDERS_URL || "").trim().replace(/\/+$/, "");
   if (explicitOrdersUrl) {
     return `${explicitOrdersUrl}/?id=${encodeURIComponent(orderId)}`;
   }
@@ -13975,7 +14293,7 @@ function isUnreachableWebhookHost(host) {
   return false;
 }
 function resolveWebhookBaseUrl(req) {
-  const explicit = (process.env.CHATBOT_WEBHOOK_URL || process.env.WEBHOOK_BASE_URL || "").trim().replace(/\/+$/, "");
+  const explicit = normalizeWebhookOriginUrl(process.env.WEBHOOK_BASE_URL || "");
   if (explicit) {
     return { baseUrl: explicit, isReachable: true };
   }
@@ -15742,71 +16060,71 @@ async function listStorePromotionsForAgent(prisma2, storeId, options) {
 }
 
 // server/modules/promotions/promotionsSchemas.ts
-import { z } from "zod";
-var promotionPayloadSchema = z.object({
-  id: z.string().optional().nullable(),
-  name: z.string().optional().nullable(),
-  type: z.enum(["descuento", "por_cantidad", "2x1", "pack", "combo", "envio_gratis", "regalo_compra", "regalo"]).optional(),
-  discountMode: z.enum(["porcentaje", "monto_fijo"]).optional().nullable(),
-  discountValue: z.coerce.number().min(0).optional().nullable(),
-  minPurchase: z.coerce.number().min(0).optional().nullable(),
-  maxDiscountCap: z.coerce.number().min(0).optional().nullable(),
-  buyQuantity: z.coerce.number().int().min(1).optional().nullable(),
-  payQuantity: z.coerce.number().int().min(1).optional().nullable(),
-  giftDescription: z.string().optional().nullable(),
-  scope: z.string().optional(),
-  productIds: z.array(z.string()).optional(),
-  tagFilterMode: z.string().optional(),
-  categoryNames: z.array(z.string()).optional(),
-  excludedProductIds: z.array(z.string()).optional(),
-  firstPurchaseOnly: z.boolean().optional(),
-  code: z.string().optional().nullable(),
-  startDate: z.string().optional().nullable(),
-  endDate: z.string().optional().nullable(),
-  maxTotalUses: z.coerce.number().int().min(1).optional().nullable(),
-  maxUsesPerCustomer: z.coerce.number().int().min(1).optional().nullable(),
-  isActive: z.boolean().optional(),
-  createdAt: z.string().optional()
+import { z as z2 } from "zod";
+var promotionPayloadSchema = z2.object({
+  id: z2.string().optional().nullable(),
+  name: z2.string().optional().nullable(),
+  type: z2.enum(["descuento", "por_cantidad", "2x1", "pack", "combo", "envio_gratis", "regalo_compra", "regalo"]).optional(),
+  discountMode: z2.enum(["porcentaje", "monto_fijo"]).optional().nullable(),
+  discountValue: z2.coerce.number().min(0).optional().nullable(),
+  minPurchase: z2.coerce.number().min(0).optional().nullable(),
+  maxDiscountCap: z2.coerce.number().min(0).optional().nullable(),
+  buyQuantity: z2.coerce.number().int().min(1).optional().nullable(),
+  payQuantity: z2.coerce.number().int().min(1).optional().nullable(),
+  giftDescription: z2.string().optional().nullable(),
+  scope: z2.string().optional(),
+  productIds: z2.array(z2.string()).optional(),
+  tagFilterMode: z2.string().optional(),
+  categoryNames: z2.array(z2.string()).optional(),
+  excludedProductIds: z2.array(z2.string()).optional(),
+  firstPurchaseOnly: z2.boolean().optional(),
+  code: z2.string().optional().nullable(),
+  startDate: z2.string().optional().nullable(),
+  endDate: z2.string().optional().nullable(),
+  maxTotalUses: z2.coerce.number().int().min(1).optional().nullable(),
+  maxUsesPerCustomer: z2.coerce.number().int().min(1).optional().nullable(),
+  isActive: z2.boolean().optional(),
+  createdAt: z2.string().optional()
 }).passthrough();
-var savePromotionRequestSchema = z.object({
-  storeSlug: z.string().trim().min(1),
+var savePromotionRequestSchema = z2.object({
+  storeSlug: z2.string().trim().min(1),
   promotion: promotionPayloadSchema,
-  historySummary: z.string().optional(),
-  action: z.string().optional()
+  historySummary: z2.string().optional(),
+  action: z2.string().optional()
 });
-var undoPromotionRequestSchema = z.object({
-  storeSlug: z.string().trim().min(1),
-  historyId: z.string().trim().min(1)
+var undoPromotionRequestSchema = z2.object({
+  storeSlug: z2.string().trim().min(1),
+  historyId: z2.string().trim().min(1)
 });
-var togglePromotionRequestSchema = z.object({
-  storeSlug: z.string().trim().min(1),
-  isActive: z.boolean(),
-  historySummary: z.string().optional()
+var togglePromotionRequestSchema = z2.object({
+  storeSlug: z2.string().trim().min(1),
+  isActive: z2.boolean(),
+  historySummary: z2.string().optional()
 });
-var promotionsListToolArgsSchema = z.object({
-  onlyActive: z.boolean().optional(),
-  search: z.string().optional()
+var promotionsListToolArgsSchema = z2.object({
+  onlyActive: z2.boolean().optional(),
+  search: z2.string().optional()
 });
-var promotionsCreateOrUpdateToolArgsSchema = z.object({
-  id: z.string().optional(),
-  name: z.string().trim().min(1),
-  type: z.enum(["descuento", "por_cantidad", "2x1", "pack", "combo", "envio_gratis", "regalo_compra", "regalo"]),
-  discountMode: z.enum(["porcentaje", "monto_fijo"]).optional(),
-  discountValue: z.coerce.number().min(0).optional(),
-  buyQuantity: z.coerce.number().int().min(1).optional(),
-  payQuantity: z.coerce.number().int().min(1).optional(),
-  scope: z.enum(["todo_catalogo", "categorias", "productos"]).optional(),
-  categoryNames: z.array(z.string()).optional(),
-  productIds: z.array(z.string()).optional(),
-  code: z.string().optional(),
-  minPurchase: z.coerce.number().min(0).optional(),
-  giftDescription: z.string().optional(),
-  isActive: z.boolean().optional()
+var promotionsCreateOrUpdateToolArgsSchema = z2.object({
+  id: z2.string().optional(),
+  name: z2.string().trim().min(1),
+  type: z2.enum(["descuento", "por_cantidad", "2x1", "pack", "combo", "envio_gratis", "regalo_compra", "regalo"]),
+  discountMode: z2.enum(["porcentaje", "monto_fijo"]).optional(),
+  discountValue: z2.coerce.number().min(0).optional(),
+  buyQuantity: z2.coerce.number().int().min(1).optional(),
+  payQuantity: z2.coerce.number().int().min(1).optional(),
+  scope: z2.enum(["todo_catalogo", "categorias", "productos"]).optional(),
+  categoryNames: z2.array(z2.string()).optional(),
+  productIds: z2.array(z2.string()).optional(),
+  code: z2.string().optional(),
+  minPurchase: z2.coerce.number().min(0).optional(),
+  giftDescription: z2.string().optional(),
+  isActive: z2.boolean().optional()
 });
-var promotionsToggleToolArgsSchema = z.object({
-  promoId: z.string().optional(),
-  promoName: z.string().optional(),
-  isActive: z.boolean()
+var promotionsToggleToolArgsSchema = z2.object({
+  promoId: z2.string().optional(),
+  promoName: z2.string().optional(),
+  isActive: z2.boolean()
 }).refine((v) => Boolean(v.promoId || v.promoName), {
   message: "Debes indicar promoId o promoName."
 });
@@ -17194,8 +17512,9 @@ async function revokeCredentialAndSyncStore(params) {
     });
     await syncPaymentConfigDisconnectedInTx(tx, storeId);
   });
-  invalidateStoreLookupCache2?.(storeId);
+  invalidateStoreLookupCache2?.(storeId, ["payment", "core"]);
   invalidateStoreContextCache(storeId);
+  publishStoreInvalidate(storeId, ["payment", "core"]);
 }
 async function startMercadoPagoOAuth(params) {
   const { prisma: prisma2, req, storeId, userId, clientOrigin } = params;
@@ -17559,9 +17878,9 @@ async function handleMercadoPagoOAuthCallback(params) {
       }
     });
   });
-  invalidateStoreLookupCache2?.(store.id);
-  invalidateStoreLookupCache2?.(store.username);
+  invalidateStoreLookupCache2?.(store.id, ["payment", "core"], [store.username]);
   invalidateStoreContextCache(store.id);
+  publishStoreInvalidate(store.id, ["payment", "core"]);
   return {
     status: 200,
     html: buildOAuthCallbackHtml({
@@ -17603,8 +17922,9 @@ async function getMercadoPagoConnectionStatus(params) {
     await prisma2.$transaction(async (tx) => {
       await syncPaymentConfigDisconnectedInTx(tx, storeId);
     });
-    invalidateStoreLookupCache2?.(storeId);
+    invalidateStoreLookupCache2?.(storeId, ["payment", "core"]);
     invalidateStoreContextCache(storeId);
+    publishStoreInvalidate(storeId, ["payment", "core"]);
   } else if (hasActiveCred && cred && (!payCfg?.mercadoPagoConnected || payCfg.mercadoPagoAccountLabel !== cred.accountLabel)) {
     await prisma2.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SELECT set_config('app.allow_mp_payment_sync', 'true', true)`);
@@ -17625,17 +17945,19 @@ async function getMercadoPagoConnectionStatus(params) {
         }
       });
     });
-    invalidateStoreLookupCache2?.(storeId);
+    invalidateStoreLookupCache2?.(storeId, ["payment", "core"]);
+    publishStoreInvalidate(storeId, ["payment", "core"]);
   }
   if (!hasActiveCred) {
+    const isVoluntaryDisconnect = cred?.status === "revoked" && !cred?.lastError;
     return {
       connected: false,
       onlinePaymentEnabled: false,
       accountLabel: "",
       connectedAt: null,
       siteId: cred?.siteId || null,
-      status: cred?.status === "revoked" ? "revoked" : cred?.status === "expired" ? "expired" : "disconnected",
-      needsReconnect: cred?.status === "revoked" || cred?.status === "expired",
+      status: isVoluntaryDisconnect ? "disconnected" : cred?.status === "revoked" ? "revoked" : cred?.status === "expired" ? "expired" : "disconnected",
+      needsReconnect: cred?.status === "expired" || cred?.status === "revoked" && Boolean(cred?.lastError),
       lastError: cred?.lastError || null
     };
   }
@@ -17651,7 +17973,7 @@ async function getMercadoPagoConnectionStatus(params) {
   };
 }
 async function disconnectMercadoPago(params) {
-  const { prisma: prisma2, storeId, invalidateStoreLookupCache: invalidateStoreLookupCache2 } = params;
+  const { prisma: prisma2, storeId, storeUsername, originClientId, invalidateStoreLookupCache: invalidateStoreLookupCache2 } = params;
   await prisma2.$transaction(async (tx) => {
     await tx.storeMercadoPagoCredential.updateMany({
       where: { storeId },
@@ -17660,6 +17982,12 @@ async function disconnectMercadoPago(params) {
         accessTokenEnc: "",
         refreshTokenEnc: null,
         mpPublicKey: null,
+        accountEmail: null,
+        accountLabel: "",
+        scope: null,
+        tokenType: null,
+        expiresAt: null,
+        lastRefreshedAt: null,
         lastError: null
       }
     });
@@ -17672,15 +18000,20 @@ async function disconnectMercadoPago(params) {
       }
     });
   });
-  invalidateStoreLookupCache2?.(storeId);
+  invalidateStoreLookupCache2?.(
+    storeId,
+    ["payment", "core"],
+    storeUsername ? [storeUsername] : void 0
+  );
   invalidateStoreContextCache(storeId);
+  publishStoreInvalidate(storeId, ["payment", "core"], null, originClientId || null);
   return {
     connected: false,
     onlinePaymentEnabled: false,
     accountLabel: "",
     connectedAt: null,
     siteId: null,
-    status: "revoked",
+    status: "disconnected",
     needsReconnect: false,
     lastError: null
   };
@@ -18235,11 +18568,6 @@ function buildMpOrderItems(params) {
     }
   ];
 }
-function resolveConfiguredPlatformFeePercent() {
-  const raw = Number(process.env.MP_PLATFORM_FEE_PERCENT ?? "0");
-  if (!Number.isFinite(raw) || raw <= 0) return 0;
-  return 0;
-}
 async function createPaymentLinkLocked(params) {
   const {
     prisma: prisma2,
@@ -18398,8 +18726,6 @@ async function createPaymentLinkLocked(params) {
       online: onlineConfig
     }
   };
-  const _feePercent = resolveConfiguredPlatformFeePercent();
-  void _feePercent;
   const cleanEmail = String(order.customerEmail || "").trim().toLowerCase();
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     const { firstName, lastName } = splitCustomerName(order.customerName);
@@ -18565,50 +18891,50 @@ async function createMercadoPagoOrderPaymentLink(params) {
 }
 
 // server/modules/store_settings/storeSettingsSchemas.ts
-import { z as z2 } from "zod";
-var updateStoreSettingsRequestSchema = z2.object({
-  storeSlug: z2.string().trim().min(1, "Faltan par\xE1metros requeridos"),
-  settings: z2.record(z2.string(), z2.any()),
-  originClientId: z2.string().max(120).optional()
+import { z as z3 } from "zod";
+var updateStoreSettingsRequestSchema = z3.object({
+  storeSlug: z3.string().trim().min(1, "Faltan par\xE1metros requeridos"),
+  settings: z3.record(z3.string(), z3.any()),
+  originClientId: z3.string().max(120).optional()
 });
-var updateWorkspaceSettingsRequestSchema = z2.object({
-  storeSlug: z2.string().trim().min(1, "Faltan par\xE1metros requeridos"),
-  moduleMayoristas: z2.boolean().optional(),
-  moduleAsesores: z2.boolean().optional(),
-  currency: z2.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
-  country: z2.string().trim().min(1).max(80).optional(),
-  notifySoundEnabled: z2.boolean().optional(),
-  notifyEmailNewOrder: z2.boolean().optional(),
-  notifyEmailLowStock: z2.boolean().optional(),
-  notifyEmailDailySummary: z2.boolean().optional(),
-  notifyRecipientEmails: z2.array(z2.string()).optional(),
-  metricsConfigJson: z2.any().optional(),
-  members: z2.array(z2.record(z2.string(), z2.any())).optional(),
-  mayaNumbers: z2.array(z2.record(z2.string(), z2.any())).optional(),
-  billingCards: z2.array(z2.record(z2.string(), z2.any())).optional(),
-  apiKeys: z2.array(z2.record(z2.string(), z2.any())).optional(),
-  integrations: z2.array(z2.record(z2.string(), z2.any())).optional()
+var updateWorkspaceSettingsRequestSchema = z3.object({
+  storeSlug: z3.string().trim().min(1, "Faltan par\xE1metros requeridos"),
+  moduleMayoristas: z3.boolean().optional(),
+  moduleAsesores: z3.boolean().optional(),
+  currency: z3.string().trim().toUpperCase().regex(/^[A-Z]{3}$/).optional(),
+  country: z3.string().trim().min(1).max(80).optional(),
+  notifySoundEnabled: z3.boolean().optional(),
+  notifyEmailNewOrder: z3.boolean().optional(),
+  notifyEmailLowStock: z3.boolean().optional(),
+  notifyEmailDailySummary: z3.boolean().optional(),
+  notifyRecipientEmails: z3.array(z3.string()).optional(),
+  metricsConfigJson: z3.any().optional(),
+  members: z3.array(z3.record(z3.string(), z3.any())).optional(),
+  mayaNumbers: z3.array(z3.record(z3.string(), z3.any())).optional(),
+  billingCards: z3.array(z3.record(z3.string(), z3.any())).optional(),
+  apiKeys: z3.array(z3.record(z3.string(), z3.any())).optional(),
+  integrations: z3.array(z3.record(z3.string(), z3.any())).optional()
 });
-var markStoreNewsSeenRequestSchema = z2.object({
-  storeSlug: z2.string().trim().min(1, "Faltan par\xE1metros requeridos"),
-  seenAt: z2.string().optional().nullable()
+var markStoreNewsSeenRequestSchema = z3.object({
+  storeSlug: z3.string().trim().min(1, "Faltan par\xE1metros requeridos"),
+  seenAt: z3.string().optional().nullable()
 });
-var teamModulesPatchSchema = z2.object({
-  storeSlug: z2.string().trim().min(1, "Faltan par\xE1metros requeridos"),
-  sellerActive: z2.boolean().optional(),
-  showMiWebModule: z2.boolean().optional()
+var teamModulesPatchSchema = z3.object({
+  storeSlug: z3.string().trim().min(1, "Faltan par\xE1metros requeridos"),
+  sellerActive: z3.boolean().optional(),
+  showMiWebModule: z3.boolean().optional()
 });
-var storeSettingsGetSummaryToolArgsSchema = z2.object({});
-var storeSettingsUpdateProfileToolArgsSchema = z2.object({
-  businessName: z2.string().trim().min(1).max(120).optional(),
-  description: z2.string().max(1e3).optional(),
-  category: z2.string().trim().min(1).max(80).optional(),
-  whatsappNumber: z2.string().trim().max(40).optional(),
-  address: z2.string().max(300).optional(),
-  highlightMessage: z2.string().max(300).optional(),
-  primaryColor: z2.string().trim().max(30).optional(),
-  isDarkMode: z2.boolean().optional(),
-  hideDecimals: z2.boolean().optional()
+var storeSettingsGetSummaryToolArgsSchema = z3.object({});
+var storeSettingsUpdateProfileToolArgsSchema = z3.object({
+  businessName: z3.string().trim().min(1).max(120).optional(),
+  description: z3.string().max(1e3).optional(),
+  category: z3.string().trim().min(1).max(80).optional(),
+  whatsappNumber: z3.string().trim().max(40).optional(),
+  address: z3.string().max(300).optional(),
+  highlightMessage: z3.string().max(300).optional(),
+  primaryColor: z3.string().trim().max(30).optional(),
+  isDarkMode: z3.boolean().optional(),
+  hideDecimals: z3.boolean().optional()
 });
 
 // server/modules/store_settings/storeSettingsService.ts
@@ -18619,39 +18945,39 @@ import { createServerClient } from "@supabase/ssr";
 import { LRUCache as LRUCache2 } from "lru-cache";
 
 // server/modules/shipping_payments/shippingPaymentsSchemas.ts
-import { z as z3 } from "zod";
-var shippingPaymentsSummaryToolArgsSchema = z3.object({});
-var shippingToggleZoneToolArgsSchema = z3.object({
-  zoneIdentifier: z3.string().trim().min(1),
-  isActive: z3.boolean()
+import { z as z4 } from "zod";
+var shippingPaymentsSummaryToolArgsSchema = z4.object({});
+var shippingToggleZoneToolArgsSchema = z4.object({
+  zoneIdentifier: z4.string().trim().min(1),
+  isActive: z4.boolean()
 });
-var paymentsToggleManualMethodToolArgsSchema = z3.object({
-  methodIdentifier: z3.string().trim().min(1),
-  isActive: z3.boolean()
+var paymentsToggleManualMethodToolArgsSchema = z4.object({
+  methodIdentifier: z4.string().trim().min(1),
+  isActive: z4.boolean()
 });
-var shippingUpdateMinOrderToolArgsSchema = z3.object({
-  general: z3.coerce.number().min(0).nullable().optional(),
-  pickup: z3.coerce.number().min(0).nullable().optional(),
-  delivery: z3.coerce.number().min(0).nullable().optional()
+var shippingUpdateMinOrderToolArgsSchema = z4.object({
+  general: z4.coerce.number().min(0).nullable().optional(),
+  pickup: z4.coerce.number().min(0).nullable().optional(),
+  delivery: z4.coerce.number().min(0).nullable().optional()
 });
-var paymentsSendOrderPaymentLinkToolArgsSchema = z3.object({
-  orderIdentifier: z3.string().trim().min(1).max(128),
-  customMessage: z3.string().trim().max(800).optional(),
-  sendToChatbot: z3.boolean().optional().default(true)
+var paymentsSendOrderPaymentLinkToolArgsSchema = z4.object({
+  orderIdentifier: z4.string().trim().min(1).max(128),
+  customMessage: z4.string().trim().max(800).optional(),
+  sendToChatbot: z4.boolean().optional().default(true)
 });
-var mercadoPagoStatusQuerySchema = z3.object({
-  storeSlug: z3.string().trim().min(1).max(120)
+var mercadoPagoStatusQuerySchema = z4.object({
+  storeSlug: z4.string().trim().min(1).max(120)
 });
-var mercadoPagoOAuthStartSchema = z3.object({
-  storeSlug: z3.string().trim().min(1).max(120),
-  origin: z3.string().trim().max(300).optional()
+var mercadoPagoOAuthStartSchema = z4.object({
+  storeSlug: z4.string().trim().min(1).max(120),
+  origin: z4.string().trim().max(300).optional()
 });
-var mercadoPagoDisconnectSchema = z3.object({
-  storeSlug: z3.string().trim().min(1).max(120)
+var mercadoPagoDisconnectSchema = z4.object({
+  storeSlug: z4.string().trim().min(1).max(120)
 });
-var mercadoPagoCreatePaymentLinkSchema = z3.object({
-  orderId: z3.string().trim().min(1).max(128),
-  storeSlug: z3.string().trim().min(1).max(120).optional()
+var mercadoPagoCreatePaymentLinkSchema = z4.object({
+  orderId: z4.string().trim().min(1).max(128),
+  storeSlug: z4.string().trim().min(1).max(120).optional()
 });
 
 // server/modules/shipping_payments/shippingPaymentsRouter.ts
@@ -18778,9 +19104,13 @@ function createShippingPaymentsRouter(deps) {
       }
       const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug);
       if (!access) return;
+      const rawClientId = req.headers["x-lidini-client-id"];
+      const originClientId = typeof rawClientId === "string" && rawClientId.trim() ? rawClientId.trim().slice(0, 64) : null;
       const status = await disconnectMercadoPago({
         prisma: deps.prisma,
         storeId: access.store.id,
+        storeUsername: access.store.username,
+        originClientId,
         invalidateStoreLookupCache: deps.invalidateStoreLookupCache
       });
       return res.status(200).json({ success: true, status });
@@ -19870,7 +20200,7 @@ var shippingPaymentsModule = {
             error: "STORE_NOT_FOUND"
           };
         }
-        const activeZones = data.shippingZones.filter((z17) => z17.isActive).length;
+        const activeZones = data.shippingZones.filter((z18) => z18.isActive).length;
         const activePayMethods = data.payments.manualMethods.filter((m) => m.isActive).length;
         return {
           success: true,
@@ -21691,7 +22021,7 @@ function serializePublicStorefront(store) {
   } = store;
   const activePublicPromotions = Array.isArray(rawPromotions) ? rawPromotions.filter((p) => p && p.isActive !== false) : [];
   const activePublicZones = normalizeShippingZonesForRead(
-    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z17) => z17 && z17.isActive !== false) : []
+    Array.isArray(rawShippingZones) ? rawShippingZones.filter((z18) => z18 && z18.isActive !== false) : []
   );
   const sanitizedPublicPaymentConfig = rawPaymentConfig ? {
     onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
@@ -21895,7 +22225,7 @@ async function getMiWebLiveContext(prisma2, storeId) {
   const outOfStockCount = visibleProds.filter((p) => p.productType === "Sin stock:").length;
   const consultCount = visibleProds.filter((p) => p.productType === "A consultar:").length;
   const deliveryTypesCount = shippingZonesList.reduce(
-    (sum, z17) => sum + (z17.deliveryTypes?.length || 0),
+    (sum, z18) => sum + (z18.deliveryTypes?.length || 0),
     0
   );
   const promoCodes = promotionsList.map((pr) => pr.code ? String(pr.code).trim().toUpperCase() : "").filter(Boolean);
@@ -22059,29 +22389,29 @@ async function toggleMiWebCategoryVisibilityForAgent(deps, params) {
 }
 
 // server/modules/mi_web/miWebSchemas.ts
-import { z as z4 } from "zod";
-var publishMiWebRequestSchema = z4.object({
-  storeSlug: z4.any().optional(),
-  config: z4.record(z4.string(), z4.any()).optional(),
-  storePatch: z4.record(z4.string(), z4.any()).optional(),
-  categories: z4.array(z4.any()).optional()
+import { z as z5 } from "zod";
+var publishMiWebRequestSchema = z5.object({
+  storeSlug: z5.any().optional(),
+  config: z5.record(z5.string(), z5.any()).optional(),
+  storePatch: z5.record(z5.string(), z5.any()).optional(),
+  categories: z5.array(z5.any()).optional()
 }).passthrough();
-var updateMiWebCategoriesRequestSchema = z4.object({
-  storeSlug: z4.any().optional(),
-  categories: z4.array(z4.any()).optional()
+var updateMiWebCategoriesRequestSchema = z5.object({
+  storeSlug: z5.any().optional(),
+  categories: z5.array(z5.any()).optional()
 }).passthrough();
-var miWebGetStatusToolArgsSchema = z4.object({});
-var miWebUpdateSettingsToolArgsSchema = z4.object({
-  primaryColor: z4.string().trim().min(1).optional(),
-  isDarkMode: z4.boolean().optional(),
-  hideDecimals: z4.boolean().optional(),
-  highlightMessage: z4.string().optional(),
-  isDisabled: z4.boolean().optional(),
-  disabledReason: z4.string().optional()
+var miWebGetStatusToolArgsSchema = z5.object({});
+var miWebUpdateSettingsToolArgsSchema = z5.object({
+  primaryColor: z5.string().trim().min(1).optional(),
+  isDarkMode: z5.boolean().optional(),
+  hideDecimals: z5.boolean().optional(),
+  highlightMessage: z5.string().optional(),
+  isDisabled: z5.boolean().optional(),
+  disabledReason: z5.string().optional()
 });
-var miWebToggleCategoryVisibilityToolArgsSchema = z4.object({
-  categoryIdentifier: z4.string().trim().min(1),
-  isVisible: z4.boolean()
+var miWebToggleCategoryVisibilityToolArgsSchema = z5.object({
+  categoryIdentifier: z5.string().trim().min(1),
+  isVisible: z5.boolean()
 });
 
 // server/modules/mi_web/miWebRouter.ts
@@ -26909,7 +27239,7 @@ async function createFullOrder(prisma2, params) {
     const discountedSubtotal = Math.max(0, itemsSubtotal - discountAmount);
     let shippingCost = 0;
     if (!freeShippingFromPromo && shouldLoadShippingZones) {
-      const allReadyTypes = prefetchedActiveZones.flatMap((z17) => z17.deliveryTypes || []);
+      const allReadyTypes = prefetchedActiveZones.flatMap((z18) => z18.deliveryTypes || []);
       const matchedDeliveryType = allReadyTypes.find((dt) => {
         const tplName = normalizeStr(dt.template);
         const customName = normalizeStr(dt.customName);
@@ -27593,7 +27923,7 @@ async function trackOrderPublic(prisma2, orderId, maskers) {
 }
 
 // server/modules/orders/ordersSchemas.ts
-import { z as z5 } from "zod";
+import { z as z6 } from "zod";
 var orderStatusValues = [
   "Pendiente",
   "Confirmado",
@@ -27613,48 +27943,48 @@ var workflowStageValues = [
   "rechazado",
   "cancelado"
 ];
-var updateOrderStatusRequestSchema = z5.object({
-  orderId: z5.string().trim().min(1),
-  status: z5.string().optional(),
-  workflowStage: z5.string().optional(),
-  rejectionReason: z5.unknown().optional(),
-  rejectionComment: z5.unknown().optional(),
-  actor: z5.unknown().optional()
+var updateOrderStatusRequestSchema = z6.object({
+  orderId: z6.string().trim().min(1),
+  status: z6.string().optional(),
+  workflowStage: z6.string().optional(),
+  rejectionReason: z6.unknown().optional(),
+  rejectionComment: z6.unknown().optional(),
+  actor: z6.unknown().optional()
 }).refine((v) => Boolean(v.status || v.workflowStage), {
   message: "Falta orderId o status/workflowStage"
 });
-var bulkOrderStatusRequestSchema = z5.object({
-  orderIds: z5.array(z5.any()).min(1),
-  status: z5.unknown().optional(),
-  workflowStage: z5.unknown().optional(),
-  rejectionReason: z5.unknown().optional(),
-  rejectionComment: z5.unknown().optional()
+var bulkOrderStatusRequestSchema = z6.object({
+  orderIds: z6.array(z6.any()).min(1),
+  status: z6.unknown().optional(),
+  workflowStage: z6.unknown().optional(),
+  rejectionReason: z6.unknown().optional(),
+  rejectionComment: z6.unknown().optional()
 });
-var deleteOrderRequestSchema = z5.object({
-  orderId: z5.string().trim().min(1)
+var deleteOrderRequestSchema = z6.object({
+  orderId: z6.string().trim().min(1)
 });
-var patchOrderRequestSchema = z5.object({}).passthrough();
-var createOrderRequestSchema = z5.object({
-  storeSlug: z5.string().optional().nullable(),
-  storeId: z5.string().optional().nullable(),
-  items: z5.array(z5.any()).optional()
+var patchOrderRequestSchema = z6.object({}).passthrough();
+var createOrderRequestSchema = z6.object({
+  storeSlug: z6.string().optional().nullable(),
+  storeId: z6.string().optional().nullable(),
+  items: z6.array(z6.any()).optional()
 }).passthrough();
-var ordersListToolArgsSchema = z5.object({
-  search: z5.string().optional(),
-  status: z5.enum(orderStatusValues).optional(),
-  workflowStage: z5.enum(workflowStageValues).optional(),
-  onlyToday: z5.boolean().optional(),
-  limit: z5.coerce.number().int().min(1).max(100).optional()
+var ordersListToolArgsSchema = z6.object({
+  search: z6.string().optional(),
+  status: z6.enum(orderStatusValues).optional(),
+  workflowStage: z6.enum(workflowStageValues).optional(),
+  onlyToday: z6.boolean().optional(),
+  limit: z6.coerce.number().int().min(1).max(100).optional()
 });
-var ordersGetDetailToolArgsSchema = z5.object({
-  orderIdentifier: z5.string().trim().min(1)
+var ordersGetDetailToolArgsSchema = z6.object({
+  orderIdentifier: z6.string().trim().min(1)
 });
-var ordersUpdateStatusToolArgsSchema = z5.object({
-  orderIdentifier: z5.string().trim().min(1),
-  status: z5.enum(orderStatusValues).optional(),
-  workflowStage: z5.enum(workflowStageValues).optional(),
-  rejectionReason: z5.string().optional(),
-  rejectionComment: z5.string().optional()
+var ordersUpdateStatusToolArgsSchema = z6.object({
+  orderIdentifier: z6.string().trim().min(1),
+  status: z6.enum(orderStatusValues).optional(),
+  workflowStage: z6.enum(workflowStageValues).optional(),
+  rejectionReason: z6.string().optional(),
+  rejectionComment: z6.string().optional()
 }).refine((v) => Boolean(v.status || v.workflowStage), {
   message: "Debes indicar status o workflowStage."
 });
@@ -29592,83 +29922,83 @@ Texto del cliente: ${aiInputText}` : `[Documento enviado por el cliente: ${docLa
 }
 
 // server/modules/chatbot/chatbotSchemas.ts
-import { z as z6 } from "zod";
-var chatbotGetStatusToolArgsSchema = z6.object({});
-var chatbotToggleSellerOrBotToolArgsSchema = z6.object({
-  isEnabled: z6.boolean().optional(),
-  sellerActive: z6.boolean().optional(),
-  whatsapp: z6.boolean().optional()
+import { z as z7 } from "zod";
+var chatbotGetStatusToolArgsSchema = z7.object({});
+var chatbotToggleSellerOrBotToolArgsSchema = z7.object({
+  isEnabled: z7.boolean().optional(),
+  sellerActive: z7.boolean().optional(),
+  whatsapp: z7.boolean().optional()
 });
-var chatbotSetConversationModeToolArgsSchema = z6.object({
-  conversationIdentifier: z6.string().trim().min(1, "Debes indicar el ID o tel\xE9fono de la conversaci\xF3n."),
-  mode: z6.enum(["IA", "PERSONAL"])
+var chatbotSetConversationModeToolArgsSchema = z7.object({
+  conversationIdentifier: z7.string().trim().min(1, "Debes indicar el ID o tel\xE9fono de la conversaci\xF3n."),
+  mode: z7.enum(["IA", "PERSONAL"])
 });
-var chatbotListTagsToolArgsSchema = z6.object({});
-var updateExcludedPhonesRequestSchema = z6.object({
-  excludedPhones: z6.array(z6.string())
+var chatbotListTagsToolArgsSchema = z7.object({});
+var updateExcludedPhonesRequestSchema = z7.object({
+  excludedPhones: z7.array(z7.string())
 });
-var updateSellerConfigRequestSchema = z6.object({
-  sellerActive: z6.boolean().optional(),
-  channels: z6.record(z6.string(), z6.unknown()).optional(),
-  rules: z6.record(z6.string(), z6.unknown()).optional()
+var updateSellerConfigRequestSchema = z7.object({
+  sellerActive: z7.boolean().optional(),
+  channels: z7.record(z7.string(), z7.unknown()).optional(),
+  rules: z7.record(z7.string(), z7.unknown()).optional()
 });
-var createTagRequestSchema = z6.object({
-  name: z6.string().trim().min(1, "El nombre de la etiqueta es requerido"),
-  color: z6.string().optional()
+var createTagRequestSchema = z7.object({
+  name: z7.string().trim().min(1, "El nombre de la etiqueta es requerido"),
+  color: z7.string().optional()
 });
-var updateTagRequestSchema = z6.object({
-  name: z6.string().optional(),
-  color: z6.string().optional()
+var updateTagRequestSchema = z7.object({
+  name: z7.string().optional(),
+  color: z7.string().optional()
 });
-var updateConversationTagsRequestSchema = z6.object({
-  tagIds: z6.array(z6.string())
+var updateConversationTagsRequestSchema = z7.object({
+  tagIds: z7.array(z7.string())
 });
-var updateConversationMetadataRequestSchema = z6.record(z6.string(), z6.unknown());
-var updateConversationModeRequestSchema = z6.object({
-  mode: z6.enum(["IA", "PERSONAL"]).optional()
+var updateConversationMetadataRequestSchema = z7.record(z7.string(), z7.unknown());
+var updateConversationModeRequestSchema = z7.object({
+  mode: z7.enum(["IA", "PERSONAL"]).optional()
 });
-var replyTextRequestSchema = z6.object({
-  text: z6.string().trim().min(1, "El mensaje no puede estar vac\xEDo")
+var replyTextRequestSchema = z7.object({
+  text: z7.string().trim().min(1, "El mensaje no puede estar vac\xEDo")
 });
-var simulateTurnRequestSchema = z6.object({
-  message: z6.string().trim().min(1, "Ingresa un mensaje para simular"),
-  mode: z6.enum(["publicado", "borrador"]).optional(),
-  draftOverride: z6.record(z6.string(), z6.unknown()).optional(),
-  customerName: z6.string().optional(),
-  conversationState: z6.any().optional(),
-  recentHistory: z6.array(z6.any()).optional()
+var simulateTurnRequestSchema = z7.object({
+  message: z7.string().trim().min(1, "Ingresa un mensaje para simular"),
+  mode: z7.enum(["publicado", "borrador"]).optional(),
+  draftOverride: z7.record(z7.string(), z7.unknown()).optional(),
+  customerName: z7.string().optional(),
+  conversationState: z7.any().optional(),
+  recentHistory: z7.array(z7.any()).optional()
 });
-var generateReminderRequestSchema = z6.object({
-  temperature: z6.enum(["frio", "tibio", "caliente"]).default("caliente"),
-  stepKey: z6.enum(["first", "second"]).default("first"),
-  sellerWrites: z6.boolean().default(true),
-  writingStyle: z6.string().optional(),
-  fixedMessage: z6.string().optional(),
-  sendCases: z6.object({
-    noPago: z6.boolean().optional(),
-    hizoPregunta: z6.boolean().optional(),
-    mostroInteres: z6.boolean().optional(),
-    loVaAPensar: z6.boolean().optional()
+var generateReminderRequestSchema = z7.object({
+  temperature: z7.enum(["frio", "tibio", "caliente"]).default("caliente"),
+  stepKey: z7.enum(["first", "second"]).default("first"),
+  sellerWrites: z7.boolean().default(true),
+  writingStyle: z7.string().optional(),
+  fixedMessage: z7.string().optional(),
+  sendCases: z7.object({
+    noPago: z7.boolean().optional(),
+    hizoPregunta: z7.boolean().optional(),
+    mostroInteres: z7.boolean().optional(),
+    loVaAPensar: z7.boolean().optional()
   }).optional(),
-  customRules: z6.array(
-    z6.object({
-      id: z6.string().optional(),
-      when: z6.string(),
-      whatToDo: z6.string()
+  customRules: z7.array(
+    z7.object({
+      id: z7.string().optional(),
+      when: z7.string(),
+      whatToDo: z7.string()
     })
   ).optional(),
-  attachmentName: z6.string().optional(),
-  scenarioKey: z6.string().optional(),
-  conversationId: z6.string().optional(),
-  customerName: z6.string().optional(),
-  recentHistory: z6.array(
-    z6.object({
-      sender: z6.string(),
-      text: z6.string()
+  attachmentName: z7.string().optional(),
+  scenarioKey: z7.string().optional(),
+  conversationId: z7.string().optional(),
+  customerName: z7.string().optional(),
+  recentHistory: z7.array(
+    z7.object({
+      sender: z7.string(),
+      text: z7.string()
     })
   ).optional(),
-  mode: z6.enum(["generate", "suggest_template"]).default("generate"),
-  draftOverride: z6.record(z6.string(), z6.unknown()).optional()
+  mode: z7.enum(["generate", "suggest_template"]).default("generate"),
+  draftOverride: z7.record(z7.string(), z7.unknown()).optional()
 });
 
 // server/modules/chatbot/channelRoutes.ts
@@ -35078,78 +35408,78 @@ async function listCrmSegmentsAndTags(prisma2, storeId) {
 }
 
 // server/modules/crm/crmSchemas.ts
-import { z as z7 } from "zod";
+import { z as z8 } from "zod";
 var contactOptInStatusValues = ["confirmado", "sin_confirmar", "de_baja"];
-var createContactRequestSchema = z7.object({
-  phone: z7.any().optional(),
-  countryCode: z7.any().optional(),
-  name: z7.any().optional(),
-  email: z7.any().optional(),
-  notes: z7.any().optional(),
-  docType: z7.any().optional(),
-  docNumber: z7.any().optional(),
-  tags: z7.any().optional(),
-  country: z7.any().optional(),
-  language: z7.any().optional(),
-  optInStatus: z7.any().optional(),
-  optInSource: z7.any().optional(),
-  upsertIfExists: z7.boolean().optional(),
-  allowWithoutPhone: z7.boolean().optional(),
-  source: z7.any().optional()
+var createContactRequestSchema = z8.object({
+  phone: z8.any().optional(),
+  countryCode: z8.any().optional(),
+  name: z8.any().optional(),
+  email: z8.any().optional(),
+  notes: z8.any().optional(),
+  docType: z8.any().optional(),
+  docNumber: z8.any().optional(),
+  tags: z8.any().optional(),
+  country: z8.any().optional(),
+  language: z8.any().optional(),
+  optInStatus: z8.any().optional(),
+  optInSource: z8.any().optional(),
+  upsertIfExists: z8.boolean().optional(),
+  allowWithoutPhone: z8.boolean().optional(),
+  source: z8.any().optional()
 }).passthrough();
-var importContactsRequestSchema = z7.object({
-  rows: z7.array(z7.any()).optional()
+var importContactsRequestSchema = z8.object({
+  rows: z8.array(z8.any()).optional()
 }).passthrough();
-var patchContactRequestSchema = z7.object({
-  name: z7.any().optional(),
-  email: z7.any().optional(),
-  country: z7.any().optional(),
-  language: z7.any().optional(),
-  notes: z7.any().optional(),
-  repurchaseCycleDays: z7.any().optional(),
-  optInStatus: z7.any().optional(),
-  optInSource: z7.any().optional(),
-  fieldValues: z7.record(z7.string(), z7.any()).optional()
+var patchContactRequestSchema = z8.object({
+  name: z8.any().optional(),
+  email: z8.any().optional(),
+  country: z8.any().optional(),
+  language: z8.any().optional(),
+  notes: z8.any().optional(),
+  repurchaseCycleDays: z8.any().optional(),
+  optInStatus: z8.any().optional(),
+  optInSource: z8.any().optional(),
+  fieldValues: z8.record(z8.string(), z8.any()).optional()
 }).passthrough();
-var bulkContactsRequestSchema = z7.object({
-  customerIds: z7.array(z7.any()).optional(),
-  action: z7.string().optional(),
-  tagName: z7.any().optional(),
-  tagId: z7.any().optional()
+var bulkContactsRequestSchema = z8.object({
+  customerIds: z8.array(z8.any()).optional(),
+  action: z8.string().optional(),
+  tagName: z8.any().optional(),
+  tagId: z8.any().optional()
 }).passthrough();
-var addContactTagRequestSchema = z7.object({
-  tagId: z7.any().optional(),
-  label: z7.any().optional()
+var addContactTagRequestSchema = z8.object({
+  tagId: z8.any().optional(),
+  label: z8.any().optional()
 }).passthrough();
-var createCustomFieldRequestSchema = z7.object({
-  label: z7.any().optional(),
-  fieldType: z7.any().optional()
+var createCustomFieldRequestSchema = z8.object({
+  label: z8.any().optional(),
+  fieldType: z8.any().optional()
 }).passthrough();
-var patchCustomFieldRequestSchema = z7.object({
-  label: z7.any().optional(),
-  isVisible: z7.any().optional(),
-  sortOrder: z7.any().optional()
+var patchCustomFieldRequestSchema = z8.object({
+  label: z8.any().optional(),
+  isVisible: z8.any().optional(),
+  sortOrder: z8.any().optional()
 }).passthrough();
-var createSegmentRequestSchema = z7.object({
-  name: z7.any().optional(),
-  groupOperator: z7.any().optional(),
-  groups: z7.array(z7.any()).optional()
+var createSegmentRequestSchema = z8.object({
+  name: z8.any().optional(),
+  groupOperator: z8.any().optional(),
+  groups: z8.array(z8.any()).optional()
 }).passthrough();
-var crmSearchContactsToolArgsSchema = z7.object({
-  search: z7.string().optional(),
-  tagName: z7.string().optional(),
-  optInStatus: z7.enum(contactOptInStatusValues).optional(),
-  limit: z7.coerce.number().int().min(1).max(100).optional()
+var crmSearchContactsToolArgsSchema = z8.object({
+  search: z8.string().optional(),
+  tagName: z8.string().optional(),
+  optInStatus: z8.enum(contactOptInStatusValues).optional(),
+  limit: z8.coerce.number().int().min(1).max(100).optional()
 });
-var crmUpdateContactToolArgsSchema = z7.object({
-  contactIdentifier: z7.string().trim().min(1),
-  name: z7.string().optional(),
-  email: z7.string().optional(),
-  notes: z7.string().optional(),
-  optInStatus: z7.enum(contactOptInStatusValues).optional(),
-  addTagName: z7.string().optional()
+var crmUpdateContactToolArgsSchema = z8.object({
+  contactIdentifier: z8.string().trim().min(1),
+  name: z8.string().optional(),
+  email: z8.string().optional(),
+  notes: z8.string().optional(),
+  optInStatus: z8.enum(contactOptInStatusValues).optional(),
+  addTagName: z8.string().optional()
 });
-var crmListSegmentsAndTagsToolArgsSchema = z7.object({});
+var crmListSegmentsAndTagsToolArgsSchema = z8.object({});
 
 // server/modules/crm/crmRouter.ts
 import express9 from "express";
@@ -37063,54 +37393,54 @@ async function updateProductStatusOrStock(deps, params) {
 }
 
 // server/modules/catalog/catalogSchemas.ts
-import { z as z8 } from "zod";
-var deleteProductRequestSchema = z8.object({
-  productId: z8.string().trim().min(1),
-  storeSlug: z8.string().optional().nullable()
+import { z as z9 } from "zod";
+var deleteProductRequestSchema = z9.object({
+  productId: z9.string().trim().min(1),
+  storeSlug: z9.string().optional().nullable()
 });
-var syncProductRequestSchema = z8.object({
-  product: z8.object({
-    id: z8.string().trim().min(1)
+var syncProductRequestSchema = z9.object({
+  product: z9.object({
+    id: z9.string().trim().min(1)
   }).passthrough(),
-  storeSlug: z8.string().optional().nullable()
+  storeSlug: z9.string().optional().nullable()
 });
-var bulkSyncProductsRequestSchema = z8.object({
-  products: z8.array(z8.any()).optional(),
-  storeSlug: z8.string().optional().nullable()
+var bulkSyncProductsRequestSchema = z9.object({
+  products: z9.array(z9.any()).optional(),
+  storeSlug: z9.string().optional().nullable()
 });
-var reorderCatalogRequestSchema = z8.object({
-  storeSlug: z8.string().trim().min(1),
-  categories: z8.array(z8.any()).optional(),
-  products: z8.array(z8.any()).optional()
+var reorderCatalogRequestSchema = z9.object({
+  storeSlug: z9.string().trim().min(1),
+  categories: z9.array(z9.any()).optional(),
+  products: z9.array(z9.any()).optional()
 }).refine((v) => Array.isArray(v.categories) || Array.isArray(v.products), {
   message: "Faltan datos de ordenamiento"
 });
-var createCategoryRequestSchema = z8.object({
-  storeSlug: z8.string().trim().min(1),
-  name: z8.string().trim().min(1)
+var createCategoryRequestSchema = z9.object({
+  storeSlug: z9.string().trim().min(1),
+  name: z9.string().trim().min(1)
 });
-var renameCategoryRequestSchema = z8.object({
-  storeSlug: z8.string().trim().min(1),
-  oldName: z8.string().trim().min(1),
-  newName: z8.string().trim().min(1)
+var renameCategoryRequestSchema = z9.object({
+  storeSlug: z9.string().trim().min(1),
+  oldName: z9.string().trim().min(1),
+  newName: z9.string().trim().min(1)
 });
-var catalogListProductsToolArgsSchema = z8.object({
-  search: z8.string().optional(),
-  categoryName: z8.string().optional(),
-  onlyAvailable: z8.boolean().optional(),
-  limit: z8.coerce.number().int().min(1).max(100).optional()
+var catalogListProductsToolArgsSchema = z9.object({
+  search: z9.string().optional(),
+  categoryName: z9.string().optional(),
+  onlyAvailable: z9.boolean().optional(),
+  limit: z9.coerce.number().int().min(1).max(100).optional()
 });
-var catalogUpdatePricesPercentToolArgsSchema = z8.object({
-  percentDelta: z8.coerce.number().gt(-95).lte(500),
-  categoryName: z8.string().optional(),
-  productIds: z8.array(z8.string()).optional(),
-  dryRun: z8.boolean().optional()
+var catalogUpdatePricesPercentToolArgsSchema = z9.object({
+  percentDelta: z9.coerce.number().gt(-95).lte(500),
+  categoryName: z9.string().optional(),
+  productIds: z9.array(z9.string()).optional(),
+  dryRun: z9.boolean().optional()
 });
-var catalogSetProductStatusOrStockToolArgsSchema = z8.object({
-  productId: z8.string().optional(),
-  productName: z8.string().optional(),
-  isAvailable: z8.boolean().optional(),
-  stockQuantity: z8.coerce.number().int().min(0).optional()
+var catalogSetProductStatusOrStockToolArgsSchema = z9.object({
+  productId: z9.string().optional(),
+  productName: z9.string().optional(),
+  isAvailable: z9.boolean().optional(),
+  stockQuantity: z9.coerce.number().int().min(0).optional()
 }).refine((v) => Boolean(v.productId?.trim() || v.productName?.trim()), {
   message: "Debes indicar productId o productName."
 });
@@ -37708,24 +38038,24 @@ async function getCajaSalesSummaryForAgent(prisma2, storeId, days = 1) {
 }
 
 // server/modules/caja/cajaSchemas.ts
-import { z as z9 } from "zod";
-var updateCajaSettingsRequestSchema = z9.object({
-  storeSlug: z9.any().optional(),
-  nombre: z9.any().optional(),
-  correo: z9.any().optional(),
-  observacion: z9.any().optional(),
-  cajaAskName: z9.any().optional(),
-  cajaAskEmail: z9.any().optional(),
-  cajaAskNote: z9.any().optional()
+import { z as z10 } from "zod";
+var updateCajaSettingsRequestSchema = z10.object({
+  storeSlug: z10.any().optional(),
+  nombre: z10.any().optional(),
+  correo: z10.any().optional(),
+  observacion: z10.any().optional(),
+  cajaAskName: z10.any().optional(),
+  cajaAskEmail: z10.any().optional(),
+  cajaAskNote: z10.any().optional()
 }).passthrough();
-var cajaGetSettingsToolArgsSchema = z9.object({});
-var cajaUpdateSettingsToolArgsSchema = z9.object({
-  nombre: z9.boolean().optional(),
-  correo: z9.boolean().optional(),
-  observacion: z9.boolean().optional()
+var cajaGetSettingsToolArgsSchema = z10.object({});
+var cajaUpdateSettingsToolArgsSchema = z10.object({
+  nombre: z10.boolean().optional(),
+  correo: z10.boolean().optional(),
+  observacion: z10.boolean().optional()
 });
-var cajaSalesSummaryToolArgsSchema = z9.object({
-  days: z9.coerce.number().int().min(1).max(90).optional()
+var cajaSalesSummaryToolArgsSchema = z10.object({
+  days: z10.coerce.number().int().min(1).max(90).optional()
 });
 
 // server/modules/caja/cajaRouter.ts
@@ -38170,20 +38500,20 @@ async function getTopSellingProductsReport(prisma2, storeId, opts = {}) {
 }
 
 // server/modules/reports/reportsSchemas.ts
-import { z as z10 } from "zod";
+import { z as z11 } from "zod";
 var reportPeriodValues = ["today", "7d", "30d", "month", "all"];
-var recordPublicVisitRequestSchema = z10.object({
-  storeSlug: z10.any().optional(),
-  storeId: z10.any().optional(),
-  sessionKey: z10.any().optional()
+var recordPublicVisitRequestSchema = z11.object({
+  storeSlug: z11.any().optional(),
+  storeId: z11.any().optional(),
+  sessionKey: z11.any().optional()
 }).passthrough();
-var reportsSalesAndVisitsToolArgsSchema = z10.object({
-  period: z10.enum(reportPeriodValues).optional(),
-  days: z10.coerce.number().int().min(1).max(365).optional()
+var reportsSalesAndVisitsToolArgsSchema = z11.object({
+  period: z11.enum(reportPeriodValues).optional(),
+  days: z11.coerce.number().int().min(1).max(365).optional()
 });
-var reportsTopSellingToolArgsSchema = z10.object({
-  days: z10.coerce.number().int().min(1).max(365).optional(),
-  limit: z10.coerce.number().int().min(1).max(50).optional()
+var reportsTopSellingToolArgsSchema = z11.object({
+  days: z11.coerce.number().int().min(1).max(365).optional(),
+  limit: z11.coerce.number().int().min(1).max(50).optional()
 });
 
 // server/modules/reports/reportsRouter.ts
@@ -38768,23 +39098,23 @@ async function getStorePlanAndBalanceForAgent(prisma2, storeId) {
 }
 
 // server/modules/plans_billing/plansBillingSchemas.ts
-import { z as z11 } from "zod";
-var createBalanceTransactionRequestSchema = z11.object({
-  storeSlug: z11.any().optional(),
-  transaction: z11.record(z11.string(), z11.any()).optional()
+import { z as z12 } from "zod";
+var createBalanceTransactionRequestSchema = z12.object({
+  storeSlug: z12.any().optional(),
+  transaction: z12.record(z12.string(), z12.any()).optional()
 }).passthrough();
-var payPlanWithBalanceRequestSchema = z11.object({
-  storeSlug: z11.any().optional(),
-  amountPEN: z11.any().optional(),
-  planName: z11.any().optional(),
-  billingCycle: z11.any().optional(),
-  txId: z11.any().optional()
+var payPlanWithBalanceRequestSchema = z12.object({
+  storeSlug: z12.any().optional(),
+  amountPEN: z12.any().optional(),
+  planName: z12.any().optional(),
+  billingCycle: z12.any().optional(),
+  txId: z12.any().optional()
 }).passthrough();
-var storeSlugActionRequestSchema = z11.object({
-  storeSlug: z11.any().optional()
+var storeSlugActionRequestSchema = z12.object({
+  storeSlug: z12.any().optional()
 }).passthrough();
-var billingGetPlanAndBalanceToolArgsSchema = z11.object({});
-var billingSyncProductLimitsToolArgsSchema = z11.object({});
+var billingGetPlanAndBalanceToolArgsSchema = z12.object({});
+var billingSyncProductLimitsToolArgsSchema = z12.object({});
 
 // server/modules/plans_billing/plansBillingRouter.ts
 import express13 from "express";
@@ -39445,9 +39775,7 @@ async function runR2AndMediaAudit(deps, options) {
   const existingR2Keys = /* @__PURE__ */ new Set();
   const brokenStorageKeys = /* @__PURE__ */ new Map();
   const r2ObjectsToDeleteByBucket = /* @__PURE__ */ new Map();
-  const hasRealMediaSecret = Boolean(
-    process.env.PRIVATE_MEDIA_SECRET || process.env.MEDIA_ENCRYPTION_SECRET
-  );
+  const hasRealMediaSecret = Boolean(String(process.env.PRIVATE_MEDIA_SECRET || "").trim());
   let privateKeyMismatchCount = 0;
   if (deps.s3 && deps.r2Config.isConfigured) {
     const buckets = Array.from(
@@ -42726,86 +43054,86 @@ async function updateAdminUserRole(prisma2, params) {
 }
 
 // server/modules/admin_saas/adminSaasSchemas.ts
-import { z as z12 } from "zod";
-var createFeedbackRequestSchema = z12.object({
-  storeSlug: z12.string().optional().nullable(),
-  message: z12.string().trim().min(1, "Falta el mensaje")
+import { z as z13 } from "zod";
+var createFeedbackRequestSchema = z13.object({
+  storeSlug: z13.string().optional().nullable(),
+  message: z13.string().trim().min(1, "Falta el mensaje")
 });
-var deleteAdminNewsRequestSchema = z12.object({
-  newsId: z12.string().trim().min(1, "Falta newsId")
+var deleteAdminNewsRequestSchema = z13.object({
+  newsId: z13.string().trim().min(1, "Falta newsId")
 });
-var deleteAdminStoreRequestSchema = z12.object({
-  storeId: z12.string().trim().min(1, "Falta storeId"),
-  hardDelete: z12.boolean().optional()
+var deleteAdminStoreRequestSchema = z13.object({
+  storeId: z13.string().trim().min(1, "Falta storeId"),
+  hardDelete: z13.boolean().optional()
 });
-var reviewAdminRechargeRequestSchema = z12.object({
-  txId: z12.string().trim().min(1, "Faltan par\xE1metros requeridos (txId, newStatus)"),
-  newStatus: z12.enum(["completado", "rechazado"]),
-  adminNotes: z12.string().optional().nullable(),
-  badge: z12.string().optional().nullable()
+var reviewAdminRechargeRequestSchema = z13.object({
+  txId: z13.string().trim().min(1, "Faltan par\xE1metros requeridos (txId, newStatus)"),
+  newStatus: z13.enum(["completado", "rechazado"]),
+  adminNotes: z13.string().optional().nullable(),
+  badge: z13.string().optional().nullable()
 });
-var updateAdminSaasConfigRequestSchema = z12.object({}).passthrough();
-var updateAdminStoreNotesRequestSchema = z12.object({
-  storeId: z12.string().trim().min(1, "Falta storeId"),
-  adminNotes: z12.string().optional().nullable()
+var updateAdminSaasConfigRequestSchema = z13.object({}).passthrough();
+var updateAdminStoreNotesRequestSchema = z13.object({
+  storeId: z13.string().trim().min(1, "Falta storeId"),
+  adminNotes: z13.string().optional().nullable()
 });
-var adjustAdminStoreBalanceRequestSchema = z12.object({
-  storeId: z12.string().trim().min(1, "Falta storeId"),
-  mode: z12.enum(["credit", "debit"]).optional().default("credit"),
-  amount: z12.any().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n > 0, { message: "El monto debe ser mayor a 0" }),
-  bonusAmount: z12.any().optional().transform((v) => v === void 0 || v === null || v === "" ? 0 : Number(v)).refine((n) => Number.isFinite(n), { message: "Bono inv\xE1lido" }),
-  reason: z12.string().trim().min(1, "Debes indicar el motivo del movimiento")
+var adjustAdminStoreBalanceRequestSchema = z13.object({
+  storeId: z13.string().trim().min(1, "Falta storeId"),
+  mode: z13.enum(["credit", "debit"]).optional().default("credit"),
+  amount: z13.any().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n > 0, { message: "El monto debe ser mayor a 0" }),
+  bonusAmount: z13.any().optional().transform((v) => v === void 0 || v === null || v === "" ? 0 : Number(v)).refine((n) => Number.isFinite(n), { message: "Bono inv\xE1lido" }),
+  reason: z13.string().trim().min(1, "Debes indicar el motivo del movimiento")
 });
-var updateAdminStoreSubscriptionRequestSchema = z12.object({
-  storeId: z12.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
-  planName: z12.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
-  billingCycle: z12.string().optional().nullable(),
-  planExpiryDate: z12.string().optional().nullable(),
-  planIsActive: z12.boolean().optional().default(true),
-  reason: z12.string().optional().nullable()
+var updateAdminStoreSubscriptionRequestSchema = z13.object({
+  storeId: z13.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
+  planName: z13.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
+  billingCycle: z13.string().optional().nullable(),
+  planExpiryDate: z13.string().optional().nullable(),
+  planIsActive: z13.boolean().optional().default(true),
+  reason: z13.string().optional().nullable()
 });
-var upsertAdminRubroRequestSchema = z12.object({
-  id: z12.string().optional().nullable(),
-  name: z12.string().trim().min(1, "El nombre del rubro es obligatorio"),
-  sortOrder: z12.coerce.number().optional(),
-  isActive: z12.boolean().optional()
+var upsertAdminRubroRequestSchema = z13.object({
+  id: z13.string().optional().nullable(),
+  name: z13.string().trim().min(1, "El nombre del rubro es obligatorio"),
+  sortOrder: z13.coerce.number().optional(),
+  isActive: z13.boolean().optional()
 });
-var toggleAdminStoreStatusRequestSchema = z12.object({
-  storeId: z12.string().trim().min(1, "Falta storeId"),
-  isDisabled: z12.unknown().optional(),
-  reason: z12.string().optional().nullable()
+var toggleAdminStoreStatusRequestSchema = z13.object({
+  storeId: z13.string().trim().min(1, "Falta storeId"),
+  isDisabled: z13.unknown().optional(),
+  reason: z13.string().optional().nullable()
 });
-var updateAdminPlanRequestSchema = z12.object({
-  planId: z12.string().trim().min(1, "Falta planId o planData"),
-  planData: z12.record(z12.string(), z12.any())
+var updateAdminPlanRequestSchema = z13.object({
+  planId: z13.string().trim().min(1, "Falta planId o planData"),
+  planData: z13.record(z13.string(), z13.any())
 });
-var upsertAdminNewsRequestSchema = z12.object({
-  id: z12.string().optional().nullable(),
-  badge: z12.string().optional().nullable(),
-  title: z12.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
-  description: z12.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
-  targetAudience: z12.string().optional().nullable(),
-  isPublished: z12.boolean().optional(),
-  storeId: z12.string().optional().nullable()
+var upsertAdminNewsRequestSchema = z13.object({
+  id: z13.string().optional().nullable(),
+  badge: z13.string().optional().nullable(),
+  title: z13.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
+  description: z13.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
+  targetAudience: z13.string().optional().nullable(),
+  isPublished: z13.boolean().optional(),
+  storeId: z13.string().optional().nullable()
 });
-var updateAdminUserRoleRequestSchema = z12.object({
-  userId: z12.string().trim().min(1, "Falta userId"),
-  role: z12.string().optional(),
-  isActive: z12.boolean().optional()
+var updateAdminUserRoleRequestSchema = z13.object({
+  userId: z13.string().trim().min(1, "Falta userId"),
+  role: z13.string().optional(),
+  isActive: z13.boolean().optional()
 });
-var runR2AuditRequestSchema = z12.object({
-  dryRun: z12.boolean().optional(),
-  graceMinutes: z12.number().finite().optional(),
-  checkExternalUrls: z12.boolean().optional()
+var runR2AuditRequestSchema = z13.object({
+  dryRun: z13.boolean().optional(),
+  graceMinutes: z13.number().finite().optional(),
+  checkExternalUrls: z13.boolean().optional()
 });
-var runDbOrphansAuditRequestSchema = z12.object({
-  dryRun: z12.boolean().optional(),
-  cleanSoftDeletedStores: z12.boolean().optional(),
-  cleanOrphanUsers: z12.boolean().optional(),
-  cleanAuthOrphanUsers: z12.boolean().optional()
+var runDbOrphansAuditRequestSchema = z13.object({
+  dryRun: z13.boolean().optional(),
+  cleanSoftDeletedStores: z13.boolean().optional(),
+  cleanOrphanUsers: z13.boolean().optional(),
+  cleanAuthOrphanUsers: z13.boolean().optional()
 });
-var adminSaasGetMetricsToolArgsSchema = z12.object({});
-var adminSaasListPendingRechargesToolArgsSchema = z12.object({});
+var adminSaasGetMetricsToolArgsSchema = z13.object({});
+var adminSaasListPendingRechargesToolArgsSchema = z13.object({});
 
 // server/modules/admin_saas/adminSaasRouter.ts
 import express14 from "express";
@@ -43675,22 +44003,22 @@ var adminSaasModule = {
 };
 
 // server/modules/auth/authSchemas.ts
-import { z as z13 } from "zod";
-var registerAuthRequestSchema = z13.object({
-  businessName: z13.string().trim().min(1),
-  username: z13.string().trim().min(1),
-  category: z13.string().trim().min(1),
-  whatsappNumber: z13.string().trim().min(1),
-  personalPhone: z13.string().optional().nullable(),
-  country: z13.string().optional().nullable(),
-  email: z13.string().trim().min(1),
-  password: z13.string().trim().min(1)
+import { z as z14 } from "zod";
+var registerAuthRequestSchema = z14.object({
+  businessName: z14.string().trim().min(1),
+  username: z14.string().trim().min(1),
+  category: z14.string().trim().min(1),
+  whatsappNumber: z14.string().trim().min(1),
+  personalPhone: z14.string().optional().nullable(),
+  country: z14.string().optional().nullable(),
+  email: z14.string().trim().min(1),
+  password: z14.string().trim().min(1)
 });
-var loginAuthRequestSchema = z13.object({
-  email: z13.string().trim().min(1),
-  password: z13.string().trim().min(1)
+var loginAuthRequestSchema = z14.object({
+  email: z14.string().trim().min(1),
+  password: z14.string().trim().min(1)
 });
-var authStoreAccessSummaryToolArgsSchema = z13.object({});
+var authStoreAccessSummaryToolArgsSchema = z14.object({});
 
 // server/modules/auth/authRouter.ts
 import { Router as Router2 } from "express";
@@ -44113,15 +44441,12 @@ function trackPendingPrivateUploadOwner(key, userId) {
   pendingPrivateUploadOwners.set(key, { userId, expiresAt: now + 30 * 60 * 1e3 });
 }
 function getR2Config() {
-  const accountId = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_R2_ACCOUNT_ID || "";
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID || process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || "";
-  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY || process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || "";
-  const bucketName = process.env.R2_BUCKET_NAME || process.env.CLOUDFLARE_R2_BUCKET || "lidini";
-  const privateBucketName = process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET || "";
-  const publicUrl = (process.env.R2_PUBLIC_URL || process.env.CLOUDFLARE_R2_PUBLIC_URL || "").replace(
-    /\/+$/,
-    ""
-  );
+  const accountId = (process.env.R2_ACCOUNT_ID || "").trim();
+  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || "").trim();
+  const bucketName = (process.env.R2_BUCKET_NAME || "").trim() || "lidini";
+  const privateBucketName = (process.env.R2_PRIVATE_BUCKET_NAME || "").trim();
+  const publicUrl = (process.env.R2_PUBLIC_URL || "").trim().replace(/\/+$/, "");
   const isConfigured = Boolean(accountId && accessKeyId && secretAccessKey);
   return {
     accountId,
@@ -44764,22 +45089,22 @@ async function canUserAccessPrivateMedia(prisma2, auth, key, meta) {
 }
 
 // server/modules/media_r2/mediaR2Schemas.ts
-import { z as z14 } from "zod";
-var r2UploadRequestSchema = z14.object({
-  folder: z14.string().optional(),
-  oldUrl: z14.string().optional(),
-  previousUrl: z14.string().optional(),
-  base64: z14.string().optional(),
-  name: z14.string().optional()
+import { z as z15 } from "zod";
+var r2UploadRequestSchema = z15.object({
+  folder: z15.string().optional(),
+  oldUrl: z15.string().optional(),
+  previousUrl: z15.string().optional(),
+  base64: z15.string().optional(),
+  name: z15.string().optional()
 });
-var r2DeleteRequestSchema = z14.object({
-  url: z14.string().optional().nullable(),
-  key: z14.string().optional().nullable()
+var r2DeleteRequestSchema = z15.object({
+  url: z15.string().optional().nullable(),
+  key: z15.string().optional().nullable()
 });
-var privateMediaQuerySchema = z14.object({
-  key: z14.string().min(1)
+var privateMediaQuerySchema = z15.object({
+  key: z15.string().min(1)
 });
-var mediaR2StatusToolArgsSchema = z14.object({});
+var mediaR2StatusToolArgsSchema = z15.object({});
 
 // server/modules/media_r2/mediaR2Router.ts
 import express15 from "express";
@@ -45535,7 +45860,7 @@ async function buildToolImpactPreview(params) {
       const data = spRes.data || null;
       if (toolName === "shipping_toggle_zone") {
         const zone = (data?.shippingZones || []).find(
-          (z17) => z17.id === args.zoneIdentifier || String(z17.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
+          (z18) => z18.id === args.zoneIdentifier || String(z18.name || "").toLowerCase() === String(args.zoneIdentifier || "").toLowerCase()
         );
         const beforeJson2 = zone ? {
           kind: "shipping_zone",
@@ -46701,22 +47026,22 @@ ${sanitized.cleanText}` : sanitized.cleanText;
 
 // server/agent/agentRouter.ts
 import express16 from "express";
-import { z as z15 } from "zod";
-var agentChatBodySchema = z15.object({
-  mode: z15.enum(["ventas", "administracion"]).default("administracion"),
-  message: z15.string().trim().min(1).max(4e3),
-  storeId: z15.string().trim().optional(),
-  history: z15.array(
-    z15.object({
-      role: z15.enum(["user", "assistant"]),
-      text: z15.string()
+import { z as z16 } from "zod";
+var agentChatBodySchema = z16.object({
+  mode: z16.enum(["ventas", "administracion"]).default("administracion"),
+  message: z16.string().trim().min(1).max(4e3),
+  storeId: z16.string().trim().optional(),
+  history: z16.array(
+    z16.object({
+      role: z16.enum(["user", "assistant"]),
+      text: z16.string()
     })
   ).max(20).optional()
 });
-var agentConfirmBodySchema = z15.object({
-  confirmationId: z15.string().trim().min(1),
-  approve: z15.boolean().default(true),
-  storeId: z15.string().trim().optional()
+var agentConfirmBodySchema = z16.object({
+  confirmationId: z16.string().trim().min(1),
+  approve: z16.boolean().default(true),
+  storeId: z16.string().trim().optional()
 });
 var OWNER_PERMISSIONS = [
   "store:read",
@@ -46944,29 +47269,29 @@ function createAgentRouter(deps) {
 
 // server/push/pushRouter.ts
 import express17 from "express";
-import { z as z16 } from "zod";
-var subscribeBodySchema = z16.object({
-  storeId: z16.string().trim().min(1).optional(),
-  storeSlug: z16.string().trim().min(1).optional(),
-  deviceLabel: z16.string().trim().max(120).optional(),
-  subscription: z16.object({
-    endpoint: z16.string().trim().url().max(2e3),
-    expirationTime: z16.number().nullable().optional(),
-    keys: z16.object({
-      p256dh: z16.string().trim().min(8).max(512),
-      auth: z16.string().trim().min(4).max(256)
+import { z as z17 } from "zod";
+var subscribeBodySchema = z17.object({
+  storeId: z17.string().trim().min(1).optional(),
+  storeSlug: z17.string().trim().min(1).optional(),
+  deviceLabel: z17.string().trim().max(120).optional(),
+  subscription: z17.object({
+    endpoint: z17.string().trim().url().max(2e3),
+    expirationTime: z17.number().nullable().optional(),
+    keys: z17.object({
+      p256dh: z17.string().trim().min(8).max(512),
+      auth: z17.string().trim().min(4).max(256)
     })
   })
 });
-var unsubscribeBodySchema = z16.object({
-  storeId: z16.string().trim().min(1).optional(),
-  storeSlug: z16.string().trim().min(1).optional(),
-  endpoint: z16.string().trim().url().max(2e3).optional()
+var unsubscribeBodySchema = z17.object({
+  storeId: z17.string().trim().min(1).optional(),
+  storeSlug: z17.string().trim().min(1).optional(),
+  endpoint: z17.string().trim().url().max(2e3).optional()
 });
-var testPushBodySchema = z16.object({
-  storeId: z16.string().trim().min(1).optional(),
-  storeSlug: z16.string().trim().min(1).optional(),
-  endpoint: z16.string().trim().url().max(2e3).optional()
+var testPushBodySchema = z17.object({
+  storeId: z17.string().trim().min(1).optional(),
+  storeSlug: z17.string().trim().min(1).optional(),
+  endpoint: z17.string().trim().url().max(2e3).optional()
 });
 async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   const cleanTarget = String(storeIdOrSlug || "").trim();
@@ -47208,6 +47533,12 @@ function createPushRouter(deps) {
 
 // server.ts
 dotenv.config();
+try {
+  validateEnvOrThrow();
+} catch (err) {
+  console.error("[FATAL] Error en variables de entorno:", err?.message || err);
+  process.exit(1);
+}
 function createMockPrisma() {
   const noOpModel = {
     findMany: async () => [],
@@ -47614,16 +47945,8 @@ async function startServer() {
   registerOrderPushEventListener(prisma);
   void getOrInitVapidKeys(prisma).catch(() => {
   });
-  try {
-    validatePrivateMediaSecretConfig();
-  } catch (err) {
-    console.warn("[AI Studio] Private media secret validation warning:", err?.message || err);
-  }
-  try {
-    validateMpEncryptionConfig();
-  } catch (err) {
-    console.error("[MercadoPago CRITICAL]", err?.message || err);
-  }
+  validatePrivateMediaSecretConfig();
+  validateMpEncryptionConfig();
   void getCachedJwks().catch(() => {
   });
   void migrateLegacyPublicPrivateAssets(prisma).then((r) => {
