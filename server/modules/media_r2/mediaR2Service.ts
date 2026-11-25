@@ -85,17 +85,12 @@ export function trackPendingPrivateUploadOwner(key: string, userId?: string | nu
 }
 
 export function getR2Config() {
-  const accountId = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_R2_ACCOUNT_ID || '';
-  const accessKeyId = process.env.R2_ACCESS_KEY_ID || process.env.CLOUDFLARE_R2_ACCESS_KEY_ID || '';
-  const secretAccessKey =
-    process.env.R2_SECRET_ACCESS_KEY || process.env.CLOUDFLARE_R2_SECRET_ACCESS_KEY || '';
-  const bucketName = process.env.R2_BUCKET_NAME || process.env.CLOUDFLARE_R2_BUCKET || 'lidini';
-  const privateBucketName =
-    process.env.R2_PRIVATE_BUCKET_NAME || process.env.CLOUDFLARE_R2_PRIVATE_BUCKET || '';
-  const publicUrl = (process.env.R2_PUBLIC_URL || process.env.CLOUDFLARE_R2_PUBLIC_URL || '').replace(
-    /\/+$/,
-    ''
-  );
+  const accountId = (process.env.R2_ACCOUNT_ID || '').trim();
+  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || '').trim();
+  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || '').trim();
+  const bucketName = (process.env.R2_BUCKET_NAME || '').trim() || 'lidini';
+  const privateBucketName = (process.env.R2_PRIVATE_BUCKET_NAME || '').trim();
+  const publicUrl = (process.env.R2_PUBLIC_URL || '').trim().replace(/\/+$/, '');
 
   const isConfigured = Boolean(accountId && accessKeyId && secretAccessKey);
   return {

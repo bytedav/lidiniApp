@@ -553,9 +553,7 @@ export async function runR2AndMediaAudit(
   const existingR2Keys = new Set<string>();
   const brokenStorageKeys = new Map<string, string>();
   const r2ObjectsToDeleteByBucket = new Map<string, string[]>();
-  const hasRealMediaSecret = Boolean(
-    process.env.PRIVATE_MEDIA_SECRET || process.env.MEDIA_ENCRYPTION_SECRET
-  );
+  const hasRealMediaSecret = Boolean(String(process.env.PRIVATE_MEDIA_SECRET || '').trim());
   let privateKeyMismatchCount = 0;
 
   if (deps.s3 && deps.r2Config.isConfigured) {

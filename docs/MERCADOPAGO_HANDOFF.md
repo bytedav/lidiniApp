@@ -29,7 +29,7 @@ Documento de traspaso con el estado exacto de la integración multi-tienda de Me
    - La Orders API restringe `external_reference` a máximo 64 caracteres `[a-zA-Z0-9_-]`.
    - Se codifica de forma reversible como `u1_<22-char base64url storeId>_<22-char base64url orderId>` (48 chars) mediante `encodeMpExternalReference` y `decodeMpExternalReference` en `server/modules/shipping_payments/mercadoPagoOrdersService.ts`.
 3. **Comisión de plataforma**:
-   - **No implementada**; controlada detrás de `MP_PLATFORM_FEE_PERCENT` (valor por defecto/actual `0`, no enviar comisión hasta confirmar soporte Marketplace/OAuth Perú en Orders v1).
+   - **No implementada** (no se envía comisión hasta confirmar soporte Marketplace/OAuth Perú en Orders v1).
 4. **Base de datos y RLS**:
    - Tablas: `store_mercadopago_credentials`, `mercadopago_oauth_states`, `order_online_payments`.
    - Ambas tablas sensibles tienen **RLS activado** sin políticas públicas y `REVOKE ALL ON TABLE ... FROM PUBLIC, anon, authenticated` (solo accesibles desde backend con rol privilegiado de Postgres/Prisma).
@@ -90,7 +90,6 @@ Documento de traspaso con el estado exacto de la integración multi-tienda de Me
 - `MP_CLIENT_SECRET`: Client Secret OAuth de la aplicación MP.
 - `MP_TOKEN_ENCRYPTION_SECRET`: Secreto maestro (>= 32 caracteres) para AES-256-GCM de tokens MP en BD (`MP_TOKEN_ENCRYPTION_KEY_VERSION` + `MP_TOKEN_ENCRYPTION_SECRET_PREVIOUS`).
 - `MP_WEBHOOK_SECRET`: **"Firma secreta"** generada al guardar la URL del webhook en el panel de Mercado Pago.
-- `MP_PLATFORM_FEE_PERCENT`: Mantener en `0` (comisión desactivada).
 - `WEBHOOK_BASE_URL` / `APP_URL`: URL HTTPS base pública de **este servidor backend/admin** (usada para `notification_url` y callback OAuth).
 - `PUBLIC_APP_URL`: URL HTTPS del storefront público donde el cliente ve el seguimiento de su pedido (`back_urls` de retorno tras pagar).
 

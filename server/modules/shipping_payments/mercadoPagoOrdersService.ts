@@ -286,15 +286,7 @@ function buildMpOrderItems(params: {
   ];
 }
 
-/**
- * Comisión de plataforma desactivada por defecto hasta confirmación explícita
- * de compatibilidad Split/Marketplace en Checkout Pro (Orders API) para Perú.
- */
-function resolveConfiguredPlatformFeePercent(): number {
-  const raw = Number(process.env.MP_PLATFORM_FEE_PERCENT ?? '0');
-  if (!Number.isFinite(raw) || raw <= 0) return 0;
-  return 0;
-}
+// Comisión de plataforma desactivada hasta confirmación explícita de compatibilidad Split/Marketplace en Checkout Pro (Orders API) para Perú.
 
 async function createPaymentLinkLocked(params: {
   prisma: PrismaClient;
@@ -528,9 +520,7 @@ async function createPaymentLinkLocked(params: {
     },
   };
 
-  // Comisión desactivada hasta confirmación (ver MP_PLATFORM_FEE_PERCENT)
-  const _feePercent = resolveConfiguredPlatformFeePercent();
-  void _feePercent;
+  // Comisión de plataforma desactivada hasta confirmación explícita de Split/Marketplace en Perú.
 
   const cleanEmail = String(order.customerEmail || '').trim().toLowerCase();
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {

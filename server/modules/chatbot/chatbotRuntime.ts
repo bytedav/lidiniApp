@@ -21,6 +21,7 @@ import {
   publishStoreEvent,
 } from '../../chatbot/chatbotRealtime';
 import { getCachedStoreContext } from '../../chatbot/storeContext';
+import { normalizeWebhookOriginUrl } from '../../config/env';
 import {
   findStoreLiteByOwnerInRepo,
   findStoreLiteBySlugOrIdInRepo,
@@ -365,11 +366,7 @@ export function getPublicBaseUrl(req?: express.Request): string {
 }
 
 export function buildOrderTrackingUrl(orderId: string, baseUrl?: string): string {
-  const explicitOrdersUrl = (
-    process.env.PUBLIC_ORDERS_URL ||
-    process.env.ORDERS_APP_URL ||
-    ''
-  )
+  const explicitOrdersUrl = (process.env.PUBLIC_ORDERS_URL || '')
     .trim()
     .replace(/\/+$/, '');
 
@@ -422,13 +419,7 @@ export function resolveWebhookBaseUrl(req?: express.Request): {
   baseUrl: string;
   isReachable: boolean;
 } {
-  const explicit = (
-    process.env.CHATBOT_WEBHOOK_URL ||
-    process.env.WEBHOOK_BASE_URL ||
-    ''
-  )
-    .trim()
-    .replace(/\/+$/, '');
+  const explicit = normalizeWebhookOriginUrl(process.env.WEBHOOK_BASE_URL || '');
   if (explicit) {
     return { baseUrl: explicit, isReachable: true };
   }

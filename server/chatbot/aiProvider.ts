@@ -206,7 +206,7 @@ async function executeWithRetry(params: {
 
       const bodySnippet = String(res.bodyText || '')
         .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
-        .replace(/\b(?:AIza|sk-ant-|sk-)[A-Za-z0-9._-]+/g, '[REDACTED]')
+        .replace(/\b(?:AIza|AQ\.|sk-ant-|sk-)[A-Za-z0-9._-]+/g, '[REDACTED]')
         .replace(/\s+/g, ' ')
         .trim()
         .slice(0, 240);

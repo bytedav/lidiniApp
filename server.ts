@@ -66,8 +66,15 @@ import {
 } from './server/privateMediaCrypto';
 import { createPushRouter } from './server/push/pushRouter';
 import { getOrInitVapidKeys, registerOrderPushEventListener } from './server/push/pushService';
+import { validateEnvOrThrow } from './server/config/env';
 
 dotenv.config();
+try {
+  validateEnvOrThrow();
+} catch (err: any) {
+  console.error('[FATAL] Error en variables de entorno:', err?.message || err);
+  process.exit(1);
+}
 
 function createMockPrisma(): PrismaClient {
   const noOpModel = {
@@ -559,16 +566,8 @@ async function startServer() {
   registerAllPlatformModules();
   registerOrderPushEventListener(prisma);
   void getOrInitVapidKeys(prisma).catch(() => {});
-  try {
-    validatePrivateMediaSecretConfig();
-  } catch (err: any) {
-    console.warn('[AI Studio] Private media secret validation warning:', err?.message || err);
-  }
-  try {
-    validateMpEncryptionConfig();
-  } catch (err: any) {
-    console.error('[MercadoPago CRITICAL]', err?.message || err);
-  }
+  validatePrivateMediaSecretConfig();
+  validateMpEncryptionConfig();
   void getCachedJwks().catch(() => {});
   void migrateLegacyPublicPrivateAssets(prisma)
     .then((r) => {

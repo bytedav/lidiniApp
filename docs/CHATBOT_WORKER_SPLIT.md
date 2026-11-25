@@ -55,5 +55,5 @@ Actualmente existen mapas y timers locales que solo viven dentro del proceso Nod
 
 ### E. Base de datos, secretos y despliegue
 1. **Particionado de conexiones PgBouncer**: asignar por ejemplo `DB_CONNECTION_LIMIT=8` para cada instancia API y `DB_CONNECTION_LIMIT=6` para el Worker para no saturar `max_client_conn` de Supabase.
-2. **Variables obligatorias compartidas en ambos servicios**: `DATABASE_URL`, `REDIS_URL`, `EVOLUTION_API_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_WEBHOOK_SECRET`, `GEMINI_API_KEY` / credenciales LLM, `R2_*`, `PRIVATE_MEDIA_SECRET`.
+2. **Variables obligatorias compartidas en ambos servicios**: `DATABASE_URL`, `REDIS_URL`, `EVOLUTION_GO_URL`, `EVOLUTION_GO_API_KEY`, `EVOLUTION_GO_WEBHOOK_SECRET`, `AI_PROVIDER` / `AI_API_KEY` / `AI_MODEL`, `R2_*`, `PRIVATE_MEDIA_SECRET`.
 3. **Build separado en `package.json`**: agregar `"build:worker": "esbuild worker-chatbot.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/worker-chatbot.mjs"`.
