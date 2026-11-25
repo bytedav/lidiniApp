@@ -323,6 +323,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   const popupPollTimerRef = useRef<number | null>(null);
   const fallbackPollTimerRef = useRef<number | null>(null);
   const mpAttemptActiveRef = useRef(false);
+  const mpStatusSyncEpochRef = useRef(0);
 
   const applyServerMpSync = (patch: MercadoPagoStatusSyncPatch) => {
     if (onMercadoPagoStatusSync) {
@@ -366,8 +367,9 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   useEffect(() => {
     let cancelled = false;
     if (!settings.username) return;
+    const syncEpoch = mpStatusSyncEpochRef.current;
     void fetchMercadoPagoStatusApi(settings.username).then((res) => {
-      if (cancelled || !res.success || !res.status) return;
+      if (cancelled || syncEpoch !== mpStatusSyncEpochRef.current || !res.success || !res.status) return;
       const st = res.status;
       if (st.needsReconnect && !st.connected) {
         setMpNeedsReconnectBanner(
@@ -540,6 +542,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
   const handleStartMpConnect = async () => {
     if (mpConnecting || !settings.username) return;
+    mpStatusSyncEpochRef.current += 1;
     setMpError(null);
     setBlockedPopupAuthUrl(null);
     setMpConnecting(true);
@@ -618,6 +621,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
   const handleDisconnectMp = async () => {
     if (mpDisconnecting || !settings.username) return;
+    mpStatusSyncEpochRef.current += 1;
     setMpDisconnecting(true);
     try {
       const res = await disconnectMercadoPagoApi(settings.username);
@@ -632,6 +636,9 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
         onlinePaymentEnabled: false,
       });
       setMpNeedsReconnectBanner(null);
+      setMpError(null);
+      setMpCardExpanded(false);
+      setMpDetailsOpen(false);
       setMpManageModalOpen(false);
       notifyAction('Se desconectó tu cuenta de Mercado Pago', 'info');
     } finally {

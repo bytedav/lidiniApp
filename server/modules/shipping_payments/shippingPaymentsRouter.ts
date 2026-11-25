@@ -38,7 +38,11 @@ export interface ShippingPaymentsRouterDeps {
   } | null>;
   isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
-  invalidateStoreLookupCache?: (keyOrId?: string) => void;
+  invalidateStoreLookupCache?: (
+    keyOrId?: string,
+    scopes?: any[],
+    extraAliases?: string[]
+  ) => void;
 }
 
 async function authorizeStorePaymentOwner(
@@ -194,9 +198,15 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
       const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug);
       if (!access) return;
 
+      const rawClientId = req.headers['x-lidini-client-id'];
+      const originClientId =
+        typeof rawClientId === 'string' && rawClientId.trim() ? rawClientId.trim().slice(0, 64) : null;
+
       const status = await disconnectMercadoPago({
         prisma: deps.prisma,
         storeId: access.store.id,
+        storeUsername: access.store.username,
+        originClientId,
         invalidateStoreLookupCache: deps.invalidateStoreLookupCache,
       });
 

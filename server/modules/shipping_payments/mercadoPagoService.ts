@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { SlidingWindowRateLimiter } from '../../privateMediaCrypto';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
+import { publishStoreInvalidate, type StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
 import {
   decryptMpToken,
   encryptMpToken,
@@ -341,7 +342,11 @@ async function revokeCredentialAndSyncStore(params: {
   storeId: string;
   nextStatus: 'revoked' | 'expired';
   reason: string;
-  invalidateStoreLookupCache?: (keyOrId?: string) => void;
+  invalidateStoreLookupCache?: (
+    keyOrId?: string,
+    scopes?: StoreInvalidateScope[],
+    extraAliases?: string[]
+  ) => void;
 }): Promise<void> {
   const { prisma, storeId, nextStatus, reason, invalidateStoreLookupCache } = params;
   await prisma.$transaction(async (tx) => {
@@ -357,8 +362,9 @@ async function revokeCredentialAndSyncStore(params: {
     });
     await syncPaymentConfigDisconnectedInTx(tx, storeId);
   });
-  invalidateStoreLookupCache?.(storeId);
+  invalidateStoreLookupCache?.(storeId, ['payment', 'core']);
   invalidateStoreContextCache(storeId);
+  publishStoreInvalidate(storeId, ['payment', 'core']);
 }
 
 export async function startMercadoPagoOAuth(params: {
@@ -448,7 +454,11 @@ export async function handleMercadoPagoOAuthCallback(params: {
   error?: string;
   errorDescription?: string;
   clientIp?: string;
-  invalidateStoreLookupCache?: (keyOrId?: string) => void;
+  invalidateStoreLookupCache?: (
+    keyOrId?: string,
+    scopes?: StoreInvalidateScope[],
+    extraAliases?: string[]
+  ) => void;
 }): Promise<{ status: number; html: string }> {
   const { prisma, invalidateStoreLookupCache } = params;
 
@@ -801,9 +811,9 @@ export async function handleMercadoPagoOAuthCallback(params: {
     });
   });
 
-  invalidateStoreLookupCache?.(store.id);
-  invalidateStoreLookupCache?.(store.username);
+  invalidateStoreLookupCache?.(store.id, ['payment', 'core'], [store.username]);
   invalidateStoreContextCache(store.id);
+  publishStoreInvalidate(store.id, ['payment', 'core']);
 
   return {
     status: 200,
@@ -820,7 +830,11 @@ export async function handleMercadoPagoOAuthCallback(params: {
 export async function getMercadoPagoConnectionStatus(params: {
   prisma: PrismaClient;
   storeId: string;
-  invalidateStoreLookupCache?: (keyOrId?: string) => void;
+  invalidateStoreLookupCache?: (
+    keyOrId?: string,
+    scopes?: StoreInvalidateScope[],
+    extraAliases?: string[]
+  ) => void;
 }): Promise<MpConnectionStatusDto> {
   const { prisma, storeId, invalidateStoreLookupCache } = params;
   const [cred, payCfg] = await Promise.all([
@@ -860,8 +874,9 @@ export async function getMercadoPagoConnectionStatus(params: {
     await prisma.$transaction(async (tx) => {
       await syncPaymentConfigDisconnectedInTx(tx, storeId);
     });
-    invalidateStoreLookupCache?.(storeId);
+    invalidateStoreLookupCache?.(storeId, ['payment', 'core']);
     invalidateStoreContextCache(storeId);
+    publishStoreInvalidate(storeId, ['payment', 'core']);
   } else if (
     hasActiveCred &&
     cred &&
@@ -886,18 +901,28 @@ export async function getMercadoPagoConnectionStatus(params: {
         },
       });
     });
-    invalidateStoreLookupCache?.(storeId);
+    invalidateStoreLookupCache?.(storeId, ['payment', 'core']);
+    publishStoreInvalidate(storeId, ['payment', 'core']);
   }
 
   if (!hasActiveCred) {
+    const isVoluntaryDisconnect = cred?.status === 'revoked' && !cred?.lastError;
     return {
       connected: false,
       onlinePaymentEnabled: false,
       accountLabel: '',
       connectedAt: null,
       siteId: cred?.siteId || null,
-      status: cred?.status === 'revoked' ? 'revoked' : cred?.status === 'expired' ? 'expired' : 'disconnected',
-      needsReconnect: cred?.status === 'revoked' || cred?.status === 'expired',
+      status: isVoluntaryDisconnect
+        ? 'disconnected'
+        : cred?.status === 'revoked'
+          ? 'revoked'
+          : cred?.status === 'expired'
+            ? 'expired'
+            : 'disconnected',
+      needsReconnect:
+        cred?.status === 'expired' ||
+        (cred?.status === 'revoked' && Boolean(cred?.lastError)),
       lastError: cred?.lastError || null,
     };
   }
@@ -917,9 +942,15 @@ export async function getMercadoPagoConnectionStatus(params: {
 export async function disconnectMercadoPago(params: {
   prisma: PrismaClient;
   storeId: string;
-  invalidateStoreLookupCache?: (keyOrId?: string) => void;
+  storeUsername?: string | null;
+  originClientId?: string | null;
+  invalidateStoreLookupCache?: (
+    keyOrId?: string,
+    scopes?: StoreInvalidateScope[],
+    extraAliases?: string[]
+  ) => void;
 }): Promise<MpConnectionStatusDto> {
-  const { prisma, storeId, invalidateStoreLookupCache } = params;
+  const { prisma, storeId, storeUsername, originClientId, invalidateStoreLookupCache } = params;
 
   await prisma.$transaction(async (tx) => {
     await tx.storeMercadoPagoCredential.updateMany({
@@ -929,6 +960,12 @@ export async function disconnectMercadoPago(params: {
         accessTokenEnc: '',
         refreshTokenEnc: null,
         mpPublicKey: null,
+        accountEmail: null,
+        accountLabel: '',
+        scope: null,
+        tokenType: null,
+        expiresAt: null,
+        lastRefreshedAt: null,
         lastError: null,
       },
     });
@@ -942,8 +979,13 @@ export async function disconnectMercadoPago(params: {
     });
   });
 
-  invalidateStoreLookupCache?.(storeId);
+  invalidateStoreLookupCache?.(
+    storeId,
+    ['payment', 'core'],
+    storeUsername ? [storeUsername] : undefined
+  );
   invalidateStoreContextCache(storeId);
+  publishStoreInvalidate(storeId, ['payment', 'core'], null, originClientId || null);
 
   return {
     connected: false,
@@ -951,7 +993,7 @@ export async function disconnectMercadoPago(params: {
     accountLabel: '',
     connectedAt: null,
     siteId: null,
-    status: 'revoked',
+    status: 'disconnected',
     needsReconnect: false,
     lastError: null,
   };

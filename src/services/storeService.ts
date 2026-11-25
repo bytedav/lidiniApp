@@ -4205,7 +4205,10 @@ export async function disconnectMercadoPagoApi(storeSlug: string): Promise<{
   try {
     const resp = await fetchWithAuthRetry('/api/payments/mercadopago/disconnect', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Lidini-Client-Id': CLIENT_TAB_ID,
+      },
       body: JSON.stringify({ storeSlug }),
     });
     const json = await resp.json().catch(() => ({}));

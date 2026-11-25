@@ -2834,7 +2834,7 @@ export default function App() {
                         },
                       };
                     });
-                    void syncStoreSections(['settings']);
+                    sectionLoadedAtRef.current.payment = Date.now();
                   }}
                 />
               )}
