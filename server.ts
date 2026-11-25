@@ -6,6 +6,7 @@ import fs from 'fs';
 import dotenv from 'dotenv';
 import cookieParser from 'cookie-parser';
 import { PrismaClient } from '@prisma/client';
+import { createRouteTimingMiddleware, shutdownDistributedStore } from './server/core';
 import { createChatbotModule } from './server/modules/chatbot';
 import { createCrmRouter } from './server/modules/crm';
 import { createCatalogRouter } from './server/modules/catalog';
@@ -102,16 +103,50 @@ function createMockPrisma(): PrismaClient {
   return proxy as PrismaClient;
 }
 
+function normalizeDatabaseUrlForPool(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (!parsed.searchParams.has('connection_limit')) {
+      parsed.searchParams.set('connection_limit', process.env.DB_CONNECTION_LIMIT || '10');
+    }
+    if (!parsed.searchParams.has('pool_timeout')) {
+      parsed.searchParams.set('pool_timeout', process.env.DB_POOL_TIMEOUT || '20');
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+const isProductionEnv = process.env.NODE_ENV === 'production';
+const rawDatabaseUrl = String(process.env.DATABASE_URL || '').trim();
+const normalizedDatabaseUrl = rawDatabaseUrl ? normalizeDatabaseUrlForPool(rawDatabaseUrl) : '';
+if (normalizedDatabaseUrl) {
+  process.env.DATABASE_URL = normalizedDatabaseUrl;
+}
+
 let prisma: PrismaClient;
-if (!process.env.DATABASE_URL) {
-  console.warn('[AI Studio] DATABASE_URL not set — using mock Prisma client');
+if (!normalizedDatabaseUrl) {
+  if (isProductionEnv) {
+    console.error('[FATAL] DATABASE_URL no está configurada en entorno de producción.');
+    process.exit(1);
+  }
+  console.warn('[AI Studio] DATABASE_URL not set — using mock Prisma client (development only)');
   prisma = createMockPrisma();
 } else {
   try {
-    prisma = new PrismaClient();
-    void prisma.$connect().catch(() => {});
+    prisma = new PrismaClient({
+      datasources: { db: { url: normalizedDatabaseUrl } },
+    });
+    if (!isProductionEnv) {
+      void prisma.$connect().catch(() => {});
+    }
   } catch (err) {
-    console.warn('[AI Studio] Database not connected — using mock', err);
+    if (isProductionEnv) {
+      console.error('[FATAL] No se pudo inicializar PrismaClient en producción:', err);
+      process.exit(1);
+    }
+    console.warn('[AI Studio] Database not connected — using mock (development only)', err);
     prisma = createMockPrisma();
   }
 }
@@ -132,7 +167,10 @@ app.use((req, res, next) => {
   }
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Accept, X-Requested-With');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, Accept, X-Requested-With, X-Lidini-Client-Id'
+  );
 
   if (req.method === 'OPTIONS') {
     return res.status(204).end();
@@ -168,10 +206,11 @@ const chatbotModule = createChatbotModule({
 });
 registerStoreCacheInvalidator((keyOrId) => chatbotModule.invalidateStoreCache?.(keyOrId));
 
-// Rutas de webhook con límite propio ANTES del parser global de 50mb
+// Rutas de webhook y upload de archivos con límite específico ANTES del parser global de 1mb
 const webhookJsonParser = express.json({ limit: '30mb' });
 app.post('/api/chatbot/webhook', webhookJsonParser, chatbotModule.handleWebhook);
 app.post('/api/chatbot/webhook/:storeId', webhookJsonParser, chatbotModule.handleWebhook);
+app.use('/api/r2/upload', express.json({ limit: '25mb' }));
 
 const mpWebhookJsonParser = express.json({ limit: '1mb' });
 app.post(
@@ -185,10 +224,11 @@ app.post(
   })
 );
 
-// Body & Cookie parsers
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Body & Cookie parsers (1mb por defecto para prevenir payloads excesivos)
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
+app.use('/api', createRouteTimingMiddleware(200));
 
 // Compresión gzip adaptativa estándar para respuestas JSON/texto >= 1 KB (omite SSE y media binaria/range)
 app.use(
@@ -513,6 +553,9 @@ app.all('/api/{*splat}', (_req, res) => {
 
 // Vite Middleware & SPA serving
 async function startServer() {
+  if (isProductionEnv) {
+    await prisma.$connect();
+  }
   registerAllPlatformModules();
   registerOrderPushEventListener(prisma);
   void getOrInitVapidKeys(prisma).catch(() => {});
@@ -620,6 +663,14 @@ async function startServer() {
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Lidini app and R2 storage API running on http://0.0.0.0:${port}`);
   });
+
+  const gracefulShutdown = async () => {
+    httpServer.close();
+    await Promise.allSettled([shutdownDistributedStore(), prisma.$disconnect()]);
+    process.exit(0);
+  };
+  process.once('SIGINT', () => void gracefulShutdown());
+  process.once('SIGTERM', () => void gracefulShutdown());
 }
 
 startServer().catch((err) => {

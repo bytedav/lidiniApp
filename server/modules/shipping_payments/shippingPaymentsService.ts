@@ -3,7 +3,6 @@ import {
   fetchShippingAndPaymentsSummaryRecords,
   findManualPaymentMethodByIdentifier,
   findShippingZoneByIdentifier,
-  findStorePaymentQrImages,
   replaceStoreShippingZonesInTx,
   updateManualPaymentMethodActive,
   updateShippingZoneActive,
@@ -208,7 +207,7 @@ export async function saveStoreShippingZones(
     .map((dt) => String(dt?.id || '').trim())
     .filter(Boolean);
 
-  await replaceStoreShippingZonesInTx(
+  const savedZones = await replaceStoreShippingZonesInTx(
     prisma,
     storeId,
     candidateZoneIds,
@@ -346,13 +345,36 @@ export async function saveStoreShippingZones(
       return normalizedZones;
     }
   );
+
+  return normalizeShippingZonesForRead(
+    savedZones.map((z) => ({
+      id: z.id,
+      name: z.name,
+      isActive: z.isActive,
+      regions: z.regions,
+      deliveryTypes: z.deliveryTypes.map((dt) => ({
+        ...dt,
+        deliverySchedules: dt.schedules.map((sp) => ({
+          id: sp.id,
+          from: sp.from,
+          to: sp.to,
+          promise: sp.promise,
+        })),
+        pickupHours: dt.pickupHours.map((ph) => ({
+          day: ph.day,
+          isOpen: ph.isOpen,
+          slots: ph.slots.map((sl) => ({ open: sl.open, close: sl.close })),
+        })),
+      })),
+    }))
+  );
 }
 
 export async function saveStorePaymentConfig(
   prisma: PrismaClient,
   storeId: string,
   paymentConfig: Record<string, any>
-): Promise<{ removedPaymentQrUrls: string[] }> {
+): Promise<{ removedPaymentQrUrls: string[]; paymentConfig: Record<string, any> }> {
   const pc = paymentConfig as any;
   const validTimings = new Set(['al_confirmar', 'antes_enviar', 'contraentrega']);
   const paymentTiming = validTimings.has(String(pc.paymentTiming || ''))
@@ -372,14 +394,7 @@ export async function saveStorePaymentConfig(
     ? rawMethods.flatMap((m: any) => sanitizeQrList(m?.qrImages))
     : [];
 
-  let removedPaymentQrUrls: string[] = [];
-  const prevConfig = await findStorePaymentQrImages(prisma, storeId);
-  if (prevConfig?.qrImages?.length) {
-    const nextQrSet = new Set([...nextGlobalQrImages, ...nextMethodQrUrls]);
-    removedPaymentQrUrls = prevConfig.qrImages.filter((u) => u && !nextQrSet.has(u.trim()));
-  }
-
-  await upsertStorePaymentConfigInTx(prisma, {
+  const txRes = await upsertStorePaymentConfigInTx(prisma, {
     storeId,
     configData: {
       requestedOnlinePaymentEnabled: Boolean(pc.onlinePaymentEnabled),
@@ -415,7 +430,13 @@ export async function saveStorePaymentConfig(
       : undefined,
   });
 
-  return { removedPaymentQrUrls };
+  let removedPaymentQrUrls: string[] = [];
+  if (txRes.prevQrImages.length > 0) {
+    const nextQrSet = new Set([...nextGlobalQrImages, ...nextMethodQrUrls]);
+    removedPaymentQrUrls = txRes.prevQrImages.filter((u) => u && !nextQrSet.has(u.trim()));
+  }
+
+  return { removedPaymentQrUrls, paymentConfig: txRes.paymentConfig };
 }
 
 // ---------------------------------------------------------------------------

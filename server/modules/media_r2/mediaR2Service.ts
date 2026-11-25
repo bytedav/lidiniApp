@@ -11,6 +11,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { extractOwnedStorageKey, normalizeMaintenanceStorageKey } from '../../maintenanceAudit';
+import { createDistributedCache } from '../../core/distributedStore';
 import {
   MAX_PRIVATE_OBJECT_READ_BYTES,
   PrivateMediaMeta,
@@ -48,8 +49,29 @@ export function ensureMediaDirectories() {
 
 ensureMediaDirectories();
 
-// In-memory ownership tracker for freshly uploaded private files before DB transaction linkage (30 min TTL)
-export const pendingPrivateUploadOwners = new Map<string, { userId: string; expiresAt: number }>();
+// Ownership tracker for freshly uploaded private files before DB transaction linkage (30 min TTL, Redis-backed when REDIS_URL is set)
+const pendingPrivateUploadDistributedCache = createDistributedCache<{ userId: string; expiresAt: number }>({
+  namespace: 'pending_private_uploads',
+  max: 2000,
+  ttlMs: 30 * 60 * 1000,
+});
+
+class DistributedPendingOwnersMap extends Map<string, { userId: string; expiresAt: number }> {
+  override set(key: string, value: { userId: string; expiresAt: number }): this {
+    super.set(key, value);
+    pendingPrivateUploadDistributedCache.setSync(key, value);
+    return this;
+  }
+
+  override delete(key: string): boolean {
+    const res = super.delete(key);
+    pendingPrivateUploadDistributedCache.deleteSync(key);
+    return res;
+  }
+}
+
+export const pendingPrivateUploadOwners: Map<string, { userId: string; expiresAt: number }> =
+  new DistributedPendingOwnersMap();
 
 export function trackPendingPrivateUploadOwner(key: string, userId?: string | null): void {
   if (!key || !userId) return;
@@ -829,7 +851,8 @@ export async function isAssetOwnedByOtherUser(
 ): Promise<boolean> {
   const key = extractStorageKey(urlOrKey);
   if (!key) return false;
-  const pending = pendingPrivateUploadOwners.get(key);
+  const pending =
+    pendingPrivateUploadOwners.get(key) || (await pendingPrivateUploadDistributedCache.get(key));
   if (pending && pending.expiresAt > Date.now() && pending.userId !== userId) {
     return true;
   }
@@ -851,7 +874,8 @@ export async function canUserAccessPrivateMedia(
     return true;
   }
 
-  const pending = pendingPrivateUploadOwners.get(key);
+  const pending =
+    pendingPrivateUploadOwners.get(key) || (await pendingPrivateUploadDistributedCache.get(key));
   if (
     pending &&
     pending.expiresAt > Date.now() &&

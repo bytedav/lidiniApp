@@ -27,6 +27,8 @@ import {
 import { 
   loadStoreData, 
   fetchStoreSections,
+  fetchPaginatedProducts,
+  fetchPaginatedOrders,
   type PartialStoreSectionsPayload,
   type StoreSectionKey,
   syncStoreSettingsToSupabase, 
@@ -68,6 +70,7 @@ import {
 import { usePlatformRealtimeInvalidator } from './hooks/usePlatformQueries';
 import { supabase } from './utils/supabase';
 import { isDraftOnlyField } from './utils/dirtyIgnore';
+import { CLIENT_TAB_ID } from './utils/clientTabId';
 import { DashboardLayout } from './components/Header';
 import { ActionToastHost, notifyAction } from './components/ActionToast';
 import {
@@ -479,12 +482,14 @@ export default function App() {
   const hasFullStoreRef = useRef(false);
   const customersLoadedRef = useRef(false);
   const isFetchingCustomersRef = useRef(false);
+  const sectionLoadedAtRef = useRef<Partial<Record<StoreSectionKey, number>>>({});
 
   const resetStoreState = () => {
     lastStoreLoadedAtRef.current = 0;
     hasFullStoreRef.current = false;
     customersLoadedRef.current = false;
     isFetchingCustomersRef.current = false;
+    sectionLoadedAtRef.current = {};
     setProducts([]);
     setCategories([]);
     setTransactions([]);
@@ -531,7 +536,8 @@ export default function App() {
 
     const isLite = Boolean(data.isLite);
     hasFullStoreRef.current = !isLite;
-    lastStoreLoadedAtRef.current = isLite ? 0 : Date.now();
+    const loadedNow = Date.now();
+    lastStoreLoadedAtRef.current = isLite ? 0 : loadedNow;
 
     hydrateStoreWorkspaceFromSettings(data.settings);
     setSettings(data.settings);
@@ -539,6 +545,18 @@ export default function App() {
     setBalance(data.balance || 0);
 
     if (!isLite) {
+      sectionLoadedAtRef.current = {
+        core: loadedNow,
+        catalog: loadedNow,
+        orders: loadedNow,
+        visits: loadedNow,
+        balance: loadedNow,
+        promotions: loadedNow,
+        shipping: loadedNow,
+        payment: loadedNow,
+        workspace: loadedNow,
+        settings: loadedNow,
+      };
       setProducts(data.products || []);
       setCategories(data.categories || []);
       setTransactions(data.transactions || []);
@@ -549,10 +567,8 @@ export default function App() {
         setCustomers(data.customers);
       }
     } else {
-      // Arranque con datos mínimos: hidratar solo las secciones que faltan en segundo plano
-      window.setTimeout(() => {
-        void syncStoreSections(['catalog', 'orders', 'visits', 'balance', 'core']);
-      }, 0);
+      // Arranque ligero: solo se marca core como cargado; el resto se carga bajo demanda según la vista activa.
+      sectionLoadedAtRef.current = { core: loadedNow };
     }
 
     void fetchTeamModulesApi(targetSlug).then((tmRes) => {
@@ -986,29 +1002,34 @@ export default function App() {
   // Envuelve cualquier escritura a la BD: mientras haya una en curso no se sobrescribe el estado local.
   const trackWrite = async <T,>(
     job: () => Promise<T> | T,
-    scopes: StoreInvalidateScope[] = ['all']
+    scopes: StoreInvalidateScope[] = ['all'],
+    opts?: { skipPostWriteRefetch?: boolean }
   ): Promise<T> => {
     pendingWritesRef.current += 1;
-    scopes.forEach((s) => pendingWriteScopesRef.current.add(s));
+    if (!opts?.skipPostWriteRefetch) {
+      scopes.forEach((s) => pendingWriteScopesRef.current.add(s));
+    }
     try {
       return await job();
     } finally {
       pendingWritesRef.current = Math.max(0, pendingWritesRef.current - 1);
       lastWriteAtRef.current = Date.now();
-      // al terminar la escritura, se refleja lo que realmente quedó guardado (después de la ventana anti-pisado de 1.5s)
-      if (syncTimerRef.current) {
-        window.clearTimeout(syncTimerRef.current);
-      }
-      syncTimerRef.current = window.setTimeout(() => {
-        syncTimerRef.current = null;
-        const collected = Array.from(pendingWriteScopesRef.current);
-        pendingWriteScopesRef.current.clear();
-        if (collected.length === 0 || collected.includes('all')) {
-          void syncCatalog();
-        } else {
-          void syncStoreSections(collected);
+      if (!opts?.skipPostWriteRefetch) {
+        // al terminar la escritura, se refleja lo que realmente quedó guardado (después de la ventana anti-pisado de 1.5s)
+        if (syncTimerRef.current) {
+          window.clearTimeout(syncTimerRef.current);
         }
-      }, 1600);
+        syncTimerRef.current = window.setTimeout(() => {
+          syncTimerRef.current = null;
+          const collected = Array.from(pendingWriteScopesRef.current);
+          pendingWriteScopesRef.current.clear();
+          if (collected.length === 0 || collected.includes('all')) {
+            void syncCatalog();
+          } else {
+            void syncStoreSections(collected);
+          }
+        }, 1600);
+      }
     }
   };
 
@@ -1196,6 +1217,28 @@ export default function App() {
     }
   };
 
+  const loadFullPaginatedCatalog = async (slug: string) => {
+    const first = await fetchPaginatedProducts(slug, { limit: 100 });
+    if (!first) return null;
+    const allProducts = [...first.products];
+    let cursor = first.nextCursor;
+    let hasMore = first.hasMore;
+    let guard = 0;
+    while (hasMore && cursor && guard < 20) {
+      guard += 1;
+      const nextPage = await fetchPaginatedProducts(slug, { limit: 100, cursor });
+      if (!nextPage) break;
+      allProducts.push(...nextPage.products);
+      cursor = nextPage.nextCursor;
+      hasMore = nextPage.hasMore;
+    }
+    return {
+      products: allProducts,
+      categories: first.categories,
+      categoriesFull: first.categoriesFull,
+    };
+  };
+
   const syncStoreSections = async (scopes: StoreInvalidateScope[]) => {
     const slug = settingsRef.current.username;
     if (!slug || scopes.length === 0) return;
@@ -1233,19 +1276,58 @@ export default function App() {
 
     if (sectionKeys.size === 0) return;
 
+    const wantsCatalog = sectionKeys.has('catalog');
+    const wantsOrders = sectionKeys.has('orders');
+    const metadataSections = Array.from(sectionKeys).filter(
+      (k) => k !== 'catalog' && k !== 'orders'
+    );
+
     const startedAt = Date.now();
-    const partial = await fetchStoreSections(slug, Array.from(sectionKeys));
+    const [catalogPage, ordersPage, partial] = await Promise.all([
+      wantsCatalog ? loadFullPaginatedCatalog(slug) : Promise.resolve(null),
+      wantsOrders ? fetchPaginatedOrders(slug, { limit: 30 }) : Promise.resolve(null),
+      metadataSections.length > 0 ? fetchStoreSections(slug, metadataSections) : Promise.resolve(null),
+    ]);
+
     if (
-      !partial ||
       pendingWritesRef.current > 0 ||
       lastWriteAtRef.current >= startedAt ||
       Date.now() - lastWriteAtRef.current < 1500
     ) {
       return;
     }
-    hasFullStoreRef.current = true;
-    lastStoreLoadedAtRef.current = Date.now();
-    applyPartialSectionsPayload(partial);
+
+    const completedAt = Date.now();
+    if (partial) {
+      hasFullStoreRef.current = true;
+      lastStoreLoadedAtRef.current = completedAt;
+      metadataSections.forEach((sec) => {
+        sectionLoadedAtRef.current[sec] = completedAt;
+      });
+      applyPartialSectionsPayload(partial);
+    }
+
+    if (catalogPage) {
+      sectionLoadedAtRef.current.catalog = completedAt;
+      setProducts((prev) => (sameJson(prev, catalogPage.products) ? prev : catalogPage.products));
+      if (catalogPage.categories !== undefined) {
+        setCategories((prev) =>
+          sameJson(prev, catalogPage.categories) ? prev : catalogPage.categories!
+        );
+      }
+      if (catalogPage.categoriesFull !== undefined) {
+        setSettings((prev) =>
+          sameJson(prev.categoriesFull, catalogPage.categoriesFull)
+            ? prev
+            : { ...prev, categoriesFull: catalogPage.categoriesFull }
+        );
+      }
+    }
+
+    if (ordersPage) {
+      sectionLoadedAtRef.current.orders = completedAt;
+      setOrders((prev) => (sameJson(prev, ordersPage.orders) ? prev : ordersPage.orders));
+    }
   };
 
   const enqueueSseStoreSync = (scopes: StoreInvalidateScope[]) => {
@@ -1352,6 +1434,9 @@ export default function App() {
       },
       onEvent: (ev) => {
         if (ev.type === 'store:invalidate') {
+          if (ev.originClientId && ev.originClientId === CLIENT_TAB_ID) {
+            return;
+          }
           enqueueSseStoreSync(ev.scopes);
           return;
         }
@@ -1404,18 +1489,60 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeId]);
 
-  // Al cambiar de pestaña del panel o volver desde /admin, revalida por AJAX si pasaron >45s (SSE cubre cambios inmediatos)
+  // Carga perezosa por vista: al entrar a cada pestaña solo pide las secciones que esa vista requiere y que no están frescas.
   useEffect(() => {
-    if (screen !== 'dashboard') return;
-    if (!hasFullStoreRef.current || Date.now() - lastStoreLoadedAtRef.current >= 45_000) {
-      syncCatalog();
-      syncBalance();
+    if (screen !== 'dashboard' || !settingsRef.current.username) return;
+
+    const getSectionsForCurrentTab = (): StoreSectionKey[] => {
+      switch (activeTab) {
+        case 'inicio':
+          return inicioSubTab === 'pedidos'
+            ? ['orders', 'catalog', 'shipping', 'payment', 'promotions']
+            : ['core', 'orders', 'visits', 'catalog'];
+        case 'productos':
+          return ['catalog', 'core'];
+        case 'reportes':
+          return ['orders', 'visits', 'catalog'];
+        case 'configuracion':
+          return ['settings', 'shipping', 'payment', 'workspace', 'core'];
+        case 'promociones':
+          return ['promotions', 'catalog'];
+        case 'promocionar':
+          return ['core'];
+        case 'planes':
+          return ['core', 'balance', 'catalog'];
+        case 'caja':
+          return ['catalog', 'orders', 'shipping', 'payment', 'promotions'];
+        case 'chatbot':
+          return ['orders', 'catalog', 'promotions', 'shipping', 'payment'];
+        case 'mi-web':
+          return ['core', 'settings', 'catalog', 'promotions', 'shipping', 'payment'];
+        case 'integraciones':
+          return ['workspace', 'payment'];
+        case 'contactos':
+          return ['orders'];
+        default:
+          return ['core'];
+      }
+    };
+
+    const SECTION_TTL_MS = 45_000;
+    const now = Date.now();
+    const required = getSectionsForCurrentTab();
+    const missingOrStale = required.filter((sec) => {
+      const loadedAt = sectionLoadedAtRef.current[sec] || 0;
+      return loadedAt === 0 || now - loadedAt >= SECTION_TTL_MS;
+    });
+
+    if (missingOrStale.length > 0) {
+      void syncStoreSections(missingOrStale as StoreInvalidateScope[]);
     }
+
     if (activeTab === 'chatbot' && !customersLoadedRef.current && settingsRef.current.username) {
       void loadCustomersOnDemand(settingsRef.current.username);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, screen]);
+  }, [activeTab, inicioSubTab, screen, settings.username]);
 
   // Al abrir el modal de saldo, refrescar al instante
   useEffect(() => {
@@ -1587,21 +1714,48 @@ export default function App() {
     suspensionReason?: string | null;
   }> => {
     const editRevisionAtStart = settingsEditRevisionRef.current;
+    const prevSettingsSnapshot = settingsRef.current;
+
+    // Actualización optimista inmediata en el estado local sin esperar refetch completo
+    setSettings((prev) => ({
+      ...prev,
+      ...newSettings,
+      username: newSettings.username || prev.username,
+    }));
+
     const res = await trackWrite(
-      () => syncStoreSettingsToSupabase(settings.username, newSettings),
-      ['settings']
+      () => syncStoreSettingsToSupabase(prevSettingsSnapshot.username, newSettings),
+      ['settings'],
+      { skipPostWriteRefetch: true }
     );
+
     if (!res.success) {
+      // Rollback al estado previo si el guardado falló y el usuario no siguió editando encima
+      if (settingsEditRevisionRef.current === editRevisionAtStart) {
+        setSettings(prevSettingsSnapshot);
+      }
       return res;
     }
+
     // Solo se limpia la marca si el usuario NO siguió editando mientras se guardaba.
     if (settingsEditRevisionRef.current === editRevisionAtStart) {
       settingsDirtyRef.current = false;
     }
-    const finalUsername = res.newUsername || newSettings.username || settings.username;
+
+    const now = Date.now();
+    sectionLoadedAtRef.current.settings = now;
+    if (newSettings.shippingZones !== undefined) sectionLoadedAtRef.current.shipping = now;
+    if (newSettings.paymentConfig !== undefined) sectionLoadedAtRef.current.payment = now;
+
+    const finalUsername = res.newUsername || newSettings.username || prevSettingsSnapshot.username;
+    const uf = res.updatedFields;
     setSettings((prev) => ({
       ...prev,
       ...newSettings,
+      ...(uf?.store || {}),
+      ...(uf?.businessHoursSchedule ? { businessHoursSchedule: uf.businessHoursSchedule } : {}),
+      ...(uf?.shippingZones ? { shippingZones: uf.shippingZones } : {}),
+      ...(uf?.paymentConfig ? { paymentConfig: uf.paymentConfig } : {}),
       ...(res.isDisabled !== undefined ? { isDisabled: res.isDisabled } : {}),
       ...(res.disabledReason !== undefined ? { disabledReason: res.disabledReason } : {}),
       ...(res.suspensionReason !== undefined ? { suspensionReason: res.suspensionReason } : {}),

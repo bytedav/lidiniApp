@@ -1,4 +1,7 @@
 import type express from 'express';
+import { distributedPubSub } from '../core/distributedStore';
+
+const SSE_REALTIME_CHANNEL = 'lidini:sse:events';
 
 export type ChatbotRealtimeEvent =
   | {
@@ -113,6 +116,7 @@ export type ChatbotRealtimeEvent =
         | 'all'
       >;
       entityId?: string | null;
+      originClientId?: string | null;
       emittedAt: string;
     }
   | {
@@ -277,7 +281,7 @@ function writeFrameToSubscribers(storeId: string, subs: Set<Subscriber>, payload
   }
 }
 
-export function publishStoreEvent(event: ChatbotRealtimeEvent): void {
+function deliverEventToLocalSubscribers(event: ChatbotRealtimeEvent): void {
   updateActiveTypingFromEvent(event);
   if (event.type === 'platform:invalidate') {
     const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
@@ -300,10 +304,20 @@ export function publishStoreEvent(event: ChatbotRealtimeEvent): void {
   writeFrameToSubscribers(storeId, subs, payload);
 }
 
+distributedPubSub.subscribe(SSE_REALTIME_CHANNEL, (event: ChatbotRealtimeEvent) => {
+  if (!event || typeof event !== 'object') return;
+  deliverEventToLocalSubscribers(event);
+});
+
+export function publishStoreEvent(event: ChatbotRealtimeEvent): void {
+  void distributedPubSub.publish(SSE_REALTIME_CHANNEL, event);
+}
+
 export function publishStoreInvalidate(
   storeId: string | null | undefined,
   scopes: StoreInvalidateScope[],
-  entityId?: string | null
+  entityId?: string | null,
+  originClientId?: string | null
 ): void {
   if (!storeId || scopes.length === 0) return;
   publishStoreEvent({
@@ -311,6 +325,7 @@ export function publishStoreInvalidate(
     storeId,
     scopes,
     entityId: entityId ?? null,
+    originClientId: originClientId ?? null,
     emittedAt: new Date().toISOString(),
   });
 }

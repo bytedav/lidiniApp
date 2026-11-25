@@ -22,3 +22,22 @@ export {
   type AgentToolManifestEntry,
   type AgentModuleCatalog,
 } from './registry';
+export {
+  SLOW_TIMING_THRESHOLD_MS,
+  StepTimer,
+  createRouteTimingMiddleware,
+  measureDb,
+  type RecordedStepTiming,
+} from './timing';
+export {
+  INSTANCE_ID,
+  createDistributedCache,
+  createDistributedRateLimiter,
+  distributedPubSub,
+  shutdownDistributedStore,
+  type DistributedCacheAdapter,
+  type DistributedCacheOptions,
+  type PubSubBroker,
+  type RateLimitBackend,
+  type RateLimitCheckResult,
+} from './distributedStore';

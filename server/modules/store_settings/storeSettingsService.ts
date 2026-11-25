@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import { LRUCache } from 'lru-cache';
-import { domainEventBus, invalidateStoreFeatureFlagsCache } from '../../core';
+import {
+  StepTimer,
+  createDistributedCache,
+  distributedPubSub,
+  domainEventBus,
+  invalidateStoreFeatureFlagsCache,
+  type DistributedCacheAdapter,
+} from '../../core';
 import { getOrCreateChatbotConfig, updateChatbotConfig } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent, publishStoreInvalidate, type StoreInvalidateScope } from '../../chatbot/chatbotRealtime';
 import { invalidateStoreContextCache } from '../../chatbot/storeContext';
@@ -62,24 +68,35 @@ const STORE_LOOKUP_TTL_MS = 30_000;
 const PUBLIC_CACHE_TTL_MS = 20_000;
 const FULL_STORE_CACHE_TTL_MS = 12_000;
 const STORE_SECTIONS_CACHE_TTL_MS = 10_000;
+const RUBROS_CACHE_TTL_MS = 5 * 60_000;
+const STORE_CACHE_INVALIDATE_CHANNEL = 'lidini:store-cache:invalidate';
 
 type StoreCacheEnvelope = { id: string; username: string; data: any };
 
-const storeLookupCache = new LRUCache<string, CachedStoreSummary>({
+const storeLookupCache = createDistributedCache<CachedStoreSummary>({
+  namespace: 'store_lookup',
   max: 1000,
-  ttl: STORE_LOOKUP_TTL_MS,
+  ttlMs: STORE_LOOKUP_TTL_MS,
 });
-const publicStorefrontCache = new LRUCache<string, StoreCacheEnvelope>({
+const publicStorefrontCache = createDistributedCache<StoreCacheEnvelope>({
+  namespace: 'public_storefront',
   max: 500,
-  ttl: PUBLIC_CACHE_TTL_MS,
+  ttlMs: PUBLIC_CACHE_TTL_MS,
 });
-const fullStoreCache = new LRUCache<string, StoreCacheEnvelope>({
+const fullStoreCache = createDistributedCache<StoreCacheEnvelope>({
+  namespace: 'full_store',
   max: 200,
-  ttl: FULL_STORE_CACHE_TTL_MS,
+  ttlMs: FULL_STORE_CACHE_TTL_MS,
 });
-const storeSectionsCache = new LRUCache<string, StoreCacheEnvelope>({
+const storeSectionsCache = createDistributedCache<StoreCacheEnvelope>({
+  namespace: 'store_sections',
   max: 400,
-  ttl: STORE_SECTIONS_CACHE_TTL_MS,
+  ttlMs: STORE_SECTIONS_CACHE_TTL_MS,
+});
+const rubrosSharedCache = createDistributedCache<{ data: any[]; expiresAt: number }>({
+  namespace: 'rubros_catalog',
+  max: 4,
+  ttlMs: RUBROS_CACHE_TTL_MS,
 });
 
 const storeSummaryInFlight = new Map<string, Promise<StoreSummaryInfo | null>>();
@@ -88,10 +105,38 @@ const fullStoreInFlight = new Map<string, Promise<any>>();
 const storeSectionsInFlight = new Map<string, Promise<any>>();
 let rubrosInFlight: Promise<any[]> | null = null;
 let rubrosCache: { data: any[]; expiresAt: number } | null = null;
+const categoryIdByNameCache = new Map<string, { id: string | null; expiresAt: number }>();
 let externalStoreCacheInvalidator: ((keyOrId?: string) => void) | null = null;
 
 export function registerStoreCacheInvalidator(invalidator: ((keyOrId?: string) => void) | null) {
   externalStoreCacheInvalidator = invalidator;
+}
+
+function primeCategoryIdCacheFromRubros(rubros: any[]) {
+  if (!Array.isArray(rubros)) return;
+  const expiresAt = Date.now() + RUBROS_CACHE_TTL_MS;
+  for (const r of rubros) {
+    const clean = String(r?.name || '').trim().toLowerCase();
+    if (clean && r?.id) {
+      categoryIdByNameCache.set(clean, { id: String(r.id), expiresAt });
+    }
+  }
+}
+
+async function resolveBusinessCategoryIdCached(
+  prisma: PrismaClient,
+  categoryName: string
+): Promise<string | null> {
+  const clean = String(categoryName || '').trim();
+  if (!clean) return null;
+  const low = clean.toLowerCase();
+  const cached = categoryIdByNameCache.get(low);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.id;
+  }
+  const id = await findBusinessCategoryIdByName(prisma, clean);
+  categoryIdByNameCache.set(low, { id, expiresAt: Date.now() + RUBROS_CACHE_TTL_MS });
+  return id;
 }
 
 function primePublicStorefrontCache(store: any, extraKey?: string) {
@@ -101,9 +146,9 @@ function primePublicStorefrontCache(store: any, extraKey?: string) {
     username: String(store.username || ''),
     data: store,
   };
-  publicStorefrontCache.set(String(store.id).toLowerCase(), entry);
-  if (store.username) publicStorefrontCache.set(String(store.username).toLowerCase(), entry);
-  if (extraKey) publicStorefrontCache.set(extraKey.toLowerCase(), entry);
+  publicStorefrontCache.setSync(String(store.id).toLowerCase(), entry);
+  if (store.username) publicStorefrontCache.setSync(String(store.username).toLowerCase(), entry);
+  if (extraKey) publicStorefrontCache.setSync(extraKey.toLowerCase(), entry);
 }
 
 function primeFullStoreCache(store: any, extraKey?: string) {
@@ -113,9 +158,9 @@ function primeFullStoreCache(store: any, extraKey?: string) {
     username: String(store.username || ''),
     data: store,
   };
-  fullStoreCache.set(String(store.id).toLowerCase(), entry);
-  if (store.username) fullStoreCache.set(String(store.username).toLowerCase(), entry);
-  if (extraKey) fullStoreCache.set(extraKey.toLowerCase(), entry);
+  fullStoreCache.setSync(String(store.id).toLowerCase(), entry);
+  if (store.username) fullStoreCache.setSync(String(store.username).toLowerCase(), entry);
+  if (extraKey) fullStoreCache.setSync(extraKey.toLowerCase(), entry);
 }
 
 export function primeStoreLookupCache(
@@ -141,64 +186,169 @@ export function primeStoreLookupCache(
     disabledReason: s.disabledReason || null,
     suspensionReason: s.suspensionReason || null,
   };
-  storeLookupCache.set(s.id.toLowerCase(), entry);
-  if (s.username) storeLookupCache.set(s.username.toLowerCase(), entry);
-  if (extraKey) storeLookupCache.set(extraKey.toLowerCase(), entry);
+  storeLookupCache.setSync(s.id.toLowerCase(), entry);
+  if (s.username) storeLookupCache.setSync(s.username.toLowerCase(), entry);
+  if (extraKey) storeLookupCache.setSync(extraKey.toLowerCase(), entry);
 }
 
 function evictStoreEnvelopeCache(
-  cache: LRUCache<string, StoreCacheEnvelope>,
-  low: string
-) {
-  const direct = cache.get(low);
-  cache.delete(low);
-  const targetId = direct?.id.toLowerCase() || low;
-  const targetUser = direct?.username.toLowerCase() || '';
-  if (direct) {
-    cache.delete(direct.id.toLowerCase());
-    if (direct.username) cache.delete(direct.username.toLowerCase());
+  cache: DistributedCacheAdapter<StoreCacheEnvelope>,
+  aliases: Set<string>,
+  sectionFilter?: Set<string>
+): string[] {
+  const keysToDelete: string[] = [];
+  for (const alias of aliases) {
+    const direct = cache.getSync(alias);
+    if (direct) {
+      if (direct.id) aliases.add(direct.id.toLowerCase());
+      if (direct.username) aliases.add(direct.username.toLowerCase());
+    }
+    if (!sectionFilter) {
+      keysToDelete.push(alias);
+    }
   }
   for (const [k, v] of cache.entries()) {
     const vId = v.id.toLowerCase();
     const vUser = v.username.toLowerCase();
-    if (vId === low || vUser === low || vId === targetId || (targetUser && vUser === targetUser)) {
-      cache.delete(k);
+    const matchesStore = aliases.has(vId) || (Boolean(vUser) && aliases.has(vUser));
+    if (!matchesStore) continue;
+
+    if (sectionFilter) {
+      const sepIdx = k.indexOf('::');
+      if (sepIdx !== -1) {
+        const cachedSections = k.slice(sepIdx + 2).split(',');
+        const hasOverlap = cachedSections.some((sec) => sectionFilter.has(sec));
+        if (!hasOverlap) continue;
+      }
     }
+    keysToDelete.push(k);
   }
+
+  for (const k of keysToDelete) {
+    cache.deleteSync(k);
+  }
+  return keysToDelete;
 }
 
-export function invalidateStoreLookupCache(keyOrId?: string) {
-  try {
-    externalStoreCacheInvalidator?.(keyOrId);
-  } catch {
-    // ignore before initialization
+const PUBLIC_STOREFRONT_SCOPES = new Set<string>([
+  'all',
+  'core',
+  'settings',
+  'shipping',
+  'payment',
+  'catalog',
+  'promotions',
+]);
+
+const CHATBOT_CONTEXT_SCOPES = new Set<string>([
+  'all',
+  'core',
+  'settings',
+  'shipping',
+  'payment',
+  'catalog',
+  'promotions',
+  'workspace',
+]);
+
+function applyLocalScopedCacheInvalidation(
+  keyOrId?: string,
+  scopes?: StoreInvalidateScope[],
+  extraAliases?: string[]
+) {
+  const hasExplicitScopes = Array.isArray(scopes) && scopes.length > 0 && !scopes.includes('all');
+  const scopeSet = hasExplicitScopes ? new Set<string>(scopes) : null;
+  const shouldInvalidateChatbot =
+    !scopeSet || Array.from(scopeSet).some((s) => CHATBOT_CONTEXT_SCOPES.has(s));
+
+  if (shouldInvalidateChatbot) {
+    try {
+      externalStoreCacheInvalidator?.(keyOrId);
+    } catch {
+      // ignore before initialization
+    }
   }
-  if (!keyOrId) {
+
+  if (!keyOrId && (!extraAliases || extraAliases.length === 0)) {
     storeLookupCache.clear();
     publicStorefrontCache.clear();
     fullStoreCache.clear();
     storeSectionsCache.clear();
     return;
   }
-  const low = keyOrId.toLowerCase().trim();
-  const hit = storeLookupCache.get(low);
-  storeLookupCache.delete(low);
-  if (hit) {
-    storeLookupCache.delete(hit.id.toLowerCase());
-    if (hit.username) storeLookupCache.delete(hit.username.toLowerCase());
+
+  const aliases = new Set<string>();
+  if (keyOrId) {
+    const low = keyOrId.toLowerCase().trim();
+    if (low) aliases.add(low);
   }
-  evictStoreEnvelopeCache(publicStorefrontCache, low);
-  evictStoreEnvelopeCache(fullStoreCache, low);
-  evictStoreEnvelopeCache(storeSectionsCache, low);
-  if (hit) {
-    evictStoreEnvelopeCache(publicStorefrontCache, hit.id.toLowerCase());
-    evictStoreEnvelopeCache(fullStoreCache, hit.id.toLowerCase());
-    evictStoreEnvelopeCache(storeSectionsCache, hit.id.toLowerCase());
+  if (Array.isArray(extraAliases)) {
+    for (const a of extraAliases) {
+      const low = String(a || '').toLowerCase().trim();
+      if (low) aliases.add(low);
+    }
+  }
+
+  for (const alias of Array.from(aliases)) {
+    const hit = storeLookupCache.getSync(alias);
+    if (hit) {
+      aliases.add(hit.id.toLowerCase());
+      if (hit.username) aliases.add(hit.username.toLowerCase());
+    }
+  }
+
+  // `storeLookupCache` stores lightweight identity & suspension status; only evict when core/all changes
+  if (!scopeSet || scopeSet.has('core')) {
+    for (const alias of aliases) {
+      storeLookupCache.deleteSync(alias);
+    }
+  }
+
+  // Full store cache contains aggregate sections; evict matching store aliases
+  evictStoreEnvelopeCache(fullStoreCache, aliases);
+
+  // Public storefront cache does not contain orders/visits/balance/workspace/contacts
+  if (!scopeSet || Array.from(scopeSet).some((s) => PUBLIC_STOREFRONT_SCOPES.has(s))) {
+    evictStoreEnvelopeCache(publicStorefrontCache, aliases);
+  }
+
+  // Section cache: evict ONLY the sections touched by the write (or all sections when unscoped)
+  let sectionOverlapSet: Set<string> | undefined;
+  if (scopeSet) {
+    sectionOverlapSet = new Set<string>(scopeSet);
+    if (scopeSet.has('core')) sectionOverlapSet.add('settings');
+    if (scopeSet.has('settings')) sectionOverlapSet.add('core');
+  }
+  evictStoreEnvelopeCache(storeSectionsCache, aliases, sectionOverlapSet);
+}
+
+distributedPubSub.subscribe(
+  STORE_CACHE_INVALIDATE_CHANNEL,
+  (msg: { keyOrId?: string; scopes?: StoreInvalidateScope[]; extraAliases?: string[] }) => {
+    if (!msg) return;
+    applyLocalScopedCacheInvalidation(msg.keyOrId, msg.scopes, msg.extraAliases);
+  }
+);
+
+export function invalidateStoreLookupCache(
+  keyOrId?: string,
+  scopes?: StoreInvalidateScope[],
+  extraAliases?: string[]
+) {
+  applyLocalScopedCacheInvalidation(keyOrId, scopes, extraAliases);
+  if (distributedPubSub.isRedisEnabled()) {
+    void distributedPubSub.publish(STORE_CACHE_INVALIDATE_CHANNEL, {
+      ...(keyOrId ? { keyOrId } : {}),
+      ...(scopes ? { scopes } : {}),
+      ...(extraAliases ? { extraAliases } : {}),
+    });
   }
 }
 
 export function invalidateRubrosCache() {
   rubrosCache = null;
+  categoryIdByNameCache.clear();
+  rubrosSharedCache.deleteSync('active');
 }
 
 export async function getCachedStoreSummary(
@@ -207,7 +357,7 @@ export async function getCachedStoreSummary(
 ): Promise<StoreSummaryInfo | null> {
   const cleanSlug = (slugOrId || '').toLowerCase().trim();
   if (!cleanSlug) return null;
-  const hit = storeLookupCache.get(cleanSlug);
+  const hit = await storeLookupCache.get(cleanSlug);
   if (hit) {
     return hit;
   }
@@ -238,10 +388,21 @@ export async function getActiveRubros(prisma: PrismaClient, forceFresh = false) 
   if (!forceFresh && rubrosCache && rubrosCache.expiresAt > Date.now()) {
     return rubrosCache.data;
   }
+  if (!forceFresh) {
+    const shared = await rubrosSharedCache.get('active');
+    if (shared && shared.expiresAt > Date.now()) {
+      rubrosCache = shared;
+      primeCategoryIdCacheFromRubros(shared.data);
+      return shared.data;
+    }
+  }
   if (!forceFresh && rubrosInFlight) return rubrosInFlight;
   const task = findActiveBusinessCategories(prisma)
     .then((rubros) => {
-      rubrosCache = { data: rubros, expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS };
+      const payload = { data: rubros, expiresAt: Date.now() + RUBROS_CACHE_TTL_MS };
+      rubrosCache = payload;
+      rubrosSharedCache.setSync('active', payload);
+      primeCategoryIdCacheFromRubros(rubros);
       return rubros;
     })
     .finally(() => {
@@ -312,7 +473,7 @@ export function mapSqlRowToPublicStorefront(r: any) {
 export async function fetchPublicStorefrontBySlug(prisma: PrismaClient, cleanSlug: string) {
   const key = (cleanSlug || '').toLowerCase().trim();
   if (!key) return null;
-  const hit = publicStorefrontCache.get(key);
+  const hit = publicStorefrontCache.getSync(key);
   if (hit) {
     return hit.data;
   }
@@ -401,7 +562,7 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
   if (!process.env.DATABASE_URL) return null;
   const key = (cleanSlug || '').toLowerCase().trim();
   if (!key) return null;
-  const cached = fullStoreCache.get(key);
+  const cached = fullStoreCache.getSync(key);
   if (cached) return cached.data;
   const pending = fullStoreInFlight.get(key);
   if (pending) return pending;
@@ -510,14 +671,14 @@ export async function fetchStoreSectionsBySlug(
   const key = (cleanSlug || '').toLowerCase().trim();
   if (!key) return null;
 
-  const fullCached = fullStoreCache.get(key);
+  const fullCached = fullStoreCache.getSync(key);
   if (fullCached) {
     return fullCached.data;
   }
 
   const normalizedSections = [...sections].sort();
   const cacheKey = `${key}::${normalizedSections.join(',')}`;
-  const sectionHit = storeSectionsCache.get(cacheKey);
+  const sectionHit = storeSectionsCache.getSync(cacheKey);
   if (sectionHit) {
     return sectionHit.data;
   }
@@ -579,7 +740,7 @@ export async function fetchStoreSectionsBySlug(
         partial.integrations = filterActiveStoreIntegrations(r.integrations);
       }
 
-      storeSectionsCache.set(cacheKey, {
+      storeSectionsCache.setSync(cacheKey, {
         id: String(partial.id),
         username: String(partial.username || ''),
         data: partial,
@@ -677,7 +838,7 @@ export async function fetchStoreSectionsBySlug(
         partial.integrations = filterActiveStoreIntegrations(safeFb.integrations);
       }
 
-      storeSectionsCache.set(cacheKey, {
+      storeSectionsCache.setSync(cacheKey, {
         id: String(partial.id),
         username: String(partial.username || ''),
         data: partial,
@@ -737,6 +898,7 @@ export interface UpdateStoreSettingsParams {
   store: StoreSummaryInfo | null;
   auth: { authenticated: boolean; user?: any; isAdmin?: boolean };
   updatedSettings: Record<string, any>;
+  originClientId?: string | null;
   isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   selfPauseReason: string;
@@ -752,339 +914,425 @@ export async function updateStoreSettings(
     store,
     auth,
     updatedSettings,
+    originClientId,
     isStoreOwnerOrAdmin,
     isStoreAdminSuspended,
     deleteUnreferencedMediaUrls,
   } = params;
 
-  if (!store) {
-    return { status: 404, body: { success: false, error: 'Tienda no encontrada' } };
-  }
+  const timer = new StepTimer('updateStoreSettings');
 
-  if (!auth.authenticated || !auth.user) {
-    return { status: 401, body: { success: false, error: 'No autenticado o sesión expirada' } };
-  }
-
-  if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-    return {
-      status: 403,
-      body: {
-        success: false,
-        error: 'Acceso denegado: No tienes permisos para modificar esta tienda',
-      },
-    };
-  }
-
-  if (!auth.isAdmin && isStoreAdminSuspended(store)) {
-    return {
-      status: 403,
-      body: {
-        success: false,
-        error: 'Tu cuenta está suspendida por el administrador. Contacta a soporte para reactivarla.',
-      },
-    };
-  }
-
-  let targetUsername = store.username;
-  if (updatedSettings.username !== undefined && String(updatedSettings.username).trim() !== '') {
-    const cleanNew = String(updatedSettings.username)
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9_-]/g, '');
-    if (cleanNew && cleanNew !== store.username) {
-      targetUsername = cleanNew;
+  try {
+    if (!store) {
+      return { status: 404, body: { success: false, error: 'Tienda no encontrada' } };
     }
-  }
 
-  const storeUpdateData: any = {};
-  if (targetUsername !== store.username) storeUpdateData.username = targetUsername;
-  if (updatedSettings.businessName !== undefined) storeUpdateData.businessName = updatedSettings.businessName;
-  if (updatedSettings.description !== undefined) storeUpdateData.description = updatedSettings.description;
-  if (updatedSettings.category !== undefined) {
-    const cleanCat = String(updatedSettings.category).trim();
-    storeUpdateData.category = cleanCat;
-    storeUpdateData.businessCategoryId = await findBusinessCategoryIdByName(prisma, cleanCat);
-  }
-  if (updatedSettings.showMiWebModule !== undefined) {
-    storeUpdateData.showMiWebModule = Boolean(updatedSettings.showMiWebModule);
-  }
-  if (updatedSettings.whatsappNumber !== undefined) storeUpdateData.whatsappNumber = updatedSettings.whatsappNumber;
-  if (updatedSettings.isWhatsappVerified !== undefined)
-    storeUpdateData.isWhatsappVerified = updatedSettings.isWhatsappVerified;
-  if (updatedSettings.personalPhone !== undefined) storeUpdateData.personalPhone = updatedSettings.personalPhone;
-  if (updatedSettings.isPersonalPhoneVerified !== undefined)
-    storeUpdateData.isPersonalPhoneVerified = updatedSettings.isPersonalPhoneVerified;
-  if (updatedSettings.country !== undefined) storeUpdateData.country = updatedSettings.country;
-  if (updatedSettings.email !== undefined) storeUpdateData.email = updatedSettings.email;
-  if (updatedSettings.address !== undefined) storeUpdateData.address = updatedSettings.address;
-  if (updatedSettings.highlightMessage !== undefined)
-    storeUpdateData.highlightMessage = updatedSettings.highlightMessage;
-  if (updatedSettings.keywords !== undefined) storeUpdateData.keywords = updatedSettings.keywords;
-  if (updatedSettings.hasBusinessHours !== undefined)
-    storeUpdateData.hasBusinessHours = updatedSettings.hasBusinessHours;
-  if (updatedSettings.businessHoursTimezone !== undefined)
-    storeUpdateData.businessHoursTimezone = updatedSettings.businessHoursTimezone;
-  if (updatedSettings.facebookPage !== undefined) storeUpdateData.facebookPage = updatedSettings.facebookPage;
-  if (updatedSettings.instagramUser !== undefined) storeUpdateData.instagramUser = updatedSettings.instagramUser;
-  if (updatedSettings.twitterUser !== undefined) storeUpdateData.twitterUser = updatedSettings.twitterUser;
-  if (updatedSettings.tiktokUser !== undefined) storeUpdateData.tiktokUser = updatedSettings.tiktokUser;
-  if (updatedSettings.primaryColor !== undefined) storeUpdateData.primaryColor = updatedSettings.primaryColor;
-  if (updatedSettings.isDarkMode !== undefined) storeUpdateData.isDarkMode = updatedSettings.isDarkMode;
-  if (updatedSettings.hideDecimals !== undefined) storeUpdateData.hideDecimals = updatedSettings.hideDecimals;
-  if (updatedSettings.groupingMode !== undefined) storeUpdateData.groupingMode = updatedSettings.groupingMode;
-  if (updatedSettings.layoutBlock !== undefined) storeUpdateData.layoutBlock = updatedSettings.layoutBlock;
-  if (updatedSettings.cajaAskName !== undefined) storeUpdateData.cajaAskName = Boolean(updatedSettings.cajaAskName);
-  if (updatedSettings.cajaAskEmail !== undefined) storeUpdateData.cajaAskEmail = Boolean(updatedSettings.cajaAskEmail);
-  if (updatedSettings.cajaAskNote !== undefined) storeUpdateData.cajaAskNote = Boolean(updatedSettings.cajaAskNote);
-  if (updatedSettings.targetAudience !== undefined)
-    storeUpdateData.targetAudience = String(updatedSettings.targetAudience || '').trim();
-  if (updatedSettings.websiteUrl !== undefined)
-    storeUpdateData.websiteUrl = String(updatedSettings.websiteUrl || '').trim();
-  if (updatedSettings.lastPublishedAt !== undefined) {
-    const rawPub = String(updatedSettings.lastPublishedAt || '').trim();
-    if (!rawPub) {
-      storeUpdateData.lastPublishedAt = null;
-    } else {
-      const parsed = new Date(rawPub);
-      storeUpdateData.lastPublishedAt = !Number.isNaN(parsed.getTime()) ? parsed : new Date();
+    if (!auth.authenticated || !auth.user) {
+      return { status: 401, body: { success: false, error: 'No autenticado o sesión expirada' } };
     }
-  }
-  if (updatedSettings.currency !== undefined) {
-    const rawCurr = String(updatedSettings.currency || '')
-      .trim()
-      .split(/\s+/)[0]
-      .toUpperCase()
-      .replace(/[^A-Z]/g, '')
-      .slice(0, 3);
-    if (rawCurr.length === 3) {
-      storeUpdateData.currency = rawCurr;
+
+    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      return {
+        status: 403,
+        body: {
+          success: false,
+          error: 'Acceso denegado: No tienes permisos para modificar esta tienda',
+        },
+      };
     }
-  }
-  if (updatedSettings.webBuilderDraft !== undefined)
-    storeUpdateData.webBuilderDraft = updatedSettings.webBuilderDraft
-      ? stripLegacyStorefrontStyle(updatedSettings.webBuilderDraft)
-      : undefined;
-  if (updatedSettings.webBuilderPublished !== undefined)
-    storeUpdateData.webBuilderPublished = updatedSettings.webBuilderPublished
-      ? stripLegacyStorefrontStyle(updatedSettings.webBuilderPublished)
-      : undefined;
 
-  const touchesSuspensionFields =
-    updatedSettings.isDisabled !== undefined ||
-    updatedSettings.disabledReason !== undefined ||
-    updatedSettings.suspensionReason !== undefined;
+    if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+      return {
+        status: 403,
+        body: {
+          success: false,
+          error: 'Tu cuenta está suspendida por el administrador. Contacta a soporte para reactivarla.',
+        },
+      };
+    }
 
-  const requestedSuspensionReason =
-    typeof updatedSettings.suspensionReason === 'string'
-      ? updatedSettings.suspensionReason.trim()
-      : '';
+    let targetUsername = store.username;
+    if (updatedSettings.username !== undefined && String(updatedSettings.username).trim() !== '') {
+      const cleanNew = String(updatedSettings.username)
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9_-]/g, '');
+      if (cleanNew && cleanNew !== store.username) {
+        targetUsername = cleanNew;
+      }
+    }
 
-  if (
-    !auth.isAdmin &&
-    (requestedSuspensionReason === 'admin_suspension' || requestedSuspensionReason === 'admin_deleted')
-  ) {
-    return {
-      status: 403,
-      body: {
-        success: false,
-        error: 'Acción denegada: la suspensión de cuentas es exclusiva del administrador.',
-      },
-    };
-  }
-
-  if (touchesSuspensionFields) {
-    if (updatedSettings.isDisabled !== undefined) {
-      const nextDisabled = Boolean(updatedSettings.isDisabled);
-      storeUpdateData.isDisabled = nextDisabled;
-      const incomingReason =
-        updatedSettings.disabledReason !== undefined
-          ? String(updatedSettings.disabledReason || '').trim()
-          : '';
-      if (nextDisabled) {
-        const useAdminReason =
-          auth.isAdmin &&
-          (requestedSuspensionReason === 'admin_suspension' ||
-            requestedSuspensionReason === 'admin_deleted');
-        storeUpdateData.suspensionReason = useAdminReason
-          ? requestedSuspensionReason
-          : 'owner_pause';
-        storeUpdateData.disabledReason =
-          incomingReason ||
-          (useAdminReason
-            ? store.disabledReason && isStoreAdminSuspended(store)
-              ? store.disabledReason
-              : 'Cuenta suspendida por administración'
-            : params.selfPauseReason);
+    const storeUpdateData: any = {};
+    if (targetUsername !== store.username) storeUpdateData.username = targetUsername;
+    if (updatedSettings.businessName !== undefined) storeUpdateData.businessName = updatedSettings.businessName;
+    if (updatedSettings.description !== undefined) storeUpdateData.description = updatedSettings.description;
+    if (updatedSettings.showMiWebModule !== undefined) {
+      storeUpdateData.showMiWebModule = Boolean(updatedSettings.showMiWebModule);
+    }
+    if (updatedSettings.whatsappNumber !== undefined) storeUpdateData.whatsappNumber = updatedSettings.whatsappNumber;
+    if (updatedSettings.isWhatsappVerified !== undefined)
+      storeUpdateData.isWhatsappVerified = updatedSettings.isWhatsappVerified;
+    if (updatedSettings.personalPhone !== undefined) storeUpdateData.personalPhone = updatedSettings.personalPhone;
+    if (updatedSettings.isPersonalPhoneVerified !== undefined)
+      storeUpdateData.isPersonalPhoneVerified = updatedSettings.isPersonalPhoneVerified;
+    if (updatedSettings.country !== undefined) storeUpdateData.country = updatedSettings.country;
+    if (updatedSettings.email !== undefined) {
+      storeUpdateData.email = updatedSettings.email;
+      storeUpdateData.emailNormalized = String(updatedSettings.email || '').trim().toLowerCase();
+    }
+    if (updatedSettings.address !== undefined) storeUpdateData.address = updatedSettings.address;
+    if (updatedSettings.highlightMessage !== undefined)
+      storeUpdateData.highlightMessage = updatedSettings.highlightMessage;
+    if (updatedSettings.keywords !== undefined) storeUpdateData.keywords = updatedSettings.keywords;
+    if (updatedSettings.hasBusinessHours !== undefined)
+      storeUpdateData.hasBusinessHours = updatedSettings.hasBusinessHours;
+    if (updatedSettings.businessHoursTimezone !== undefined)
+      storeUpdateData.businessHoursTimezone = updatedSettings.businessHoursTimezone;
+    if (updatedSettings.facebookPage !== undefined) storeUpdateData.facebookPage = updatedSettings.facebookPage;
+    if (updatedSettings.instagramUser !== undefined) storeUpdateData.instagramUser = updatedSettings.instagramUser;
+    if (updatedSettings.twitterUser !== undefined) storeUpdateData.twitterUser = updatedSettings.twitterUser;
+    if (updatedSettings.tiktokUser !== undefined) storeUpdateData.tiktokUser = updatedSettings.tiktokUser;
+    if (updatedSettings.primaryColor !== undefined) storeUpdateData.primaryColor = updatedSettings.primaryColor;
+    if (updatedSettings.isDarkMode !== undefined) storeUpdateData.isDarkMode = updatedSettings.isDarkMode;
+    if (updatedSettings.hideDecimals !== undefined) storeUpdateData.hideDecimals = updatedSettings.hideDecimals;
+    if (updatedSettings.groupingMode !== undefined) storeUpdateData.groupingMode = updatedSettings.groupingMode;
+    if (updatedSettings.layoutBlock !== undefined) storeUpdateData.layoutBlock = updatedSettings.layoutBlock;
+    if (updatedSettings.cajaAskName !== undefined) storeUpdateData.cajaAskName = Boolean(updatedSettings.cajaAskName);
+    if (updatedSettings.cajaAskEmail !== undefined) storeUpdateData.cajaAskEmail = Boolean(updatedSettings.cajaAskEmail);
+    if (updatedSettings.cajaAskNote !== undefined) storeUpdateData.cajaAskNote = Boolean(updatedSettings.cajaAskNote);
+    if (updatedSettings.targetAudience !== undefined)
+      storeUpdateData.targetAudience = String(updatedSettings.targetAudience || '').trim();
+    if (updatedSettings.websiteUrl !== undefined)
+      storeUpdateData.websiteUrl = String(updatedSettings.websiteUrl || '').trim();
+    if (updatedSettings.lastPublishedAt !== undefined) {
+      const rawPub = String(updatedSettings.lastPublishedAt || '').trim();
+      if (!rawPub) {
+        storeUpdateData.lastPublishedAt = null;
       } else {
-        storeUpdateData.disabledReason = null;
-        storeUpdateData.suspensionReason = null;
-      }
-    } else if (updatedSettings.disabledReason !== undefined) {
-      const cleanReason = String(updatedSettings.disabledReason || '').trim();
-      if (auth.isAdmin || !isStoreAdminSuspended(store)) {
-        storeUpdateData.disabledReason = cleanReason || null;
+        const parsed = new Date(rawPub);
+        storeUpdateData.lastPublishedAt = !Number.isNaN(parsed.getTime()) ? parsed : new Date();
       }
     }
-  }
-
-  const isUpdatingMedia =
-    updatedSettings.logoUrl !== undefined ||
-    updatedSettings.bannerUrl !== undefined ||
-    updatedSettings.mobileBannerUrl !== undefined;
-  let previousStoreMedia: {
-    logoUrl?: string | null;
-    bannerUrl?: string | null;
-    mobileBannerUrl?: string | null;
-  } | null = null;
-
-  if (isUpdatingMedia && process.env.DATABASE_URL) {
-    previousStoreMedia = await findStoreMediaUrlsById(prisma, store.id).catch(() => null);
-  }
-
-  if (updatedSettings.logoUrl !== undefined) {
-    const clean = (updatedSettings.logoUrl || '').trim();
-    storeUpdateData.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
-  }
-  if (updatedSettings.bannerUrl !== undefined) {
-    const clean = (updatedSettings.bannerUrl || '').trim();
-    storeUpdateData.bannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
-  }
-  if (updatedSettings.mobileBannerUrl !== undefined) {
-    const clean = (updatedSettings.mobileBannerUrl || '').trim();
-    storeUpdateData.mobileBannerUrl =
-      clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
-  }
-
-  if (updatedSettings.minOrder !== undefined) {
-    if (updatedSettings.minOrder.general !== undefined) {
-      storeUpdateData.minOrderGeneral =
-        updatedSettings.minOrder.general != null ? Number(updatedSettings.minOrder.general) : 0;
+    if (updatedSettings.currency !== undefined) {
+      const rawCurr = String(updatedSettings.currency || '')
+        .trim()
+        .split(/\s+/)[0]
+        .toUpperCase()
+        .replace(/[^A-Z]/g, '')
+        .slice(0, 3);
+      if (rawCurr.length === 3) {
+        storeUpdateData.currency = rawCurr;
+      }
     }
-    if ('pickup' in updatedSettings.minOrder) {
-      storeUpdateData.minOrderPickup =
-        updatedSettings.minOrder.pickup !== undefined && updatedSettings.minOrder.pickup !== null
-          ? Number(updatedSettings.minOrder.pickup)
-          : null;
-    }
-    if ('delivery' in updatedSettings.minOrder) {
-      storeUpdateData.minOrderDelivery =
-        updatedSettings.minOrder.delivery !== undefined && updatedSettings.minOrder.delivery !== null
-          ? Number(updatedSettings.minOrder.delivery)
-          : null;
-    }
-  }
+    if (updatedSettings.webBuilderDraft !== undefined)
+      storeUpdateData.webBuilderDraft = updatedSettings.webBuilderDraft
+        ? stripLegacyStorefrontStyle(updatedSettings.webBuilderDraft)
+        : undefined;
+    if (updatedSettings.webBuilderPublished !== undefined)
+      storeUpdateData.webBuilderPublished = updatedSettings.webBuilderPublished
+        ? stripLegacyStorefrontStyle(updatedSettings.webBuilderPublished)
+        : undefined;
 
-  const tasks: Promise<any>[] = [];
+    const touchesSuspensionFields =
+      updatedSettings.isDisabled !== undefined ||
+      updatedSettings.disabledReason !== undefined ||
+      updatedSettings.suspensionReason !== undefined;
 
-  if (Object.keys(storeUpdateData).length > 0) {
-    tasks.push(updateStoreSettingsRecord(prisma, store.id, storeUpdateData, targetUsername));
-  }
+    const requestedSuspensionReason =
+      typeof updatedSettings.suspensionReason === 'string'
+        ? updatedSettings.suspensionReason.trim()
+        : '';
 
-  const hasDatabase = Boolean(process.env.DATABASE_URL);
-
-  // Horarios de atención (1 sola sentencia SQL CTE para los 7 días + franjas horarias)
-  if (
-    updatedSettings.businessHoursSchedule &&
-    Array.isArray(updatedSettings.businessHoursSchedule) &&
-    hasDatabase
-  ) {
-    tasks.push(
-      saveStoreBusinessHoursSchedule(prisma, store.id, updatedSettings.businessHoursSchedule)
-    );
-  }
-
-  // Zonas de envío y plazos normalizadas (Envíos y plazos)
-  if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones) && hasDatabase) {
-    tasks.push(
-      saveStoreShippingZones(prisma, store.id, updatedSettings.shippingZones)
-    );
-  }
-
-  // Configuración normalizada de pagos y métodos manuales (MetodosDePagoView)
-  let removedPaymentQrUrls: string[] = [];
-  if (
-    updatedSettings.paymentConfig !== undefined &&
-    updatedSettings.paymentConfig &&
-    typeof updatedSettings.paymentConfig === 'object' &&
-    hasDatabase
-  ) {
-    tasks.push(
-      saveStorePaymentConfig(prisma, store.id, updatedSettings.paymentConfig).then((res) => {
-        removedPaymentQrUrls = res.removedPaymentQrUrls;
-      })
-    );
-  }
-
-  if (tasks.length > 0) {
-    await Promise.all(tasks);
-  }
-
-  if (removedPaymentQrUrls.length > 0) {
-    setImmediate(() => {
-      void deleteUnreferencedMediaUrls(removedPaymentQrUrls).catch(() => {});
-    });
-  }
-
-  if (previousStoreMedia) {
-    const replacedStoreUrls: string[] = [];
     if (
-      updatedSettings.logoUrl !== undefined &&
-      previousStoreMedia.logoUrl &&
-      previousStoreMedia.logoUrl.trim() !== (storeUpdateData.logoUrl || '')
+      !auth.isAdmin &&
+      (requestedSuspensionReason === 'admin_suspension' || requestedSuspensionReason === 'admin_deleted')
     ) {
-      replacedStoreUrls.push(previousStoreMedia.logoUrl);
+      return {
+        status: 403,
+        body: {
+          success: false,
+          error: 'Acción denegada: la suspensión de cuentas es exclusiva del administrador.',
+        },
+      };
     }
+
+    if (touchesSuspensionFields) {
+      if (updatedSettings.isDisabled !== undefined) {
+        const nextDisabled = Boolean(updatedSettings.isDisabled);
+        storeUpdateData.isDisabled = nextDisabled;
+        const incomingReason =
+          updatedSettings.disabledReason !== undefined
+            ? String(updatedSettings.disabledReason || '').trim()
+            : '';
+        if (nextDisabled) {
+          const useAdminReason =
+            auth.isAdmin &&
+            (requestedSuspensionReason === 'admin_suspension' ||
+              requestedSuspensionReason === 'admin_deleted');
+          storeUpdateData.suspensionReason = useAdminReason
+            ? requestedSuspensionReason
+            : 'owner_pause';
+          storeUpdateData.disabledReason =
+            incomingReason ||
+            (useAdminReason
+              ? store.disabledReason && isStoreAdminSuspended(store)
+                ? store.disabledReason
+                : 'Cuenta suspendida por administración'
+              : params.selfPauseReason);
+        } else {
+          storeUpdateData.disabledReason = null;
+          storeUpdateData.suspensionReason = null;
+        }
+      } else if (updatedSettings.disabledReason !== undefined) {
+        const cleanReason = String(updatedSettings.disabledReason || '').trim();
+        if (auth.isAdmin || !isStoreAdminSuspended(store)) {
+          storeUpdateData.disabledReason = cleanReason || null;
+        }
+      }
+    }
+
+    const hasDatabase = Boolean(process.env.DATABASE_URL);
+    const hasCategoryUpdate = updatedSettings.category !== undefined;
+    const cleanCat = hasCategoryUpdate ? String(updatedSettings.category).trim() : '';
+    const isUpdatingMedia =
+      updatedSettings.logoUrl !== undefined ||
+      updatedSettings.bannerUrl !== undefined ||
+      updatedSettings.mobileBannerUrl !== undefined;
+
+    // Consultas previas independientes en paralelo (solo si realmente son necesarias)
+    const [resolvedCategoryId, previousStoreMedia] = await timer.measure('pre_queries', () =>
+      Promise.all([
+        hasCategoryUpdate && hasDatabase
+          ? resolveBusinessCategoryIdCached(prisma, cleanCat)
+          : Promise.resolve<string | null>(null),
+        isUpdatingMedia && hasDatabase
+          ? findStoreMediaUrlsById(prisma, store.id).catch(() => null)
+          : Promise.resolve<{
+              logoUrl?: string | null;
+              bannerUrl?: string | null;
+              mobileBannerUrl?: string | null;
+            } | null>(null),
+      ])
+    );
+
+    if (hasCategoryUpdate) {
+      storeUpdateData.category = cleanCat;
+      if (hasDatabase) {
+        storeUpdateData.businessCategoryId = resolvedCategoryId;
+      }
+    }
+
+    if (updatedSettings.logoUrl !== undefined) {
+      const clean = (updatedSettings.logoUrl || '').trim();
+      storeUpdateData.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
+    }
+    if (updatedSettings.bannerUrl !== undefined) {
+      const clean = (updatedSettings.bannerUrl || '').trim();
+      storeUpdateData.bannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
+    }
+    if (updatedSettings.mobileBannerUrl !== undefined) {
+      const clean = (updatedSettings.mobileBannerUrl || '').trim();
+      storeUpdateData.mobileBannerUrl =
+        clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
+    }
+
+    if (updatedSettings.minOrder !== undefined) {
+      if (updatedSettings.minOrder.general !== undefined) {
+        storeUpdateData.minOrderGeneral =
+          updatedSettings.minOrder.general != null ? Number(updatedSettings.minOrder.general) : 0;
+      }
+      if ('pickup' in updatedSettings.minOrder) {
+        storeUpdateData.minOrderPickup =
+          updatedSettings.minOrder.pickup !== undefined && updatedSettings.minOrder.pickup !== null
+            ? Number(updatedSettings.minOrder.pickup)
+            : null;
+      }
+      if ('delivery' in updatedSettings.minOrder) {
+        storeUpdateData.minOrderDelivery =
+          updatedSettings.minOrder.delivery !== undefined && updatedSettings.minOrder.delivery !== null
+            ? Number(updatedSettings.minOrder.delivery)
+            : null;
+      }
+    }
+
+    const tasks: Promise<any>[] = [];
+    let savedSchedules: any[] | undefined;
+    let savedShippingZones: any[] | undefined;
+    let savedPaymentConfig: Record<string, any> | undefined;
+    let removedPaymentQrUrls: string[] = [];
+
+    if (Object.keys(storeUpdateData).length > 0) {
+      tasks.push(
+        timer.measure('db_store_update', () =>
+          updateStoreSettingsRecord(prisma, store.id, storeUpdateData, targetUsername)
+        )
+      );
+    }
+
+    // Horarios de atención (1 sola sentencia SQL CTE para los 7 días + franjas horarias)
     if (
-      updatedSettings.bannerUrl !== undefined &&
-      previousStoreMedia.bannerUrl &&
-      previousStoreMedia.bannerUrl.trim() !== (storeUpdateData.bannerUrl || '')
+      updatedSettings.businessHoursSchedule &&
+      Array.isArray(updatedSettings.businessHoursSchedule) &&
+      hasDatabase
     ) {
-      replacedStoreUrls.push(previousStoreMedia.bannerUrl);
+      savedSchedules = normalizeServerSchedules(updatedSettings.businessHoursSchedule);
+      tasks.push(
+        timer.measure('db_business_hours', () =>
+          saveStoreBusinessHoursSchedule(prisma, store.id, updatedSettings.businessHoursSchedule)
+        )
+      );
     }
+
+    // Zonas de envío y plazos normalizadas (Envíos y plazos)
+    if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones) && hasDatabase) {
+      tasks.push(
+        timer.measure('db_shipping_zones', () =>
+          saveStoreShippingZones(prisma, store.id, updatedSettings.shippingZones).then((zones) => {
+            savedShippingZones = zones;
+          })
+        )
+      );
+    }
+
+    // Configuración normalizada de pagos y métodos manuales (MetodosDePagoView)
     if (
-      updatedSettings.mobileBannerUrl !== undefined &&
-      previousStoreMedia.mobileBannerUrl &&
-      previousStoreMedia.mobileBannerUrl.trim() !== (storeUpdateData.mobileBannerUrl || '')
+      updatedSettings.paymentConfig !== undefined &&
+      updatedSettings.paymentConfig &&
+      typeof updatedSettings.paymentConfig === 'object' &&
+      hasDatabase
     ) {
-      replacedStoreUrls.push(previousStoreMedia.mobileBannerUrl);
+      tasks.push(
+        timer.measure('db_payment_config', () =>
+          saveStorePaymentConfig(prisma, store.id, updatedSettings.paymentConfig).then((res) => {
+            removedPaymentQrUrls = res.removedPaymentQrUrls;
+            savedPaymentConfig = res.paymentConfig;
+          })
+        )
+      );
     }
-    if (replacedStoreUrls.length > 0) {
+
+    if (tasks.length > 0) {
+      await Promise.all(tasks);
+    }
+
+    if (removedPaymentQrUrls.length > 0) {
       setImmediate(() => {
-        void deleteUnreferencedMediaUrls(replacedStoreUrls).catch(() => {});
+        void deleteUnreferencedMediaUrls(removedPaymentQrUrls).catch(() => {});
       });
     }
+
+    if (previousStoreMedia) {
+      const replacedStoreUrls: string[] = [];
+      if (
+        updatedSettings.logoUrl !== undefined &&
+        previousStoreMedia.logoUrl &&
+        previousStoreMedia.logoUrl.trim() !== (storeUpdateData.logoUrl || '')
+      ) {
+        replacedStoreUrls.push(previousStoreMedia.logoUrl);
+      }
+      if (
+        updatedSettings.bannerUrl !== undefined &&
+        previousStoreMedia.bannerUrl &&
+        previousStoreMedia.bannerUrl.trim() !== (storeUpdateData.bannerUrl || '')
+      ) {
+        replacedStoreUrls.push(previousStoreMedia.bannerUrl);
+      }
+      if (
+        updatedSettings.mobileBannerUrl !== undefined &&
+        previousStoreMedia.mobileBannerUrl &&
+        previousStoreMedia.mobileBannerUrl.trim() !== (storeUpdateData.mobileBannerUrl || '')
+      ) {
+        replacedStoreUrls.push(previousStoreMedia.mobileBannerUrl);
+      }
+      if (replacedStoreUrls.length > 0) {
+        setImmediate(() => {
+          void deleteUnreferencedMediaUrls(replacedStoreUrls).catch(() => {});
+        });
+      }
+    }
+
+    if (storeUpdateData.showMiWebModule !== undefined) {
+      invalidateStoreFeatureFlagsCache(store.id);
+    }
+
+    const touchedIdentityOrSuspension =
+      storeUpdateData.username !== undefined ||
+      storeUpdateData.isDisabled !== undefined ||
+      storeUpdateData.disabledReason !== undefined ||
+      storeUpdateData.suspensionReason !== undefined ||
+      storeUpdateData.businessName !== undefined ||
+      storeUpdateData.currency !== undefined ||
+      storeUpdateData.country !== undefined ||
+      storeUpdateData.showMiWebModule !== undefined;
+
+    const invalidateScopes: StoreInvalidateScope[] = [];
+    if (touchedIdentityOrSuspension) {
+      invalidateScopes.push('core');
+    }
+    if (Object.keys(storeUpdateData).length > 0 || Boolean(updatedSettings.businessHoursSchedule)) {
+      invalidateScopes.push('settings');
+    }
+    if (updatedSettings.shippingZones !== undefined) invalidateScopes.push('shipping');
+    if (updatedSettings.paymentConfig !== undefined) invalidateScopes.push('payment');
+
+    const effectiveScopes: StoreInvalidateScope[] =
+      invalidateScopes.length > 0 ? invalidateScopes : ['settings'];
+
+    timer.measureSync('cache_invalidate', () => {
+      invalidateStoreLookupCache(store.id, effectiveScopes, [cleanSlug, targetUsername]);
+      publishStoreInvalidate(store.id, effectiveScopes, null, originClientId || null);
+    });
+
+    const storePatchResponse: Record<string, any> = {};
+    for (const [k, v] of Object.entries(storeUpdateData)) {
+      if (k === 'emailNormalized' || k === 'businessCategoryId') continue;
+      if (k === 'lastPublishedAt') {
+        storePatchResponse.lastPublishedAt = v instanceof Date ? v.toISOString() : '';
+        continue;
+      }
+      if (k === 'minOrderGeneral' || k === 'minOrderPickup' || k === 'minOrderDelivery') continue;
+      storePatchResponse[k] = v;
+    }
+    if (updatedSettings.minOrder !== undefined) {
+      storePatchResponse.minOrder = {
+        general:
+          storeUpdateData.minOrderGeneral !== undefined
+            ? Number(storeUpdateData.minOrderGeneral)
+            : Number(updatedSettings.minOrder.general || 0),
+        pickup:
+          storeUpdateData.minOrderPickup !== undefined
+            ? storeUpdateData.minOrderPickup
+            : updatedSettings.minOrder.pickup,
+        delivery:
+          storeUpdateData.minOrderDelivery !== undefined
+            ? storeUpdateData.minOrderDelivery
+            : updatedSettings.minOrder.delivery,
+      };
+    }
+
+    return {
+      status: 200,
+      body: {
+        success: true,
+        newUsername: targetUsername,
+        ...(storeUpdateData.isDisabled !== undefined ? { isDisabled: storeUpdateData.isDisabled } : {}),
+        ...(storeUpdateData.disabledReason !== undefined
+          ? { disabledReason: storeUpdateData.disabledReason || '' }
+          : {}),
+        ...(storeUpdateData.suspensionReason !== undefined
+          ? { suspensionReason: storeUpdateData.suspensionReason || null }
+          : {}),
+        updatedFields: {
+          ...(Object.keys(storePatchResponse).length > 0 ? { store: storePatchResponse } : {}),
+          ...(savedSchedules ? { businessHoursSchedule: savedSchedules } : {}),
+          ...(savedShippingZones ? { shippingZones: savedShippingZones } : {}),
+          ...(savedPaymentConfig ? { paymentConfig: savedPaymentConfig } : {}),
+        },
+      },
+    };
+  } finally {
+    timer.finish({ storeId: store?.id, slug: cleanSlug });
   }
-
-  if (storeUpdateData.showMiWebModule !== undefined) {
-    invalidateStoreFeatureFlagsCache(store.id);
-  }
-
-  invalidateStoreLookupCache(cleanSlug);
-  invalidateStoreLookupCache(store.id);
-  if (targetUsername) invalidateStoreLookupCache(targetUsername);
-
-  const invalidateScopes: StoreInvalidateScope[] = ['core'];
-  if (Object.keys(storeUpdateData).length > 0 || updatedSettings.businessHoursSchedule) {
-    invalidateScopes.push('settings');
-  }
-  if (updatedSettings.shippingZones !== undefined) invalidateScopes.push('shipping');
-  if (updatedSettings.paymentConfig !== undefined) invalidateScopes.push('payment');
-  publishStoreInvalidate(store.id, invalidateScopes);
-
-  return {
-    status: 200,
-    body: {
-      success: true,
-      newUsername: targetUsername,
-      ...(storeUpdateData.isDisabled !== undefined ? { isDisabled: storeUpdateData.isDisabled } : {}),
-      ...(storeUpdateData.disabledReason !== undefined
-        ? { disabledReason: storeUpdateData.disabledReason || '' }
-        : {}),
-      ...(storeUpdateData.suspensionReason !== undefined
-        ? { suspensionReason: storeUpdateData.suspensionReason || null }
-        : {}),
-    },
-  };
 }
 
 export async function saveStoreWorkspaceSettings(params: {

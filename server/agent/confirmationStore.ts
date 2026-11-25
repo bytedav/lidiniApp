@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import {
+  createDistributedCache,
   domainEventBus,
   invalidateStoreFeatureFlagsCache,
   moduleRegistry,
@@ -30,15 +31,18 @@ import type {
 } from './types';
 
 const CONFIRMATION_TTL_MS = 15 * 60 * 1000;
-const pendingConfirmations = new Map<
-  string,
-  AgentPendingConfirmation & {
-    actorRole: ModuleActorRole;
-    grantedPermissions: ModulePermission[];
-    storeUsername?: string;
-    expiresAtMs: number;
-  }
->();
+type PendingConfirmationEntry = AgentPendingConfirmation & {
+  actorRole: ModuleActorRole;
+  grantedPermissions: ModulePermission[];
+  storeUsername?: string;
+  expiresAtMs: number;
+};
+const pendingConfirmations = new Map<string, PendingConfirmationEntry>();
+const pendingConfirmationsCache = createDistributedCache<PendingConfirmationEntry>({
+  namespace: 'agent_confirmations',
+  max: 500,
+  ttlMs: CONFIRMATION_TTL_MS,
+});
 const inMemoryActionLogsByStore = new Map<string, AiActionLogRecord[]>();
 
 function purgeExpiredConfirmations(): void {
@@ -613,13 +617,15 @@ export async function createPendingConfirmation(params: {
     expiresAt: new Date(expiresAtMs).toISOString(),
   };
 
-  pendingConfirmations.set(confirmationId, {
+  const fullEntry: PendingConfirmationEntry = {
     ...publicEntry,
     actorRole: params.actorRole,
     grantedPermissions: [...params.grantedPermissions],
     storeUsername: params.storeUsername,
     expiresAtMs,
-  });
+  };
+  pendingConfirmations.set(confirmationId, fullEntry);
+  await pendingConfirmationsCache.set(confirmationId, fullEntry, CONFIRMATION_TTL_MS);
 
   return publicEntry;
 }
@@ -638,8 +644,10 @@ export async function confirmAndExecutePendingAction(params: {
   error?: string;
 }> {
   purgeExpiredConfirmations();
-  const entry = pendingConfirmations.get(params.confirmationId);
-  if (!entry) {
+  const entry =
+    pendingConfirmations.get(params.confirmationId) ||
+    (await pendingConfirmationsCache.get(params.confirmationId));
+  if (!entry || entry.expiresAtMs <= Date.now()) {
     return {
       ok: false,
       error: 'Confirmación no encontrada o expirada.',
@@ -653,6 +661,7 @@ export async function confirmAndExecutePendingAction(params: {
   }
 
   pendingConfirmations.delete(params.confirmationId);
+  await pendingConfirmationsCache.delete(params.confirmationId);
 
   if (!params.approve) {
     return {

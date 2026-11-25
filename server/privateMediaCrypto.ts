@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { createDistributedRateLimiter, type RateLimitBackend } from './core/distributedStore';
 
 /**
  * Private Media Cryptography, Validation & Hardening Helpers
@@ -845,49 +846,25 @@ export function isValidPrivateMediaUrl(url: string | null | undefined): boolean 
   }
 }
 
-export class SlidingWindowRateLimiter {
-  private readonly hits = new Map<string, number[]>();
-  private readonly windowMs: number;
-  private readonly maxHits: number;
+let rateLimiterCounter = 0;
 
-  constructor(options: { windowMs: number; maxHits: number }) {
-    this.windowMs = options.windowMs;
-    this.maxHits = options.maxHits;
+export class SlidingWindowRateLimiter {
+  private readonly backend: RateLimitBackend;
+
+  constructor(options: { windowMs: number; maxHits: number; namespace?: string }) {
+    rateLimiterCounter += 1;
+    this.backend = createDistributedRateLimiter({
+      namespace: options.namespace || `rl_${rateLimiterCounter}`,
+      windowMs: options.windowMs,
+      maxHits: options.maxHits,
+    });
   }
 
   check(bucketKey: string, now = Date.now()): { allowed: boolean; retryAfterSeconds: number; remaining: number } {
-    if (this.hits.size > 5000) {
-      this.prune(now);
-    }
-    const windowStart = now - this.windowMs;
-    const existing = this.hits.get(bucketKey) || [];
-    const recent = existing.filter((ts) => ts > windowStart);
-
-    if (recent.length >= this.maxHits) {
-      this.hits.set(bucketKey, recent);
-      const oldest = recent[0] ?? now;
-      const retryAfterSeconds = Math.max(1, Math.ceil((oldest + this.windowMs - now) / 1000));
-      return { allowed: false, retryAfterSeconds, remaining: 0 };
-    }
-
-    recent.push(now);
-    this.hits.set(bucketKey, recent);
-    return {
-      allowed: true,
-      retryAfterSeconds: 0,
-      remaining: Math.max(0, this.maxHits - recent.length),
-    };
+    return this.backend.checkSync(bucketKey, now);
   }
 
-  private prune(now: number): void {
-    const windowStart = now - this.windowMs;
-    for (const [key, timestamps] of this.hits.entries()) {
-      const kept = timestamps.filter((ts) => ts > windowStart);
-      if (kept.length === 0) {
-        this.hits.delete(key);
-      } else {
-        this.hits.set(key, kept);
-      }
-    }
+  checkAsync(bucketKey: string, now = Date.now()): Promise<{ allowed: boolean; retryAfterSeconds: number; remaining: number }> {
+    return this.backend.checkAsync(bucketKey, now);
   }
 }

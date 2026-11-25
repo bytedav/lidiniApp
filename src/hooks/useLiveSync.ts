@@ -96,6 +96,7 @@ export function useLiveSync({
     };
 
     const runOnWake = () => {
+      if (disposed || pausedRef.current) return;
       if (document.visibilityState !== 'visible') return;
       if (Date.now() - lastRunAt < wakeCooldownMs) return;
       run();
@@ -103,13 +104,13 @@ export function useLiveSync({
 
     const schedulePoll = () => {
       window.clearTimeout(pollTimer);
-      if (disposed || pausedRef.current) return;
+      if (disposed || pausedRef.current || connected) return;
       pollTimer = window.setTimeout(() => {
-        if (!pausedRef.current) {
+        if (!disposed && !pausedRef.current && !connected) {
           runIfVisible();
         }
         schedulePoll();
-      }, connected ? safetyPollMs : pollMs);
+      }, pollMs);
     };
 
     document.addEventListener('visibilitychange', runOnWake);
@@ -139,10 +140,10 @@ export function useLiveSync({
           if (disposed) return;
           if (status === 'SUBSCRIBED') {
             connected = true;
+            window.clearTimeout(pollTimer);
             // Al reconectar pudo perderse algo: se vuelve a consultar.
             if (hadFirstSubscribe) run();
             hadFirstSubscribe = true;
-            schedulePoll();
           } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
             connected = false;
             schedulePoll();
@@ -151,6 +152,7 @@ export function useLiveSync({
       } catch (e) {
         console.warn('Realtime no disponible; se usa polling:', e);
         connected = false;
+        schedulePoll();
       }
     };
 

@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { measureDb } from '../../core';
 
 export const REMOVED_INTEGRATION_PROVIDER_KEYS = [
   'claude_mcp',
@@ -810,27 +811,46 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
 `;
 
 export async function findStoreSummaryBySlugOrId(prisma: PrismaClient, cleanSlug: string) {
-  return prisma.store.findFirst({
-    where: {
-      deletedAt: null,
-      OR: [{ username: cleanSlug }, { id: cleanSlug }],
-    },
-    select: {
-      id: true,
-      username: true,
-      userId: true,
-      isDisabled: true,
-      disabledReason: true,
-      suspensionReason: true,
-    },
+  return measureDb('storeSettingsRepo.findStoreSummaryBySlugOrId', async () => {
+    const byUsername = await prisma.store.findFirst({
+      where: {
+        deletedAt: null,
+        username: cleanSlug,
+      },
+      select: {
+        id: true,
+        username: true,
+        userId: true,
+        isDisabled: true,
+        disabledReason: true,
+        suspensionReason: true,
+      },
+    });
+    if (byUsername) return byUsername;
+    return prisma.store.findFirst({
+      where: {
+        deletedAt: null,
+        id: cleanSlug,
+      },
+      select: {
+        id: true,
+        username: true,
+        userId: true,
+        isDisabled: true,
+        disabledReason: true,
+        suspensionReason: true,
+      },
+    });
   });
 }
 
 export async function findActiveBusinessCategories(prisma: PrismaClient) {
-  return prisma.businessCategory.findMany({
-    where: { isActive: true },
-    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-  });
+  return measureDb('storeSettingsRepo.findActiveBusinessCategories', () =>
+    prisma.businessCategory.findMany({
+      where: { isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    })
+  );
 }
 
 export async function findBusinessCategoryIdByName(
@@ -839,25 +859,36 @@ export async function findBusinessCategoryIdByName(
 ): Promise<string | null> {
   const clean = String(categoryName || '').trim();
   if (!clean) return null;
-  const row = await prisma.businessCategory
-    .findFirst({
-      where: { name: { equals: clean, mode: 'insensitive' } },
-      select: { id: true },
-    })
-    .catch(() => null);
+  const row = await measureDb('storeSettingsRepo.findBusinessCategoryIdByName', () =>
+    prisma.businessCategory
+      .findFirst({
+        where: { name: { equals: clean, mode: 'insensitive' } },
+        select: { id: true },
+      })
+      .catch(() => null)
+  );
   return row?.id || null;
 }
 
 export async function findFullStoreBySlugRaw(prisma: PrismaClient, cleanSlug: string) {
-  const rows = await prisma.$queryRawUnsafe<any[]>(
-    `SELECT ${FULL_STORE_SUBQUERIES_SQL}
-     FROM stores s
-     WHERE s.username = $1 OR s.id = $1
-     ORDER BY CASE WHEN s.username = $1 THEN 0 ELSE 1 END ASC
-     LIMIT 1`,
-    cleanSlug
-  );
-  return rows?.[0] || null;
+  return measureDb('storeSettingsRepo.findFullStoreBySlugRaw', async () => {
+    const byUsername = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+       FROM stores s
+       WHERE s.username = $1
+       LIMIT 1`,
+      cleanSlug
+    );
+    if (byUsername?.[0]) return byUsername[0];
+    const byId = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+       FROM stores s
+       WHERE s.id = $1
+       LIMIT 1`,
+      cleanSlug
+    );
+    return byId?.[0] || null;
+  });
 }
 
 export async function findStoreSectionsBySlugRaw(
@@ -907,28 +938,47 @@ export async function findStoreSectionsBySlugRaw(
     selectParts.push(STORE_WORKSPACE_SQL);
   }
 
-  const rows = await prisma.$queryRawUnsafe<any[]>(
-    `SELECT ${selectParts.join(',\n')}
-     FROM stores s
-     WHERE s.username = $1 OR s.id = $1
-     ORDER BY CASE WHEN s.username = $1 THEN 0 ELSE 1 END ASC
-     LIMIT 1`,
-    cleanSlug
-  );
-  return rows?.[0] || null;
+  return measureDb(`storeSettingsRepo.findStoreSections(${sections.join(',')})`, async () => {
+    const byUsername = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT ${selectParts.join(',\n')}
+       FROM stores s
+       WHERE s.username = $1
+       LIMIT 1`,
+      cleanSlug
+    );
+    if (byUsername?.[0]) return byUsername[0];
+    const byId = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT ${selectParts.join(',\n')}
+       FROM stores s
+       WHERE s.id = $1
+       LIMIT 1`,
+      cleanSlug
+    );
+    return byId?.[0] || null;
+  });
 }
 
 export async function findPublicStorefrontBySlugRaw(prisma: PrismaClient, cleanSlug: string) {
-  const rows = await prisma.$queryRawUnsafe<any[]>(
-    `SELECT ${PUBLIC_STOREFRONT_SUBQUERIES_SQL}
-     FROM stores s
-     WHERE (s.username = $1 OR s.id = $1)
-       AND s."deletedAt" IS NULL
-     ORDER BY CASE WHEN s.username = $1 THEN 0 ELSE 1 END ASC
-     LIMIT 1`,
-    cleanSlug
-  );
-  return rows?.[0] || null;
+  return measureDb('storeSettingsRepo.findPublicStorefrontBySlugRaw', async () => {
+    const byUsername = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT ${PUBLIC_STOREFRONT_SUBQUERIES_SQL}
+       FROM stores s
+       WHERE s.username = $1
+         AND s."deletedAt" IS NULL
+       LIMIT 1`,
+      cleanSlug
+    );
+    if (byUsername?.[0]) return byUsername[0];
+    const byId = await prisma.$queryRawUnsafe<any[]>(
+      `SELECT ${PUBLIC_STOREFRONT_SUBQUERIES_SQL}
+       FROM stores s
+       WHERE s.id = $1
+         AND s."deletedAt" IS NULL
+       LIMIT 1`,
+      cleanSlug
+    );
+    return byId?.[0] || null;
+  });
 }
 
 export async function findPublicStorefrontBySlugPrismaFallback(
@@ -1250,26 +1300,52 @@ export async function findFullStoreByOwnerRaw(
   cleanEmail: string,
   extraUserId?: string
 ) {
-  const rows = await prisma.$queryRawUnsafe<any[]>(
-    `SELECT ${FULL_STORE_SUBQUERIES_SQL}
-     FROM stores s
-     WHERE s."userId" = $1
-        OR (NULLIF($2, '') IS NOT NULL AND LOWER(s.email) = LOWER($2))
-        OR (NULLIF($3, '') IS NOT NULL AND s."userId" = $3)
-     ORDER BY CASE WHEN s."userId" = $1 THEN 0 ELSE 1 END ASC
-     LIMIT 1`,
-    userId,
-    cleanEmail || '',
-    extraUserId || ''
-  );
-  return rows?.[0] || null;
+  return measureDb('storeSettingsRepo.findFullStoreByOwnerRaw', async () => {
+    if (userId) {
+      const byUserId = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+         FROM stores s
+         WHERE s."userId" = $1
+         LIMIT 1`,
+        userId
+      );
+      if (byUserId?.[0]) return byUserId[0];
+    }
+
+    if (extraUserId && extraUserId !== userId) {
+      const byExtra = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+         FROM stores s
+         WHERE s."userId" = $1
+         LIMIT 1`,
+        extraUserId
+      );
+      if (byExtra?.[0]) return byExtra[0];
+    }
+
+    const normalizedEmail = (cleanEmail || '').trim().toLowerCase();
+    if (normalizedEmail) {
+      const byEmail = await prisma.$queryRawUnsafe<any[]>(
+        `SELECT ${FULL_STORE_SUBQUERIES_SQL}
+         FROM stores s
+         WHERE s."emailNormalized" = $1
+         LIMIT 1`,
+        normalizedEmail
+      );
+      if (byEmail?.[0]) return byEmail[0];
+    }
+
+    return null;
+  });
 }
 
 export async function findStoreMediaUrlsById(prisma: PrismaClient, storeId: string) {
-  return prisma.store.findUnique({
-    where: { id: storeId },
-    select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
-  });
+  return measureDb('storeSettingsRepo.findStoreMediaUrlsById', () =>
+    prisma.store.findUnique({
+      where: { id: storeId },
+      select: { logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
+    })
+  );
 }
 
 export async function updateStoreSettingsRecord(
@@ -1278,21 +1354,23 @@ export async function updateStoreSettingsRecord(
   storeUpdateData: any,
   targetUsername: string
 ) {
-  return prisma.store
-    .update({
-      where: { id: storeId },
-      data: storeUpdateData,
-    })
-    .catch((e: any) => {
-      if (e?.code === 'P2002') {
-        const dupErr: any = new Error(
-          `El nombre de usuario "${targetUsername}" ya está en uso por otra tienda.`
-        );
-        dupErr.statusCode = 400;
-        throw dupErr;
-      }
-      throw e;
-    });
+  return measureDb('storeSettingsRepo.updateStoreSettingsRecord', () =>
+    prisma.store
+      .update({
+        where: { id: storeId },
+        data: storeUpdateData,
+      })
+      .catch((e: any) => {
+        if (e?.code === 'P2002') {
+          const dupErr: any = new Error(
+            `El nombre de usuario "${targetUsername}" ya está en uso por otra tienda.`
+          );
+          dupErr.statusCode = 400;
+          throw dupErr;
+        }
+        throw e;
+      })
+  );
 }
 
 export async function findStoreProfileSummaryById(prisma: PrismaClient, storeId: string) {

@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { measureDb } from '../../core';
 
 export interface ExistingProductOwnerInfo {
   id: string;
@@ -915,4 +916,113 @@ export async function recordStockMovementsInRepo(
       })),
     })
     .catch(() => {});
+}
+
+export async function findPaginatedCatalogProductsInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  opts: {
+    limit: number;
+    cursor?: string | null;
+    search?: string | null;
+    category?: string | null;
+    includeArchived?: boolean;
+  }
+) {
+  const safeLimit = Math.max(1, Math.min(200, Math.trunc(opts.limit || 50)));
+  const cleanSearch = String(opts.search || '').trim();
+  const cleanCategory = String(opts.category || '').trim();
+  const includeArchived = opts.includeArchived !== false;
+
+  const where: Record<string, any> = {
+    storeId,
+    ...(includeArchived ? {} : { isArchived: false }),
+    ...(cleanCategory
+      ? { category: { name: { equals: cleanCategory, mode: 'insensitive' } } }
+      : {}),
+    ...(cleanSearch
+      ? {
+          OR: [
+            { name: { contains: cleanSearch, mode: 'insensitive' } },
+            { sku: { contains: cleanSearch, mode: 'insensitive' } },
+            { barcode: { contains: cleanSearch, mode: 'insensitive' } },
+          ],
+        }
+      : {}),
+  };
+
+  return measureDb('catalogRepo.findPaginatedCatalogProducts', async () => {
+    const [rows, categories, totalCount] = await Promise.all([
+      prisma.product.findMany({
+        where,
+        include: {
+          category: { select: { id: true, name: true } },
+          variants: {
+            orderBy: { sortOrder: 'asc' },
+            include: { options: { orderBy: { sortOrder: 'asc' } } },
+          },
+        },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        take: safeLimit + 1,
+        ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
+      }),
+      !opts.cursor
+        ? prisma.category.findMany({
+            where: { storeId },
+            orderBy: { sortOrder: 'asc' },
+          })
+        : Promise.resolve(null),
+      !opts.cursor ? prisma.product.count({ where }) : Promise.resolve(null),
+    ]);
+
+    const hasMore = rows.length > safeLimit;
+    const sliced = hasMore ? rows.slice(0, safeLimit) : rows;
+    const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
+
+    return {
+      products: sliced.map((pr: any) => ({
+        id: pr.id,
+        storeId: pr.storeId,
+        categoryId: pr.categoryId,
+        name: pr.name,
+        price: Number(pr.price),
+        categoryName: pr.category?.name || 'General',
+        description: pr.description || '',
+        images: Array.isArray(pr.images) ? pr.images : [],
+        productType: pr.productType || 'Disponible:',
+        isAvailable: pr.isAvailable ?? true,
+        hasStock: pr.hasStock ?? false,
+        stockQuantity: pr.stockQuantity ?? null,
+        manageStock: pr.manageStock ?? false,
+        previousPrice: pr.previousPrice != null ? Number(pr.previousPrice) : null,
+        isFeatured: Boolean(pr.isFeatured),
+        badges: Array.isArray(pr.badges) ? pr.badges : [],
+        isArchived: Boolean(pr.isArchived),
+        weight: pr.weight || null,
+        depth: pr.depth || null,
+        height: pr.height || null,
+        width: pr.width || null,
+        sku: pr.sku || null,
+        barcode: pr.barcode || null,
+        createdAt: pr.createdAt instanceof Date ? pr.createdAt.toISOString() : pr.createdAt,
+        sortOrder: pr.sortOrder ?? 0,
+        variants: Array.isArray(pr.variants)
+          ? pr.variants.map((pv: any) => ({
+              id: pv.id,
+              title: pv.title,
+              isRequired: Boolean(pv.isRequired),
+              selectionType: pv.selectionType,
+              minSelections: pv.minSelections ?? null,
+              maxSelections: pv.maxSelections ?? null,
+              sortOrder: pv.sortOrder ?? 0,
+              options: Array.isArray(pv.options) ? pv.options : [],
+            }))
+          : [],
+      })),
+      categories: Array.isArray(categories) ? categories : undefined,
+      nextCursor,
+      hasMore,
+      totalCount: typeof totalCount === 'number' ? totalCount : undefined,
+    };
+  });
 }

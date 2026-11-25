@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { measureDb } from '../../core';
 
 export async function generateNextStoreOrderNumberInRepo(
   prisma: PrismaClient,
@@ -698,5 +699,80 @@ export async function findOrderByIdentifierInRepo(
       workflowStage: true,
       paymentCondition: true,
     },
+  });
+}
+
+export async function findPaginatedOrdersByStoreIdInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  opts: {
+    limit: number;
+    cursor?: string | null;
+    workflowStage?: string | null;
+    status?: string | null;
+    search?: string | null;
+  }
+) {
+  const safeLimit = Math.max(1, Math.min(100, Math.trunc(opts.limit || 30)));
+  const cleanSearch = String(opts.search || '').trim();
+  const cleanStage = String(opts.workflowStage || '').trim();
+  const cleanStatus = String(opts.status || '').trim();
+
+  const where: Record<string, any> = {
+    storeId,
+    ...(cleanStage ? { workflowStage: cleanStage } : {}),
+    ...(cleanStatus ? { status: cleanStatus === 'Histórico' ? 'Historico' : cleanStatus } : {}),
+    ...(cleanSearch
+      ? {
+          OR: [
+            { orderNumber: { contains: cleanSearch, mode: 'insensitive' } },
+            { customerName: { contains: cleanSearch, mode: 'insensitive' } },
+            { customerPhone: { contains: cleanSearch, mode: 'insensitive' } },
+          ],
+        }
+      : {}),
+  };
+
+  return measureDb('ordersRepo.findPaginatedOrdersByStoreId', async () => {
+    const rows = await prisma.order.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: safeLimit + 1,
+      ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
+      include: {
+        items: {
+          include: {
+            product: { select: { images: true } },
+          },
+        },
+        onlinePayments: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            id: true,
+            provider: true,
+            mpOrderId: true,
+            checkoutUrl: true,
+            providerPaymentId: true,
+            status: true,
+            amount: true,
+            statusDetail: true,
+            paidAt: true,
+            createdAt: true,
+            updatedAt: true,
+          },
+        },
+      },
+    });
+
+    const hasMore = rows.length > safeLimit;
+    const sliced = hasMore ? rows.slice(0, safeLimit) : rows;
+    const nextCursor = hasMore && sliced.length > 0 ? sliced[sliced.length - 1].id : null;
+
+    return {
+      rows: sliced,
+      nextCursor,
+      hasMore,
+    };
   });
 }

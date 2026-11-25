@@ -470,6 +470,7 @@ export type ChatbotRealtimeEvent =
       storeId: string;
       scopes: StoreInvalidateScope[];
       entityId?: string | null;
+      originClientId?: string | null;
       emittedAt: string;
     }
   | {

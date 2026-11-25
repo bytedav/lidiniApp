@@ -127,8 +127,10 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
 
-      const { storeSlug, settings: updatedSettings } = parsed.data;
+      const { storeSlug, settings: updatedSettings, originClientId: bodyClientId } = parsed.data;
       const cleanSlug = String(storeSlug).toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+      const headerClientId = String(req.headers['x-lidini-client-id'] || '').trim();
+      const originClientId = headerClientId || bodyClientId || null;
 
       const [store, auth] = await Promise.all([
         getCachedStoreSummary(prisma, cleanSlug),
@@ -141,6 +143,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         store,
         auth,
         updatedSettings,
+        originClientId,
         isStoreOwnerOrAdmin,
         isStoreAdminSuspended,
         selfPauseReason,

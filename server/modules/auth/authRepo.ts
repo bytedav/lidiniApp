@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { measureDb } from '../../core';
 import { ALL_DB_DAYS } from '../shipping_payments';
 
 export async function findDbUserByIdOrEmail(
@@ -6,13 +7,13 @@ export async function findDbUserByIdOrEmail(
   userId: string,
   cleanEmail: string
 ) {
+  const byId = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, role: true, isActive: true },
+  });
+  if (byId || !cleanEmail) return byId;
   return prisma.user.findFirst({
-    where: {
-      OR: [
-        { id: userId },
-        ...(cleanEmail ? [{ email: { equals: cleanEmail, mode: 'insensitive' as const } }] : []),
-      ],
-    },
+    where: { email: { equals: cleanEmail.trim().toLowerCase(), mode: 'insensitive' as const } },
     select: { id: true, email: true, role: true, isActive: true },
   });
 }
@@ -95,7 +96,7 @@ export async function checkRegisterPreconditions(
              SELECT "id", "username", "businessName", "description", "category", "whatsappNumber",
                     "personalPhone", "country", "email", "balance", "primaryColor", "highlightMessage", "createdAt"
              FROM "stores"
-             WHERE LOWER("email") = $2 AND "deletedAt" IS NULL
+             WHERE "emailNormalized" = $2 AND "deletedAt" IS NULL
              LIMIT 1
            ) s2) AS "existingStoreForEmail",
            (
@@ -120,13 +121,16 @@ export async function checkRegisterPreconditions(
     }
   }
 
+  const normalizedEmail = cleanEmail.trim().toLowerCase();
   const [es, ese, epu, scfg, fp] = await Promise.all([
     prisma.store.findFirst({ where: { username: cleanUsername, deletedAt: null } }),
-    prisma.store.findFirst({
-      where: { email: { equals: cleanEmail, mode: 'insensitive' }, deletedAt: null },
-    }),
+    normalizedEmail
+      ? prisma.store.findFirst({
+          where: { emailNormalized: normalizedEmail, deletedAt: null },
+        })
+      : Promise.resolve(null),
     prisma.user.findFirst({
-      where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+      where: { email: { equals: normalizedEmail, mode: 'insensitive' } },
       select: { id: true },
     }),
     prisma.saasSetting.findUnique({ where: { id: 'default' } }).catch(() => null),
@@ -149,25 +153,30 @@ export async function findRecoveryStoreForUser(
   userId: string,
   cleanEmail: string
 ) {
+  const selectFields = {
+    id: true,
+    username: true,
+    businessName: true,
+    description: true,
+    category: true,
+    whatsappNumber: true,
+    personalPhone: true,
+    country: true,
+    email: true,
+    balance: true,
+    primaryColor: true,
+    highlightMessage: true,
+  } as const;
+
+  const byUserId = await prisma.store.findFirst({
+    where: { userId, deletedAt: null },
+    select: selectFields,
+  });
+  if (byUserId || !cleanEmail) return byUserId;
+
   return prisma.store.findFirst({
-    where: {
-      OR: [{ userId }, { email: { equals: cleanEmail, mode: 'insensitive' } }],
-      deletedAt: null,
-    },
-    select: {
-      id: true,
-      username: true,
-      businessName: true,
-      description: true,
-      category: true,
-      whatsappNumber: true,
-      personalPhone: true,
-      country: true,
-      email: true,
-      balance: true,
-      primaryColor: true,
-      highlightMessage: true,
-    },
+    where: { emailNormalized: cleanEmail.trim().toLowerCase(), deletedAt: null },
+    select: selectFields,
   });
 }
 
@@ -244,14 +253,14 @@ export async function createStoreAtomicOnRegister(
          INSERT INTO "stores" (
            "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
            "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
-           "email", "highlightMessage", "primaryColor", "groupingMode", "layoutBlock", "balance", "updatedAt"
+           "email", "emailNormalized", "highlightMessage", "primaryColor", "groupingMode", "layoutBlock", "balance", "updatedAt"
          )
          SELECT
            u.id, u.id, $3, $4, $5, $6,
            (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1),
            $6,
            $7, $8, true, $9, true,
-           $2, '¡Bienvenido a nuestra tienda online!', '#1e5144', 'fluida'::"GroupingMode", 'horizontal'::"LayoutBlock", $10::numeric(10,2), NOW()
+           $2, LOWER(BTRIM($2)), '¡Bienvenido a nuestra tienda online!', '#1e5144', 'fluida'::"GroupingMode", 'horizontal'::"LayoutBlock", $10::numeric(10,2), NOW()
          FROM u
          RETURNING "id", "username", "businessName", "description", "category", "businessCategoryId", "whatsappNumber", "personalPhone", "country", "email", "balance", "primaryColor", "highlightMessage", "groupingMode", "layoutBlock"
        ),
@@ -336,6 +345,7 @@ export async function createStoreAtomicOnRegister(
         personalPhone: cleanPhone,
         isPersonalPhoneVerified: true,
         email: cleanEmail,
+        emailNormalized: cleanEmail.trim().toLowerCase(),
         highlightMessage: '¡Bienvenido a nuestra tienda online!',
         primaryColor: '#1e5144',
         balance: bonusAmount,
@@ -450,14 +460,14 @@ export async function createPendingStoreOnLogin(
        INSERT INTO "stores" (
          "id", "userId", "username", "businessName", "description", "category", "businessCategoryId", "keywords",
          "country", "whatsappNumber", "isWhatsappVerified", "personalPhone", "isPersonalPhoneVerified",
-         "email", "highlightMessage", "primaryColor", "balance", "updatedAt"
+         "email", "emailNormalized", "highlightMessage", "primaryColor", "balance", "updatedAt"
        )
        SELECT
          $1, $1, $3, $4, $5, $6,
          (SELECT bc.id FROM "business_categories" bc WHERE LOWER(TRIM(bc."name")) = LOWER(TRIM($6)) LIMIT 1),
          $6,
          $7, $8, true, $9, true,
-         $2, '¡Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
+         $2, LOWER(BTRIM($2)), '¡Bienvenido a nuestra tienda online!', '#1e5144', $10::numeric(10,2), NOW()
        FROM cfg
        RETURNING "id", "username", "businessName"
      ),
@@ -575,13 +585,20 @@ export async function findLiteStoreForAuthMe(
   cleanEmail: string,
   opts?: { includeBootstrap?: boolean }
 ) {
-  return prisma.store.findFirst({
-    where: {
-      OR: [{ userId }, { email: { equals: cleanEmail, mode: 'insensitive' } }],
-    },
-    select: opts?.includeBootstrap
-      ? LITE_BOOTSTRAP_STORE_SELECT
-      : { id: true, username: true, businessName: true },
+  const select = opts?.includeBootstrap
+    ? LITE_BOOTSTRAP_STORE_SELECT
+    : { id: true, username: true, businessName: true };
+
+  return measureDb('authRepo.findLiteStoreForAuthMe', async () => {
+    const byUserId = await prisma.store.findFirst({
+      where: { userId },
+      select,
+    });
+    if (byUserId || !cleanEmail) return byUserId;
+    return prisma.store.findFirst({
+      where: { emailNormalized: cleanEmail.trim().toLowerCase() },
+      select,
+    });
   });
 }
 

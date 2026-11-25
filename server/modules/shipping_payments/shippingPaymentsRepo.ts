@@ -101,8 +101,8 @@ export async function replaceStoreShippingZonesInTx(
   candidateZoneIds: string[],
   candidateDtIds: string[],
   buildZones: (badZoneIds: Set<string>, badDtIds: Set<string>) => NormalizedShippingZoneRecord[]
-) {
-  await prisma.$transaction(async (tx) => {
+): Promise<NormalizedShippingZoneRecord[]> {
+  return prisma.$transaction(async (tx) => {
     const collidingZones = candidateZoneIds.length
       ? await tx.shippingZone.findMany({
           where: { id: { in: candidateZoneIds }, storeId: { not: storeId } },
@@ -122,89 +122,115 @@ export async function replaceStoreShippingZonesInTx(
     await tx.shippingZone.deleteMany({ where: { storeId } });
 
     const zones = buildZones(badZoneIds, badDtIds);
-    for (const z of zones) {
-      await tx.shippingZone.create({
-        data: {
-          id: z.id,
-          storeId,
-          name: z.name,
-          isActive: z.isActive,
-          regions: z.regions,
-          sortOrder: z.sortOrder,
-        },
-      });
+    if (zones.length === 0) return zones;
 
+    const zoneRows = zones.map((z) => ({
+      id: z.id,
+      storeId,
+      name: z.name,
+      isActive: z.isActive,
+      regions: z.regions,
+      sortOrder: z.sortOrder,
+    }));
+
+    const dtRows: any[] = [];
+    const spRows: any[] = [];
+    const phRows: Array<{
+      id: string;
+      deliveryTypeId: string;
+      day: string;
+      isOpen: boolean;
+      sortOrder: number;
+    }> = [];
+    const slotRows: Array<{
+      pickupDayId: string;
+      open: string;
+      close: string;
+      sortOrder: number;
+    }> = [];
+
+    for (const z of zones) {
       for (const dt of z.deliveryTypes) {
-        await tx.shippingDeliveryType.create({
-          data: {
-            id: dt.id,
-            zoneId: z.id,
-            template: dt.template as any,
-            customName: dt.customName,
-            isReady: dt.isReady,
-            costMode: dt.costMode as any,
-            fixedCost: dt.fixedCost,
-            minCost: dt.minCost,
-            maxCost: dt.maxCost,
-            freeShippingFrom: dt.freeShippingFrom,
-            carrierReference: dt.carrierReference,
-            deliveryDaysMode: dt.deliveryDaysMode,
-            otherSchedulesNote: dt.otherSchedulesNote,
-            pickupPointName: dt.pickupPointName,
-            pickupAddress: dt.pickupAddress,
-            pickupMapsUrl: dt.pickupMapsUrl,
-            pickupReadyValue: dt.pickupReadyValue,
-            pickupReadyUnit: dt.pickupReadyUnit,
-            pickupCutoffTime: dt.pickupCutoffTime,
-            pickupPromiseText: dt.pickupPromiseText,
-            pickupPromiseAuto: dt.pickupPromiseAuto,
-            paymentAhead: dt.paymentAhead,
-            paymentOnDelivery: dt.paymentOnDelivery,
-            allowPartialPayments: dt.allowPartialPayments,
-            partialPaymentUnit: dt.partialPaymentUnit,
-            partialPaymentMin: dt.partialPaymentMin,
-            requiredFields: dt.requiredFields,
-            customGuideField: dt.customGuideField,
-            additionalRules: dt.additionalRules,
-            sortOrder: dt.sortOrder,
-          },
+        dtRows.push({
+          id: dt.id,
+          zoneId: z.id,
+          template: dt.template as any,
+          customName: dt.customName,
+          isReady: dt.isReady,
+          costMode: dt.costMode as any,
+          fixedCost: dt.fixedCost,
+          minCost: dt.minCost,
+          maxCost: dt.maxCost,
+          freeShippingFrom: dt.freeShippingFrom,
+          carrierReference: dt.carrierReference,
+          deliveryDaysMode: dt.deliveryDaysMode,
+          otherSchedulesNote: dt.otherSchedulesNote,
+          pickupPointName: dt.pickupPointName,
+          pickupAddress: dt.pickupAddress,
+          pickupMapsUrl: dt.pickupMapsUrl,
+          pickupReadyValue: dt.pickupReadyValue,
+          pickupReadyUnit: dt.pickupReadyUnit,
+          pickupCutoffTime: dt.pickupCutoffTime,
+          pickupPromiseText: dt.pickupPromiseText,
+          pickupPromiseAuto: dt.pickupPromiseAuto,
+          paymentAhead: dt.paymentAhead,
+          paymentOnDelivery: dt.paymentOnDelivery,
+          allowPartialPayments: dt.allowPartialPayments,
+          partialPaymentUnit: dt.partialPaymentUnit,
+          partialPaymentMin: dt.partialPaymentMin,
+          requiredFields: dt.requiredFields,
+          customGuideField: dt.customGuideField,
+          additionalRules: dt.additionalRules,
+          sortOrder: dt.sortOrder,
         });
 
-        if (dt.schedules.length > 0) {
-          await tx.shippingSchedulePromise.createMany({
-            data: dt.schedules.map((sp) => ({
-              id: sp.id,
-              deliveryTypeId: dt.id,
-              from: sp.from,
-              to: sp.to,
-              promise: sp.promise,
-              sortOrder: sp.sortOrder,
-            })),
+        for (const sp of dt.schedules) {
+          spRows.push({
+            id: sp.id,
+            deliveryTypeId: dt.id,
+            from: sp.from,
+            to: sp.to,
+            promise: sp.promise,
+            sortOrder: sp.sortOrder,
           });
         }
 
         for (const ph of dt.pickupHours) {
-          const phRow = await tx.shippingPickupDaySchedule.create({
-            data: {
-              deliveryTypeId: dt.id,
-              day: ph.day,
-              isOpen: ph.isOpen,
-              sortOrder: ph.sortOrder,
-            },
+          const phId = globalThis.crypto.randomUUID();
+          phRows.push({
+            id: phId,
+            deliveryTypeId: dt.id,
+            day: ph.day,
+            isOpen: ph.isOpen,
+            sortOrder: ph.sortOrder,
           });
-          if (ph.slots.length > 0) {
-            await tx.shippingPickupTimeSlot.createMany({
-              data: ph.slots.map((sl) => ({
-                pickupDayId: phRow.id,
-                open: sl.open,
-                close: sl.close,
-                sortOrder: sl.sortOrder,
-              })),
+          for (const sl of ph.slots) {
+            slotRows.push({
+              pickupDayId: phId,
+              open: sl.open,
+              close: sl.close,
+              sortOrder: sl.sortOrder,
             });
           }
         }
       }
     }
+
+    await tx.shippingZone.createMany({ data: zoneRows });
+    if (dtRows.length > 0) {
+      await tx.shippingDeliveryType.createMany({ data: dtRows });
+    }
+    if (spRows.length > 0) {
+      await tx.shippingSchedulePromise.createMany({ data: spRows });
+    }
+    if (phRows.length > 0) {
+      await tx.shippingPickupDaySchedule.createMany({ data: phRows });
+    }
+    if (slotRows.length > 0) {
+      await tx.shippingPickupTimeSlot.createMany({ data: slotRows });
+    }
+
+    return zones;
   });
 }
 
@@ -258,16 +284,41 @@ export async function upsertStorePaymentConfigInTx(
 ) {
   const { storeId, configData, rawManualMethods, buildMethods } = params;
 
-  await prisma.$transaction(async (tx) => {
-    const cred = await tx.storeMercadoPagoCredential.findUnique({
-      where: { storeId },
-      select: {
-        status: true,
-        accountLabel: true,
-        connectedAt: true,
-        accessTokenEnc: true,
-      },
-    });
+  return prisma.$transaction(async (tx) => {
+    const [cred, prevCfg, relatedMethods] = await Promise.all([
+      tx.storeMercadoPagoCredential.findUnique({
+        where: { storeId },
+        select: {
+          status: true,
+          accountLabel: true,
+          connectedAt: true,
+          accessTokenEnc: true,
+        },
+      }),
+      tx.storePaymentConfig.findUnique({
+        where: { storeId },
+        select: { qrImages: true },
+      }),
+      tx.storeManualPaymentMethod.findMany({
+        where:
+          Array.isArray(rawManualMethods) && rawManualMethods.length > 0
+            ? {
+                OR: [
+                  { storeId },
+                  {
+                    id: {
+                      in: rawManualMethods
+                        .map((m) => String(m?.id || '').trim())
+                        .filter(Boolean),
+                    },
+                  },
+                ],
+              }
+            : { storeId },
+        select: { id: true, storeId: true, qrImages: true },
+      }),
+    ]);
+
     const hasActiveCred = Boolean(cred && cred.status === 'active' && cred.accessTokenEnc);
     const mercadoPagoConnected = hasActiveCred;
     const mercadoPagoAccountLabel = hasActiveCred ? cred!.accountLabel : '';
@@ -304,24 +355,59 @@ export async function upsertStorePaymentConfigInTx(
       },
     });
 
-    if (Array.isArray(rawManualMethods) && buildMethods) {
-      const candidateMethodIds = rawManualMethods
-        .map((m) => String(m?.id || '').trim())
-        .filter(Boolean);
-      const collidingMethods = candidateMethodIds.length
-        ? await tx.storeManualPaymentMethod.findMany({
-            where: { id: { in: candidateMethodIds }, storeId: { not: storeId } },
-            select: { id: true },
-          })
-        : [];
-      const badMethodIds = new Set(collidingMethods.map((m) => m.id));
+    const badMethodIds = new Set(
+      relatedMethods.filter((m) => m.storeId !== storeId).map((m) => m.id)
+    );
+    const prevQrImages = [
+      ...(prevCfg?.qrImages || []),
+      ...relatedMethods
+        .filter((m) => m.storeId === storeId)
+        .flatMap((m) => m.qrImages || []),
+    ];
 
+    let savedMethods: Array<{
+      id: string;
+      name: string;
+      instructions: string;
+      category: string;
+      isActive: boolean;
+      qrAttachmentEnabled: boolean;
+      qrImages: string[];
+    }> = [];
+
+    if (Array.isArray(rawManualMethods) && buildMethods) {
       await tx.storeManualPaymentMethod.deleteMany({ where: { storeId } });
       const rows = buildMethods(upsertedCfg.id, badMethodIds);
       if (rows.length > 0) {
         await tx.storeManualPaymentMethod.createMany({ data: rows });
       }
+      savedMethods = rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        instructions: r.instructions,
+        category: r.category,
+        isActive: r.isActive,
+        qrAttachmentEnabled: r.qrAttachmentEnabled,
+        qrImages: r.qrImages,
+      }));
     }
+
+    return {
+      prevQrImages,
+      paymentConfig: {
+        id: upsertedCfg.id,
+        onlinePaymentEnabled,
+        mercadoPagoConnected,
+        mercadoPagoAccountLabel,
+        mercadoPagoConnectedAt: mercadoPagoConnectedAt ? mercadoPagoConnectedAt.toISOString() : null,
+        paymentTiming: configData.paymentTiming,
+        qrAttachmentEnabled: configData.qrAttachmentEnabled,
+        qrImages: configData.qrImages,
+        notifyNewReceipts: configData.notifyNewReceipts,
+        notifyBuyerRejection: configData.notifyBuyerRejection,
+        ...(Array.isArray(rawManualMethods) ? { manualMethods: savedMethods } : {}),
+      },
+    };
   });
 }
 

@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const updateStoreSettingsRequestSchema = z.object({
   storeSlug: z.string().trim().min(1, 'Faltan parámetros requeridos'),
   settings: z.record(z.string(), z.any()),
+  originClientId: z.string().max(120).optional(),
 });
 
 export const updateWorkspaceSettingsRequestSchema = z.object({

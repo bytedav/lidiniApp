@@ -4,6 +4,7 @@ import {
   findOrderWithItemsAndStoreByIdInRepo,
   findOrderWithStoreForStatusInRepo,
   findOrdersWithStoreByIdsInRepo,
+  findPaginatedOrdersByStoreIdInRepo,
   resolveTargetStoreForOrderInRepo,
 } from './ordersRepo';
 import {
@@ -19,6 +20,7 @@ import {
   createFullOrder,
   deleteAuthorizedOrder,
   patchFullOrder,
+  serializeFullOrder,
   trackOrderPublic,
 } from './ordersService';
 
@@ -72,6 +74,59 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
     prisma,
     notifyOrderStatusChangeToWhatsapp,
   };
+
+  // AJAX API: Listado paginado de pedidos por tienda (con cursor y LIMIT)
+  router.get('/api/orders', async (req, res) => {
+    try {
+      const storeSlug = req.query.storeSlug ? String(req.query.storeSlug).trim() : undefined;
+      const storeId = req.query.storeId ? String(req.query.storeId).trim() : undefined;
+      if (!storeSlug && !storeId) {
+        return res.status(400).json({ success: false, error: 'Falta storeSlug o storeId' });
+      }
+
+      const [auth, targetStore] = await Promise.all([
+        getVerifiedAuth(req, res),
+        resolveTargetStoreForOrderInRepo(prisma, { storeId, storeSlug }),
+      ]);
+
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+      }
+      if (!targetStore) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+      if (!isStoreOwnerOrAdmin(auth, targetStore.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+
+      const rawLimit = Number(req.query.limit || 30);
+      const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.trunc(rawLimit))) : 30;
+      const cursor = req.query.cursor ? String(req.query.cursor).trim() : null;
+      const workflowStage = req.query.workflowStage ? String(req.query.workflowStage).trim() : null;
+      const status = req.query.status ? String(req.query.status).trim() : null;
+      const search = req.query.search ? String(req.query.search).trim() : null;
+
+      const result = await findPaginatedOrdersByStoreIdInRepo(prisma, targetStore.id, {
+        limit,
+        cursor,
+        workflowStage,
+        status,
+        search,
+      });
+
+      return res.json({
+        success: true,
+        orders: result.rows.map(serializeFullOrder),
+        nextCursor: result.nextCursor,
+        hasMore: result.hasMore,
+      });
+    } catch (err: any) {
+      console.error('Error in GET /api/orders:', err);
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al obtener pedidos' });
+    }
+  });
 
   // AJAX API: Cambio rápido de estado y/o etapa normalizada de pedido con bitácora persistente
   router.post('/api/orders/status', async (req, res) => {

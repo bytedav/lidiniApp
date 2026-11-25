@@ -1,6 +1,7 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import {
+  findPaginatedCatalogProductsInRepo,
   findProductForDeleteInRepo,
   findStoreAndExistingProductForSyncInRepo,
 } from './catalogRepo';
@@ -62,6 +63,57 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
     invalidateStoreLookupCache,
     deleteUnreferencedMediaUrls,
   };
+
+  // Database API: Cursor-paginated catalog listing scoped by tenant
+  router.get('/api/products', async (req, res) => {
+    try {
+      const rawSlug = String(req.query.storeSlug || req.query.storeId || '').trim();
+      const cleanSlug = rawSlug.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      if (!cleanSlug) {
+        return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+      }
+
+      const [auth, store] = await Promise.all([
+        getVerifiedAuth(req, res),
+        getCachedStoreSummary(cleanSlug),
+      ]);
+
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
+      }
+      if (!store) {
+        return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
+      }
+      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      }
+
+      const rawLimit = Number(req.query.limit || 100);
+      const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(200, Math.trunc(rawLimit))) : 100;
+      const cursor = req.query.cursor ? String(req.query.cursor).trim() : null;
+      const search = req.query.search ? String(req.query.search).trim() : null;
+      const category = req.query.category ? String(req.query.category).trim() : null;
+      const includeArchived = req.query.includeArchived !== 'false';
+
+      const result = await findPaginatedCatalogProductsInRepo(prisma, store.id, {
+        limit,
+        cursor,
+        search,
+        category,
+        includeArchived,
+      });
+
+      return res.json({
+        success: true,
+        ...result,
+      });
+    } catch (err: any) {
+      console.error('Error in GET /api/products:', err);
+      return res
+        .status(500)
+        .json({ success: false, error: err?.message || 'Error al obtener productos' });
+    }
+  });
 
   // Database API: Product Deletion with Server Role Verification & Cascade Cleanup
   router.post('/api/products/delete', async (req, res) => {

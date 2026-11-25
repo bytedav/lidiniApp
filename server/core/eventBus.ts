@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { distributedPubSub } from './distributedStore';
 import type {
   DomainEventEmitResult,
   DomainEventEnvelope,
@@ -7,6 +8,8 @@ import type {
   DomainEventName,
   IDomainEventBus,
 } from './types';
+
+const DOMAIN_EVENTS_CHANNEL = 'lidini:domain:events';
 
 interface RegisteredSubscriber<K extends DomainEventName = DomainEventName> {
   id: string;
@@ -143,6 +146,10 @@ export class TypedDomainEventBus implements IDomainEventBus {
       })
     );
 
+    if (distributedPubSub.isRedisEnabled()) {
+      void distributedPubSub.publish(DOMAIN_EVENTS_CHANNEL, envelope);
+    }
+
     return {
       eventId,
       eventName,
@@ -150,6 +157,27 @@ export class TypedDomainEventBus implements IDomainEventBus {
       failed,
       errors,
     };
+  }
+
+  async emitRemote<K extends DomainEventName>(
+    envelope: DomainEventEnvelope<K>
+  ): Promise<void> {
+    const list = [...(this.subscribers.get(envelope.eventName) || [])];
+    if (list.length === 0) return;
+    await Promise.all(
+      list.map(async (sub) => {
+        try {
+          await Promise.resolve(sub.handler(envelope.payload, envelope));
+          this.totalDelivered += 1;
+        } catch (err: any) {
+          this.totalFailed += 1;
+          console.error(
+            `[DomainEventBus] Fallo aislado remoto en suscriptor "${sub.id}" al procesar "${envelope.eventName}":`,
+            err?.message || err
+          );
+        }
+      })
+    );
   }
 
   listSubscriberIds(eventName?: DomainEventName): string[] {
@@ -183,3 +211,10 @@ export class TypedDomainEventBus implements IDomainEventBus {
 }
 
 export const domainEventBus = new TypedDomainEventBus();
+
+if (distributedPubSub.isRedisEnabled()) {
+  distributedPubSub.subscribe(DOMAIN_EVENTS_CHANNEL, (envelope: DomainEventEnvelope<any>) => {
+    if (!envelope?.eventName) return;
+    void domainEventBus.emitRemote(envelope);
+  });
+}

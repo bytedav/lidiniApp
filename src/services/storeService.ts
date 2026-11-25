@@ -1,5 +1,6 @@
 import { supabase } from '../utils/supabase';
 import { authRedirectUrl } from './authRedirect';
+import { CLIENT_TAB_ID } from '../utils/clientTabId';
 import { 
   Product, 
   StoreSettings, 
@@ -1419,6 +1420,116 @@ export async function fetchStoreSections(
   return task;
 }
 
+export interface PaginatedProductsResponse {
+  products: Product[];
+  categories?: string[];
+  categoriesFull?: StoreSettings['categoriesFull'];
+  nextCursor: string | null;
+  hasMore: boolean;
+  totalCount?: number;
+}
+
+export async function fetchPaginatedProducts(
+  slug: string,
+  opts?: {
+    limit?: number;
+    cursor?: string | null;
+    search?: string;
+    category?: string;
+    includeArchived?: boolean;
+  }
+): Promise<PaginatedProductsResponse | null> {
+  const cleanSlug = sanitizeSlug(slug);
+  if (!cleanSlug) return null;
+  const params = new URLSearchParams();
+  params.set('storeSlug', cleanSlug);
+  if (opts?.limit) params.set('limit', String(opts.limit));
+  if (opts?.cursor) params.set('cursor', opts.cursor);
+  if (opts?.search) params.set('search', opts.search);
+  if (opts?.category) params.set('category', opts.category);
+  if (opts?.includeArchived !== undefined) {
+    params.set('includeArchived', opts.includeArchived ? 'true' : 'false');
+  }
+
+  try {
+    const res = await fetchWithAuthRetry(`/api/products?${params.toString()}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    if (!json?.success) return null;
+
+    return {
+      products: mapRawProducts(Array.isArray(json.products) ? json.products : []),
+      ...(Array.isArray(json.categories)
+        ? {
+            categories: json.categories.map((c: any) => c.name),
+            categoriesFull: json.categories.map((c: any, idx: number) => ({
+              id: String(c.id),
+              name: String(c.name || ''),
+              sortOrder: typeof c.sortOrder === 'number' ? c.sortOrder : idx,
+              isVisible: c.isVisible !== false,
+              imageUrl: c.imageUrl || null,
+            })),
+          }
+        : {}),
+      nextCursor: json.nextCursor || null,
+      hasMore: Boolean(json.hasMore),
+      totalCount: typeof json.totalCount === 'number' ? json.totalCount : undefined,
+    };
+  } catch (err) {
+    console.warn('Error en fetchPaginatedProducts:', err);
+    return null;
+  }
+}
+
+export interface PaginatedOrdersResponse {
+  orders: Order[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export async function fetchPaginatedOrders(
+  slug: string,
+  opts?: {
+    limit?: number;
+    cursor?: string | null;
+    workflowStage?: string;
+    status?: string;
+    search?: string;
+  }
+): Promise<PaginatedOrdersResponse | null> {
+  const cleanSlug = sanitizeSlug(slug);
+  if (!cleanSlug) return null;
+  const params = new URLSearchParams();
+  params.set('storeSlug', cleanSlug);
+  if (opts?.limit) params.set('limit', String(opts.limit));
+  if (opts?.cursor) params.set('cursor', opts.cursor);
+  if (opts?.workflowStage) params.set('workflowStage', opts.workflowStage);
+  if (opts?.status) params.set('status', opts.status);
+  if (opts?.search) params.set('search', opts.search);
+
+  try {
+    const res = await fetchWithAuthRetry(`/api/orders?${params.toString()}`, {
+      method: 'GET',
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    if (!json?.success) return null;
+
+    return {
+      orders: (Array.isArray(json.orders) ? json.orders : []).map(mapRawOrder),
+      nextCursor: json.nextCursor || null,
+      hasMore: Boolean(json.hasMore),
+    };
+  } catch (err) {
+    console.warn('Error en fetchPaginatedOrders:', err);
+    return null;
+  }
+}
+
 export async function loadStoreData(
   slug: string,
   options?: { forceFull?: boolean }
@@ -1942,17 +2053,27 @@ async function internalLoadStoreData(
 // MUTACIONES Y SINCRONIZACIÓN EN TIEMPO REAL (SIN LOCALSTORAGE)
 // ----------------------------------------------------------------------------
 
-export async function syncStoreSettingsToSupabase(
-  username: string,
-  updatedSettings: Partial<StoreSettings>
-): Promise<{
+export interface SyncStoreSettingsResult {
   success: boolean;
   error?: string;
   newUsername?: string;
   isDisabled?: boolean;
   disabledReason?: string;
   suspensionReason?: string | null;
-}> {
+  updatedFields?: {
+    store?: Partial<StoreSettings>;
+    businessHoursSchedule?: DaySchedule[];
+    shippingZones?: StoreSettings['shippingZones'];
+    paymentConfig?: StoreSettings['paymentConfig'];
+  };
+}
+
+const SETTINGS_SAVE_TIMEOUT_MS = 12_000;
+
+export async function syncStoreSettingsToSupabase(
+  username: string,
+  updatedSettings: Partial<StoreSettings>
+): Promise<SyncStoreSettingsResult> {
   try {
     const currentSlug = username.toLowerCase().trim();
     let targetUsername = currentSlug;
@@ -1960,9 +2081,10 @@ export async function syncStoreSettingsToSupabase(
     if (updatedSettings.username !== undefined && updatedSettings.username.trim() !== '') {
       const cleanNew = updatedSettings.username.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
       if (!cleanNew) {
-        return { 
-          success: false, 
-          error: 'El nombre de usuario no es válido. Debe contener solo letras, números, guiones (-) o guiones bajos (_).' 
+        return {
+          success: false,
+          error:
+            'El nombre de usuario no es válido. Debe contener solo letras, números, guiones (-) o guiones bajos (_).',
         };
       }
 
@@ -1971,491 +2093,97 @@ export async function syncStoreSettingsToSupabase(
       }
     }
 
-    // 1. Intento rápido vía API AJAX del backend (actualización atómica en PostgreSQL y validación de username único)
-    let serverErrorMsg = '';
-    try {
-      let authHeader = await getClientAuthHeader();
-
-      let srvRes = await fetch('/api/store/settings', {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authHeader ? { 'Authorization': authHeader } : {}),
-        },
-        body: JSON.stringify({ storeSlug: currentSlug, settings: updatedSettings }),
-      });
-      if (srvRes.status === 401) {
-        const refreshed = await refreshClientSessionToken();
-        if (refreshed && refreshed !== authHeader) {
-          authHeader = refreshed;
-          srvRes = await fetch('/api/store/settings', {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': refreshed,
-            },
-            body: JSON.stringify({ storeSlug: currentSlug, settings: updatedSettings }),
-          });
-        }
+    const doSaveRequest = async (authHeader: string): Promise<Response> => {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), SETTINGS_SAVE_TIMEOUT_MS);
+      try {
+        return await fetch('/api/store/settings', {
+          method: 'POST',
+          credentials: 'include',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Lidini-Client-Id': CLIENT_TAB_ID,
+            ...(authHeader ? { Authorization: authHeader } : {}),
+          },
+          body: JSON.stringify({
+            storeSlug: currentSlug,
+            settings: updatedSettings,
+            originClientId: CLIENT_TAB_ID,
+          }),
+        });
+      } finally {
+        window.clearTimeout(timeoutId);
       }
-      const srvData = await srvRes.json().catch(() => null);
-      if (srvRes.ok) {
-        if (srvData?.success) {
-          if (targetUsername !== currentSlug) {
-            resolvedStoreCache.delete(currentSlug);
-          }
-          return {
-            success: true,
-            newUsername: srvData.newUsername || targetUsername,
-            ...(srvData.isDisabled !== undefined ? { isDisabled: Boolean(srvData.isDisabled) } : {}),
-            ...(srvData.disabledReason !== undefined
-              ? { disabledReason: String(srvData.disabledReason || '') }
+    };
+
+    let authHeader = await getClientAuthHeader();
+    let srvRes = await doSaveRequest(authHeader);
+
+    if (srvRes.status === 401) {
+      const refreshed = await refreshClientSessionToken();
+      if (refreshed && refreshed !== authHeader) {
+        authHeader = refreshed;
+        srvRes = await doSaveRequest(refreshed);
+      }
+    }
+
+    const srvData = await srvRes.json().catch(() => null);
+    if (srvRes.ok && srvData?.success) {
+      if (targetUsername !== currentSlug) {
+        resolvedStoreCache.delete(currentSlug);
+      }
+
+      const rawUpdated = srvData.updatedFields as Record<string, any> | undefined;
+      const mappedUpdatedFields: SyncStoreSettingsResult['updatedFields'] = rawUpdated
+        ? {
+            ...(rawUpdated.store && typeof rawUpdated.store === 'object'
+              ? { store: rawUpdated.store }
               : {}),
-            ...(srvData.suspensionReason !== undefined
-              ? { suspensionReason: srvData.suspensionReason || null }
-              : {}),
-          };
-        }
-        if (srvData?.error) {
-          return { success: false, error: srvData.error };
-        }
-      } else {
-        serverErrorMsg = srvData?.error || `Error del servidor (${srvRes.status})`;
-        if (srvRes.status >= 400 && srvRes.status < 500 && srvRes.status !== 401 && srvRes.status !== 404) {
-          return { success: false, error: serverErrorMsg };
-        }
-      }
-    } catch (e: any) {
-      console.warn('API /api/store/settings fallback a Supabase client:', e);
-      serverErrorMsg = e?.message || '';
-    }
-
-    // 2. Fallback complementario directo a Supabase
-    const payload: Record<string, any> = {};
-    if (targetUsername !== currentSlug) payload.username = targetUsername;
-    if (updatedSettings.businessName !== undefined) payload.businessName = updatedSettings.businessName;
-    if (updatedSettings.description !== undefined) payload.description = updatedSettings.description;
-    if (updatedSettings.category !== undefined) payload.category = updatedSettings.category;
-    if (updatedSettings.whatsappNumber !== undefined) payload.whatsappNumber = updatedSettings.whatsappNumber;
-    if (updatedSettings.isWhatsappVerified !== undefined) payload.isWhatsappVerified = updatedSettings.isWhatsappVerified;
-    if (updatedSettings.personalPhone !== undefined) payload.personalPhone = updatedSettings.personalPhone;
-    if (updatedSettings.isPersonalPhoneVerified !== undefined) payload.isPersonalPhoneVerified = updatedSettings.isPersonalPhoneVerified;
-    if (updatedSettings.country !== undefined) payload.country = updatedSettings.country;
-    if (updatedSettings.email !== undefined) payload.email = updatedSettings.email;
-    if (updatedSettings.address !== undefined) payload.address = updatedSettings.address;
-    if (updatedSettings.highlightMessage !== undefined) payload.highlightMessage = updatedSettings.highlightMessage;
-    if (updatedSettings.keywords !== undefined) payload.keywords = updatedSettings.keywords;
-    if (updatedSettings.hasBusinessHours !== undefined) payload.hasBusinessHours = updatedSettings.hasBusinessHours;
-    if (updatedSettings.businessHoursTimezone !== undefined) payload.businessHoursTimezone = updatedSettings.businessHoursTimezone;
-    if (updatedSettings.facebookPage !== undefined) payload.facebookPage = updatedSettings.facebookPage;
-    if (updatedSettings.instagramUser !== undefined) payload.instagramUser = updatedSettings.instagramUser;
-    if (updatedSettings.twitterUser !== undefined) payload.twitterUser = updatedSettings.twitterUser;
-    if (updatedSettings.tiktokUser !== undefined) payload.tiktokUser = updatedSettings.tiktokUser;
-    if (updatedSettings.primaryColor !== undefined) payload.primaryColor = updatedSettings.primaryColor;
-    if (updatedSettings.isDarkMode !== undefined) payload.isDarkMode = updatedSettings.isDarkMode;
-    if (updatedSettings.hideDecimals !== undefined) payload.hideDecimals = updatedSettings.hideDecimals;
-    if (updatedSettings.groupingMode !== undefined) payload.groupingMode = updatedSettings.groupingMode;
-    if (updatedSettings.layoutBlock !== undefined) payload.layoutBlock = updatedSettings.layoutBlock;
-    if (updatedSettings.cajaAskName !== undefined) payload.cajaAskName = Boolean(updatedSettings.cajaAskName);
-    if (updatedSettings.cajaAskEmail !== undefined) payload.cajaAskEmail = Boolean(updatedSettings.cajaAskEmail);
-    if (updatedSettings.cajaAskNote !== undefined) payload.cajaAskNote = Boolean(updatedSettings.cajaAskNote);
-    if (updatedSettings.targetAudience !== undefined) payload.targetAudience = String(updatedSettings.targetAudience || '');
-    if (updatedSettings.websiteUrl !== undefined) payload.websiteUrl = String(updatedSettings.websiteUrl || '');
-    if (updatedSettings.lastPublishedAt !== undefined) payload.lastPublishedAt = String(updatedSettings.lastPublishedAt || '');
-    if (updatedSettings.webBuilderDraft !== undefined) payload.webBuilderDraft = updatedSettings.webBuilderDraft ?? null;
-    if (updatedSettings.webBuilderPublished !== undefined) payload.webBuilderPublished = updatedSettings.webBuilderPublished ?? null;
-    if (updatedSettings.isDisabled !== undefined) {
-      const nextDisabled = Boolean(updatedSettings.isDisabled);
-      const cleanReason =
-        typeof updatedSettings.disabledReason === 'string'
-          ? updatedSettings.disabledReason.trim()
-          : '';
-      payload.isDisabled = nextDisabled;
-      payload.disabledReason = nextDisabled
-        ? cleanReason || 'Tienda pausada temporalmente'
-        : null;
-      payload.suspensionReason = nextDisabled ? 'owner_pause' : null;
-    } else if (updatedSettings.disabledReason !== undefined) {
-      const cleanReason = String(updatedSettings.disabledReason || '').trim();
-      payload.disabledReason = cleanReason || null;
-    }
-    if (updatedSettings.logoUrl !== undefined) {
-      const clean = (updatedSettings.logoUrl || '').trim();
-      payload.logoUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
-    }
-    if (updatedSettings.bannerUrl !== undefined) {
-      const clean = (updatedSettings.bannerUrl || '').trim();
-      payload.bannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
-    }
-    if (updatedSettings.mobileBannerUrl !== undefined) {
-      const clean = (updatedSettings.mobileBannerUrl || '').trim();
-      payload.mobileBannerUrl = clean.startsWith('blob:') || clean.startsWith('data:') ? '' : clean;
-    }
-    if (updatedSettings.minOrder !== undefined) {
-      if (updatedSettings.minOrder.general !== undefined) {
-        payload.minOrderGeneral = updatedSettings.minOrder.general != null ? Number(updatedSettings.minOrder.general) : 0;
-      }
-      if ('pickup' in updatedSettings.minOrder) {
-        payload.minOrderPickup = (updatedSettings.minOrder.pickup !== undefined && updatedSettings.minOrder.pickup !== null) 
-          ? Number(updatedSettings.minOrder.pickup) 
-          : null;
-      }
-      if ('delivery' in updatedSettings.minOrder) {
-        payload.minOrderDelivery = (updatedSettings.minOrder.delivery !== undefined && updatedSettings.minOrder.delivery !== null) 
-          ? Number(updatedSettings.minOrder.delivery) 
-          : null;
-      }
-    }
-
-    try {
-      let store: { id: string; userId: string } | null = null;
-      const { data: byUsername } = await supabase
-        .from('stores')
-        .select('id, userId')
-        .eq('username', currentSlug)
-        .maybeSingle();
-      if (byUsername?.id) {
-        store = byUsername;
-      }
-
-      if (!store?.id) {
-        return {
-          success: false,
-          error: serverErrorMsg || 'No se pudo verificar tu sesión para guardar los cambios. Recarga la página e inicia sesión nuevamente.',
-        };
-      }
-
-      const storeId = store.id;
-      const fallbackTasks: Promise<any>[] = [];
-
-      if (Object.keys(payload).length > 0) {
-        fallbackTasks.push(
-          (async () => {
-            const { data: updatedRow, error: storeErr } = await supabase
-              .from('stores')
-              .update(payload)
-              .eq('id', storeId)
-              .select('id')
-              .maybeSingle();
-            if (storeErr) {
-              throw new Error('No se pudo guardar en la base de datos: ' + storeErr.message);
-            }
-            if (!updatedRow?.id) {
-              throw new Error(serverErrorMsg || 'No tienes permisos activos para actualizar esta tienda. Inicia sesión nuevamente.');
-            }
-          })()
-        );
-      }
-
-      if (updatedSettings.businessHoursSchedule && Array.isArray(updatedSettings.businessHoursSchedule)) {
-        fallbackTasks.push(
-          Promise.all(
-            updatedSettings.businessHoursSchedule.map(async (s) => {
-              const dayKey = s.day === 'Miércoles' ? 'Miercoles' : s.day === 'Sábado' ? 'Sabado' : s.day;
-              const modeDb = s.mode === 'abierto-24h' ? 'abierto_24h' : s.mode === 'cerrado' ? 'cerrado' : 'con_horarios';
-
-              const { data: schedRow } = await supabase
-                .from('day_schedules')
-                .upsert({ storeId, day: dayKey, mode: modeDb }, { onConflict: 'storeId,day' })
-                .select('id')
-                .single();
-
-              if (schedRow?.id && s.ranges && Array.isArray(s.ranges)) {
-                await supabase.from('time_ranges').delete().eq('scheduleId', schedRow.id);
-                if (modeDb === 'con_horarios' && s.ranges.length > 0) {
-                  await supabase.from('time_ranges').insert(
-                    s.ranges.map((r, rIdx) => ({
-                      id: r.id || `tr_${Date.now()}_${rIdx}`,
-                      scheduleId: schedRow.id,
-                      open: r.open,
-                      close: r.close,
-                    }))
-                  );
+            ...(Array.isArray(rawUpdated.businessHoursSchedule)
+              ? {
+                  businessHoursSchedule: normalizeBusinessHoursSchedule(
+                    rawUpdated.businessHoursSchedule
+                  ),
                 }
-              }
-            })
-          )
-        );
-      }
+              : {}),
+            ...(Array.isArray(rawUpdated.shippingZones)
+              ? { shippingZones: mapRawShippingZones(rawUpdated.shippingZones) }
+              : {}),
+            ...(rawUpdated.paymentConfig && typeof rawUpdated.paymentConfig === 'object'
+              ? { paymentConfig: mapRawPaymentConfig(rawUpdated.paymentConfig) }
+              : {}),
+          }
+        : undefined;
 
-      if (updatedSettings.shippingZones !== undefined && Array.isArray(updatedSettings.shippingZones)) {
-        fallbackTasks.push(
-          (async () => {
-            const validTemplates = new Set(['motorizado', 'olva', 'shalom', 'recojo_tienda', 'personalizado']);
-            const validCostModes = new Set(['gratis', 'fijo', 'rango', 'transportista']);
-            const rawZones = updatedSettings.shippingZones as any[];
-
-            const candidateZoneIds = rawZones.map((z) => String(z?.id || '').trim()).filter(Boolean);
-            const { data: collidingZones } = candidateZoneIds.length
-              ? await supabase
-                  .from('shipping_zones')
-                  .select('id')
-                  .in('id', candidateZoneIds)
-                  .neq('storeId', storeId)
-              : { data: [] as any[] };
-            const badZoneIds = new Set((collidingZones || []).map((z: any) => z.id));
-
-            const candidateDtIds = rawZones
-              .flatMap((z) => (Array.isArray(z?.deliveryTypes) ? z.deliveryTypes : []))
-              .map((dt) => String(dt?.id || '').trim())
-              .filter(Boolean);
-            const { data: collidingDts } = candidateDtIds.length
-              ? await supabase
-                  .from('shipping_delivery_types')
-                  .select('id, shipping_zones!inner(storeId)')
-                  .in('id', candidateDtIds)
-              : { data: [] as any[] };
-            const badDtIds = new Set(
-              (collidingDts || [])
-                .filter((dt: any) => dt?.shipping_zones?.storeId && dt.shipping_zones.storeId !== storeId)
-                .map((dt: any) => dt.id)
-            );
-
-            // Se construyen TODAS las filas primero y se insertan en lote (pocas llamadas) para que
-            // la ventana entre borrar e insertar sea mínima, y se verifican los errores: antes un
-            // insert fallido se ignoraba en silencio y la pantalla recargaba datos incompletos
-            // (por eso a veces la opción elegida "no se tomaba").
-            const zoneRows: any[] = [];
-            const dtRows: any[] = [];
-            const spRows: any[] = [];
-            const phRows: Array<{ dtId: string; day: string; isOpen: boolean; sortOrder: number; slots: any[] }> = [];
-
-            for (let zIdx = 0; zIdx < rawZones.length; zIdx++) {
-              const z = rawZones[zIdx];
-              if (!z) continue;
-              const rawZoneId = String(z.id || '').trim();
-              const zoneId =
-                rawZoneId && !badZoneIds.has(rawZoneId)
-                  ? rawZoneId
-                  : `${storeId}_${rawZoneId || globalThis.crypto.randomUUID()}`;
-
-              zoneRows.push({
-                id: zoneId,
-                storeId,
-                name: String(z.name || 'Zona').trim() || 'Zona',
-                isActive: z.isActive !== false,
-                regions: Array.isArray(z.regions) ? z.regions.map((r: any) => String(r)) : [],
-                sortOrder: zIdx,
-              });
-
-              const dts = Array.isArray(z.deliveryTypes) ? z.deliveryTypes : [];
-              for (let dtIdx = 0; dtIdx < dts.length; dtIdx++) {
-                const dt = dts[dtIdx];
-                if (!dt) continue;
-                const rawDtId = String(dt.id || '').trim();
-                const dtId =
-                  rawDtId && !badDtIds.has(rawDtId)
-                    ? rawDtId
-                    : `${zoneId}_${rawDtId || globalThis.crypto.randomUUID()}`;
-                const template = validTemplates.has(String(dt.template || '')) ? String(dt.template) : 'personalizado';
-                const isPickup = template === 'recojo_tienda';
-                const costMode = validCostModes.has(String(dt.costMode || '')) ? String(dt.costMode) : 'fijo';
-                const pickupHours = Array.isArray(dt.pickupHours) ? dt.pickupHours : [];
-                const rawCustomName = dt.customName ? String(dt.customName).trim() : '';
-                const customName =
-                  rawCustomName ||
-                  (template === 'olva' ? 'Olva Courier' : template === 'shalom' ? 'Shalom' : null);
-                const paymentAhead = Boolean(dt.paymentAhead);
-                const paymentOnDelivery = paymentAhead ? false : Boolean(dt.paymentOnDelivery);
-                const allowPartialPayments = paymentAhead ? Boolean(dt.allowPartialPayments) : false;
-                const partialPaymentMin =
-                  allowPartialPayments && dt.partialPaymentMin != null && String(dt.partialPaymentMin).trim() !== ''
-                    ? String(dt.partialPaymentMin).trim()
-                    : null;
-                const deliveryDaysMode = isPickup
-                  ? derivePickupDaysMode(pickupHours)
-                  : String(dt.deliveryDaysMode || 'Todos los días');
-
-                dtRows.push({
-                  id: dtId,
-                  zoneId,
-                  template,
-                  customName,
-                  isReady: Boolean(dt.isReady),
-                  costMode,
-                  fixedCost: dt.fixedCost != null && String(dt.fixedCost) !== '' ? String(dt.fixedCost) : null,
-                  minCost: dt.minCost != null && String(dt.minCost) !== '' ? String(dt.minCost) : null,
-                  maxCost: dt.maxCost != null && String(dt.maxCost) !== '' ? String(dt.maxCost) : null,
-                  freeShippingFrom: dt.freeShippingFrom != null && String(dt.freeShippingFrom) !== '' ? String(dt.freeShippingFrom) : null,
-                  carrierReference: dt.carrierReference ? String(dt.carrierReference) : null,
-                  deliveryDaysMode,
-                  otherSchedulesNote: !isPickup && dt.otherSchedulesNote ? String(dt.otherSchedulesNote) : null,
-                  pickupPointName: dt.pickupPointName ? String(dt.pickupPointName) : null,
-                  pickupAddress: dt.pickupAddress ? String(dt.pickupAddress) : null,
-                  pickupMapsUrl: dt.pickupMapsUrl ? String(dt.pickupMapsUrl) : null,
-                  pickupReadyValue: dt.pickupReadyValue != null && String(dt.pickupReadyValue) !== '' ? String(dt.pickupReadyValue) : null,
-                  pickupReadyUnit: dt.pickupReadyUnit ? String(dt.pickupReadyUnit) : null,
-                  pickupCutoffTime: dt.pickupCutoffTime ? String(dt.pickupCutoffTime) : null,
-                  pickupPromiseText: dt.pickupPromiseText ? String(dt.pickupPromiseText) : null,
-                  pickupPromiseAuto: typeof dt.pickupPromiseAuto === 'boolean' ? dt.pickupPromiseAuto : null,
-                  paymentAhead,
-                  paymentOnDelivery,
-                  allowPartialPayments,
-                  partialPaymentUnit: dt.partialPaymentUnit === 'S/' ? 'S/' : '%',
-                  partialPaymentMin,
-                  requiredFields: Array.isArray(dt.requiredFields) ? dt.requiredFields.map((rf: any) => String(rf)) : [],
-                  customGuideField: dt.customGuideField ? String(dt.customGuideField) : null,
-                  additionalRules: dt.additionalRules ? String(dt.additionalRules) : null,
-                  sortOrder: dtIdx,
-                });
-
-                const schedules = isPickup
-                  ? []
-                  : Array.isArray(dt.deliverySchedules)
-                    ? dt.deliverySchedules
-                    : [];
-                schedules.forEach((sp: any, spIdx: number) => {
-                  spRows.push({
-                    id: `${dtId}_sp_${spIdx}_${Date.now()}`,
-                    deliveryTypeId: dtId,
-                    from: String(sp?.from || '00:00'),
-                    to: String(sp?.to || '00:00'),
-                    promise: String(sp?.promise || ''),
-                    sortOrder: spIdx,
-                  });
-                });
-
-                pickupHours.forEach((ph: any, phIdx: number) => {
-                  if (!ph?.day) return;
-                  phRows.push({
-                    dtId,
-                    day: String(ph.day),
-                    isOpen: ph.isOpen !== false,
-                    sortOrder: phIdx,
-                    slots: Array.isArray(ph.slots) ? ph.slots : [],
-                  });
-                });
-              }
-            }
-
-            const failIfError = (label: string, error: any) => {
-              if (error) {
-                console.warn(`Error guardando ${label}:`, error);
-                throw new Error(`No se pudieron guardar las zonas de envío (${label}). ${error?.message || ''}`.trim());
-              }
-            };
-
-            const { error: delZonesErr } = await supabase.from('shipping_zones').delete().eq('storeId', storeId);
-            failIfError('limpieza', delZonesErr);
-
-            if (zoneRows.length > 0) {
-              const { error } = await supabase.from('shipping_zones').insert(zoneRows);
-              failIfError('zonas', error);
-            }
-            if (dtRows.length > 0) {
-              const { error } = await supabase.from('shipping_delivery_types').insert(dtRows);
-              failIfError('tipos de entrega', error);
-            }
-            if (spRows.length > 0) {
-              const { error } = await supabase.from('shipping_schedule_promises').insert(spRows);
-              failIfError('plazos', error);
-            }
-            if (phRows.length > 0) {
-              const { data: insertedDays, error } = await supabase
-                .from('shipping_pickup_day_schedules')
-                .insert(phRows.map((r) => ({ deliveryTypeId: r.dtId, day: r.day, isOpen: r.isOpen, sortOrder: r.sortOrder })))
-                .select('id, deliveryTypeId, sortOrder');
-              failIfError('horarios de recojo', error);
-              const dayIdByKey = new Map<string, string>();
-              for (const row of insertedDays || []) {
-                dayIdByKey.set(`${row.deliveryTypeId}::${row.sortOrder}`, row.id);
-              }
-              const slotRows: any[] = [];
-              for (const r of phRows) {
-                const dayId = dayIdByKey.get(`${r.dtId}::${r.sortOrder}`);
-                if (!dayId) continue;
-                r.slots.forEach((sl: any, sIdx: number) => {
-                  slotRows.push({
-                    pickupDayId: dayId,
-                    open: String(sl?.open || '09:00'),
-                    close: String(sl?.close || '18:00'),
-                    sortOrder: sIdx,
-                  });
-                });
-              }
-              if (slotRows.length > 0) {
-                const { error: slotErr } = await supabase.from('shipping_pickup_time_slots').insert(slotRows);
-                failIfError('franjas de recojo', slotErr);
-              }
-            }
-          })()
-        );
-      }
-
-      if (updatedSettings.paymentConfig && typeof updatedSettings.paymentConfig === 'object') {
-        fallbackTasks.push(
-          (async () => {
-            const pc = updatedSettings.paymentConfig as any;
-            const cfgId = `paycfg_${storeId}`;
-            const validTimings = new Set(['al_confirmar', 'antes_enviar', 'contraentrega']);
-            const paymentTiming = validTimings.has(String(pc.paymentTiming || ''))
-              ? String(pc.paymentTiming)
-              : 'al_confirmar';
-            const qrImages = Array.isArray(pc.qrImages)
-              ? pc.qrImages.map((u: any) => String(u || '').trim()).filter((u: string) => Boolean(u) && !u.startsWith('blob:') && !u.startsWith('data:'))
-              : [];
-
-            const { data: upCfg } = await supabase
-              .from('store_payment_configs')
-              .upsert(
-                {
-                  id: cfgId,
-                  storeId,
-                  onlinePaymentEnabled: pc.mercadoPagoConnected ? Boolean(pc.onlinePaymentEnabled) : false,
-                  paymentTiming,
-                  qrAttachmentEnabled: Boolean(pc.qrAttachmentEnabled),
-                  qrImages,
-                  notifyNewReceipts: Boolean(pc.notifyNewReceipts),
-                  notifyBuyerRejection: pc.notifyBuyerRejection !== undefined ? Boolean(pc.notifyBuyerRejection) : true,
-                },
-                { onConflict: 'storeId' }
-              )
-              .select('id')
-              .maybeSingle();
-
-            const resolvedCfgId = upCfg?.id || cfgId;
-            if (Array.isArray(pc.manualMethods)) {
-              await supabase.from('store_manual_payment_methods').delete().eq('storeId', storeId);
-              if (pc.manualMethods.length > 0) {
-                await supabase.from('store_manual_payment_methods').insert(
-                  pc.manualMethods.map((m: any, mIdx: number) => ({
-                    id: `${storeId}_pm_${mIdx}_${Date.now()}`,
-                    storeId,
-                    paymentConfigId: resolvedCfgId,
-                    name: String(m?.name || 'Método').trim() || 'Método',
-                    instructions: String(m?.instructions || ''),
-                    category: String(m?.category || 'Otro'),
-                    isActive: m?.isActive !== false,
-                    qrAttachmentEnabled: Boolean(m?.qrAttachmentEnabled),
-                    qrImages: Array.isArray(m?.qrImages)
-                      ? m.qrImages
-                          .map((u: any) => String(u || '').trim())
-                          .filter((u: string) => Boolean(u) && !u.startsWith('blob:') && !u.startsWith('data:'))
-                      : [],
-                    sortOrder: mIdx,
-                  }))
-                );
-              }
-            }
-          })()
-        );
-      }
-
-      if (fallbackTasks.length > 0) {
-        await Promise.all(fallbackTasks);
-      }
-      return { success: true, newUsername: targetUsername };
-    } catch (e: any) {
-      console.warn('Error sincronizando con Supabase:', e);
       return {
-        success: false,
-        error: serverErrorMsg || e?.message || 'Error al guardar configuración en la base de datos.',
+        success: true,
+        newUsername: srvData.newUsername || targetUsername,
+        ...(srvData.isDisabled !== undefined ? { isDisabled: Boolean(srvData.isDisabled) } : {}),
+        ...(srvData.disabledReason !== undefined
+          ? { disabledReason: String(srvData.disabledReason || '') }
+          : {}),
+        ...(srvData.suspensionReason !== undefined
+          ? { suspensionReason: srvData.suspensionReason || null }
+          : {}),
+        ...(mappedUpdatedFields ? { updatedFields: mappedUpdatedFields } : {}),
       };
     }
+
+    const serverErrorMsg =
+      srvData?.error ||
+      (srvRes.status >= 500
+        ? `El servidor no pudo guardar los cambios (${srvRes.status}). Intenta nuevamente.`
+        : `No se pudieron guardar los cambios (${srvRes.status}).`);
+    return { success: false, error: serverErrorMsg };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Error al guardar configuración.' };
+    const isAbort = err?.name === 'AbortError' || /abort|timeout/i.test(String(err?.message || ''));
+    return {
+      success: false,
+      error: isAbort
+        ? 'Tiempo de espera agotado al guardar los cambios. Verifica tu conexión e intenta nuevamente.'
+        : err?.message || 'No se pudo conectar con el servidor para guardar. Intenta nuevamente.',
+    };
   }
 }
 

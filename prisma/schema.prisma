@@ -38,6 +38,7 @@ model Store {
   personalPhone              String                      @default("")
   country                    String                      @default("Perú")
   email                      String                      @default("")
+  emailNormalized            String                      @default("")
   address                    String                      @default("")
   highlightMessage           String                      @default("")
   keywords                   String                      @default("")
@@ -132,6 +133,7 @@ model Store {
   agentCopilotSessions       AgentCopilotSession[]
 
   @@index([userId])
+  @@index([emailNormalized])
   @@index([deletedAt])
   @@index([businessCategoryId])
   @@map("stores")
@@ -256,6 +258,7 @@ model ProductVariant {
   product       Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@unique([productId, title])
+  @@index([productId, sortOrder])
   @@map("product_variants")
 }
 
@@ -276,6 +279,7 @@ model ProductVariantOption {
 
   @@unique([variantId, name])
   @@index([variantId])
+  @@index([variantId, sortOrder])
   @@index([sku])
   @@index([barcode])
   @@map("product_variant_options")
@@ -1244,6 +1248,7 @@ model ShippingPickupDaySchedule {
   slots          ShippingPickupTimeSlot[]
 
   @@unique([deliveryTypeId, day])
+  @@index([deliveryTypeId, sortOrder])
   @@map("shipping_pickup_day_schedules")
 }
 
