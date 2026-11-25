@@ -64,6 +64,83 @@ interface ParsedToolCall {
   args: Record<string, any>;
 }
 
+function getAgentMaxRetries(): number {
+  const raw = Number(process.env.AI_MAX_RETRIES);
+  if (!Number.isFinite(raw) || raw < 0) return 2;
+  return Math.min(4, Math.trunc(raw));
+}
+
+function isRetryableAgentHttpStatus(status: number): boolean {
+  return status === 429 || (status >= 500 && status < 600);
+}
+
+function sanitizeProviderErrorSnippet(rawText: string): string {
+  return String(rawText || '')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/\b(?:AIza|AQ\.|sk-ant-|sk-)[A-Za-z0-9._-]+/g, '[REDACTED]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+}
+
+async function fetchToolRoundJson(params: {
+  providerLabel: string;
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+  timeoutMs: number;
+}): Promise<any> {
+  const maxRetries = getAgentMaxRetries();
+  const totalAttempts = maxRetries + 1;
+
+  for (let attempt = 0; attempt < totalAttempts; attempt++) {
+    try {
+      const resp = await fetch(params.url, {
+        method: 'POST',
+        headers: params.headers,
+        body: JSON.stringify(params.body),
+        signal: AbortSignal.timeout(params.timeoutMs),
+      });
+
+      const bodyText = await resp.text();
+      if (resp.ok) {
+        return bodyText ? JSON.parse(bodyText) : {};
+      }
+
+      if (attempt < maxRetries && isRetryableAgentHttpStatus(resp.status)) {
+        const retryAfterRaw = Number(resp.headers?.get?.('retry-after') || '');
+        const delayMs =
+          Number.isFinite(retryAfterRaw) && retryAfterRaw > 0
+            ? Math.min(8000, Math.round(retryAfterRaw * 1000))
+            : Math.min(8000, 500 * Math.pow(2, attempt) + Math.floor(Math.random() * 120));
+        console.warn(
+          `[Agent] Reintentando (${attempt + 1}/${maxRetries}) tras ${params.providerLabel} HTTP ${resp.status} en ${delayMs}ms`
+        );
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      }
+
+      const snippet = sanitizeProviderErrorSnippet(bodyText);
+      throw new Error(
+        `${params.providerLabel} HTTP ${resp.status}${snippet ? ` (${snippet})` : ''}`
+      );
+    } catch (err: any) {
+      const isTimeout = err?.name === 'AbortError' || err?.name === 'TimeoutError';
+      const isHttpErr = typeof err?.message === 'string' && err.message.startsWith(`${params.providerLabel} HTTP `);
+      if (isHttpErr || attempt >= maxRetries) {
+        throw err;
+      }
+      const delayMs = Math.min(8000, 500 * Math.pow(2, attempt));
+      console.warn(
+        `[Agent] Reintentando (${attempt + 1}/${maxRetries}) tras fallo de red (${isTimeout ? 'TIMEOUT' : 'NETWORK'}) en ${delayMs}ms`
+      );
+      await new Promise((r) => setTimeout(r, delayMs));
+    }
+  }
+
+  throw new Error(`${params.providerLabel} request failed`);
+}
+
 async function callGeminiToolRound(params: {
   cfg: ResolvedAiEnvConfig;
   systemInstruction: string;
@@ -85,20 +162,17 @@ async function callGeminiToolRound(params: {
     body.tools = [{ functionDeclarations: params.declarations }];
   }
 
-  const resp = await fetch(endpoint, {
-    method: 'POST',
+  const parsed: any = await fetchToolRoundJson({
+    providerLabel: 'gemini',
+    url: endpoint,
     headers: {
       'Content-Type': 'application/json',
       'x-goog-api-key': params.cfg.apiKey,
       'User-Agent': 'aistudio-build',
     },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(params.timeoutMs),
+    body,
+    timeoutMs: params.timeoutMs,
   });
-  if (!resp.ok) {
-    throw new Error(`gemini HTTP ${resp.status}`);
-  }
-  const parsed: any = await resp.json();
   const candidateContent = parsed?.candidates?.[0]?.content;
   const parts: any[] = Array.isArray(candidateContent?.parts) ? candidateContent.parts : [];
   const toolCalls: ParsedToolCall[] = [];
@@ -147,19 +221,16 @@ async function callOpenAiToolRound(params: {
     }));
   }
 
-  const resp = await fetch(endpoint, {
-    method: 'POST',
+  const parsed: any = await fetchToolRoundJson({
+    providerLabel: 'openai-compatible',
+    url: endpoint,
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${params.cfg.apiKey}`,
     },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(params.timeoutMs),
+    body,
+    timeoutMs: params.timeoutMs,
   });
-  if (!resp.ok) {
-    throw new Error(`openai-compatible HTTP ${resp.status}`);
-  }
-  const parsed: any = await resp.json();
   const msg = parsed?.choices?.[0]?.message;
   const rawCalls = Array.isArray(msg?.tool_calls) ? msg.tool_calls : [];
   const toolCalls: ParsedToolCall[] = rawCalls.map((tc: any) => {
@@ -208,20 +279,17 @@ async function callAnthropicToolRound(params: {
     }));
   }
 
-  const resp = await fetch(endpoint, {
-    method: 'POST',
+  const parsed: any = await fetchToolRoundJson({
+    providerLabel: 'anthropic',
+    url: endpoint,
     headers: {
       'Content-Type': 'application/json',
       'x-api-key': params.cfg.apiKey,
       'anthropic-version': '2023-06-01',
     },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(params.timeoutMs),
+    body,
+    timeoutMs: params.timeoutMs,
   });
-  if (!resp.ok) {
-    throw new Error(`anthropic HTTP ${resp.status}`);
-  }
-  const parsed: any = await resp.json();
   const blocks: any[] = Array.isArray(parsed?.content) ? parsed.content : [];
   const toolCalls: ParsedToolCall[] = [];
   const textParts: string[] = [];

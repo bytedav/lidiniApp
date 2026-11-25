@@ -68,7 +68,15 @@ import { createPushRouter } from './server/push/pushRouter';
 import { getOrInitVapidKeys, registerOrderPushEventListener } from './server/push/pushService';
 import { validateEnvOrThrow } from './server/config/env';
 
-dotenv.config();
+const runtimeNodeEnv = process.env.NODE_ENV;
+const runtimePort = process.env.PORT;
+const runtimeAppUrl = process.env.APP_URL;
+dotenv.config({ override: runtimeNodeEnv !== 'production' });
+if (runtimeNodeEnv) process.env.NODE_ENV = runtimeNodeEnv;
+if (runtimePort) process.env.PORT = runtimePort;
+if (runtimeAppUrl && /ais-dev-|localhost|127\.0\.0\.1/i.test(runtimeAppUrl)) {
+  process.env.APP_URL = runtimeAppUrl;
+}
 try {
   validateEnvOrThrow();
 } catch (err: any) {
