@@ -107,6 +107,14 @@ const STORE_CATALOG_SQL = `
         'width', pr.width,
         'sku', pr.sku,
         'barcode', pr.barcode,
+        'wholesaleMinQuantity', pr."wholesaleMinQuantity",
+        'wholesaleMinMessage', pr."wholesaleMinMessage",
+        'wholesaleSumVariants', pr."wholesaleSumVariants",
+        'wholesaleTiers', COALESCE((
+          SELECT json_agg(row_to_json(pwt) ORDER BY pwt."minQuantity" ASC, pwt."sortOrder" ASC)
+          FROM product_wholesale_tiers pwt
+          WHERE pwt."productId" = pr.id
+        ), '[]'::json),
         'createdAt', to_char(pr."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
         'sortOrder', pr."sortOrder",
         'variants', COALESCE((
@@ -421,7 +429,6 @@ const STORE_PAYMENT_SQL = `
         THEN to_char(mpc."connectedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
         ELSE NULL
       END,
-      'paymentTiming', spc."paymentTiming"::text,
       'qrAttachmentEnabled', spc."qrAttachmentEnabled",
       'qrImages', COALESCE(spc."qrImages", ARRAY[]::TEXT[]),
       'notifyNewReceipts', spc."notifyNewReceipts",
@@ -455,17 +462,45 @@ const STORE_PAYMENT_SQL = `
 `;
 
 const STORE_WORKSPACE_SQL = `
+  (
+    SELECT json_build_object(
+      'id', u.id,
+      'email', u.email,
+      'fullName', u."fullName",
+      'phone', u.phone
+    )
+    FROM users u
+    WHERE u.id = s."userId"
+    LIMIT 1
+  ) AS "ownerUser",
   COALESCE((
     SELECT json_agg(
       json_build_object(
         'id', sm.id,
+        'userId', sm."userId",
+        'grantedByUserId', sm."grantedByUserId",
         'name', sm.name,
         'email', sm.email,
         'phone', sm.phone,
+        'userFullName', (
+          SELECT mu."fullName"
+          FROM users mu
+          WHERE (sm."userId" IS NOT NULL AND mu.id = sm."userId")
+             OR (sm."userId" IS NULL AND LOWER(mu.email) = LOWER(sm.email))
+          LIMIT 1
+        ),
+        'userPhone', (
+          SELECT mu.phone
+          FROM users mu
+          WHERE (sm."userId" IS NOT NULL AND mu.id = sm."userId")
+             OR (sm."userId" IS NULL AND LOWER(mu.email) = LOWER(sm.email))
+          LIMIT 1
+        ),
         'role', sm.role,
         'status', sm.status,
         'isOwner', sm."isOwner",
         'invitedAt', to_char(sm."invitedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+        'acceptedAt', CASE WHEN sm."acceptedAt" IS NOT NULL THEN to_char(sm."acceptedAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') ELSE NULL END,
         'createdAt', to_char(sm."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
       ) ORDER BY sm."isOwner" DESC, sm."createdAt" ASC
     )
@@ -596,6 +631,14 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
           'width', pr.width,
           'sku', pr.sku,
           'barcode', pr.barcode,
+          'wholesaleMinQuantity', pr."wholesaleMinQuantity",
+          'wholesaleMinMessage', pr."wholesaleMinMessage",
+          'wholesaleSumVariants', pr."wholesaleSumVariants",
+          'wholesaleTiers', COALESCE((
+            SELECT json_agg(row_to_json(pwt) ORDER BY pwt."minQuantity" ASC, pwt."sortOrder" ASC)
+            FROM product_wholesale_tiers pwt
+            WHERE pwt."productId" = pr.id
+          ), '[]'::json),
           'createdAt', to_char(pr."createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
           'sortOrder', pr."sortOrder",
           'variants', COALESCE((
@@ -778,7 +821,6 @@ export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
     SELECT json_build_object(
       'onlinePaymentEnabled', CASE WHEN COALESCE(mpc.has_mp, FALSE) THEN spc."onlinePaymentEnabled" ELSE FALSE END,
       'mercadoPagoConnected', COALESCE(mpc.has_mp, FALSE),
-      'paymentTiming', COALESCE(spc."paymentTiming"::text, 'al_confirmar'),
       'qrAttachmentEnabled', COALESCE(spc."qrAttachmentEnabled", FALSE),
       'qrImages', COALESCE(spc."qrImages", ARRAY[]::TEXT[]),
       'manualMethods', COALESCE((
@@ -901,6 +943,10 @@ export async function findStoreSectionsBySlugRaw(
     `s.id AS _store_id`,
     `s.username AS _store_username`,
     `s."userId" AS _store_user_id`,
+    `s."businessName" AS _store_business_name`,
+    `s.email AS _store_email`,
+    `s."personalPhone" AS _store_personal_phone`,
+    `s."whatsappNumber" AS _store_whatsapp_number`,
     `s.balance AS _store_balance`,
     `s."isDisabled" AS _store_is_disabled`,
     `s."disabledReason" AS _store_disabled_reason`,
@@ -999,6 +1045,9 @@ export async function findPublicStorefrontBySlugPrismaFallback(
             orderBy: { sortOrder: 'asc' },
             include: { options: { orderBy: { sortOrder: 'asc' } } },
           },
+          wholesaleTiers: {
+            orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+          },
         },
       },
       categories: { orderBy: { sortOrder: 'asc' } },
@@ -1058,6 +1107,9 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
           variants: {
             orderBy: { sortOrder: 'asc' },
             include: { options: { orderBy: { sortOrder: 'asc' } } },
+          },
+          wholesaleTiers: {
+            orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
           },
         },
       },
@@ -1128,7 +1180,11 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
           connectedAt: true,
         },
       },
-      members: { orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }] },
+      user: { select: { id: true, email: true, fullName: true, phone: true } },
+      members: {
+        orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }],
+        include: { user: { select: { id: true, email: true, fullName: true, phone: true } } },
+      },
       mayaNumbers: { orderBy: { createdAt: 'asc' } },
       billingCards: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] },
       apiKeys: {
@@ -1175,6 +1231,9 @@ export async function findStoreSectionsBySlugPrismaFallback(
         variants: {
           orderBy: { sortOrder: 'asc' },
           include: { options: { orderBy: { sortOrder: 'asc' } } },
+        },
+        wholesaleTiers: {
+          orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
         },
       },
     };
@@ -1260,7 +1319,11 @@ export async function findStoreSectionsBySlugPrismaFallback(
     };
   }
   if (set.has('workspace')) {
-    include.members = { orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }] };
+    include.user = { select: { id: true, email: true, fullName: true, phone: true } };
+    include.members = {
+      orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }],
+      include: { user: { select: { id: true, email: true, fullName: true, phone: true } } },
+    };
     include.mayaNumbers = { orderBy: { createdAt: 'asc' } };
     include.billingCards = { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] };
     include.apiKeys = {
@@ -1418,6 +1481,7 @@ export async function saveWorkspaceSettingsInRepo(
   prisma: PrismaClient,
   params: {
     storeId: string;
+    actorUserId?: string | null;
     storePatch: Record<string, any>;
     members?: Array<{
       id?: string;
@@ -1463,8 +1527,11 @@ export async function saveWorkspaceSettingsInRepo(
       connectedAt?: Date | null;
     }>;
   }
-) {
+): Promise<{ affectedUserIds: string[]; affectedEmails: string[] }> {
   return prisma.$transaction(async (tx) => {
+    const affectedUserIds = new Set<string>();
+    const affectedEmails = new Set<string>();
+
     if (Object.keys(params.storePatch).length > 0) {
       await tx.store.update({
         where: { id: params.storeId },
@@ -1473,21 +1540,205 @@ export async function saveWorkspaceSettingsInRepo(
     }
 
     if (params.members !== undefined) {
+      const [existingMembers, storeOwner] = await Promise.all([
+        tx.storeMember.findMany({
+          where: { storeId: params.storeId },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            phone: true,
+            userId: true,
+            grantedByUserId: true,
+            invitedAt: true,
+            acceptedAt: true,
+            isOwner: true,
+          },
+        }),
+        tx.store.findUnique({
+          where: { id: params.storeId },
+          select: {
+            userId: true,
+            emailNormalized: true,
+            email: true,
+            businessName: true,
+            personalPhone: true,
+            whatsappNumber: true,
+            user: {
+              select: {
+                id: true,
+                email: true,
+                fullName: true,
+                phone: true,
+              },
+            },
+          },
+        }),
+      ]);
+
+      const realOwnerEmail = (
+        storeOwner?.user?.email ||
+        storeOwner?.emailNormalized ||
+        storeOwner?.email ||
+        ''
+      )
+        .trim()
+        .toLowerCase();
+      const realOwnerFullName = (storeOwner?.user?.fullName || '').trim();
+      const realOwnerDisplayName =
+        realOwnerFullName ||
+        (storeOwner?.businessName || '').trim() ||
+        (realOwnerEmail ? realOwnerEmail.split('@')[0] : 'Propietario');
+      const realOwnerPhone = (
+        storeOwner?.user?.phone ||
+        storeOwner?.personalPhone ||
+        storeOwner?.whatsappNumber ||
+        ''
+      ).trim();
+
+      const isPlaceholderDemoEmail = (email: string) =>
+        email === 'contacto@lidini.com' &&
+        Boolean(realOwnerEmail) &&
+        realOwnerEmail !== 'contacto@lidini.com';
+
+      const isGenericOwnerLabel = (label: string) => {
+        const low = label.trim().toLowerCase();
+        return !low || low === 'mi tienda' || low === 'administrador' || low === 'propietario';
+      };
+
+      const existingByEmail = new Map<string, (typeof existingMembers)[number]>();
+      for (const em of existingMembers) {
+        const cleanEmail = em.email.trim().toLowerCase();
+        existingByEmail.set(cleanEmail, em);
+        affectedEmails.add(cleanEmail);
+        if (em.userId) affectedUserIds.add(em.userId);
+      }
+
+      const uniqueNormalizedMembers = new Map<
+        string,
+        {
+          id?: string;
+          name: string;
+          email: string;
+          phone: string;
+          role: 'Admin' | 'Usuario';
+          status: 'active' | 'pending';
+          isOwner: boolean;
+          invitedAt?: Date;
+        }
+      >();
+
+      for (const raw of params.members) {
+        if (uniqueNormalizedMembers.size >= 15) break;
+        const cleanEmail = String(raw.email || '').trim().toLowerCase();
+        if (!cleanEmail || isPlaceholderDemoEmail(cleanEmail)) continue;
+        affectedEmails.add(cleanEmail);
+        const isActualOwner = Boolean(realOwnerEmail && realOwnerEmail === cleanEmail);
+        const normalizedRole: 'Admin' | 'Usuario' = isActualOwner
+          ? 'Admin'
+          : String(raw.role || '').trim().toLowerCase() === 'admin'
+            ? 'Admin'
+            : 'Usuario';
+        const normalizedStatus: 'active' | 'pending' = isActualOwner
+          ? 'active'
+          : String(raw.status || '').trim().toLowerCase() === 'pending'
+            ? 'pending'
+            : 'active';
+        const rawName = String(raw.name || '').trim();
+        const normalizedName = isActualOwner
+          ? realOwnerFullName || (isGenericOwnerLabel(rawName) ? realOwnerDisplayName : rawName)
+          : rawName || cleanEmail.split('@')[0];
+        const normalizedPhone =
+          String(raw.phone || '').trim() || (isActualOwner ? realOwnerPhone : '');
+        uniqueNormalizedMembers.set(cleanEmail, {
+          id: raw.id && raw.id !== 'owner-1' && !raw.id.startsWith('owner-') ? raw.id : undefined,
+          name: normalizedName,
+          email: cleanEmail,
+          phone: normalizedPhone,
+          role: normalizedRole,
+          status: normalizedStatus,
+          isOwner: isActualOwner,
+          invitedAt: raw.invitedAt,
+        });
+      }
+
+      // Always preserve the true store owner row and never allow it to be dropped
+      if (realOwnerEmail) {
+        affectedEmails.add(realOwnerEmail);
+        if (!uniqueNormalizedMembers.has(realOwnerEmail)) {
+          const prevOwner = existingByEmail.get(realOwnerEmail);
+          uniqueNormalizedMembers.set(realOwnerEmail, {
+            id: prevOwner?.id && prevOwner.id !== 'owner-1' ? prevOwner.id : undefined,
+            name:
+              realOwnerFullName ||
+              (prevOwner?.name && !isGenericOwnerLabel(prevOwner.name)
+                ? prevOwner.name.trim()
+                : realOwnerDisplayName),
+            email: realOwnerEmail,
+            phone: (prevOwner?.phone || realOwnerPhone || '').trim(),
+            role: 'Admin',
+            status: 'active',
+            isOwner: true,
+            invitedAt: prevOwner?.invitedAt || undefined,
+          });
+        }
+      }
+
+      const emailList = Array.from(uniqueNormalizedMembers.keys());
+      const matchedUsers =
+        emailList.length > 0
+          ? await tx.user.findMany({
+              where: {
+                OR: emailList.map((e) => ({
+                  email: { equals: e, mode: 'insensitive' as const },
+                })),
+              },
+              select: { id: true, email: true },
+            })
+          : [];
+      const userIdByEmail = new Map(
+        matchedUsers.map((u) => [u.email.trim().toLowerCase(), u.id])
+      );
+
       await tx.storeMember.deleteMany({ where: { storeId: params.storeId } });
-      if (params.members.length > 0) {
-        await tx.storeMember.createMany({
-          data: params.members.map((m) => ({
-            ...(m.id ? { id: m.id } : {}),
+
+      if (uniqueNormalizedMembers.size > 0) {
+        const rowsToCreate = Array.from(uniqueNormalizedMembers.values()).map((m) => {
+          const prev = existingByEmail.get(m.email);
+          const resolvedUserId =
+            prev?.userId ||
+            (m.isOwner ? storeOwner?.userId : null) ||
+            userIdByEmail.get(m.email) ||
+            null;
+          if (resolvedUserId) affectedUserIds.add(resolvedUserId);
+
+          const resolvedAcceptedAt =
+            m.status === 'active' ? prev?.acceptedAt || new Date() : null;
+          const preservedId =
+            m.id && m.id !== 'owner-1'
+              ? m.id
+              : prev?.id && prev.id !== 'owner-1'
+                ? prev.id
+                : undefined;
+
+          return {
+            ...(preservedId ? { id: preservedId } : {}),
             storeId: params.storeId,
+            userId: resolvedUserId,
+            grantedByUserId:
+              prev?.grantedByUserId || (!m.isOwner && params.actorUserId ? params.actorUserId : null),
             name: m.name,
             email: m.email,
             phone: m.phone,
             role: m.role,
             status: m.status,
             isOwner: m.isOwner,
-            ...(m.invitedAt ? { invitedAt: m.invitedAt } : {}),
-          })),
+            invitedAt: m.invitedAt || prev?.invitedAt || new Date(),
+            acceptedAt: resolvedAcceptedAt,
+          };
         });
+
+        await tx.storeMember.createMany({ data: rowsToCreate });
       }
     }
 
@@ -1575,5 +1826,178 @@ export async function saveWorkspaceSettingsInRepo(
         });
       }
     }
+
+    return {
+      affectedUserIds: Array.from(affectedUserIds),
+      affectedEmails: Array.from(affectedEmails),
+    };
   });
 }
+
+export async function createStoreInvitationInRepo(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    actorUserId?: string | null;
+    email: string;
+    role: 'Admin' | 'Usuario';
+  }
+): Promise<
+  | {
+      ok: true;
+      member: {
+        id: string;
+        email: string;
+        role: 'Admin' | 'Usuario';
+        invitedAt: Date;
+        userId: string | null;
+      };
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const cleanEmail = String(params.email || '').trim().toLowerCase();
+  if (!cleanEmail) {
+    return { ok: false, status: 400, error: 'Ingresa un correo electrónico válido.' };
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const [storeOwner, existingMembers, matchedUser] = await Promise.all([
+      tx.store.findUnique({
+        where: { id: params.storeId },
+        select: {
+          id: true,
+          email: true,
+          emailNormalized: true,
+          user: { select: { email: true } },
+        },
+      }),
+      tx.storeMember.findMany({
+        where: { storeId: params.storeId },
+        select: { id: true, email: true, status: true, isOwner: true },
+      }),
+      tx.user.findFirst({
+        where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!storeOwner) {
+      return { ok: false, status: 404, error: 'Tienda no encontrada.' };
+    }
+
+    const realOwnerEmail = (
+      storeOwner.user?.email ||
+      storeOwner.emailNormalized ||
+      storeOwner.email ||
+      ''
+    )
+      .trim()
+      .toLowerCase();
+
+    if (realOwnerEmail && realOwnerEmail === cleanEmail) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Este correo pertenece al propietario del negocio.',
+      };
+    }
+
+    const nonPlaceholderMembers = existingMembers.filter(
+      (m) =>
+        !(
+          m.email.trim().toLowerCase() === 'contacto@lidini.com' &&
+          realOwnerEmail &&
+          realOwnerEmail !== 'contacto@lidini.com'
+        )
+    );
+
+    const duplicate = nonPlaceholderMembers.find(
+      (m) => m.email.trim().toLowerCase() === cleanEmail
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        status: 409,
+        error:
+          duplicate.status === 'pending'
+            ? 'Este correo ya tiene una invitación pendiente.'
+            : 'Este correo ya pertenece al equipo.',
+      };
+    }
+
+    if (nonPlaceholderMembers.length >= 15) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Alcanzaste el límite de 15 miembros en tu plan.',
+      };
+    }
+
+    const created = await tx.storeMember.create({
+      data: {
+        storeId: params.storeId,
+        userId: matchedUser?.id || null,
+        grantedByUserId: params.actorUserId || null,
+        name: cleanEmail.split('@')[0] || 'Invitado',
+        email: cleanEmail,
+        phone: '',
+        role: params.role === 'Admin' ? 'Admin' : 'Usuario',
+        status: 'pending',
+        isOwner: false,
+        invitedAt: new Date(),
+        acceptedAt: null,
+      },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        invitedAt: true,
+        userId: true,
+      },
+    });
+
+    return {
+      ok: true,
+      member: {
+        id: created.id,
+        email: created.email,
+        role: created.role === 'Admin' ? 'Admin' : 'Usuario',
+        invitedAt: created.invitedAt,
+        userId: created.userId,
+      },
+    };
+  });
+}
+
+export async function deleteStoreInvitationInRepo(
+  prisma: PrismaClient,
+  params: { storeId: string; memberId: string }
+): Promise<
+  | { ok: true; email: string; userId: string | null }
+  | { ok: false; status: number; error: string }
+> {
+  const existing = await prisma.storeMember.findFirst({
+    where: {
+      id: params.memberId,
+      storeId: params.storeId,
+    },
+    select: {
+      id: true,
+      email: true,
+      userId: true,
+      status: true,
+      isOwner: true,
+    },
+  });
+
+  if (!existing) {
+    return { ok: false, status: 404, error: 'Invitación no encontrada.' };
+  }
+  if (existing.isOwner || String(existing.status || '').toLowerCase() !== 'pending') {
+    return { ok: false, status: 400, error: 'Solo se pueden eliminar invitaciones pendientes.' };
+  }
+
+  await prisma.storeMember.delete({ where: { id: existing.id } });
+  return { ok: true, email: existing.email, userId: existing.userId };
+}
+

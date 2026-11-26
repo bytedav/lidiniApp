@@ -1,5 +1,25 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Button } from '../../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import { Switch } from '../../components/ui/switch';
+import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import { Textarea } from '../../components/ui/textarea';
 import { ConfiguracionSubTab, StoreSettings } from '../../types';
 import {
   loadWorkspaceConfig,
@@ -316,34 +336,21 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                     : 'Sin segundo recordatorio'
                   : step.delayLabel}
             </span>
-            <button
-              type="button"
+            <Switch
               disabled={isSecondLockedForTemp}
               title={
                 isSecondLockedForTemp
                   ? 'El segundo recordatorio solo está disponible en la opción Caliente'
                   : `Activar ${title}`
               }
-              onClick={() => {
+              checked={isStepEnabled}
+              onCheckedChange={() => {
                 if (isSecondLockedForTemp) return;
                 updateStep(stepKey, { enabled: !step.enabled });
               }}
-              className={`w-11 h-6 rounded-full p-0.5 transition-colors ${
-                isSecondLockedForTemp
-                  ? 'bg-slate-200 cursor-not-allowed'
-                  : isStepEnabled
-                    ? 'bg-[#164e43] cursor-pointer'
-                    : 'bg-slate-300 cursor-pointer'
-              }`}
               aria-label={`Activar ${title}`}
-              aria-disabled={isSecondLockedForTemp}
-            >
-              <span
-                className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                  isStepEnabled ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
+              className="data-[state=checked]:bg-[#164e43]"
+            />
           </div>
         </div>
 
@@ -361,19 +368,12 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => updateStep(stepKey, { sellerWrites: !step.sellerWrites })}
-                className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
-                  step.sellerWrites ? 'bg-[#164e43]' : 'bg-slate-300'
-                }`}
-              >
-                <span
-                  className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                    step.sellerWrites ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
+              <Switch
+                aria-label="El vendedor escribe"
+                checked={step.sellerWrites}
+                onCheckedChange={(checked) => updateStep(stepKey, { sellerWrites: checked })}
+                className="data-[state=checked]:bg-[#164e43]"
+              />
             </div>
 
             {step.sellerWrites ? (
@@ -396,30 +396,33 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
                   {editingStyleTarget === stepKey ? (
                     <div className="space-y-2">
-                      <textarea
+                      <Textarea
                         rows={2}
                         value={styleDraft}
                         onChange={(e) => setStyleDraft(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#164e43] text-[13px] text-slate-900 outline-none"
+                        className="px-3.5 py-2.5 rounded-xl border-[#164e43] text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43]"
                       />
                       <div className="flex justify-end gap-2">
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() => setEditingStyleTarget(null)}
-                          className="px-3 py-1 rounded-lg border border-slate-200 text-[12px] font-semibold text-slate-600 cursor-pointer"
+                          className="rounded-lg text-[12px] font-semibold text-slate-600"
                         >
                           Cancelar
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          size="sm"
                           onClick={() => {
                             updateStep(stepKey, { writingStyle: styleDraft.trim() || step.writingStyle });
                             setEditingStyleTarget(null);
                           }}
-                          className="px-3 py-1 rounded-lg bg-[#164e43] text-white text-[12px] font-semibold cursor-pointer"
+                          className="rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold"
                         >
                           Guardar
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
@@ -496,13 +499,13 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
               /* Fixed message editor */
               <div className="p-5 space-y-3">
                 <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-3">
-                  <textarea
+                  <Textarea
                     rows={3}
                     maxLength={500}
                     value={step.fixedMessage}
                     onChange={(e) => updateStep(stepKey, { fixedMessage: e.target.value })}
                     placeholder="Escribe el mensaje fijo que enviará tu tienda..."
-                    className="w-full bg-transparent text-[13.5px] text-slate-900 outline-none resize-none"
+                    className="border-0 shadow-none bg-transparent px-0 py-0 text-[13.5px] text-slate-900 resize-none focus-visible:ring-0"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2 relative">
                     <div className="flex items-center gap-2.5">
@@ -650,7 +653,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   const modalStep = currentSteps[modalStepKey];
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5 animate-fade-in">
+    <div className="w-full space-y-5 animate-fade-in">
       <SellerPageHeader
         title="Recordatorios"
         subtitle="Seguimiento automático según la intención de compra de cada conversación."
@@ -672,38 +675,35 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
       </div>
 
       {/* Temperature Tabs */}
-      <div className="grid grid-cols-3 border-b border-slate-200">
-        {(
-          [
-            ['frio', 'Frío'],
-            ['tibio', 'Tibio'],
-            ['caliente', 'Caliente'],
-          ] as Array<[ReminderTemperatureKey, string]>
-        ).map(([id, label]) => {
-          const active = config.activeTemp === id;
-          return (
-            <button
+      <Tabs
+        value={config.activeTemp}
+        onValueChange={(val) => {
+          const id = val as ReminderTemperatureKey;
+          const next = { ...configRef.current, activeTemp: id };
+          configRef.current = next;
+          setConfig(next);
+          saveWorkspaceConfigSection(settings.username, 'reminders', next);
+        }}
+        className="w-full"
+      >
+        <TabsList className="grid w-full grid-cols-3 h-10 p-1 rounded-xl bg-slate-200/70 border border-slate-200/80">
+          {(
+            [
+              ['frio', 'Frío'],
+              ['tibio', 'Tibio'],
+              ['caliente', 'Caliente'],
+            ] as Array<[ReminderTemperatureKey, string]>
+          ).map(([id, label]) => (
+            <TabsTrigger
               key={id}
-              type="button"
-              onClick={() =>
-                {
-                  const next = { ...configRef.current, activeTemp: id };
-                  configRef.current = next;
-                  setConfig(next);
-                  saveWorkspaceConfigSection(settings.username, 'reminders', next);
-                }
-              }
-              className={`py-3 text-[13.5px] font-semibold border-b-2 transition-colors cursor-pointer ${
-                active
-                  ? 'border-[#164e43] text-slate-900'
-                  : 'border-transparent text-slate-400 hover:text-slate-700'
-              }`}
+              value={id}
+              className="rounded-lg text-[13px] font-semibold data-[state=active]:bg-white data-[state=active]:text-[#164e43] data-[state=active]:shadow-2xs"
             >
               {label}
-            </button>
-          );
-        })}
-      </div>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
       <div className="space-y-4">
         {renderStepCard('first', 1, 'Primer recordatorio')}
@@ -711,439 +711,397 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
       </div>
 
       {/* Modal Probar con IA */}
-      {exampleModalTarget &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4 animate-fade-in"
-            onClick={() => setExampleModalTarget(null)}
-          >
-            <div
-              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-[16px] font-bold text-slate-900">Prueba real con IA</h3>
-                  <span className="text-[13px] text-slate-400">
-                    {exampleModalTarget === 'first' ? '1.er recordatorio' : '2.do recordatorio'}
-                  </span>
-                </div>
+      <Dialog
+        open={Boolean(exampleModalTarget)}
+        onOpenChange={(open) => {
+          if (!open) setExampleModalTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md rounded-2xl p-0 overflow-hidden gap-0">
+          <DialogHeader className="px-5 py-4 border-b border-slate-100 text-left">
+            <div className="flex items-center gap-2 pr-6">
+              <DialogTitle className="text-[16px] font-bold text-slate-900">Prueba real con IA</DialogTitle>
+              <span className="text-[13px] text-slate-400">
+                {exampleModalTarget === 'first' ? '1.er recordatorio' : '2.do recordatorio'}
+              </span>
+            </div>
+            <DialogDescription className="sr-only">
+              Simula cómo el vendedor IA redactará el recordatorio según el escenario.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
+            <div className="flex flex-wrap gap-2">
+              {SCENARIO_OPTIONS.map((sc) => {
+                const active = !selectedCandidateConvId && sc.id === activeExampleScenario;
+                return (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    disabled={exampleLoading}
+                    onClick={() => {
+                      if (!exampleModalTarget) return;
+                      setSelectedCandidateConvId('');
+                      setActiveExampleScenario(sc.id);
+                      void runAiExamplePreview(exampleModalTarget, sc.id);
+                    }}
+                    className={`px-3.5 py-1.5 rounded-full border text-[12.5px] font-medium cursor-pointer transition-colors disabled:opacity-60 ${
+                      active
+                        ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] font-semibold'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {sc.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {remindersPreview?.candidates && remindersPreview.candidates.length > 0 && (
+              <div className="space-y-1">
+                <Label className="block text-[11.5px] font-semibold text-slate-600">
+                  O probar con una conversación abierta real:
+                </Label>
+                <Select
+                  value={selectedCandidateConvId || '__sim__'}
+                  onValueChange={(val) => {
+                    if (!exampleModalTarget) return;
+                    const convId = val === '__sim__' ? '' : val;
+                    setSelectedCandidateConvId(convId);
+                    if (convId) {
+                      void runAiExamplePreview(exampleModalTarget, 'custom', convId);
+                    } else {
+                      void runAiExamplePreview(exampleModalTarget, activeExampleScenario);
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-full h-auto px-3 py-2 rounded-xl border-slate-200 text-[12.5px] bg-white shadow-none focus:border-[#164e43]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__sim__">-- Escenario simulado con tu catálogo real --</SelectItem>
+                    {remindersPreview.candidates.map((cand) => (
+                      <SelectItem key={cand.conversationId} value={cand.conversationId}>
+                        {cand.customerName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div className="rounded-2xl bg-slate-50/75 border border-slate-200/80 p-4 space-y-2.5">
+              <div className="flex items-center justify-between text-[11.5px] text-slate-500">
+                <span>
+                  Evaluado con Personalidad de {sellerName}, reglas y catálogo real
+                </span>
                 <button
                   type="button"
-                  onClick={() => setExampleModalTarget(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                  disabled={exampleLoading}
+                  onClick={() => {
+                    if (!exampleModalTarget) return;
+                    void runAiExamplePreview(
+                      exampleModalTarget,
+                      selectedCandidateConvId ? 'custom' : activeExampleScenario,
+                      selectedCandidateConvId || undefined
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 text-[#164e43] font-semibold hover:underline cursor-pointer disabled:opacity-50"
                 >
-                  <IoCloseOutline className="w-5 h-5" />
+                  <IoRefreshOutline className="w-3.5 h-3.5" />
+                  <span>Regenerar</span>
                 </button>
               </div>
 
-              <div className="p-5 space-y-4 max-h-[75dvh] overflow-y-auto">
-                <div className="flex flex-wrap gap-2">
-                  {SCENARIO_OPTIONS.map((sc) => {
-                    const active = !selectedCandidateConvId && sc.id === activeExampleScenario;
-                    return (
-                      <button
-                        key={sc.id}
-                        type="button"
-                        disabled={exampleLoading}
-                        onClick={() => {
-                          setSelectedCandidateConvId('');
-                          setActiveExampleScenario(sc.id);
-                          void runAiExamplePreview(exampleModalTarget, sc.id);
-                        }}
-                        className={`px-3.5 py-1.5 rounded-full border text-[12.5px] font-medium cursor-pointer transition-colors disabled:opacity-60 ${
-                          active
-                            ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] font-semibold'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
+              {exampleLoading ? (
+                <div className="py-6 text-center text-[12.5px] text-slate-500">
+                  Generando evaluación y mensaje con IA real...
+                </div>
+              ) : exampleResult && !exampleResult.success ? (
+                <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-[12.5px] text-rose-700">
+                  {exampleResult.error || 'No se pudo generar el recordatorio con IA.'}
+                </div>
+              ) : exampleResult ? (
+                <>
+                  {exampleResult.sampleConversation &&
+                    exampleResult.sampleConversation.map((m, idx) => (
+                      <div
+                        key={idx}
+                        className={`flex flex-col ${m.who === 'store' ? 'items-end' : 'items-start'}`}
                       >
-                        {sc.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {remindersPreview?.candidates && remindersPreview.candidates.length > 0 && (
-                  <div className="space-y-1">
-                    <label className="block text-[11.5px] font-semibold text-slate-600">
-                      O probar con una conversación abierta real:
-                    </label>
-                    <select
-                      value={selectedCandidateConvId}
-                      onChange={(e) => {
-                        const convId = e.target.value;
-                        setSelectedCandidateConvId(convId);
-                        if (convId) {
-                          void runAiExamplePreview(exampleModalTarget, 'custom', convId);
-                        } else {
-                          void runAiExamplePreview(exampleModalTarget, activeExampleScenario);
-                        }
-                      }}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-[12.5px] bg-white outline-none focus:border-[#164e43]"
-                    >
-                      <option value="">-- Escenario simulado con tu catálogo real --</option>
-                      {remindersPreview.candidates.map((cand) => (
-                        <option key={cand.conversationId} value={cand.conversationId}>
-                          {cand.customerName}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div className="rounded-2xl bg-[#f8fafc] border border-slate-200/80 p-4 space-y-2.5">
-                  <div className="flex items-center justify-between text-[11.5px] text-slate-500">
-                    <span>
-                      Evaluado con Personalidad de {sellerName}, reglas y catálogo real
-                    </span>
-                    <button
-                      type="button"
-                      disabled={exampleLoading}
-                      onClick={() =>
-                        void runAiExamplePreview(
-                          exampleModalTarget,
-                          selectedCandidateConvId ? 'custom' : activeExampleScenario,
-                          selectedCandidateConvId || undefined
-                        )
-                      }
-                      className="inline-flex items-center gap-1 text-[#164e43] font-semibold hover:underline cursor-pointer disabled:opacity-50"
-                    >
-                      <IoRefreshOutline className="w-3.5 h-3.5" />
-                      <span>Regenerar</span>
-                    </button>
-                  </div>
-
-                  {exampleLoading ? (
-                    <div className="py-6 text-center text-[12.5px] text-slate-500">
-                      Generando evaluación y mensaje con IA real...
-                    </div>
-                  ) : exampleResult && !exampleResult.success ? (
-                    <div className="rounded-xl bg-rose-50 border border-rose-200 p-3.5 text-[12.5px] text-rose-700">
-                      {exampleResult.error || 'No se pudo generar el recordatorio con IA.'}
-                    </div>
-                  ) : exampleResult ? (
-                    <>
-                      {exampleResult.sampleConversation &&
-                        exampleResult.sampleConversation.map((m, idx) => (
-                          <div
-                            key={idx}
-                            className={`flex flex-col ${m.who === 'store' ? 'items-end' : 'items-start'}`}
-                          >
-                            <div
-                              className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug ${
-                                m.who === 'store'
-                                  ? 'bg-[#164e43] text-white'
-                                  : 'bg-white border border-slate-200 text-slate-800'
-                              }`}
-                            >
-                              {m.text}
-                            </div>
-                          </div>
-                        ))}
-
-                      {exampleResult.shouldSend === false ? (
-                        <div className="rounded-xl bg-white border border-slate-200 p-3.5 text-[12.5px] text-slate-700">
-                          🚫 {exampleResult.blockedReason || 'Este caso está bloqueado o desactivado: no se enviará recordatorio.'}
+                        <div
+                          className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug ${
+                            m.who === 'store'
+                              ? 'bg-[#164e43] text-white'
+                              : 'bg-white border border-slate-200 text-slate-800'
+                          }`}
+                        >
+                          {m.text}
                         </div>
-                      ) : (
-                        <div className="flex flex-col items-end">
-                          <span className="text-[11px] font-semibold text-[#164e43] mb-1">
-                            ✨ {sellerName} escribiría
-                          </span>
-                          <div className="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug bg-[#ecfdf5] text-[#062019] border border-[#bbf7d0]">
-                            {exampleResult.messageText}
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  ) : null}
-                </div>
-              </div>
+                      </div>
+                    ))}
+
+                  {exampleResult.shouldSend === false ? (
+                    <div className="rounded-xl bg-white border border-slate-200 p-3.5 text-[12.5px] text-slate-700">
+                      🚫 {exampleResult.blockedReason || 'Este caso está bloqueado o desactivado: no se enviará recordatorio.'}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-end">
+                      <span className="text-[11px] font-semibold text-[#164e43] mb-1">
+                        ✨ {sellerName} escribiría
+                      </span>
+                      <div className="max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-snug bg-[#ecfdf5] text-[#062019] border border-[#bbf7d0]">
+                        {exampleResult.messageText}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : null}
             </div>
-          </div>,
-          document.body
-        )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Cuándo enviar */}
-      {whenModalTarget &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4 animate-fade-in"
-            onClick={() => setWhenModalTarget(null)}
-          >
-            <div
-              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <h3 className="text-[16px] font-bold text-slate-900">Cuándo enviar</h3>
-                <button
+      <Dialog
+        open={Boolean(whenModalTarget)}
+        onOpenChange={(open) => {
+          if (!open) setWhenModalTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md rounded-2xl p-0 overflow-hidden gap-0">
+          <DialogHeader className="px-5 py-4 border-b border-slate-100 text-left">
+            <DialogTitle className="text-[16px] font-bold text-slate-900">Cuándo enviar</DialogTitle>
+            <DialogDescription className="sr-only">
+              Selecciona los casos y reglas personalizadas para enviar recordatorios.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="divide-y divide-slate-100 max-h-[75dvh] overflow-y-auto">
+            {(
+              [
+                [
+                  'noPago',
+                  'No pagó todavía',
+                  'Recordarle el pago con cariño. Si pidió los datos de pago, mandarlos de nuevo.',
+                ],
+                ['hizoPregunta', 'Hizo una pregunta', 'Responder lo que quedó pendiente.'],
+                ['mostroInteres', 'Mostró interés', 'Retomar con una pregunta simple.'],
+                ['loVaAPensar', 'Lo va a pensar', 'Escribir con calma, sin presionar.'],
+              ] as Array<[keyof ReminderStepConfig['sendCases'], string, string]>
+            ).map(([key, label, sub]) => {
+              const checked = modalStep.sendCases[key];
+              return (
+                <div key={key} className="px-5 py-3.5 flex items-start justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-[13.5px] font-semibold text-slate-900">{label}</p>
+                    <p className="text-[12px] text-[#164e43]">✨ {sub}</p>
+                  </div>
+                  <Switch
+                    aria-label={label}
+                    checked={checked}
+                    onCheckedChange={(val) =>
+                      updateStep(modalStepKey, {
+                        sendCases: { ...modalStep.sendCases, [key]: val },
+                      })
+                    }
+                    className="data-[state=checked]:bg-[#164e43] shrink-0"
+                  />
+                </div>
+              );
+            })}
+
+            <div className="p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[14px] font-bold text-slate-900">Tus reglas</span>
+                <Button
                   type="button"
-                  onClick={() => setWhenModalTarget(null)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                  variant="outline"
+                  size="sm"
+                  disabled={modalStep.customRules.length >= 3}
+                  onClick={() => {
+                    setRuleWhen('');
+                    setRuleWhat('');
+                    setNewRuleModalOpen(true);
+                  }}
+                  className="rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-slate-800"
                 >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
+                  <IoAddOutline className="w-4 h-4" />
+                  <span>Regla</span>
+                </Button>
               </div>
 
-              <div className="divide-y divide-slate-100 max-h-[75dvh] overflow-y-auto">
-                {(
-                  [
-                    [
-                      'noPago',
-                      'No pagó todavía',
-                      'Recordarle el pago con cariño. Si pidió los datos de pago, mandarlos de nuevo.',
-                    ],
-                    ['hizoPregunta', 'Hizo una pregunta', 'Responder lo que quedó pendiente.'],
-                    ['mostroInteres', 'Mostró interés', 'Retomar con una pregunta simple.'],
-                    ['loVaAPensar', 'Lo va a pensar', 'Escribir con calma, sin presionar.'],
-                  ] as Array<[keyof ReminderStepConfig['sendCases'], string, string]>
-                ).map(([key, label, sub]) => {
-                  const checked = modalStep.sendCases[key];
-                  return (
-                    <div key={key} className="px-5 py-3.5 flex items-start justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <p className="text-[13.5px] font-semibold text-slate-900">{label}</p>
-                        <p className="text-[12px] text-[#164e43]">✨ {sub}</p>
+              {modalStep.customRules.length === 0 ? (
+                <p className="text-[12.5px] text-slate-400">Todavía no tienes reglas.</p>
+              ) : (
+                <div className="space-y-2">
+                  {modalStep.customRules.map((r) => (
+                    <div
+                      key={r.id}
+                      className="rounded-xl border border-slate-200 p-3 flex items-start justify-between gap-2 text-[12.5px]"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-900">{r.when}</p>
+                        <p className="text-slate-600">{r.whatToDo}</p>
                       </div>
                       <button
                         type="button"
                         onClick={() =>
                           updateStep(modalStepKey, {
-                            sendCases: { ...modalStep.sendCases, [key]: !checked },
+                            customRules: modalStep.customRules.filter((x) => x.id !== r.id),
                           })
                         }
-                        className={`w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 cursor-pointer ${
-                          checked ? 'bg-[#164e43]' : 'bg-slate-300'
-                        }`}
+                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
                       >
-                        <span
-                          className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                            checked ? 'translate-x-5' : 'translate-x-0'
-                          }`}
-                        />
+                        <IoTrashOutline className="w-4 h-4" />
                       </button>
                     </div>
-                  );
-                })}
-
-                <div className="p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[14px] font-bold text-slate-900">Tus reglas</span>
-                    <button
-                      type="button"
-                      disabled={modalStep.customRules.length >= 3}
-                      onClick={() => {
-                        setRuleWhen('');
-                        setRuleWhat('');
-                        setNewRuleModalOpen(true);
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-slate-800 disabled:opacity-40 cursor-pointer"
-                    >
-                      <IoAddOutline className="w-4 h-4" />
-                      <span>Regla</span>
-                    </button>
-                  </div>
-
-                  {modalStep.customRules.length === 0 ? (
-                    <p className="text-[12.5px] text-slate-400">Todavía no tienes reglas.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {modalStep.customRules.map((r) => (
-                        <div
-                          key={r.id}
-                          className="rounded-xl border border-slate-200 p-3 flex items-start justify-between gap-2 text-[12.5px]"
-                        >
-                          <div>
-                            <p className="font-semibold text-slate-900">{r.when}</p>
-                            <p className="text-slate-600">{r.whatToDo}</p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateStep(modalStepKey, {
-                                customRules: modalStep.customRules.filter((x) => x.id !== r.id),
-                              })
-                            }
-                            className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                          >
-                            <IoTrashOutline className="w-4 h-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between">
-                    <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-slate-800">
-                      <IoLockClosedOutline className="w-4 h-4 text-slate-400" />
-                      <span>5 reglas fijas</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setFixedRulesModalOpen(true)}
-                      className="text-[12.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-                    >
-                      Ver
-                    </button>
-                  </div>
+                  ))}
                 </div>
+              )}
+
+              <div className="rounded-xl border border-slate-200 px-3.5 py-2.5 flex items-center justify-between">
+                <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-slate-800">
+                  <IoLockClosedOutline className="w-4 h-4 text-slate-400" />
+                  <span>5 reglas fijas</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFixedRulesModalOpen(true)}
+                  className="text-[12.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                >
+                  Ver
+                </button>
               </div>
             </div>
-          </div>,
-          document.body
-        )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal Nueva regla */}
-      {newRuleModalOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[160] bg-slate-900/50 flex items-center justify-center p-4 animate-fade-in"
-            onClick={() => setNewRuleModalOpen(false)}
-          >
-            <div
-              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-[16px] font-bold text-slate-900">Nueva regla</h3>
-                  <span className="text-[12.5px] text-slate-400">
-                    {modalStep.customRules.length + 1} de 3 reglas
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setNewRuleModalOpen(false)}
-                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
+      <Dialog open={newRuleModalOpen} onOpenChange={setNewRuleModalOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl p-0 overflow-hidden gap-0">
+          <DialogHeader className="px-5 py-4 border-b border-slate-100 text-left">
+            <div className="flex items-center gap-2 pr-6">
+              <DialogTitle className="text-[16px] font-bold text-slate-900">Nueva regla</DialogTitle>
+              <span className="text-[12.5px] text-slate-400">
+                {modalStep.customRules.length + 1} de 3 reglas
+              </span>
+            </div>
+            <DialogDescription className="sr-only">
+              Define cuándo se activa la regla y qué debe responder el vendedor.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="p-5 space-y-4">
+            <div>
+              <div className="flex items-center justify-between text-[12.5px] mb-1.5">
+                <Label className="font-semibold text-slate-800">¿Cuándo?</Label>
+                <span className="text-slate-400">{ruleWhen.length}/80</span>
               </div>
-
-              <div className="p-5 space-y-4">
-                <div>
-                  <div className="flex items-center justify-between text-[12.5px] mb-1.5">
-                    <span className="font-semibold text-slate-800">¿Cuándo?</span>
-                    <span className="text-slate-400">{ruleWhen.length}/80</span>
-                  </div>
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={ruleWhen}
-                    onChange={(e) => setRuleWhen(e.target.value)}
-                    placeholder="Ej.: si pregunta por el envío"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-[13px] outline-none focus:border-[#164e43]"
-                  />
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {[
-                      'Si pide fotos',
-                      'Si pregunta el pedido mínimo',
-                      'Si pregunta por el envío',
-                      'Siempre',
-                    ].map((chip) => (
-                      <button
-                        key={chip}
-                        type="button"
-                        onClick={() => setRuleWhen(chip)}
-                        className={`px-3 py-1 rounded-full border text-[12px] font-medium cursor-pointer ${
-                          ruleWhen === chip
-                            ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        {chip}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between text-[12.5px] mb-1.5">
-                    <span className="font-semibold text-slate-800">¿Qué hace?</span>
-                    <span className="text-slate-400">{ruleWhat.length}/200</span>
-                  </div>
-                  <textarea
-                    rows={3}
-                    maxLength={200}
-                    value={ruleWhat}
-                    onChange={(e) => setRuleWhat(e.target.value)}
-                    placeholder="Ej.: recordar que enviamos el mismo día a Lima y por agencia a provincia"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-[13px] outline-none focus:border-[#164e43]"
-                  />
-                </div>
-
-                <p className="text-[12px] text-slate-400 flex items-center gap-1.5">
-                  <IoLockClosedOutline className="w-3.5 h-3.5" />
-                  <span>Las reglas fijas ganan a las tuyas</span>
-                </p>
-
-                <button
-                  type="button"
-                  disabled={!ruleWhen.trim() || !ruleWhat.trim()}
-                  onClick={() => {
-                    const newRule: ReminderCustomRule = {
-                      id: `rule-${Date.now()}`,
-                      when: ruleWhen.trim(),
-                      whatToDo: ruleWhat.trim(),
-                    };
-                    updateStep(modalStepKey, {
-                      customRules: [...modalStep.customRules, newRule],
-                    });
-                    setNewRuleModalOpen(false);
-                    notifyAction('Regla guardada correctamente', 'success');
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-45 text-white text-[13.5px] font-semibold cursor-pointer"
-                >
-                  Guardar regla
-                </button>
+              <Input
+                type="text"
+                maxLength={80}
+                value={ruleWhen}
+                onChange={(e) => setRuleWhen(e.target.value)}
+                placeholder="Ej.: si pregunta por el envío"
+                className="h-auto px-3.5 py-2.5 rounded-xl border-slate-200 text-[13px] shadow-none focus-visible:border-[#164e43]"
+              />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {[
+                  'Si pide fotos',
+                  'Si pregunta el pedido mínimo',
+                  'Si pregunta por el envío',
+                  'Siempre',
+                ].map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setRuleWhen(chip)}
+                    className={`px-3 py-1 rounded-full border text-[12px] font-medium cursor-pointer ${
+                      ruleWhen === chip
+                        ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                ))}
               </div>
             </div>
-          </div>,
-          document.body
-        )}
+
+            <div>
+              <div className="flex items-center justify-between text-[12.5px] mb-1.5">
+                <Label className="font-semibold text-slate-800">¿Qué hace?</Label>
+                <span className="text-slate-400">{ruleWhat.length}/200</span>
+              </div>
+              <Textarea
+                rows={3}
+                maxLength={200}
+                value={ruleWhat}
+                onChange={(e) => setRuleWhat(e.target.value)}
+                placeholder="Ej.: recordar que enviamos el mismo día a Lima y por agencia a provincia"
+                className="px-3.5 py-2.5 rounded-xl border-slate-200 text-[13px] shadow-none focus-visible:border-[#164e43]"
+              />
+            </div>
+
+            <p className="text-[12px] text-slate-400 flex items-center gap-1.5">
+              <IoLockClosedOutline className="w-3.5 h-3.5" />
+              <span>Las reglas fijas ganan a las tuyas</span>
+            </p>
+
+            <Button
+              type="button"
+              disabled={!ruleWhen.trim() || !ruleWhat.trim()}
+              onClick={() => {
+                const newRule: ReminderCustomRule = {
+                  id: `rule-${Date.now()}`,
+                  when: ruleWhen.trim(),
+                  whatToDo: ruleWhat.trim(),
+                };
+                updateStep(modalStepKey, {
+                  customRules: [...modalStep.customRules, newRule],
+                });
+                setNewRuleModalOpen(false);
+                notifyAction('Regla guardada correctamente', 'success');
+              }}
+              className="w-full py-2.5 h-auto rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold"
+            >
+              Guardar regla
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal 5 reglas fijas */}
-      {fixedRulesModalOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[160] bg-slate-900/45 flex items-center justify-center p-4 animate-fade-in"
-            onClick={() => setFixedRulesModalOpen(false)}
-          >
-            <div
-              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
-              onClick={(e) => e.stopPropagation()}
+      <Dialog open={fixedRulesModalOpen} onOpenChange={setFixedRulesModalOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl p-6 space-y-4 gap-0">
+          <DialogHeader className="text-left">
+            <DialogTitle className="text-[16px] font-bold text-slate-900">
+              5 reglas fijas de seguridad
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Reglas de protección aplicadas automáticamente a todos los recordatorios.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="space-y-2.5 text-[12.5px] text-slate-700">
+            {fixedRulesList.map((rule, i) => (
+              <li key={i} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                {i + 1}. {rule}
+              </li>
+            ))}
+          </ul>
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={() => setFixedRulesModalOpen(false)}
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold"
             >
-              <div className="flex items-center justify-between">
-                <h3 className="text-[16px] font-bold text-slate-900">5 reglas fijas de seguridad</h3>
-                <button
-                  type="button"
-                  onClick={() => setFixedRulesModalOpen(false)}
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-              <ul className="space-y-2.5 text-[12.5px] text-slate-700">
-                {fixedRulesList.map((rule, i) => (
-                  <li key={i} className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
-                    {i + 1}. {rule}
-                  </li>
-                ))}
-              </ul>
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setFixedRulesModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Entendido
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

@@ -16,6 +16,14 @@ import {
   IoSparklesOutline,
   IoCheckmarkOutline
 } from '../components/Icons';
+import { StepRail, StepRailItem } from '../components/dashboardblocks/checklist';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Switch } from '../components/ui/switch';
+import { Spinner } from '../components/ui/spinner';
+import { notifyAction } from '../components/ActionToast';
 
 interface WelcomeViewProps {
   store: StoreSettings;
@@ -153,11 +161,11 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         pendingUploadedMediaRef.current.add(res.url);
         setBannerUrl(res.url);
       } else {
-        alert('Error al subir imagen a R2: ' + (res?.error || 'No se pudo subir la portada.'));
+        notifyAction('Error al subir imagen a R2: ' + (res?.error || 'No se pudo subir la portada.'), 'error');
       }
     } catch (err: any) {
       console.error('Error al subir banner:', err);
-      alert('Error al subir portada a R2: ' + (err?.message || 'Error de red'));
+      notifyAction('Error al subir portada a R2: ' + (err?.message || 'Error de red'), 'error');
     } finally {
       setIsUploadingBanner(false);
     }
@@ -180,11 +188,11 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
         pendingUploadedMediaRef.current.add(res.url);
         setLogoUrl(res.url);
       } else {
-        alert('Error al subir logo a R2: ' + (res?.error || 'No se pudo subir el logo.'));
+        notifyAction('Error al subir logo a R2: ' + (res?.error || 'No se pudo subir el logo.'), 'error');
       }
     } catch (err: any) {
       console.error('Error al subir logo:', err);
-      alert('Error al subir logo a R2: ' + (err?.message || 'Error de red'));
+      notifyAction('Error al subir logo a R2: ' + (err?.message || 'Error de red'), 'error');
     } finally {
       setIsUploadingLogo(false);
     }
@@ -196,7 +204,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
     if (!file) return;
     try {
       if (file.size > 25 * 1024 * 1024) {
-        alert('La imagen no debe superar los 25MB.');
+        notifyAction('La imagen no debe superar los 25MB.', 'error');
         return;
       }
       await uploadBannerFile(file);
@@ -223,7 +231,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
     if (!file) return;
     try {
       if (file.size > 25 * 1024 * 1024) {
-        alert('La imagen no debe superar los 25MB.');
+        notifyAction('La imagen no debe superar los 25MB.', 'error');
         return;
       }
       await uploadLogoFile(file);
@@ -245,7 +253,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   };
 
   return (
-    <main className="min-h-screen flex-1 bg-[#f3f7f5] py-8 px-4 sm:px-6 flex flex-col items-center">
+    <main className="min-h-screen flex-1 bg-background py-8 px-4 sm:px-6 flex flex-col items-center">
       {/* Hidden file inputs for real upload */}
       <input
         type="file"
@@ -263,39 +271,32 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
       />
 
       {/* Stepper Progress */}
-      <div className="w-full max-w-2xl mb-6">
-        {/* Stepper bar */}
-        <div className="grid grid-cols-4 gap-2">
+      <div className="@container w-full max-w-2xl mb-6">
+        <StepRail row="md">
           {[
             { step: 1, label: 'Diseño' },
             { step: 2, label: 'Estructura' },
             { step: 3, label: 'Horarios y Redes' },
             { step: 4, label: '¡Listo!' },
           ].map((item) => (
-            <div key={item.step} className="flex flex-col gap-1">
-              <div
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  currentStep >= item.step ? 'bg-[#1e5144]' : 'bg-slate-200'
-                }`}
-              />
-              <span
-                className={`text-xs font-medium text-center truncate ${
-                  currentStep === item.step
-                    ? 'text-[#1e5144] font-bold'
-                    : currentStep > item.step
-                    ? 'text-slate-600'
-                    : 'text-slate-400'
-                }`}
-              >
-                {item.label}
-              </span>
-            </div>
+            <StepRailItem
+              key={item.step}
+              index={item.step}
+              state={
+                currentStep > item.step
+                  ? 'done'
+                  : currentStep === item.step
+                    ? 'current'
+                    : 'todo'
+              }
+              title={item.label}
+            />
           ))}
-        </div>
+        </StepRail>
       </div>
 
       {/* Main Step Container */}
-      <div className="w-full max-w-2xl bg-white rounded-2xl shadow-[0_4px_30px_rgba(0,0,0,0.05)] border border-slate-100 p-6 sm:p-9 relative">
+      <Card className="w-full max-w-2xl bg-white rounded-2xl shadow-[0_4px_30px_rgba(0,0,0,0.05)] border-slate-100 p-6 sm:p-9 relative">
         {/* ==============================================================
             PASO 1: DISEÑO (matching screenshot image_832c2bcb.png)
             ============================================================== */}
@@ -312,22 +313,24 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             {/* Logo e imagen de cabecera */}
             <div>
-              <label className="block font-bold text-xs sm:text-sm text-slate-900 mb-3">
+              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-3">
                 Logo e imagen de cabecera
-              </label>
+              </Label>
 
               <div className="relative mb-12">
                 {/* Banner Area 1120 x 224 */}
                 {bannerUrl ? (
                   <div className="w-full h-40 sm:h-44 rounded-xl overflow-hidden relative border border-slate-200">
                     <img src={bannerUrl} alt="Portada" className="w-full h-full object-cover" />
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="xs"
                       onClick={handleRemoveBanner}
-                      className="absolute top-2 right-2 px-2.5 py-1 bg-black/60 text-white rounded text-xs hover:bg-black cursor-pointer font-medium"
+                      className="absolute top-2 right-2 px-2.5 py-1 h-auto bg-black/60 text-white rounded text-xs hover:bg-black hover:text-white font-medium"
                     >
                       Quitar portada
-                    </button>
+                    </Button>
                   </div>
                 ) : (
                   <div
@@ -335,7 +338,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     className="w-full h-40 sm:h-44 bg-[#edf2f7] border border-dashed border-slate-400 rounded-xl flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
                   >
                     {isUploadingBanner ? (
-                      <div className="w-5 h-5 border-2 border-slate-400 border-t-[#1b4d3e] rounded-full animate-spin" />
+                      <Spinner className="size-5 text-[#1b4d3e]" />
                     ) : (
                       <>
                         <span className="text-2xl font-light mb-0.5 text-slate-800">+</span>
@@ -351,13 +354,14 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   {logoUrl ? (
                     <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-white shadow-md relative bg-white">
                       <img src={logoUrl} alt="Logo" className="w-full h-full object-cover" />
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
                         onClick={handleRemoveLogo}
-                        className="absolute inset-0 bg-black/50 text-white text-xs font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
+                        className="absolute inset-0 h-auto w-full rounded-none bg-black/50 hover:bg-black/60 text-white hover:text-white text-xs font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
                       >
                         Quitar
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <div
@@ -365,7 +369,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                       className="w-20 h-20 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
                     >
                       {isUploadingLogo ? (
-                        <div className="w-4 h-4 border-2 border-slate-400 border-t-[#1b4d3e] rounded-full animate-spin" />
+                        <Spinner className="size-4 text-[#1b4d3e]" />
                       ) : (
                         <>
                           <span className="text-base font-light text-slate-800">+</span>
@@ -380,26 +384,29 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
               </div>
             </div>
 
-            {/* Color principal matching swatches in image_832c2bcb.png */}
+            {/* Color principal */}
             <div>
-              <label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2.5">
+              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2.5">
                 Color principal <span className="text-emerald-600 font-bold">*</span>
-              </label>
+              </Label>
               <div className="flex items-center gap-2.5 flex-wrap">
                 {colorPalette.map((col) => {
                   const isSelected = primaryColor === col.hex;
                   return (
-                    <button
+                    <Button
                       key={col.hex}
                       type="button"
+                      variant="ghost"
+                      size="icon"
                       onClick={() => setPrimaryColor(col.hex)}
                       style={{ backgroundColor: col.hex }}
-                      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl transition-all cursor-pointer relative ${
+                      className={`w-9 h-9 sm:w-10 sm:h-10 p-0 rounded-xl transition-all relative hover:opacity-95 ${
                         isSelected
                           ? 'ring-4 ring-[#06b6d4]/40 scale-105 border-2 border-white shadow-sm'
                           : 'hover:scale-105 border border-black/10'
                       }`}
                       title={col.name}
+                      aria-label={col.name}
                     />
                   );
                 })}
@@ -408,20 +415,22 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             {/* Bottom Actions */}
             <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => handleNextFromStep1(true)}
                 disabled={isSaving}
-                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold"
               >
                 Omitir
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => handleNextFromStep1(false)}
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className={`relative overflow-hidden flex items-center justify-center gap-2 min-w-[150px] px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer disabled:cursor-not-allowed ${
+                className={`relative overflow-hidden min-w-[150px] px-6 py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
                   isSaving ? 'scale-[0.98] opacity-95' : ''
                 }`}
               >
@@ -433,7 +442,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 )}
                 {isSaving ? (
                   <span className="relative inline-flex items-center gap-2">
-                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+                    <Spinner className="size-4 text-white shrink-0" />
                     <span className="animate-pulse">Guardando...</span>
                   </span>
                 ) : (
@@ -442,7 +451,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     <IoChevronForwardOutline className="w-4 h-4" />
                   </span>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -464,9 +473,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             {/* Agrupación */}
             <div>
-              <label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2.5">
+              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2.5">
                 Agrupación <span className="text-emerald-600 font-bold">*</span>
-              </label>
+              </Label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Fluida */}
                 <div
@@ -524,9 +533,9 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             {/* Bloque */}
             <div>
-              <label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2.5">
+              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2.5">
                 Bloque <span className="text-emerald-600 font-bold">*</span>
-              </label>
+              </Label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Vertical */}
                 <div
@@ -584,20 +593,22 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             {/* Bottom Actions */}
             <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => handleNextFromStep2(true)}
                 disabled={isSaving}
-                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold"
               >
                 Omitir
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => handleNextFromStep2(false)}
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className={`relative overflow-hidden flex items-center justify-center gap-2 min-w-[150px] px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer disabled:cursor-not-allowed ${
+                className={`relative overflow-hidden min-w-[150px] px-6 py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
                   isSaving ? 'scale-[0.98] opacity-95' : ''
                 }`}
               >
@@ -609,7 +620,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 )}
                 {isSaving ? (
                   <span className="relative inline-flex items-center gap-2">
-                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+                    <Spinner className="size-4 text-white shrink-0" />
                     <span className="animate-pulse">Guardando...</span>
                   </span>
                 ) : (
@@ -618,7 +629,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     <IoChevronForwardOutline className="w-4 h-4" />
                   </span>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -628,25 +639,21 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             ============================================================== */}
         {currentStep === 3 && (
           <div className="space-y-6 animate-fade-in text-slate-800">
-            {/* Mi tienda tiene horario de atención matching image_c9f96e84.png */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-base text-slate-900">
                   Mi tienda tiene horario de atención
                 </h3>
-                <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-4">
-                  <input
-                    type="checkbox"
-                    checked={hasBusinessHours}
-                    onChange={(e) => setHasBusinessHours(e.target.checked)}
-                    className="sr-only peer"
-                  />
-                  <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#1b4d3e]"></div>
-                </label>
+                <Switch
+                  checked={hasBusinessHours}
+                  onCheckedChange={setHasBusinessHours}
+                  aria-label="Mi tienda tiene horario de atención"
+                  className="ml-4 shrink-0"
+                />
               </div>
             </div>
 
-            {/* Redes Sociales matching image_c9f96e84.png */}
+            {/* Redes Sociales */}
             <div className="pt-4 border-t border-slate-100 space-y-4">
               <div>
                 <h3 className="font-bold text-base text-slate-900">
@@ -656,76 +663,76 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
               {/* Página de Facebook */}
               <div>
-                <label className="block font-semibold text-xs sm:text-sm text-slate-800 mb-1">
+                <Label className="block font-semibold text-xs sm:text-sm text-slate-800 mb-1">
                   Página de Facebook
-                </label>
+                </Label>
                 <div className="flex rounded-lg overflow-hidden bg-[#edf2fa] border border-transparent focus-within:border-[#1e5144] focus-within:bg-white">
                   <span className="inline-flex items-center px-3.5 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
                     facebook.com/
                   </span>
-                  <input
+                  <Input
                     type="text"
                     value={facebookPage}
                     onChange={(e) => setFacebookPage(e.target.value)}
                     placeholder="mitienda"
-                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none placeholder:text-slate-400"
+                    className="h-auto px-3.5 py-2.5 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
 
               {/* Usuario de Instagram */}
               <div>
-                <label className="block font-semibold text-xs sm:text-sm text-slate-800 mb-1">
+                <Label className="block font-semibold text-xs sm:text-sm text-slate-800 mb-1">
                   Usuario de Instagram
-                </label>
+                </Label>
                 <div className="flex rounded-lg overflow-hidden bg-[#edf2fa] border border-transparent focus-within:border-[#1e5144] focus-within:bg-white">
                   <span className="inline-flex items-center px-3.5 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
                     instagram.com/
                   </span>
-                  <input
+                  <Input
                     type="text"
                     value={instagramUser}
                     onChange={(e) => setInstagramUser(e.target.value)}
                     placeholder="mitienda_oficial"
-                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none placeholder:text-slate-400"
+                    className="h-auto px-3.5 py-2.5 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
 
               {/* Usuario de Twitter */}
               <div>
-                <label className="block font-semibold text-xs sm:text-sm text-slate-800 mb-1">
+                <Label className="block font-semibold text-xs sm:text-sm text-slate-800 mb-1">
                   Usuario de Twitter
-                </label>
+                </Label>
                 <div className="flex rounded-lg overflow-hidden bg-[#edf2fa] border border-transparent focus-within:border-[#1e5144] focus-within:bg-white">
                   <span className="inline-flex items-center px-3.5 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
                     twitter.com/
                   </span>
-                  <input
+                  <Input
                     type="text"
                     value={twitterUser}
                     onChange={(e) => setTwitterUser(e.target.value)}
                     placeholder="mitienda"
-                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none placeholder:text-slate-400"
+                    className="h-auto px-3.5 py-2.5 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
 
               {/* Usuario de TikTok */}
               <div>
-                <label className="block font-semibold text-xs sm:text-sm text-slate-800 mb-1">
+                <Label className="block font-semibold text-xs sm:text-sm text-slate-800 mb-1">
                   Usuario de TikTok
-                </label>
+                </Label>
                 <div className="flex rounded-lg overflow-hidden bg-[#edf2fa] border border-transparent focus-within:border-[#1e5144] focus-within:bg-white">
                   <span className="inline-flex items-center px-3.5 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
                     tiktok.com/
                   </span>
-                  <input
+                  <Input
                     type="text"
                     value={tiktokUser}
                     onChange={(e) => setTiktokUser(e.target.value)}
                     placeholder="@mitienda"
-                    className="w-full px-3.5 py-2.5 bg-transparent text-slate-900 outline-none placeholder:text-slate-400"
+                    className="h-auto px-3.5 py-2.5 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
@@ -733,20 +740,22 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             {/* Bottom Actions */}
             <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => handleNextFromStep3(true)}
                 disabled={isSaving}
-                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-xs sm:text-sm text-slate-500 hover:text-slate-800 font-semibold"
               >
                 Omitir
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={() => handleNextFromStep3(false)}
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className={`relative overflow-hidden flex items-center justify-center gap-2 min-w-[150px] px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 transition-all duration-150 cursor-pointer disabled:cursor-not-allowed ${
+                className={`relative overflow-hidden min-w-[150px] px-6 py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
                   isSaving ? 'scale-[0.98] opacity-95' : ''
                 }`}
               >
@@ -758,7 +767,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 )}
                 {isSaving ? (
                   <span className="relative inline-flex items-center gap-2">
-                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+                    <Spinner className="size-4 text-white shrink-0" />
                     <span className="animate-pulse">Guardando...</span>
                   </span>
                 ) : (
@@ -767,7 +776,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     <IoChevronForwardOutline className="w-4 h-4" />
                   </span>
                 )}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -791,38 +800,40 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </div>
 
             {/* Public Store Link Card */}
-            <div className="bg-[#eff5f2] border border-emerald-200/80 rounded-xl p-4 sm:p-5 text-left space-y-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-800">
+            <div className="bg-slate-50/80 border border-slate-200/85 rounded-xl p-4 sm:p-5 text-left space-y-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#164e43]">
                 Tu enlace de tienda pública
               </span>
               <div className="flex items-center gap-2">
                 <div className="flex-1 bg-white border border-slate-200 rounded-lg px-3 py-2 text-xs sm:text-sm font-semibold text-slate-900 truncate">
                   {storePublicUrl}
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={handleCopyLink}
-                  className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold rounded-lg text-xs flex items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+                  className="shrink-0"
                 >
                   <IoCopyOutline className="w-4 h-4" />
                   <span>{copiedLink ? '¡Copiado!' : 'Copiar'}</span>
-                </button>
+                </Button>
               </div>
             </div>
 
             {/* Final CTA Button */}
             <div className="pt-2">
-              <button
+              <Button
                 type="button"
                 onClick={handleFinishOnboarding}
-                className="w-full py-3.5 bg-[#1b4d3e] hover:bg-[#164034] active:bg-[#12332b] text-white font-bold rounded-xl text-sm sm:text-base shadow-sm transition-colors cursor-pointer"
+                className="w-full h-auto py-3.5 bg-[#1b4d3e] hover:bg-[#164034] active:bg-[#12332b] text-white font-bold rounded-xl text-sm sm:text-base shadow-sm"
               >
                 Ir a mi Panel de Control
-              </button>
+              </Button>
             </div>
           </div>
         )}
-      </div>
+      </Card>
 
     </main>
   );

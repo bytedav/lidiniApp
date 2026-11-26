@@ -10,6 +10,7 @@ export interface ChatbotStoreProductOption {
   visible: boolean;
   sku?: string | null;
   barcode?: string | null;
+  imageUrl?: string | null;
 }
 
 export interface ChatbotStoreVariant {
@@ -44,6 +45,10 @@ export interface ChatbotStoreProduct {
   hasStock: boolean;
   manageStock: boolean;
   stockQuantity: number | null;
+  wholesaleMinQuantity?: number;
+  wholesaleMinMessage?: string | null;
+  wholesaleSumVariants?: boolean;
+  wholesaleTiers?: Array<{ id: string; minQuantity: number; unitPrice: number; sortOrder?: number }>;
   variants: ChatbotStoreVariant[];
 }
 
@@ -143,7 +148,6 @@ export interface ChatbotPaymentConfig {
   onlinePaymentEnabled: boolean;
   mercadoPagoConnected: boolean;
   mercadoPagoAccountLabel?: string | null;
-  paymentTiming: string;
   qrAttachmentEnabled?: boolean;
   qrImagesCount?: number;
   qrImages?: string[];
@@ -677,6 +681,17 @@ export function buildStoreContextFromFullStore(
       hasStock: p.hasStock !== false,
       manageStock: Boolean(p.manageStock),
       stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : null,
+      wholesaleMinQuantity: Number(p.wholesaleMinQuantity) || 1,
+      wholesaleMinMessage: p.wholesaleMinMessage ? String(p.wholesaleMinMessage) : null,
+      wholesaleSumVariants: p.wholesaleSumVariants !== false,
+      wholesaleTiers: Array.isArray(p.wholesaleTiers)
+        ? p.wholesaleTiers.map((wt: any) => ({
+            id: String(wt.id || ''),
+            minQuantity: Number(wt.minQuantity) || 1,
+            unitPrice: Number(wt.unitPrice) || 0,
+            sortOrder: Number(wt.sortOrder) || 0,
+          }))
+        : [],
       variants: (Array.isArray(p.variants) ? p.variants : []).map((v: any) => {
         const selType =
           v.selectionType === 'ilimitadas' || v.selectionType === 'definir'
@@ -719,6 +734,7 @@ export function buildStoreContextFromFullStore(
               visible: o.visible !== false,
               sku: o.sku ? String(o.sku) : null,
               barcode: o.barcode ? String(o.barcode) : null,
+              imageUrl: o.imageUrl ? String(o.imageUrl) : null,
             })),
         };
       }),
@@ -941,7 +957,6 @@ export function buildStoreContextFromFullStore(
           mercadoPagoAccountLabel: rawPayCfg?.mercadoPagoAccountLabel
             ? String(rawPayCfg.mercadoPagoAccountLabel).trim()
             : null,
-          paymentTiming: String(rawPayCfg?.paymentTiming || 'al_confirmar'),
           qrAttachmentEnabled: Boolean(rawPayCfg?.qrAttachmentEnabled) || totalMethodQrCount > 0,
           qrImagesCount: totalMethodQrCount > 0 ? totalMethodQrCount : qrImages.length,
           qrImages,

@@ -1,19 +1,24 @@
 import * as React from 'react';
 import { cn } from '@/src/lib/utils';
 
-export const Table = React.forwardRef<
-  HTMLTableElement,
-  React.HTMLAttributes<HTMLTableElement>
->(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-x-auto">
-    <table
-      ref={ref}
-      data-slot="table"
-      className={cn('w-full caption-bottom text-left text-xs md:text-sm border-collapse', className)}
-      {...props}
-    />
-  </div>
-));
+export interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
+  noWrapper?: boolean;
+}
+
+export const Table = React.forwardRef<HTMLTableElement, TableProps>(
+  ({ className, noWrapper = false, ...props }, ref) => {
+    const tableEl = (
+      <table
+        ref={ref}
+        data-slot="table"
+        className={cn('w-full caption-bottom text-left text-xs md:text-sm border-collapse', className)}
+        {...props}
+      />
+    );
+    if (noWrapper) return tableEl;
+    return <div className="relative w-full overflow-x-auto">{tableEl}</div>;
+  }
+);
 Table.displayName = 'Table';
 
 export const TableHeader = React.forwardRef<
@@ -58,7 +63,7 @@ export const TableHead = React.forwardRef<
     ref={ref}
     data-slot="table-head"
     className={cn(
-      'py-3 px-4 text-left align-middle text-xs font-bold uppercase tracking-wider text-slate-500 [&:has([role=checkbox])]:pr-0',
+      'py-2.5 px-4 text-left align-middle text-xs font-bold uppercase tracking-wider text-slate-500 [&:has([role=checkbox])]:pr-0',
       className
     )}
     {...props}
@@ -73,7 +78,7 @@ export const TableCell = React.forwardRef<
   <td
     ref={ref}
     data-slot="table-cell"
-    className={cn('py-3.5 px-4 align-middle text-slate-700 [&:has([role=checkbox])]:pr-0', className)}
+    className={cn('py-2.5 px-4 align-middle text-slate-700 [&:has([role=checkbox])]:pr-0', className)}
     {...props}
   />
 ));

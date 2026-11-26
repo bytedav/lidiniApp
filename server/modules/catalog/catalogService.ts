@@ -111,7 +111,8 @@ export async function syncCatalogProduct(
   const finalImgUrl = cleanImgUrl || (cleanImgs.length > 0 ? cleanImgs[0] : null);
   const finalImgs = cleanImgs.length > 0 ? cleanImgs : finalImgUrl ? [finalImgUrl] : [];
 
-  const hasVariantsInput = Array.isArray(product.variants) && product.variants.length > 0;
+  const hasVariantsArray = Array.isArray(product.variants);
+  const hasVariantsInput = hasVariantsArray && product.variants.length > 0;
   const incomingVarIds = hasVariantsInput
     ? product.variants
         .map((v: any) => v?.id)
@@ -133,12 +134,26 @@ export async function syncCatalogProduct(
   const numericPrice = Number(product.price) || 0;
   const nextStockQty = tracksStock ? (product.stockQuantity ?? null) : null;
 
+  const wholesaleMinQuantity =
+    product.wholesaleMinQuantity !== undefined &&
+    product.wholesaleMinQuantity !== null &&
+    Number.isFinite(Number(product.wholesaleMinQuantity))
+      ? Math.max(1, Math.min(100000, Math.trunc(Number(product.wholesaleMinQuantity))))
+      : 1;
+  const wholesaleMinMessage =
+    typeof product.wholesaleMinMessage === 'string' && product.wholesaleMinMessage.trim()
+      ? product.wholesaleMinMessage.trim().slice(0, 500)
+      : null;
+  const wholesaleSumVariants =
+    product.wholesaleSumVariants !== undefined ? Boolean(product.wholesaleSumVariants) : true;
+
   const resolvedProductType = product.productType || 'Disponible:';
   const coercedIsAvailable =
     resolvedProductType === 'Oculto:' || resolvedProductType === 'Sin stock:'
       ? false
       : product.isAvailable ?? true;
 
+  const shouldSnapshotVariants = hasVariantsInput || Boolean(existingProdOwner && hasVariantsArray);
   const [saved, variantsSnapshot] = await Promise.all([
     upsertSingleProductRowInRepo(prisma, {
       catSeedId,
@@ -171,8 +186,11 @@ export async function syncCatalogProduct(
       explicitSortOrder,
       sku: product.sku ? String(product.sku).trim() : null,
       barcode: product.barcode ? String(product.barcode).trim() : null,
+      wholesaleMinQuantity,
+      wholesaleMinMessage,
+      wholesaleSumVariants,
     }),
-    hasVariantsInput
+    shouldSnapshotVariants
       ? findProductVariantsSnapshotInRepo(prisma, product.id, incomingVarIds, incomingOptIds)
       : Promise.resolve([[], [], []] as const),
   ]);
@@ -180,6 +198,7 @@ export async function syncCatalogProduct(
   const [existingVariants, foreignVariants, foreignOptions] = variantsSnapshot;
 
   let variantsPayload: Parameters<typeof syncProductPostOpsInRepo>[1]['variantsPayload'] = null;
+  const keptVariantImageUrls: string[] = [];
   if (hasVariantsInput && hasDatabase) {
     const nowTs = Date.now();
     const rand = Math.random().toString(36).slice(2, 6);
@@ -208,6 +227,7 @@ export async function syncCatalogProduct(
     const oSort: number[] = [];
     const oSkus: Array<string | null> = [];
     const oBarcodes: Array<string | null> = [];
+    const oImageUrls: Array<string | null> = [];
 
     product.variants.forEach((v: any, vIdx: number) => {
       const baseTitle = String(v?.title || '').trim() || `Variante ${vIdx + 1}`;
@@ -260,6 +280,10 @@ export async function syncCatalogProduct(
               : 0
             : null;
           const optHasStk = optManageStk ? (optQty ?? 0) > 0 : opt.hasStock ?? true;
+          const cleanOptImg = sanitizeProductImageUrl(opt.imageUrl);
+          if (cleanOptImg) {
+            keptVariantImageUrls.push(cleanOptImg);
+          }
 
           oIds.push(resolvedOptId);
           oVarIds.push(resolvedVId);
@@ -272,6 +296,7 @@ export async function syncCatalogProduct(
           oSort.push(oIdx);
           oSkus.push(opt.sku ? String(opt.sku).trim() : null);
           oBarcodes.push(opt.barcode ? String(opt.barcode).trim() : null);
+          oImageUrls.push(cleanOptImg);
         });
       }
     });
@@ -296,26 +321,80 @@ export async function syncCatalogProduct(
         oSort,
         oSkus,
         oBarcodes,
+        oImageUrls,
       };
     }
+  }
+
+  let wholesaleTiersPayload:
+    | Parameters<typeof syncProductPostOpsInRepo>[1]['wholesaleTiersPayload']
+    | undefined = undefined;
+  if (Array.isArray(product.wholesaleTiers) && hasDatabase) {
+    const nowTs = Date.now();
+    const rand = Math.random().toString(36).slice(2, 6);
+    const dedupByQty = new Map<
+      number,
+      { id: string; minQuantity: number; unitPrice: number }
+    >();
+    product.wholesaleTiers.forEach((rawTier: any, idx: number) => {
+      const minQty = Math.trunc(Number(rawTier?.minQuantity));
+      const unitPrice = Number(rawTier?.unitPrice);
+      if (!Number.isFinite(minQty) || minQty < 2 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+        return;
+      }
+      const rawTid =
+        typeof rawTier?.id === 'string' && rawTier.id.trim()
+          ? rawTier.id.trim()
+          : `wt_${nowTs}_${rand}_${idx}`;
+      dedupByQty.set(minQty, {
+        id: rawTid,
+        minQuantity: minQty,
+        unitPrice: Number(unitPrice.toFixed(2)),
+      });
+    });
+    const sortedTiers = Array.from(dedupByQty.values()).sort(
+      (a, b) => a.minQuantity - b.minQuantity
+    );
+    wholesaleTiersPayload = {
+      tIds: sortedTiers.map((t) => t.id),
+      tMinQtys: sortedTiers.map((t) => t.minQuantity),
+      tUnitPrices: sortedTiers.map((t) => t.unitPrice),
+      tSorts: sortedTiers.map((_, idx) => idx),
+    };
   }
 
   await syncProductPostOpsInRepo(prisma, {
     storeId,
     productId: product.id,
+    pruneMissingVariants: hasVariantsArray,
     variantsPayload,
+    wholesaleTiersPayload,
   });
 
+  const removedMediaUrls: string[] = [];
   if (existingProdOwner?.images?.length) {
     const keptImageSet = new Set(finalImgs.map((u: string) => u.trim()));
-    const removedImages = existingProdOwner.images.filter(
-      (u) => typeof u === 'string' && u.trim() && !keptImageSet.has(u.trim())
-    );
-    if (removedImages.length > 0) {
-      setImmediate(() => {
-        void deleteUnreferencedMediaUrls(removedImages).catch(() => {});
-      });
+    for (const u of existingProdOwner.images) {
+      if (typeof u === 'string' && u.trim() && !keptImageSet.has(u.trim())) {
+        removedMediaUrls.push(u.trim());
+      }
     }
+  }
+  if (hasVariantsArray && existingVariants.length > 0) {
+    const keptVarImgSet = new Set(keptVariantImageUrls.map((u) => u.trim()));
+    for (const ev of existingVariants) {
+      for (const eo of ev.options || []) {
+        const oldUrl = typeof (eo as any)?.imageUrl === 'string' ? (eo as any).imageUrl.trim() : '';
+        if (oldUrl && !keptVarImgSet.has(oldUrl)) {
+          removedMediaUrls.push(oldUrl);
+        }
+      }
+    }
+  }
+  if (removedMediaUrls.length > 0) {
+    setImmediate(() => {
+      void deleteUnreferencedMediaUrls(removedMediaUrls).catch(() => {});
+    });
   }
 
   invalidateStoreLookupCache(storeId);

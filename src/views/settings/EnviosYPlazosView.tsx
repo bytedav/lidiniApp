@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   CALLAO_DISTRICTS,
   LIMA_METROPOLITANA_DISTRICTS,
@@ -6,7 +6,6 @@ import {
   PERU_OTHER_DEPARTMENTS,
   PROVINCIAS_DEPARTAMENTOS,
 } from '../../data/peruRegions';
-import { AnchoredPopover } from '../../components/AnchoredPopover';
 import {
   IoAddOutline,
   IoCheckmarkOutline,
@@ -40,6 +39,47 @@ import {
 } from '../../types';
 import { notifyAction } from '../../components/ActionToast';
 import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
+import { Button } from '../../components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '../../components/ui/collapsible';
+import { Field, FieldDescription, FieldLabel } from '../../components/ui/field';
+import { Input } from '../../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from '../../components/ui/input-group';
+import { Label } from '../../components/ui/label';
+import { Textarea } from '../../components/ui/textarea';
+import { Switch } from '../../components/ui/switch';
+import { Checkbox } from '../../components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '../../components/ui/popover';
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+} from '../../components/ui/sheet';
 
 interface EnviosYPlazosViewProps {
   zones: ShippingZone[];
@@ -104,23 +144,18 @@ interface ZoneStatusDropdownProps {
   onChange: (active: boolean) => void;
 }
 
-const ZoneStatusDropdown: React.FC<ZoneStatusDropdownProps> = ({ isActive, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const anchorRef = useRef<HTMLButtonElement>(null);
-
-  return (
-    <div className="relative">
-      <button
-        ref={anchorRef}
+const ZoneStatusDropdown: React.FC<ZoneStatusDropdownProps> = ({ isActive, onChange }) => (
+  <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <Button
         type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          setOpen((v) => !v);
-        }}
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors cursor-pointer ${
+        variant="outline"
+        size="xs"
+        onClick={(e) => e.stopPropagation()}
+        className={`h-auto px-3 py-1.5 rounded-full text-[12.5px] font-semibold border-transparent ${
           isActive
-            ? 'bg-[#dcfce7] text-[#15803d] hover:bg-[#bbf7d0]/80'
-            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+            ? 'bg-[#dcfce7] text-[#15803d] hover:bg-[#bbf7d0]/80 hover:text-[#15803d]'
+            : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 hover:text-slate-700'
         }`}
       >
         <span
@@ -128,46 +163,26 @@ const ZoneStatusDropdown: React.FC<ZoneStatusDropdownProps> = ({ isActive, onCha
         />
         <span>{isActive ? 'Activo' : 'Pausado'}</span>
         <IoChevronDownOutline className="w-3.5 h-3.5 opacity-80" />
-      </button>
-
-      <AnchoredPopover
-        open={open}
-        anchorRef={anchorRef}
-        onClose={() => setOpen(false)}
-        placement="bottom-end"
-        zIndex={170}
-        className="w-36 bg-white border border-slate-200 rounded-xl shadow-xl py-1 text-[13px]"
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-36" onClick={(e) => e.stopPropagation()}>
+      <DropdownMenuItem
+        onClick={() => onChange(true)}
+        className={isActive ? 'font-semibold text-[#15803d]' : ''}
       >
-        <button
-          type="button"
-          onClick={() => {
-            onChange(true);
-            setOpen(false);
-          }}
-          className={`w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-slate-50 cursor-pointer ${
-            isActive ? 'font-semibold text-[#15803d]' : 'text-slate-700'
-          }`}
-        >
-          <span className="w-2 h-2 rounded-full bg-[#16a34a]" />
-          <span>Activo</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onChange(false);
-            setOpen(false);
-          }}
-          className={`w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-slate-50 cursor-pointer ${
-            !isActive ? 'font-semibold text-slate-900' : 'text-slate-700'
-          }`}
-        >
-          <span className="w-2 h-2 rounded-full bg-slate-400" />
-          <span>Pausado</span>
-        </button>
-      </AnchoredPopover>
-    </div>
-  );
-};
+        <span className="w-2 h-2 rounded-full bg-[#16a34a]" />
+        <span>Activo</span>
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => onChange(false)}
+        className={!isActive ? 'font-semibold text-slate-900' : ''}
+      >
+        <span className="w-2 h-2 rounded-full bg-slate-400" />
+        <span>Pausado</span>
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>
+);
 
 interface DeliveryTypeCardProps {
   index: number;
@@ -263,86 +278,128 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
 
   const pickupAddressMissing = isPickup && (!item.pickupAddress || !item.pickupAddress.trim());
 
+  const collapsedSummary = useMemo(() => {
+    const parts: string[] = [];
+    if (isPickup) {
+      if (item.pickupPointName?.trim()) {
+        parts.push(item.pickupPointName.trim());
+      } else if (item.pickupAddress?.trim()) {
+        parts.push(item.pickupAddress.trim());
+      }
+      if (item.pickupReadyValue) {
+        parts.push(`Listo en ${item.pickupReadyValue} ${item.pickupReadyUnit || 'horas'}`);
+      }
+    } else {
+      if (item.costMode === 'gratis') parts.push('Envío gratis');
+      else if (item.costMode === 'fijo' && item.fixedCost) parts.push(`Fijo S/ ${item.fixedCost}`);
+      else if (item.costMode === 'rango' && (item.minCost || item.maxCost)) {
+        parts.push(`S/ ${item.minCost || '0'} – ${item.maxCost || '0'}`);
+      } else if (item.costMode === 'transportista') {
+        parts.push('Cobra transportista');
+      }
+      if (item.deliveryDaysMode) parts.push(item.deliveryDaysMode);
+    }
+    if (item.paymentAhead) parts.push('Pago adelantado');
+    else if (item.paymentOnDelivery) parts.push('Contraentrega');
+    return parts.join(' · ');
+  }, [isPickup, item]);
+
   return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+    <div className="rounded-xl border border-slate-200/90 bg-white overflow-hidden">
       {/* Delivery Type Header */}
-      <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+      <div className={`px-4 py-3 flex items-center justify-between gap-2 ${bodyCollapsed ? '' : 'border-b border-slate-100'}`}>
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="w-6 h-6 rounded-full bg-[#164e43] text-white text-[12px] font-bold flex items-center justify-center shrink-0">
             {index + 1}
           </span>
-          <span className="text-[14px] font-bold text-slate-900 truncate">
-            {bodyCollapsed
-              ? (item.customName || '').trim() || DELIVERY_TEMPLATE_LABELS[item.template]
-              : 'Tipo de envío'}
-          </span>
+          <div className="min-w-0">
+            <span className="block text-[14px] font-bold text-slate-900 truncate">
+              {bodyCollapsed
+                ? (item.customName || '').trim() || DELIVERY_TEMPLATE_LABELS[item.template]
+                : 'Tipo de envío'}
+            </span>
+            {bodyCollapsed && collapsedSummary && (
+              <span className="block text-[12px] text-slate-500 truncate">
+                {collapsedSummary}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={() => {
               const nextReady = !bodyCollapsed;
               updateField('isReady', nextReady);
               setBodyCollapsed(nextReady);
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[12.5px] font-semibold transition-colors cursor-pointer ${
+            className={`h-auto px-3 py-1.5 rounded-xl text-[12.5px] font-semibold ${
               bodyCollapsed
-                ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
+                ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                 : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
             }`}
           >
             <IoCheckmarkOutline className="w-3.5 h-3.5" />
             <span>{bodyCollapsed ? 'Editar' : 'Listo'}</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={onDuplicate}
             title="Duplicar tipo de envío"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            aria-label="Duplicar tipo de envío"
+            className="text-slate-400 hover:text-slate-700 hover:bg-slate-100"
           >
             <IoCopyOutline className="w-4 h-4" />
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-sm"
             onClick={onDelete}
             title="Eliminar tipo de envío"
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+            aria-label="Eliminar tipo de envío"
+            className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
           >
             <IoTrashOutline className="w-4 h-4" />
-          </button>
+          </Button>
         </div>
       </div>
 
       {!bodyCollapsed && (
-        <div className="p-4 sm:p-5 space-y-5">
+        <div className="p-4 space-y-4">
           {/* Template Dropdown */}
           <div className="space-y-2">
-            <div className="relative">
-              <select
-                value={item.template}
-                onChange={(e) => handleTemplateChange(e.target.value as ShippingDeliveryTemplate)}
-                className="w-full appearance-none rounded-xl border border-[#164e43]/40 bg-white px-3.5 py-2.5 pr-9 text-[14px] font-medium text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 cursor-pointer"
-              >
-                <option value="motorizado">Motorizado</option>
-                <option value="olva">Olva Courier</option>
-                <option value="shalom">Shalom</option>
-                <option value="recojo_tienda">Recojo en tienda</option>
-                <option value="personalizado">Personalizado / Otro</option>
-              </select>
-              <IoChevronDownOutline className="w-4 h-4 text-slate-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <Select
+              value={item.template}
+              onValueChange={(v) => handleTemplateChange(v as ShippingDeliveryTemplate)}
+            >
+              <SelectTrigger className="h-10 rounded-xl border-[#164e43]/40 bg-white text-[14px] font-medium text-slate-900">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="motorizado">Motorizado</SelectItem>
+                <SelectItem value="olva">Olva Courier</SelectItem>
+                <SelectItem value="shalom">Shalom</SelectItem>
+                <SelectItem value="recojo_tienda">Recojo en tienda</SelectItem>
+                <SelectItem value="personalizado">Personalizado / Otro</SelectItem>
+              </SelectContent>
+            </Select>
 
             {(item.template === 'personalizado' || item.template === 'olva' || item.template === 'shalom') && (
               <div>
                 {item.template !== 'personalizado' && (
-                  <label className="block text-[12px] font-semibold text-slate-600 mb-1">
+                  <Label className="block text-[12px] font-semibold text-slate-600 mb-1">
                     Nombre visible para el cliente
-                  </label>
+                  </Label>
                 )}
-                <input
+                <Input
                   type="text"
                   value={item.customName ?? ''}
                   onChange={(e) => updateField('customName', e.target.value)}
@@ -351,7 +408,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       ? 'Ej: Courier local, Envío express, Flores Lima...'
                       : DEFAULT_COURIER_NAMES[item.template] || ''
                   }
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"
+                  className="h-10 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900"
                 />
               </div>
             )}
@@ -375,37 +432,52 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 </button>
 
                 {pickupPointOpen && (
-                  <div className="mt-3 space-y-4">
-                    <div>
-                      <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                        Nombre del punto
-                      </label>
-                      <input
-                        type="text"
-                        value={item.pickupPointName || ''}
-                        onChange={(e) => updateField('pickupPointName', e.target.value)}
-                        placeholder="Ej. Almacén Gamarra"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"
-                      />
-                      <p className="mt-1 text-[12px] text-slate-500">
-                        Se usa cuando tienes más de un punto de recojo.
-                      </p>
+                  <div className="mt-3 space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <Label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                          Nombre del punto
+                        </Label>
+                        <Input
+                          type="text"
+                          value={item.pickupPointName || ''}
+                          onChange={(e) => updateField('pickupPointName', e.target.value)}
+                          placeholder="Ej. Almacén Gamarra"
+                          className="h-10 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900"
+                        />
+                        <p className="mt-1 text-[11.5px] text-slate-500">
+                          Se usa cuando tienes más de un punto de recojo.
+                        </p>
+                      </div>
+
+                      <div>
+                        <Label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                          Link de Google Maps (opcional)
+                        </Label>
+                        <Input
+                          type="url"
+                          value={item.pickupMapsUrl || ''}
+                          onChange={(e) => updateField('pickupMapsUrl', e.target.value)}
+                          placeholder="https://maps.app.goo.gl/..."
+                          className="h-10 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900"
+                        />
+                      </div>
                     </div>
 
                     <div>
-                      <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                      <Label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
                         Dirección completa
-                      </label>
-                      <textarea
+                      </Label>
+                      <Textarea
                         value={item.pickupAddress || ''}
                         onBlur={() => setPickupAddressTouched(true)}
                         onChange={(e) => updateField('pickupAddress', e.target.value)}
-                        rows={3}
+                        rows={2}
                         placeholder="Calle, número y referencia — tal como el vendedor se la enviará al cliente"
-                        className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none transition-all resize-y ${
+                        className={`rounded-xl bg-white text-[13.5px] text-slate-900 resize-y ${
                           pickupAddressMissing
-                            ? 'border-rose-600 focus:ring-2 focus:ring-rose-500/15'
-                            : 'border-slate-200 focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15'
+                            ? 'border-rose-600 focus-visible:ring-rose-500/15'
+                            : 'border-slate-200'
                         }`}
                       />
                       {(pickupAddressMissing || pickupAddressTouched) && pickupAddressMissing && (
@@ -413,19 +485,6 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           La dirección del punto de recojo es obligatoria.
                         </p>
                       )}
-                    </div>
-
-                    <div>
-                      <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                        Link de Google Maps (opcional)
-                      </label>
-                      <input
-                        type="url"
-                        value={item.pickupMapsUrl || ''}
-                        onChange={(e) => updateField('pickupMapsUrl', e.target.value)}
-                        placeholder="https://maps.app.goo.gl/..."
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15"
-                      />
                     </div>
                   </div>
                 )}
@@ -462,13 +521,11 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                       {pickupHours.map((dayRow) => (
                         <div key={dayRow.day} className="py-3 flex flex-col sm:flex-row sm:items-start gap-3">
                           <div className="flex items-center gap-3 w-28 shrink-0 pt-1">
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={dayRow.isOpen}
-                              onClick={() => {
+                            <Switch
+                              checked={dayRow.isOpen}
+                              onCheckedChange={(checked) => {
                                 const next = pickupHours.map((d) =>
-                                  d.day === dayRow.day ? { ...d, isOpen: !d.isOpen } : d
+                                  d.day === dayRow.day ? { ...d, isOpen: checked } : d
                                 );
                                 onChange({
                                   ...item,
@@ -477,16 +534,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                   deliverySchedules: [],
                                 });
                               }}
-                              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                                dayRow.isOpen ? 'bg-[#164e43]' : 'bg-slate-200'
-                              }`}
-                            >
-                              <span
-                                className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform shadow-xs ${
-                                  dayRow.isOpen ? 'translate-x-6' : 'translate-x-1'
-                                }`}
-                              />
-                            </button>
+                            />
                             <div className="leading-tight">
                               <div className="text-[13.5px] font-semibold text-slate-900">
                                 {dayRow.day}
@@ -501,53 +549,61 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                             <div className="flex-1 space-y-2">
                               {dayRow.slots.map((slot, sIdx) => (
                                 <div key={slot.id} className="flex flex-wrap items-center gap-2">
-                                  <select
+                                  <Select
                                     value={slot.open}
-                                    onChange={(e) => {
+                                    onValueChange={(val) => {
                                       const next = pickupHours.map((d) =>
                                         d.day === dayRow.day
                                           ? {
                                               ...d,
                                               slots: d.slots.map((s) =>
-                                                s.id === slot.id ? { ...s, open: e.target.value } : s
+                                                s.id === slot.id ? { ...s, open: val } : s
                                               ),
                                             }
                                           : d
                                       );
                                       updateField('pickupHours', next);
                                     }}
-                                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
                                   >
-                                    {TIME_OPTIONS.map((t) => (
-                                      <option key={t} value={t}>
-                                        {t}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    <SelectTrigger className="w-[92px] h-9 rounded-xl border-slate-200 text-[13px] font-medium">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {TIME_OPTIONS.map((t) => (
+                                        <SelectItem key={t} value={t}>
+                                          {t}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
                                   <span className="text-slate-400 text-sm">-</span>
-                                  <select
+                                  <Select
                                     value={slot.close}
-                                    onChange={(e) => {
+                                    onValueChange={(val) => {
                                       const next = pickupHours.map((d) =>
                                         d.day === dayRow.day
                                           ? {
                                               ...d,
                                               slots: d.slots.map((s) =>
-                                                s.id === slot.id ? { ...s, close: e.target.value } : s
+                                                s.id === slot.id ? { ...s, close: val } : s
                                               ),
                                             }
                                           : d
                                       );
                                       updateField('pickupHours', next);
                                     }}
-                                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
                                   >
-                                    {TIME_OPTIONS.map((t) => (
-                                      <option key={t} value={t}>
-                                        {t}
-                                      </option>
-                                    ))}
-                                  </select>
+                                    <SelectTrigger className="w-[92px] h-9 rounded-xl border-slate-200 text-[13px] font-medium">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {TIME_OPTIONS.map((t) => (
+                                        <SelectItem key={t} value={t}>
+                                          {t}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
                                   {sIdx > 0 && (
                                     <button
                                       type="button"
@@ -614,104 +670,113 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 </button>
 
                 {pickupLeadOpen && (
-                  <div className="mt-3 space-y-4">
-                    <div>
-                      <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                        El pedido queda listo en
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="number"
-                          min={1}
-                          value={item.pickupReadyValue || '2'}
-                          onChange={(e) => {
-                            const val = e.target.value;
+                  <div className="mt-3 space-y-3">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <Label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                          El pedido queda listo en
+                        </Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="number"
+                            min={1}
+                            value={item.pickupReadyValue || '2'}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              const auto = item.pickupPromiseAuto ?? true;
+                              onChange({
+                                ...item,
+                                pickupReadyValue: val,
+                                ...(auto
+                                  ? {
+                                      pickupPromiseText: formatAutoPickupPromise(
+                                        val,
+                                        item.pickupReadyUnit || 'horas',
+                                        item.pickupCutoffTime
+                                      ),
+                                    }
+                                  : {}),
+                              });
+                            }}
+                            className="w-24 h-10 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900"
+                          />
+                          <Select
+                            value={item.pickupReadyUnit || 'horas'}
+                            onValueChange={(val) => {
+                              const unit = val as 'minutos' | 'horas' | 'días';
+                              const auto = item.pickupPromiseAuto ?? true;
+                              onChange({
+                                ...item,
+                                pickupReadyUnit: unit,
+                                ...(auto
+                                  ? {
+                                      pickupPromiseText: formatAutoPickupPromise(
+                                        item.pickupReadyValue || '2',
+                                        unit,
+                                        item.pickupCutoffTime
+                                      ),
+                                    }
+                                  : {}),
+                              });
+                            }}
+                          >
+                            <SelectTrigger className="flex-1 sm:w-36 h-10 rounded-xl border-slate-200 bg-white text-[13.5px] font-medium">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="minutos">minutos</SelectItem>
+                              <SelectItem value="horas">horas</SelectItem>
+                              <SelectItem value="días">días</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <Label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+                          Hora de corte (opcional)
+                        </Label>
+                        <Select
+                          value={item.pickupCutoffTime || 'Sin hora de corte'}
+                          onValueChange={(cutoff) => {
                             const auto = item.pickupPromiseAuto ?? true;
                             onChange({
                               ...item,
-                              pickupReadyValue: val,
-                              ...(auto
-                                ? {
-                                    pickupPromiseText: formatAutoPickupPromise(
-                                      val,
-                                      item.pickupReadyUnit || 'horas',
-                                      item.pickupCutoffTime
-                                    ),
-                                  }
-                                : {}),
-                            });
-                          }}
-                          className="w-24 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 outline-none focus:border-[#164e43]"
-                        />
-                        <select
-                          value={item.pickupReadyUnit || 'horas'}
-                          onChange={(e) => {
-                            const unit = e.target.value as 'minutos' | 'horas' | 'días';
-                            const auto = item.pickupPromiseAuto ?? true;
-                            onChange({
-                              ...item,
-                              pickupReadyUnit: unit,
+                              pickupCutoffTime: cutoff,
                               ...(auto
                                 ? {
                                     pickupPromiseText: formatAutoPickupPromise(
                                       item.pickupReadyValue || '2',
-                                      unit,
-                                      item.pickupCutoffTime
+                                      item.pickupReadyUnit || 'horas',
+                                      cutoff
                                     ),
                                   }
                                 : {}),
                             });
                           }}
-                          className="w-36 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
                         >
-                          <option value="minutos">minutos</option>
-                          <option value="horas">horas</option>
-                          <option value="días">días</option>
-                        </select>
+                          <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-[13.5px] font-medium">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {CUTOFF_TIME_OPTIONS.map((opt) => (
+                              <SelectItem key={opt} value={opt}>
+                                {opt}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <p className="mt-1 text-[11.5px] text-slate-500">
+                          Pedidos después de esta hora quedan listos al día siguiente.
+                        </p>
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                        Hora de corte (opcional)
-                      </label>
-                      <select
-                        value={item.pickupCutoffTime || 'Sin hora de corte'}
-                        onChange={(e) => {
-                          const cutoff = e.target.value;
-                          const auto = item.pickupPromiseAuto ?? true;
-                          onChange({
-                            ...item,
-                            pickupCutoffTime: cutoff,
-                            ...(auto
-                              ? {
-                                  pickupPromiseText: formatAutoPickupPromise(
-                                    item.pickupReadyValue || '2',
-                                    item.pickupReadyUnit || 'horas',
-                                    cutoff
-                                  ),
-                                }
-                              : {}),
-                          });
-                        }}
-                        className="w-full sm:w-52 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
-                      >
-                        {CUTOFF_TIME_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="mt-1 text-[12px] text-slate-500">
-                        Pedidos después de esta hora quedan listos al día siguiente.
-                      </p>
-                    </div>
-
-                    <div>
                       <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                        <label className="text-[13px] font-semibold text-slate-800">
+                        <Label className="text-[13px] font-semibold text-slate-800">
                           Promesa al cliente
-                        </label>
+                        </Label>
                         <button
                           type="button"
                           onClick={() =>
@@ -730,7 +795,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           Se genera automáticamente
                         </button>
                       </div>
-                      <textarea
+                      <Textarea
                         value={
                           item.pickupPromiseText ??
                           formatAutoPickupPromise(
@@ -747,7 +812,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           })
                         }
                         rows={2}
-                        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 outline-none focus:border-[#164e43] resize-y"
+                        className="rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900 resize-y"
                       />
                     </div>
                   </div>
@@ -757,124 +822,148 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
           ) : (
             <>
               {/* Costo de envío */}
-              <div className="pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setCostOpen((v) => !v)}
-                  className="w-full flex items-center justify-between py-1 text-[13.5px] font-bold text-slate-900 cursor-pointer"
-                >
-                  <span>Costo de envío</span>
-                  {costOpen ? (
-                    <IoChevronUpOutline className="w-4 h-4 text-slate-500" />
-                  ) : (
-                    <IoChevronDownOutline className="w-4 h-4 text-slate-500" />
-                  )}
-                </button>
+              <Collapsible open={costOpen} onOpenChange={setCostOpen} className="pt-3 border-t border-slate-100">
+                <CollapsibleTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="w-full h-auto px-0 py-1 flex items-center justify-between text-[13.5px] font-bold text-slate-900 hover:bg-transparent"
+                  >
+                    <span>Costo de envío</span>
+                    {costOpen ? (
+                      <IoChevronUpOutline className="w-4 h-4 text-slate-500" />
+                    ) : (
+                      <IoChevronDownOutline className="w-4 h-4 text-slate-500" />
+                    )}
+                  </Button>
+                </CollapsibleTrigger>
 
-                {costOpen && (
-                  <div className="mt-3 space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {(
-                        [
-                          ['gratis', 'Gratis'],
-                          ['fijo', 'Fijo'],
-                          ['rango', 'Rango'],
-                          ['transportista', 'Lo cobra el transportista'],
-                        ] as Array<[ShippingCostMode, string]>
-                      ).map(([mode, label]) => {
-                        const active = item.costMode === mode;
-                        return (
-                          <button
-                            key={mode}
-                            type="button"
-                            onClick={() => updateField('costMode', mode)}
-                            className={`px-3.5 py-2 rounded-xl text-[13px] font-semibold border transition-colors cursor-pointer ${
-                              active
-                                ? 'bg-[#164e43] text-white border-[#164e43]'
-                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
+                <CollapsibleContent className="mt-3 space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(
+                      [
+                        ['gratis', 'Gratis'],
+                        ['fijo', 'Fijo'],
+                        ['rango', 'Rango'],
+                        ['transportista', 'Lo cobra el transportista'],
+                      ] as Array<[ShippingCostMode, string]>
+                    ).map(([mode, label]) => {
+                      const active = item.costMode === mode;
+                      return (
+                        <Button
+                          key={mode}
+                          type="button"
+                          variant={active ? 'default' : 'outline'}
+                          size="sm"
+                          onClick={() => updateField('costMode', mode)}
+                          className={`rounded-xl text-[13px] font-semibold ${
+                            active
+                              ? 'bg-[#164e43] text-white border-[#164e43] hover:bg-[#164e43]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {label}
+                        </Button>
+                      );
+                    })}
 
-                      {item.costMode === 'fijo' && (
-                        <div className="inline-flex items-center gap-2 ml-0 sm:ml-1">
-                          <span className="text-[13px] font-medium text-slate-500">S/</span>
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.5"
-                            value={item.fixedCost || ''}
-                            onChange={(e) => updateField('fixedCost', e.target.value)}
-                            placeholder="10"
-                            className="w-24 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-900 outline-none focus:border-[#164e43]"
-                          />
-                        </div>
-                      )}
+                    {item.costMode === 'fijo' && (
+                      <InputGroup className="w-28 h-9 rounded-xl border-slate-200 bg-white shadow-none ml-0 sm:ml-1">
+                        <InputGroupAddon align="inline-start">
+                          <InputGroupText className="text-[13px] font-medium text-slate-500">S/</InputGroupText>
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          type="number"
+                          min={0}
+                          step="0.5"
+                          value={item.fixedCost || ''}
+                          onChange={(e) => updateField('fixedCost', e.target.value)}
+                          placeholder="10"
+                          className="h-full px-2 text-[13.5px] text-slate-900 tabular-nums"
+                        />
+                      </InputGroup>
+                    )}
 
-                      {item.costMode === 'rango' && (
-                        <div className="inline-flex flex-wrap items-center gap-2 ml-0 sm:ml-1">
-                          <span className="text-[13px] text-slate-500">Mín S/</span>
-                          <input
+                    {item.costMode === 'rango' && (
+                      <div className="inline-flex flex-wrap items-center gap-2 ml-0 sm:ml-1">
+                        <InputGroup className="w-32 h-9 rounded-xl border-slate-200 bg-white shadow-none">
+                          <InputGroupAddon align="inline-start">
+                            <InputGroupText className="text-[12.5px] text-slate-500">Mín S/</InputGroupText>
+                          </InputGroupAddon>
+                          <InputGroupInput
                             type="number"
                             min={0}
                             step="0.5"
                             value={item.minCost || ''}
                             onChange={(e) => updateField('minCost', e.target.value)}
-                            className="w-20 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-900 outline-none focus:border-[#164e43]"
+                            className="h-full px-2 text-[13.5px] text-slate-900 tabular-nums"
                           />
-                          <span className="text-[13px] text-slate-500">Máx S/</span>
-                          <input
+                        </InputGroup>
+                        <InputGroup className="w-32 h-9 rounded-xl border-slate-200 bg-white shadow-none">
+                          <InputGroupAddon align="inline-start">
+                            <InputGroupText className="text-[12.5px] text-slate-500">Máx S/</InputGroupText>
+                          </InputGroupAddon>
+                          <InputGroupInput
                             type="number"
                             min={0}
                             step="0.5"
                             value={item.maxCost || ''}
                             onChange={(e) => updateField('maxCost', e.target.value)}
-                            className="w-20 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-900 outline-none focus:border-[#164e43]"
+                            className="h-full px-2 text-[13.5px] text-slate-900 tabular-nums"
                           />
-                        </div>
-                      )}
-                    </div>
-
-                    {item.costMode === 'gratis' && (
-                      <p className="text-[12.5px] text-slate-500">El envío no tiene costo.</p>
+                        </InputGroup>
+                      </div>
                     )}
+                  </div>
 
-                    {(item.costMode === 'fijo' || item.costMode === 'rango') && (
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 relative min-w-0">
-                          <span className="text-[13px] font-semibold text-slate-800 whitespace-nowrap">
-                            Envío gratis desde
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setShowFreeFromHelp((v) => !v)}
-                            className="text-slate-400 hover:text-slate-600 cursor-pointer shrink-0"
-                            aria-label="Ayuda sobre envío gratis desde"
+                  {item.costMode === 'gratis' && (
+                    <p className="text-[12.5px] text-slate-500">El envío no tiene costo.</p>
+                  )}
+
+                  {(item.costMode === 'fijo' || item.costMode === 'rango') && (
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 relative min-w-0">
+                        <span className="text-[13px] font-semibold text-slate-800 whitespace-nowrap">
+                          Envío gratis desde
+                        </span>
+                        <Popover open={showFreeFromHelp} onOpenChange={setShowFreeFromHelp}>
+                          <PopoverTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              className="h-6 w-6 text-slate-400 hover:text-slate-600 shrink-0"
+                              aria-label="Ayuda sobre envío gratis desde"
+                            >
+                              <IoHelpCircleOutline className="w-4 h-4" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            align="start"
+                            sideOffset={6}
+                            className="w-64 rounded-xl border-slate-200 bg-white p-2.5 text-[12px] text-slate-600 shadow-lg"
                           >
-                            <IoHelpCircleOutline className="w-4 h-4" />
-                          </button>
-                          {showFreeFromHelp && (
-                            <div className="absolute left-0 top-7 z-30 w-64 rounded-xl border border-slate-200 bg-white p-2.5 text-[12px] text-slate-600 shadow-lg">
-                              Si el pedido supera este monto total, Maya ofrecerá envío gratuito automáticamente.
-                            </div>
-                          )}
-                          <span className="text-[13px] text-slate-500 ml-0.5 sm:ml-1">S/</span>
-                          <input
+                            Si el pedido supera este monto total, Maya ofrecerá envío gratuito automáticamente.
+                          </PopoverContent>
+                        </Popover>
+                        <InputGroup className="w-32 h-9 rounded-xl border-slate-200 bg-white shadow-none">
+                          <InputGroupAddon align="inline-start">
+                            <InputGroupText className="text-[13px] text-slate-500">S/</InputGroupText>
+                          </InputGroupAddon>
+                          <InputGroupInput
                             type="number"
                             min={0}
                             step="1"
                             value={item.freeShippingFrom || ''}
                             onChange={(e) => updateField('freeShippingFrom', e.target.value)}
                             placeholder="Ej. 150"
-                            className="w-24 sm:w-28 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43]"
+                            className="h-full px-2 text-[13.5px] text-slate-900 placeholder:text-slate-400 tabular-nums"
                           />
-                        </div>
-                        <span className="text-[12px] text-slate-400 shrink-0">Opcional</span>
+                        </InputGroup>
                       </div>
-                    )}
+                      <span className="text-[12px] text-slate-400 shrink-0">Opcional</span>
+                    </div>
+                  )}
 
                     {item.costMode === 'transportista' && (
                       <div className="space-y-2 pt-1">
@@ -882,21 +971,20 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           <span className="font-semibold text-slate-800">Referencia</span>
                           <span className="text-[12px] text-slate-400">Opcional</span>
                         </div>
-                        <input
+                        <Input
                           type="text"
                           value={item.carrierReference || ''}
                           onChange={(e) => updateField('carrierReference', e.target.value)}
                           placeholder="Ej: tarifa de courier según destino"
-                          className="w-full sm:w-80 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43]"
+                          className="w-full sm:w-80 h-auto rounded-xl border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
                         />
                         <p className="text-[12px] text-slate-500">
                           Tu vendedor dirá que se paga aparte, al transportista.
                         </p>
                       </div>
                     )}
-                  </div>
-                )}
-              </div>
+                </CollapsibleContent>
+              </Collapsible>
 
               {/* Plazos de entrega */}
               <div className="pt-3 border-t border-slate-100">
@@ -917,18 +1005,22 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                   <div className="mt-3 space-y-3">
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="text-[13px] text-slate-700">¿Qué días entregas pedidos?</span>
-                      <select
+                      <Select
                         value={item.deliveryDaysMode}
-                        onChange={(e) =>
-                          updateField('deliveryDaysMode', e.target.value as ShippingDeliveryDaysMode)
+                        onValueChange={(v) =>
+                          updateField('deliveryDaysMode', v as ShippingDeliveryDaysMode)
                         }
-                        className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
                       >
-                        <option value="Todos los días">Todos los días</option>
-                        <option value="Lunes a Viernes">Lunes a Viernes</option>
-                        <option value="Lunes a Sábado">Lunes a Sábado</option>
-                        <option value="Personalizado">Personalizado</option>
-                      </select>
+                        <SelectTrigger className="w-auto min-w-[165px] h-9 rounded-xl border-slate-200 bg-white text-[13px] font-semibold text-slate-800">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="Todos los días">Todos los días</SelectItem>
+                          <SelectItem value="Lunes a Viernes">Lunes a Viernes</SelectItem>
+                          <SelectItem value="Lunes a Sábado">Lunes a Sábado</SelectItem>
+                          <SelectItem value="Personalizado">Personalizado</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     <div className="grid grid-cols-12 gap-2 sm:gap-3 text-[10.5px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 pt-1">
@@ -943,47 +1035,55 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           className="py-2.5 flex items-center gap-1.5 sm:grid sm:grid-cols-12 sm:gap-2.5"
                         >
                           <div className="sm:col-span-5 flex items-center gap-1 sm:gap-2 shrink-0">
-                            <select
+                            <Select
                               value={row.from}
-                              onChange={(e) =>
+                              onValueChange={(val) =>
                                 updateField(
                                   'deliverySchedules',
                                   item.deliverySchedules.map((r) =>
-                                    r.id === row.id ? { ...r, from: e.target.value } : r
+                                    r.id === row.id ? { ...r, from: val } : r
                                   )
                                 )
                               }
-                              className="rounded-xl border border-slate-200 bg-white px-1.5 sm:px-2.5 py-1.5 sm:py-2 text-[12px] sm:text-[13px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
                             >
-                              {TIME_OPTIONS.map((t) => (
-                                <option key={t} value={t}>
-                                  {t}
-                                </option>
-                              ))}
-                            </select>
+                              <SelectTrigger className="w-[78px] sm:w-[88px] h-9 rounded-xl border-slate-200 px-2 text-[12px] sm:text-[13px] font-medium">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {TIME_OPTIONS.map((t) => (
+                                  <SelectItem key={t} value={t}>
+                                    {t}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                             <span className="text-[11.5px] sm:text-[12.5px] text-slate-400">a</span>
-                            <select
+                            <Select
                               value={row.to}
-                              onChange={(e) =>
+                              onValueChange={(val) =>
                                 updateField(
                                   'deliverySchedules',
                                   item.deliverySchedules.map((r) =>
-                                    r.id === row.id ? { ...r, to: e.target.value } : r
+                                    r.id === row.id ? { ...r, to: val } : r
                                   )
                                 )
                               }
-                              className="rounded-xl border border-slate-200 bg-white px-1.5 sm:px-2.5 py-1.5 sm:py-2 text-[12px] sm:text-[13px] font-medium text-slate-800 outline-none focus:border-[#164e43] cursor-pointer"
                             >
-                              {TIME_OPTIONS.map((t) => (
-                                <option key={t} value={t}>
-                                  {t}
-                                </option>
-                              ))}
-                            </select>
+                              <SelectTrigger className="w-[78px] sm:w-[88px] h-9 rounded-xl border-slate-200 px-2 text-[12px] sm:text-[13px] font-medium">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {TIME_OPTIONS.map((t) => (
+                                  <SelectItem key={t} value={t}>
+                                    {t}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
                           </div>
 
                           <div className="flex-1 min-w-0 sm:col-span-7 flex items-center gap-1 sm:gap-2">
-                            <input
+                            <Input
                               type="text"
                               value={row.promise}
                               onChange={(e) =>
@@ -995,7 +1095,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                                 )
                               }
                               placeholder="Ej: Llega hoy antes de las 6pm"
-                              className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[12.5px] sm:text-[13px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43]"
+                              className="flex-1 min-w-0 h-9 rounded-xl border-slate-200 bg-white text-[12.5px] sm:text-[13px] text-slate-900"
                             />
                             <button
                               type="button"
@@ -1033,12 +1133,12 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                           )}
                         </div>
                         <div className="col-span-7">
-                          <input
+                          <Input
                             type="text"
                             value={item.otherSchedulesNote || ''}
                             onChange={(e) => updateField('otherSchedulesNote', e.target.value)}
                             placeholder="Ej. 1-2 días hábiles"
-                            className="w-full rounded-xl border border-slate-200 bg-white px-2.5 sm:px-3.5 py-2 text-[12.5px] sm:text-[13px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43]"
+                            className="h-9 rounded-xl border-slate-200 bg-white text-[12.5px] sm:text-[13px] text-slate-900"
                           />
                         </div>
                       </div>
@@ -1191,21 +1291,10 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                 {item.paymentAhead && (
                   <div className="space-y-3 pt-1">
                     <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={item.allowPartialPayments}
-                        onClick={() => updateField('allowPartialPayments', !item.allowPartialPayments)}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                          item.allowPartialPayments ? 'bg-[#164e43]' : 'bg-slate-200'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform shadow-xs ${
-                            item.allowPartialPayments ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
+                      <Switch
+                        checked={item.allowPartialPayments}
+                        onCheckedChange={(checked) => updateField('allowPartialPayments', checked)}
+                      />
                       <span className="text-[13px] font-medium text-slate-800">
                         Permitir pagos parciales
                       </span>
@@ -1237,13 +1326,13 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                             <span className="text-[13px] text-slate-400">
                               {item.partialPaymentUnit}
                             </span>
-                            <input
+                            <Input
                               type="number"
                               min={1}
                               value={item.partialPaymentMin || ''}
                               onChange={(e) => updateField('partialPaymentMin', e.target.value)}
                               placeholder="50"
-                              className="w-24 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13.5px] text-slate-900 outline-none focus:border-[#164e43]"
+                              className="w-24 h-10 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900"
                             />
                           </div>
                         </div>
@@ -1276,33 +1365,26 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
                   {REQUIRED_FIELDS_META.map((rf) => {
                     const checked = item.requiredFields.includes(rf.key);
                     return (
-                      <button
+                      <label
                         key={rf.key}
-                        type="button"
-                        onClick={() => toggleRequiredField(rf.key)}
-                        className="flex items-center gap-2.5 text-left text-[13px] text-slate-800 hover:text-slate-950 cursor-pointer py-0.5"
+                        className="flex items-center gap-2.5 text-left text-[13px] text-slate-800 hover:text-slate-950 cursor-pointer py-0.5 select-none"
                       >
-                        <span
-                          className={`w-4.5 h-4.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                            checked
-                              ? 'bg-[#164e43] border-[#164e43] text-white'
-                              : 'bg-white border-slate-300'
-                          }`}
-                        >
-                          {checked && <IoCheckmarkOutline className="w-3.5 h-3.5" />}
-                        </span>
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={() => toggleRequiredField(rf.key)}
+                        />
                         <span className="truncate">{rf.label}</span>
-                      </button>
+                      </label>
                     );
                   })}
                 </div>
 
-                <input
+                <Input
                   type="text"
                   value={item.customGuideField || ''}
                   onChange={(e) => updateField('customGuideField', e.target.value)}
                   placeholder="Ej: Nombre del guía"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43]"
+                  className="h-10 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900"
                 />
               </div>
             )}
@@ -1325,12 +1407,12 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
 
             {rulesOpen && (
               <div className="mt-2.5">
-                <textarea
+                <Textarea
                   value={item.additionalRules || ''}
                   onChange={(e) => updateField('additionalRules', e.target.value)}
                   rows={2}
                   placeholder="Ej: Indicar al cliente que el motorizado espera máximo 10 minutos en puerta."
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] resize-y"
+                  className="rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 resize-y"
                 />
               </div>
             )}
@@ -1364,7 +1446,6 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   // Tipos de envío creados en esta sesión de edición: salen expandidos para configurarlos.
   // Los ya existentes se muestran colapsados hasta que el usuario pulse "Editar".
   const [freshDeliveryIds, setFreshDeliveryIds] = useState<string[]>([]);
-  const othersAnchorRef = useRef<HTMLButtonElement>(null);
 
   const nameMissing = !zone.name.trim();
 
@@ -1409,22 +1490,20 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+    <div className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
       {/* Zone Header */}
-      <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <div className="px-4 py-3.5 sm:px-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
         <div className="flex-1 min-w-0">
-          <input
+          <Input
             type="text"
             value={zone.name}
             onBlur={() => setNameTouched(true)}
             onChange={(e) => onUpdateZone({ ...zone, name: e.target.value })}
             placeholder="Sin nombre"
-            className={`w-full rounded-xl border bg-white px-3.5 py-2 text-[15px] font-bold text-slate-900 placeholder:italic placeholder:font-semibold placeholder:text-slate-400 outline-none transition-all ${
+            className={`w-full h-auto rounded-xl bg-white px-3 py-1.5 text-[15px] font-bold text-slate-900 placeholder:italic placeholder:font-semibold placeholder:text-slate-400 shadow-none transition-all ${
               nameMissing && nameTouched
-                ? 'border-rose-600 focus:ring-2 focus:ring-rose-500/15'
-                : nameMissing
-                  ? 'border-transparent hover:border-slate-200 focus:border-[#164e43]'
-                  : 'border-transparent hover:border-slate-200 focus:border-[#164e43]'
+                ? 'border-rose-600 focus-visible:border-rose-600 focus-visible:ring-2 focus-visible:ring-rose-500/15'
+                : 'border-transparent hover:border-slate-200 focus-visible:border-[#164e43]'
             }`}
           />
           {nameMissing ? (
@@ -1439,7 +1518,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
             type="button"
             onClick={onDuplicateZone}
             title="Duplicar zona"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <IoCopyOutline className="w-4 h-4" />
           </button>
@@ -1453,7 +1532,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
             type="button"
             onClick={onCollapse}
             aria-label="Contraer zona"
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <IoChevronUpOutline className="w-4 h-4" />
           </button>
@@ -1461,19 +1540,26 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
       </div>
 
       {/* Zone Body */}
-      <div className="p-4 sm:p-5 space-y-6">
+      <div className="p-4 sm:px-5 sm:py-4 space-y-4">
         {/* Regiones cubiertas */}
         <div className="space-y-3">
-          <div>
-            <h3 className="text-[13.5px] font-bold text-slate-900">Regiones cubiertas</h3>
-            <p className="text-[12.5px] text-slate-500 mt-0.5">
-              Estados, ciudades, barrios o áreas donde puedes entregar. Presiona Enter para agregar.
-            </p>
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-[13.5px] font-bold text-slate-900">Regiones cubiertas</h3>
+              <p className="text-[12.5px] text-slate-500 mt-0.5">
+                Estados, ciudades, barrios o áreas donde puedes entregar. Presiona Enter para agregar.
+              </p>
+            </div>
+            {zone.regions.length > 0 && (
+              <span className="text-[11.5px] font-semibold text-slate-500 tabular-nums shrink-0">
+                {zone.regions.length} {zone.regions.length === 1 ? 'distrito' : 'distritos'}
+              </span>
+            )}
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 transition-all">
             {zone.regions.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mb-2 max-h-60 overflow-y-auto pr-1">
+              <div className="flex flex-wrap gap-1.5 mb-2 max-h-36 overflow-y-auto pr-1">
                 {zone.regions.map((region) => (
                   <span
                     key={region}
@@ -1492,7 +1578,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                 ))}
               </div>
             )}
-            <input
+            <Input
               type="text"
               value={regionInput}
               data-dirty-ignore
@@ -1504,7 +1590,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                 }
               }}
               placeholder="Ej: Miraflores"
-              className="w-full text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none bg-transparent"
+              className="w-full h-auto border-0 shadow-none px-0 py-0 text-[13.5px] text-slate-900 placeholder:text-slate-400 bg-transparent focus-visible:ring-0"
             />
           </div>
 
@@ -1565,76 +1651,75 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
               );
             })}
 
-            <button
-              ref={othersAnchorRef}
-              type="button"
-              onClick={() => setOthersOpen((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12.5px] font-medium transition-colors cursor-pointer ${
-                othersOpen || PERU_OTHER_DEPARTMENTS.some((d) => isGroupSelected(d.subRegions))
-                  ? 'bg-[#ecfdf5] text-[#164e43] border-[#6ee7b7]'
-                  : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <IoAddOutline className="w-3.5 h-3.5" />
-              <span>Otros</span>
-              <IoChevronDownOutline className="w-3.5 h-3.5 opacity-75" />
-            </button>
-
-            <AnchoredPopover
-              open={othersOpen}
-              anchorRef={othersAnchorRef}
-              onClose={() => setOthersOpen(false)}
-              placement="bottom-start"
-              zIndex={180}
-              className="w-72 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden"
-            >
-              <div className="p-2.5 border-b border-slate-100">
-                <div className="relative">
-                  <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={deptSearch}
-                    data-dirty-ignore
-                    onChange={(e) => setDeptSearch(e.target.value)}
-                    placeholder="Buscar departamento"
-                    autoFocus
-                    className="w-full rounded-xl border-2 border-[#164e43] bg-white pl-9 pr-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-400 outline-none"
-                  />
+            <Popover open={othersOpen} onOpenChange={setOthersOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[12.5px] font-medium transition-colors cursor-pointer ${
+                    othersOpen || PERU_OTHER_DEPARTMENTS.some((d) => isGroupSelected(d.subRegions))
+                      ? 'bg-[#ecfdf5] text-[#164e43] border-[#6ee7b7]'
+                      : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  <IoAddOutline className="w-3.5 h-3.5" />
+                  <span>Otros</span>
+                  <IoChevronDownOutline className="w-3.5 h-3.5 opacity-75" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-72 p-0 bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden z-[180]"
+              >
+                <div className="p-2.5 border-b border-slate-100">
+                  <InputGroup className="h-9 rounded-xl border-2 border-[#164e43] bg-white shadow-none">
+                    <InputGroupAddon align="inline-start" className="text-slate-400">
+                      <IoSearchOutline className="w-4 h-4" />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      type="text"
+                      value={deptSearch}
+                      data-dirty-ignore
+                      onChange={(e) => setDeptSearch(e.target.value)}
+                      placeholder="Buscar departamento"
+                      autoFocus
+                      className="h-full pr-3 text-[13px]"
+                    />
+                  </InputGroup>
                 </div>
-              </div>
-              <div className="max-h-64 overflow-y-auto py-1">
-                {filteredDepartments.map((dept) => {
-                  const deptSelected = isGroupSelected(dept.subRegions);
-                  return (
-                    <button
-                      key={dept.name}
-                      type="button"
-                      onClick={() => toggleGroupRegions(dept.subRegions)}
-                      className={`w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] transition-colors cursor-pointer ${
-                        deptSelected
-                          ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                          : 'text-slate-800 hover:bg-slate-50'
-                      }`}
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        {deptSelected ? (
-                          <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />
-                        ) : (
-                          <IoAddOutline className="w-4 h-4 text-slate-400" />
-                        )}
-                        <span>{dept.name}</span>
-                      </span>
-                      <span className="text-[12px] text-slate-400 tabular-nums">{dept.count}</span>
-                    </button>
-                  );
-                })}
-                {filteredDepartments.length === 0 && (
-                  <div className="px-4 py-3 text-[12.5px] text-slate-400 text-center">
-                    Sin coincidencias
-                  </div>
-                )}
-              </div>
-            </AnchoredPopover>
+                <div className="max-h-64 overflow-y-auto py-1">
+                  {filteredDepartments.map((dept) => {
+                    const deptSelected = isGroupSelected(dept.subRegions);
+                    return (
+                      <button
+                        key={dept.name}
+                        type="button"
+                        onClick={() => toggleGroupRegions(dept.subRegions)}
+                        className={`w-full px-3.5 py-2.5 flex items-center justify-between text-[13px] transition-colors cursor-pointer ${
+                          deptSelected
+                            ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                            : 'text-slate-800 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          {deptSelected ? (
+                            <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />
+                          ) : (
+                            <IoAddOutline className="w-4 h-4 text-slate-400" />
+                          )}
+                          <span>{dept.name}</span>
+                        </span>
+                        <span className="text-[12px] text-slate-400 tabular-nums">{dept.count}</span>
+                      </button>
+                    );
+                  })}
+                  {filteredDepartments.length === 0 && (
+                    <div className="px-4 py-3 text-[12.5px] text-slate-400 text-center">
+                      Sin coincidencias
+                    </div>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
         </div>
 
@@ -1642,14 +1727,15 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
         <div className="pt-4 border-t border-slate-100 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[14px] font-bold text-slate-900">Tipos de entrega</h3>
-            <button
+            <Button
               type="button"
+              size="sm"
               onClick={() => setShowTemplateBar((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold transition-colors cursor-pointer"
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
             >
               <IoAddOutline className="w-4 h-4" />
               <span>Agregar</span>
-            </button>
+            </Button>
           </div>
 
           {showTemplateBar && (
@@ -1663,23 +1749,27 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                   ['recojo_tienda', 'Recojo en tienda'],
                 ] as Array<[ShippingDeliveryTemplate, string]>
               ).map(([tpl, label]) => (
-                <button
+                <Button
                   key={tpl}
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => handleAddDeliveryTemplate(tpl)}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#6ee7b7] hover:text-[#164e43] text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer"
+                  className="rounded-xl border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#6ee7b7] hover:text-[#164e43] text-[13px] font-semibold text-slate-800"
                 >
                   {label}
-                </button>
+                </Button>
               ))}
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => handleAddDeliveryTemplate('personalizado')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#6ee7b7] hover:text-[#164e43] text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer"
+                className="rounded-xl border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#6ee7b7] hover:text-[#164e43] text-[13px] font-semibold text-slate-800"
               >
                 <IoAddOutline className="w-3.5 h-3.5" />
                 <span>Personalizado / Otro</span>
-              </button>
+              </Button>
             </div>
           )}
 
@@ -1726,33 +1816,41 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
       </div>
 
       {/* Zone Footer */}
-      <div className="px-4 sm:px-5 py-3 border-t border-slate-100 flex items-center justify-end gap-4 bg-white">
-        <button
-          type="button"
-          onClick={() => onUpdateZone({ ...zone, isActive: !zone.isActive })}
-          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-        >
-          {zone.isActive ? (
-            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-              <line x1="9" y1="5" x2="9" y2="19" />
-              <line x1="15" y1="5" x2="15" y2="19" />
-            </svg>
-          ) : (
-            <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d="M8 5v14l11-7z" />
-            </svg>
-          )}
-          <span>{zone.isActive ? 'Pausar' : 'Reanudar'}</span>
-        </button>
+      <div className="px-4 sm:px-5 py-2.5 border-t border-slate-100 flex items-center justify-between gap-4 bg-white">
+        <span className="text-[12px] text-slate-400">
+          {zone.regions.length} {zone.regions.length === 1 ? 'región' : 'regiones'} ·{' '}
+          {zone.deliveryTypes.length}{' '}
+          {zone.deliveryTypes.length === 1 ? 'tipo de entrega' : 'tipos de entrega'}
+        </span>
 
-        <button
-          type="button"
-          onClick={onDeleteZone}
-          aria-label="Eliminar zona"
-          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-        >
-          <IoTrashOutline className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => onUpdateZone({ ...zone, isActive: !zone.isActive })}
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+          >
+            {zone.isActive ? (
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                <line x1="9" y1="5" x2="9" y2="19" />
+                <line x1="15" y1="5" x2="15" y2="19" />
+              </svg>
+            ) : (
+              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            )}
+            <span>{zone.isActive ? 'Pausar' : 'Reanudar'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onDeleteZone}
+            aria-label="Eliminar zona"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+          >
+            <IoTrashOutline className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -1829,7 +1927,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
     : null;
 
   return (
-    <div className="max-w-5xl mx-auto px-2 sm:px-6 py-3 sm:py-5 space-y-6">
+    <div className="w-full space-y-5">
       <SellerPageHeader
         title="Envíos y plazos"
         subtitle="Define las zonas de entrega, tipos de envío y plazos que maneja tu vendedor IA."
@@ -1852,200 +1950,259 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
         ]}
       />
 
-      {/* Zonas de envío */}
-      <section className="space-y-3">
-        <h2 className="text-[13.5px] font-bold text-slate-900">Zonas de envío</h2>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Zonas de envío */}
+        <section className="lg:col-span-8 space-y-3 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[13.5px] font-bold text-slate-900">Zonas de envío</h2>
+            <span className="text-[12px] text-slate-500">
+              {zones.filter((z) => z.isActive).length} de {zones.length} activas
+            </span>
+          </div>
 
-        <div className="space-y-3">
-          {zones.map((zone) => {
-            const isExpandedDesktop = expandedZoneId === zone.id;
-            const regionsCount = zone.regions.length;
-            const optionsCount = zone.deliveryTypes.length;
+          <div className="space-y-3">
+            {zones.map((zone) => {
+              const isExpandedDesktop = expandedZoneId === zone.id;
+              const regionsCount = zone.regions.length;
+              const optionsCount = zone.deliveryTypes.length;
 
-            if (isExpandedDesktop) {
+              if (isExpandedDesktop) {
+                return (
+                  <div key={zone.id} className="hidden md:block">
+                    <ZoneEditorContent
+                      zone={zone}
+                      onUpdateZone={(next) => handleUpdateZone(zone.id, next)}
+                      onDuplicateZone={() => handleDuplicateZone(zone)}
+                      onDeleteZone={() => handleDeleteZone(zone.id)}
+                      onCollapse={() => setExpandedZoneId(null)}
+                    />
+                  </div>
+                );
+              }
+
               return (
-                <div key={zone.id} className="hidden md:block">
-                  <ZoneEditorContent
-                    zone={zone}
-                    onUpdateZone={(next) => handleUpdateZone(zone.id, next)}
-                    onDuplicateZone={() => handleDuplicateZone(zone)}
-                    onDeleteZone={() => handleDeleteZone(zone.id)}
-                    onCollapse={() => setExpandedZoneId(null)}
-                  />
+                <div
+                  key={zone.id}
+                  onClick={() => openZoneEditor(zone.id)}
+                  className="group rounded-2xl border border-slate-200/85 bg-white hover:border-slate-300 px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 cursor-pointer transition-all"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-[15px] font-bold truncate ${
+                          zone.name.trim() ? 'text-slate-900' : 'italic text-slate-400'
+                        }`}
+                      >
+                        {zone.name.trim() || 'Sin nombre'}
+                      </span>
+                      <IoPencilOutline className="w-3.5 h-3.5 text-slate-400 opacity-70 group-hover:opacity-100 shrink-0" />
+                    </div>
+                    <p className="mt-0.5 text-[12.5px] text-slate-500 truncate">
+                      {regionsCount} {regionsCount === 1 ? 'zona' : 'zonas'} de cobertura ·{' '}
+                      {optionsCount} {optionsCount === 1 ? 'opción' : 'opciones'} de envío
+                      {zone.deliveryTypes.length > 0
+                        ? ` (${zone.deliveryTypes
+                            .slice(0, 3)
+                            .map((d) => (d.customName || '').trim() || DELIVERY_TEMPLATE_LABELS[d.template])
+                            .join(', ')}${zone.deliveryTypes.length > 3 ? '…' : ''})`
+                        : ''}
+                    </p>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-1.5 sm:gap-2 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleDuplicateZone(zone)}
+                      title="Duplicar zona"
+                      aria-label="Duplicar zona"
+                      className="rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    >
+                      <IoCopyOutline className="w-4 h-4" />
+                    </Button>
+
+                    <ZoneStatusDropdown
+                      isActive={zone.isActive}
+                      onChange={(active) => handleUpdateZone(zone.id, { ...zone, isActive: active })}
+                    />
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => openZoneEditor(zone.id)}
+                      aria-label="Expandir zona"
+                      className="rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                    >
+                      <IoChevronDownOutline className="w-4 h-4" />
+                    </Button>
+                  </div>
                 </div>
               );
-            }
+            })}
 
-            return (
-              <div
-                key={zone.id}
-                onClick={() => openZoneEditor(zone.id)}
-                className="group rounded-2xl border border-slate-200/90 bg-white hover:border-slate-300 px-4 sm:px-5 py-4 flex items-center justify-between gap-3 cursor-pointer transition-all shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`text-[15px] font-bold truncate ${
-                        zone.name.trim() ? 'text-slate-900' : 'italic text-slate-400'
-                      }`}
-                    >
-                      {zone.name.trim() || 'Sin nombre'}
-                    </span>
-                    <IoPencilOutline className="w-3.5 h-3.5 text-slate-400 opacity-70 group-hover:opacity-100 shrink-0" />
-                  </div>
-                  <p className="mt-1 text-[12.5px] text-slate-500">
-                    {regionsCount} {regionsCount === 1 ? 'zona' : 'zonas'} de cobertura ·{' '}
-                    {optionsCount} {optionsCount === 1 ? 'opción' : 'opciones'} de envío
-                  </p>
-                </div>
-
-                <div
-                  className="flex items-center gap-1.5 sm:gap-2 shrink-0"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleDuplicateZone(zone)}
-                    title="Duplicar zona"
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    <IoCopyOutline className="w-4 h-4" />
-                  </button>
-
-                  <ZoneStatusDropdown
-                    isActive={zone.isActive}
-                    onChange={(active) => handleUpdateZone(zone.id, { ...zone, isActive: active })}
-                  />
-
-                  <button
-                    type="button"
-                    onClick={() => openZoneEditor(zone.id)}
-                    aria-label="Expandir zona"
-                    className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
-                  >
-                    <IoChevronDownOutline className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-
-          <button
-            type="button"
-            onClick={handleAddZone}
-            className="w-full rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 px-4 py-3.5 flex items-center justify-center gap-2 text-[13.5px] font-semibold text-slate-800 transition-colors cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
-          >
-            <span className="w-4 h-4 rounded-full border border-slate-400 flex items-center justify-center">
-              <IoAddOutline className="w-3 h-3 text-slate-700" />
-            </span>
-            <span>Agregar zona de envío</span>
-          </button>
-        </div>
-      </section>
-
-      {/* Pedidos mínimos */}
-      <section className="space-y-3">
-        <div>
-          <h2 className="text-[13.5px] font-bold text-slate-900">Pedidos mínimos</h2>
-          <p className="text-[12.5px] text-slate-500 mt-0.5">
-            Define montos mínimos de compra según la modalidad elegida por el cliente.
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 grid grid-cols-1 md:grid-cols-3 gap-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <div>
-            <label className="block text-[12.5px] font-bold text-slate-800 mb-1.5">
-              Pedido mínimo general ({settings.currency || 'PEN'})
-            </label>
-            <input
-              type="number"
-              min={0}
-              step="1"
-              value={minOrder.general ?? 0}
-              onChange={(e) => {
-                onChangeMinOrder({
-                  ...minOrder,
-                  general: e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)),
-                });
-                markDirty();
-              }}
-              placeholder="0 = sin mínimo"
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 outline-none focus:border-[#164e43] tabular-nums"
-            />
-            <p className="text-[11.5px] text-slate-400 mt-1">Aplica a toda compra (0 = desactivado)</p>
-          </div>
-
-          <div>
-            <label className="block text-[12.5px] font-bold text-slate-800 mb-1.5">
-              Pedido mínimo para envío ({settings.currency || 'PEN'})
-            </label>
-            <input
-              type="number"
-              min={0}
-              step="1"
-              value={minOrder.delivery ?? ''}
-              onChange={(e) => {
-                onChangeMinOrder({
-                  ...minOrder,
-                  delivery: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                });
-                markDirty();
-              }}
-              placeholder="Sin mínimo de envío"
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 outline-none focus:border-[#164e43] tabular-nums"
-            />
-            <p className="text-[11.5px] text-slate-400 mt-1">Vacío = sin mínimo para envío</p>
-          </div>
-
-          <div>
-            <label className="block text-[12.5px] font-bold text-slate-800 mb-1.5">
-              Pedido mínimo para retiro ({settings.currency || 'PEN'})
-            </label>
-            <input
-              type="number"
-              min={0}
-              step="1"
-              value={minOrder.pickup ?? ''}
-              onChange={(e) => {
-                onChangeMinOrder({
-                  ...minOrder,
-                  pickup: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
-                });
-                markDirty();
-              }}
-              placeholder="Sin mínimo de retiro"
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 outline-none focus:border-[#164e43] tabular-nums"
-            />
-            <p className="text-[11.5px] text-slate-400 mt-1">Vacío = sin mínimo para retiro</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Mobile Full-Height Zone Edit Modal (matching mobile screenshots) */}
-      {mobileEditingZone && (
-        <div className="md:hidden fixed inset-0 z-[170] bg-white flex flex-col">
-          <div className="flex items-center justify-end px-4 pt-3 pb-1 shrink-0">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              onClick={handleAddZone}
+              className="w-full h-auto rounded-2xl border-slate-200/85 bg-white hover:bg-slate-50 px-4 py-3 text-[13.5px] font-semibold text-slate-800 shadow-none"
+            >
+              <span className="w-4 h-4 rounded-full border border-slate-400 flex items-center justify-center">
+                <IoAddOutline className="w-3 h-3 text-slate-700" />
+              </span>
+              <span>Agregar zona de envío</span>
+            </Button>
+          </div>
+        </section>
+
+        {/* Pedidos mínimos */}
+        <section className="lg:col-span-4 lg:sticky lg:top-32 space-y-3 min-w-0">
+          <div>
+            <h2 className="text-[13.5px] font-bold text-slate-900">Pedidos mínimos</h2>
+            <p className="text-[12.5px] text-slate-500 mt-0.5">
+              Define montos mínimos de compra según la modalidad elegida por el cliente.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200/85 bg-white p-4 space-y-3.5">
+            <Field className="gap-1.5">
+              <FieldLabel className="text-[12.5px] font-bold text-slate-800">
+                Pedido mínimo general
+              </FieldLabel>
+              <InputGroup className="h-10 rounded-xl border-slate-200 bg-white shadow-none">
+                <InputGroupAddon align="inline-start">
+                  <InputGroupText className="text-xs font-semibold text-slate-500">
+                    {settings.currency || 'PEN'}
+                  </InputGroupText>
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={minOrder.general ?? 0}
+                  onChange={(e) => {
+                    onChangeMinOrder({
+                      ...minOrder,
+                      general: e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)),
+                    });
+                    markDirty();
+                  }}
+                  placeholder="0 = sin mínimo"
+                  className="h-full pr-3 text-sm text-slate-900 tabular-nums"
+                />
+              </InputGroup>
+              <FieldDescription className="text-[11.5px] text-slate-400">
+                Aplica a toda compra (0 = desactivado)
+              </FieldDescription>
+            </Field>
+
+            <Field className="gap-1.5">
+              <FieldLabel className="text-[12.5px] font-bold text-slate-800">
+                Pedido mínimo para envío
+              </FieldLabel>
+              <InputGroup className="h-10 rounded-xl border-slate-200 bg-white shadow-none">
+                <InputGroupAddon align="inline-start">
+                  <InputGroupText className="text-xs font-semibold text-slate-500">
+                    {settings.currency || 'PEN'}
+                  </InputGroupText>
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={minOrder.delivery ?? ''}
+                  onChange={(e) => {
+                    onChangeMinOrder({
+                      ...minOrder,
+                      delivery: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
+                    });
+                    markDirty();
+                  }}
+                  placeholder="Sin mínimo de envío"
+                  className="h-full pr-3 text-sm text-slate-900 tabular-nums"
+                />
+              </InputGroup>
+              <FieldDescription className="text-[11.5px] text-slate-400">
+                Vacío = sin mínimo para envío
+              </FieldDescription>
+            </Field>
+
+            <Field className="gap-1.5">
+              <FieldLabel className="text-[12.5px] font-bold text-slate-800">
+                Pedido mínimo para retiro
+              </FieldLabel>
+              <InputGroup className="h-10 rounded-xl border-slate-200 bg-white shadow-none">
+                <InputGroupAddon align="inline-start">
+                  <InputGroupText className="text-xs font-semibold text-slate-500">
+                    {settings.currency || 'PEN'}
+                  </InputGroupText>
+                </InputGroupAddon>
+                <InputGroupInput
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={minOrder.pickup ?? ''}
+                  onChange={(e) => {
+                    onChangeMinOrder({
+                      ...minOrder,
+                      pickup: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
+                    });
+                    markDirty();
+                  }}
+                  placeholder="Sin mínimo de retiro"
+                  className="h-full pr-3 text-sm text-slate-900 tabular-nums"
+                />
+              </InputGroup>
+              <FieldDescription className="text-[11.5px] text-slate-400">
+                Vacío = sin mínimo para retiro
+              </FieldDescription>
+            </Field>
+          </div>
+        </section>
+      </div>
+
+      {/* Mobile Full-Height Zone Edit Sheet */}
+      <Sheet
+        open={Boolean(mobileEditingZone)}
+        onOpenChange={(open) => {
+          if (!open) setMobileModalZoneId(null);
+        }}
+      >
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="md:hidden h-[100dvh] rounded-none border-0 p-0 flex flex-col bg-white"
+        >
+          <SheetTitle className="sr-only">Editar zona de envío</SheetTitle>
+          <div className="flex items-center justify-end px-4 pt-3 pb-1 shrink-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setMobileModalZoneId(null)}
               aria-label="Cerrar editor de zona"
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              className="w-10 h-10 rounded-xl text-slate-500 hover:text-slate-900"
             >
               <IoCloseOutline className="w-6 h-6" />
-            </button>
+            </Button>
           </div>
-          <div className="flex-1 overflow-y-auto px-3.5 pb-8">
-            <ZoneEditorContent
-              zone={mobileEditingZone}
-              onUpdateZone={(next) => handleUpdateZone(mobileEditingZone.id, next)}
-              onDuplicateZone={() => handleDuplicateZone(mobileEditingZone)}
-              onDeleteZone={() => handleDeleteZone(mobileEditingZone.id)}
-              onCollapse={() => setMobileModalZoneId(null)}
-            />
-          </div>
-        </div>
-      )}
-
+          {mobileEditingZone && (
+            <div className="flex-1 overflow-y-auto px-3.5 pb-8">
+              <ZoneEditorContent
+                zone={mobileEditingZone}
+                onUpdateZone={(next) => handleUpdateZone(mobileEditingZone.id, next)}
+                onDuplicateZone={() => handleDuplicateZone(mobileEditingZone)}
+                onDeleteZone={() => handleDeleteZone(mobileEditingZone.id)}
+                onCollapse={() => setMobileModalZoneId(null)}
+              />
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

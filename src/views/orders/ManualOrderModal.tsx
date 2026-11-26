@@ -20,7 +20,6 @@ import {
   IoAddOutline,
   IoChevronDownOutline,
   IoChevronUpOutline,
-  IoCloseOutline,
   IoCubeOutline,
   IoFlaskOutline,
   IoPricetagOutline,
@@ -28,6 +27,25 @@ import {
   IoTrashOutline,
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
 
 interface ManualOrderModalProps {
   open: boolean;
@@ -64,7 +82,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
   const [shippingOpen, setShippingOpen] = useState(false);
   const [shippingCarrier, setShippingCarrier] = useState('');
-  const [customCarrier, setCustomCarrier] = useState('');
   const [docType, setDocType] = useState<'DNI' | 'CE' | 'RUC'>('DNI');
   const [docNumber, setDocNumber] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
@@ -98,6 +115,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
   const [isTestOrder, setIsTestOrder] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const shippingOptions = useMemo(() => getMergedShippingOptions(settings), [settings]);
+  const paymentOptions = useMemo(() => getMergedPaymentOptions(settings), [settings]);
+
   useEffect(() => {
     if (!open) return;
     if (initialPreset === 'caja') {
@@ -114,7 +134,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     setCustomerPhone('');
     setCustomerName('');
     setShippingOpen(false);
-    setCustomCarrier('');
     setDocType('DNI');
     setDocNumber('');
     setShippingAddress('');
@@ -158,9 +177,6 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     () => promotions.find((p) => p.id === selectedPromotionId) || null,
     [promotions, selectedPromotionId]
   );
-
-  const shippingOptions = useMemo(() => getMergedShippingOptions(settings), [settings]);
-  const paymentOptions = useMemo(() => getMergedPaymentOptions(settings), [settings]);
 
   const itemsSubtotal = useMemo(() => computeItemsSubtotal(cartItems), [cartItems]);
   const shippingCost = Math.max(0, Number(shippingCostStr) || 0);
@@ -263,8 +279,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
     setIsSubmitting(true);
     try {
-      const effectiveCarrier =
-        shippingCarrier === 'Otro' ? customCarrier.trim() || 'Otro' : shippingCarrier;
+      const effectiveCarrier = shippingCarrier;
 
       let paidAmt: number | null = null;
       let pendingAmt: number | null = finalTotal;
@@ -337,34 +352,29 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[115] bg-black/45 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in">
-      <div
-        className="w-full md:max-w-4xl bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[94dvh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
-
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !isSubmitting) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-4xl p-0 gap-0 overflow-hidden max-h-[94dvh] flex flex-col">
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
+        <DialogHeader className="px-5 sm:px-6 py-4 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-lg font-bold text-slate-900">
+            <DialogTitle className="text-lg font-bold text-slate-900">
               {initialPreset === 'caja' ? 'Nuevo pedido en Caja' : 'Nuevo pedido'}
-            </h2>
+            </DialogTitle>
             {isTestOrder && (
-              <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+              <Badge variant="warning" size="xs" className="font-bold">
                 De prueba
-              </span>
+              </Badge>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
+          <DialogDescription className="sr-only">
+            Completa los datos del cliente, productos y pago para crear el pedido
+          </DialogDescription>
+        </DialogHeader>
 
         {/* Scrollable Form */}
         <form onSubmit={handleCreate} className="flex flex-col min-h-0 flex-1">
@@ -373,68 +383,69 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900">Cliente</h3>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => setIsTestOrder((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-lg gap-1.5 font-semibold ${
                     isTestOrder
-                      ? 'border-amber-300 bg-amber-50 text-amber-800'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                      ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 hover:text-amber-900'
+                      : 'border-slate-200 bg-white text-slate-600'
                   }`}
                 >
                   <IoFlaskOutline className="w-3.5 h-3.5" />
                   <span>Pedido de prueba</span>
-                </button>
+                </Button>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
                   Canal de venta
-                </label>
-                <div className="relative">
-                  <select
-                    value={salesChannel}
-                    onChange={(e) => setSalesChannel(e.target.value)}
-                    className={`w-full h-11 px-3.5 pr-9 rounded-xl border text-sm bg-white appearance-none focus:outline-none cursor-pointer ${
-                      salesChannel
-                        ? 'border-slate-200 text-slate-900 focus:border-[#164e43]'
-                        : 'border-[#164e43]/60 text-slate-500 focus:border-[#164e43]'
+                </Label>
+                <Select value={salesChannel || undefined} onValueChange={setSalesChannel}>
+                  <SelectTrigger
+                    className={`w-full h-11 rounded-xl text-sm bg-white ${
+                      salesChannel ? 'border-slate-200 text-slate-900' : 'border-[#164e43]/60 text-slate-500'
                     }`}
                   >
-                    <option value="">Selecciona canal</option>
+                    <SelectValue placeholder="Selecciona canal" />
+                  </SelectTrigger>
+                  <SelectContent>
                     {SALES_CHANNELS.map((ch) => (
-                      <option key={ch} value={ch}>
+                      <SelectItem key={ch} value={ch}>
                         {ch}
-                      </option>
+                      </SelectItem>
                     ))}
-                  </select>
-                  <IoChevronDownOutline className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <div className="space-y-1.5">
+                  <Label htmlFor="manual-order-phone" className="text-xs font-semibold text-slate-700">
                     Teléfono
-                  </label>
-                  <input
+                  </Label>
+                  <Input
+                    id="manual-order-phone"
                     type="tel"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     placeholder="Ej: +51 987 654 321"
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#164e43] tabular-nums"
+                    className="h-11 rounded-xl border-slate-200 tabular-nums"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <div className="space-y-1.5">
+                  <Label htmlFor="manual-order-name" className="text-xs font-semibold text-slate-700">
                     Cliente <span className="text-slate-400 font-normal">opcional</span>
-                  </label>
-                  <input
+                  </Label>
+                  <Input
+                    id="manual-order-name"
                     type="text"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Cliente"
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#164e43]"
+                    className="h-11 rounded-xl border-slate-200"
                   />
                 </div>
               </div>
@@ -461,14 +472,14 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               {shippingOpen && (
                 <div className="p-4 space-y-3 border-t border-slate-200 bg-white">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-slate-700">
                         Tipo de envío
-                      </label>
-                      <select
-                        value={shippingCarrier}
-                        onChange={(e) => {
-                          const nextCarrier = e.target.value;
+                      </Label>
+                      <Select
+                        value={shippingCarrier || '__none__'}
+                        onValueChange={(val) => {
+                          const nextCarrier = val === '__none__' ? '' : val;
                           const prevDefault = getShippingOptionDefaultCost(settings, shippingCarrier);
                           const nextDefault = getShippingOptionDefaultCost(settings, nextCarrier);
                           setShippingCarrier(nextCarrier);
@@ -480,120 +491,115 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                             setShippingCostStr(String(nextDefault));
                           }
                         }}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-[#164e43]"
                       >
-                        <option value="">
-                          {shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Selecciona envío'}
-                        </option>
-                        {shippingOptions.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-sm">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">
+                            {shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Selecciona envío'}
+                          </SelectItem>
+                          {shippingOptions.map((opt) => (
+                            <SelectItem key={opt} value={opt}>
+                              {opt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       {shippingOptions.length === 0 && (
-                        <p className="mt-1 text-[11px] text-amber-700">
+                        <p className="text-[11px] text-amber-700">
                           Configura tus zonas y modalidades en Ajustes → Envíos y plazos.
                         </p>
                       )}
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="manual-order-shipping-cost" className="text-xs font-semibold text-slate-700">
                         Costo de envío (S/)
-                      </label>
-                      <input
+                      </Label>
+                      <Input
+                        id="manual-order-shipping-cost"
                         type="number"
                         min="0"
                         step="0.10"
                         value={shippingCostStr}
                         onChange={(e) => setShippingCostStr(e.target.value)}
                         placeholder="0.00"
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#164e43] tabular-nums"
+                        className="h-10 rounded-xl border-slate-200 tabular-nums"
                       />
                     </div>
                   </div>
 
-                  {shippingCarrier === 'Otro' && (
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Especificar courier o modalidad
-                      </label>
-                      <input
-                        type="text"
-                        value={customCarrier}
-                        onChange={(e) => setCustomCarrier(e.target.value)}
-                        placeholder="Ej: Marvisur, Rappi, InDrive"
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#164e43]"
-                      />
-                    </div>
-                  )}
-
                   <div className="grid grid-cols-3 gap-2">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    <div className="space-y-1.5">
+                      <Label className="text-xs font-semibold text-slate-700">
                         Documento
-                      </label>
-                      <select
-                        value={docType}
-                        onChange={(e) => setDocType(e.target.value as 'DNI' | 'CE' | 'RUC')}
-                        className="w-full h-10 px-2.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-[#164e43]"
-                      >
-                        <option value="DNI">DNI</option>
-                        <option value="CE">CE</option>
-                        <option value="RUC">RUC</option>
-                      </select>
+                      </Label>
+                      <Select value={docType} onValueChange={(v) => setDocType(v as 'DNI' | 'CE' | 'RUC')}>
+                        <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-sm">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="DNI">DNI</SelectItem>
+                          <SelectItem value="CE">CE</SelectItem>
+                          <SelectItem value="RUC">RUC</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
-                    <div className="col-span-2">
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    <div className="col-span-2 space-y-1.5">
+                      <Label htmlFor="manual-order-doc-number" className="text-xs font-semibold text-slate-700">
                         Número de documento
-                      </label>
-                      <input
+                      </Label>
+                      <Input
+                        id="manual-order-doc-number"
                         type="text"
                         value={docNumber}
                         onChange={(e) => setDocNumber(e.target.value)}
                         placeholder="Ej: 74561234"
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#164e43] tabular-nums"
+                        className="h-10 rounded-xl border-slate-200 tabular-nums"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="manual-order-address" className="text-xs font-semibold text-slate-700">
                         Dirección o agencia destino
-                      </label>
-                      <input
+                      </Label>
+                      <Input
+                        id="manual-order-address"
                         type="text"
                         value={shippingAddress}
                         onChange={(e) => setShippingAddress(e.target.value)}
                         placeholder="Av. / Jr. / Agencia..."
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#164e43]"
+                        className="h-10 rounded-xl border-slate-200"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="manual-order-district" className="text-xs font-semibold text-slate-700">
                         Distrito / Ciudad
-                      </label>
-                      <input
+                      </Label>
+                      <Input
+                        id="manual-order-district"
                         type="text"
                         value={shippingDistrict}
                         onChange={(e) => setShippingDistrict(e.target.value)}
                         placeholder="Ej: Miraflores, Lima"
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#164e43]"
+                        className="h-10 rounded-xl border-slate-200"
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="manual-order-notes" className="text-xs font-semibold text-slate-700">
                       Notas del pedido
-                    </label>
-                    <input
+                    </Label>
+                    <Input
+                      id="manual-order-notes"
                       type="text"
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Instrucciones especiales de empaque o entrega..."
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-[#164e43]"
+                      className="h-10 rounded-xl border-slate-200"
                     />
                   </div>
                 </div>
@@ -604,64 +610,69 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-slate-900">Productos</h3>
-                <button
+                <Button
                   type="button"
+                  variant="link"
+                  size="xs"
                   onClick={() => setShowCustomItem((v) => !v)}
-                  className="text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+                  className="h-auto p-0 text-xs font-semibold text-[#164e43]"
                 >
                   + Agregar producto personalizado
-                </button>
+                </Button>
               </div>
 
               {showCustomItem && (
                 <div className="p-3.5 rounded-xl border border-emerald-200 bg-[#ecfdf5]/40 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
-                  <div className="sm:col-span-6">
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <div className="sm:col-span-6 space-y-1">
+                    <Label htmlFor="custom-item-name" className="text-[11px] font-semibold text-slate-700">
                       Nombre del producto
-                    </label>
-                    <input
+                    </Label>
+                    <Input
+                      id="custom-item-name"
                       type="text"
                       value={customItemName}
                       onChange={(e) => setCustomItemName(e.target.value)}
                       placeholder="Ej: Servicio express / Ítem especial"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
+                      className="h-9 rounded-lg border-slate-200 bg-white text-xs"
                     />
                   </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  <div className="sm:col-span-3 space-y-1">
+                    <Label htmlFor="custom-item-price" className="text-[11px] font-semibold text-slate-700">
                       Precio (S/)
-                    </label>
-                    <input
+                    </Label>
+                    <Input
+                      id="custom-item-price"
                       type="number"
                       min="0"
                       step="0.10"
                       value={customItemPrice}
                       onChange={(e) => setCustomItemPrice(e.target.value)}
                       placeholder="0.00"
-                      className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 tabular-nums"
+                      className="h-9 rounded-lg border-slate-200 bg-white text-xs tabular-nums"
                     />
                   </div>
                   <div className="sm:col-span-3">
-                    <button
+                    <Button
                       type="button"
+                      size="sm"
                       onClick={handleAddCustomItem}
-                      className="w-full h-9 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold cursor-pointer"
+                      className="w-full h-9 rounded-lg text-xs font-bold"
                     >
                       Añadir
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
 
               {/* Search catalog */}
               <div className="relative">
-                <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
+                <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Input
                   type="text"
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
                   placeholder="Buscar producto..."
-                  className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#164e43]"
+                  className="h-11 pl-10 rounded-xl border-slate-200"
                 />
               </div>
 
@@ -698,14 +709,15 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                             </div>
                           </div>
                         </div>
-                        <button
+                        <Button
                           type="button"
+                          size="sm"
                           onClick={() => handleProductAddClick(product)}
-                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                          className="rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold shrink-0 gap-1"
                         >
                           <IoAddOutline className="w-4 h-4" />
                           <span>Agregar</span>
-                        </button>
+                        </Button>
                       </div>
                     );
                   })
@@ -719,19 +731,23 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     <div className="text-xs font-bold text-slate-900">
                       Elige variante para {variantPickerProduct.name}
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="xs"
                       onClick={() => setVariantPickerProduct(null)}
-                      className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-800"
                     >
                       Cerrar
-                    </button>
+                    </Button>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {(variantPickerProduct.variants?.[0]?.options || []).map((opt) => (
-                      <button
+                      <Button
                         key={opt.id}
                         type="button"
+                        variant="outline"
+                        size="xs"
                         onClick={() => {
                           addCatalogProduct(
                             variantPickerProduct,
@@ -741,10 +757,10 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                           );
                           setVariantPickerProduct(null);
                         }}
-                        className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#164e43] text-xs font-semibold text-slate-800 cursor-pointer tabular-nums"
+                        className="rounded-xl bg-white border-slate-200 hover:border-[#164e43] text-xs font-semibold text-slate-800 tabular-nums"
                       >
                         {opt.name} · {formatMoney(Number(variantPickerProduct.price || 0) + Number(opt.price || 0))}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 </div>
@@ -788,14 +804,16 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                           <div className="w-20 text-right text-sm font-bold text-slate-900 tabular-nums">
                             {formatMoney(it.price * it.quantity)}
                           </div>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-sm"
                             onClick={() => removeCartItem(it.key)}
                             aria-label="Eliminar producto"
-                            className="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
+                            className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                           >
                             <IoTrashOutline className="w-4 h-4" />
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ))}
@@ -806,51 +824,53 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
             {/* Pago */}
             <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
                   Método de pago
-                </label>
-                <div className="relative">
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="w-full h-11 px-3.5 pr-9 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 appearance-none focus:outline-none focus:border-[#164e43] cursor-pointer"
-                  >
-                    <option value="">
+                </Label>
+                <Select
+                  value={paymentMethod || '__none__'}
+                  onValueChange={(val) => setPaymentMethod(val === '__none__' ? '' : val)}
+                >
+                  <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-white text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">
                       {paymentOptions.length === 0 ? 'Sin métodos configurados' : 'Selecciona método'}
-                    </option>
+                    </SelectItem>
                     {paymentOptions.map((pm) => (
-                      <option key={pm} value={pm}>
+                      <SelectItem key={pm} value={pm}>
                         {pm}
-                      </option>
+                      </SelectItem>
                     ))}
-                  </select>
-                  <IoChevronDownOutline className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
+                  </SelectContent>
+                </Select>
                 {paymentOptions.length === 0 && (
-                  <p className="mt-1 text-[11px] text-amber-700">
+                  <p className="text-[11px] text-amber-700">
                     Activa tus métodos de pago en Ajustes → Métodos de pago.
                   </p>
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">
                   Condición de pago
-                </label>
-                <div className="relative">
-                  <select
-                    value={paymentCondition}
-                    onChange={(e) => setPaymentCondition(e.target.value as OrderPaymentCondition)}
-                    className="w-full h-11 px-3.5 pr-9 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 appearance-none focus:outline-none focus:border-[#164e43] cursor-pointer"
-                  >
-                    <option value="pendiente">Pendiente</option>
-                    <option value="parcial">Pago parcial</option>
-                    <option value="completo">Pago completado</option>
-                    <option value="contra_entrega">Pago contra entrega</option>
-                  </select>
-                  <IoChevronDownOutline className="w-4 h-4 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
+                </Label>
+                <Select
+                  value={paymentCondition}
+                  onValueChange={(v) => setPaymentCondition(v as OrderPaymentCondition)}
+                >
+                  <SelectTrigger className="w-full h-11 rounded-xl border-slate-200 bg-white text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pendiente">Pendiente</SelectItem>
+                    <SelectItem value="parcial">Pago parcial</SelectItem>
+                    <SelectItem value="completo">Pago completado</SelectItem>
+                    <SelectItem value="contra_entrega">Pago contra entrega</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {paymentCondition === 'parcial' && (
@@ -861,7 +881,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       Saldo por cobrar: {formatMoney(Math.max(0, finalTotal - (Number(paidAmountStr) || 0)))}
                     </div>
                   </div>
-                  <input
+                  <Input
                     type="number"
                     min="0"
                     max={finalTotal}
@@ -869,7 +889,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                     value={paidAmountStr}
                     onChange={(e) => setPaidAmountStr(e.target.value)}
                     placeholder="0.00"
-                    className="w-full sm:w-40 h-9 px-3 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-900 tabular-nums"
+                    className="w-full sm:w-40 h-9 rounded-lg border-slate-200 bg-white font-semibold tabular-nums"
                   />
                 </div>
               )}
@@ -882,42 +902,50 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                   <IoPricetagOutline className="w-4 h-4 text-[#164e43]" />
                   <span>Promoción o descuento</span>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => setShowPromoSection((v) => !v)}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  className="rounded-xl text-xs font-semibold"
                 >
                   {showPromoSection ? 'Ocultar' : 'Aplicar promoción'}
-                </button>
+                </Button>
               </div>
 
               {showPromoSection && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <div className="space-y-1">
+                    <Label className="text-xs font-semibold text-slate-700">
                       Promoción activa
-                    </label>
-                    <select
-                      value={selectedPromotionId}
-                      onChange={(e) => {
-                        setSelectedPromotionId(e.target.value);
-                        if (e.target.value) setManualDiscountStr('');
+                    </Label>
+                    <Select
+                      value={selectedPromotionId || '__none__'}
+                      onValueChange={(val) => {
+                        const next = val === '__none__' ? '' : val;
+                        setSelectedPromotionId(next);
+                        if (next) setManualDiscountStr('');
                       }}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900"
                     >
-                      <option value="">Sin promoción</option>
-                      {promotions.map((pr) => (
-                        <option key={pr.id} value={pr.id}>
-                          {pr.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">Sin promoción</SelectItem>
+                        {promotions.map((pr) => (
+                          <SelectItem key={pr.id} value={pr.id}>
+                            {pr.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <div className="space-y-1">
+                    <Label htmlFor="manual-order-discount" className="text-xs font-semibold text-slate-700">
                       Descuento manual (S/)
-                    </label>
-                    <input
+                    </Label>
+                    <Input
+                      id="manual-order-discount"
                       type="number"
                       min="0"
                       step="0.10"
@@ -925,7 +953,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       value={manualDiscountStr}
                       onChange={(e) => setManualDiscountStr(e.target.value)}
                       placeholder="0.00"
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white disabled:bg-slate-50 text-xs text-slate-900 tabular-nums"
+                      className="h-10 rounded-xl border-slate-200 bg-white disabled:bg-slate-50 text-xs tabular-nums"
                     />
                   </div>
                 </div>
@@ -936,87 +964,98 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
             <section className="border border-slate-200 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-sm font-bold text-slate-900">Facturación</h3>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => setShowBilling((v) => !v)}
-                  className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                  className="rounded-xl text-xs font-semibold"
                 >
                   {showBilling ? 'Quitar facturación' : 'Agregar datos de facturación'}
-                </button>
+                </Button>
               </div>
 
               {showBilling && (
                 <div className="space-y-3 pt-1">
                   <div className="grid grid-cols-3 gap-2">
                     {(['Boleta', 'Factura', 'Nota de venta'] as const).map((bt) => (
-                      <button
+                      <Button
                         key={bt}
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => {
                           setBillingType(bt);
                           if (bt === 'Factura') setBillingDocType('RUC');
                         }}
-                        className={`py-2 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                        className={`rounded-xl text-xs font-bold ${
                           billingType === bt
-                            ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
+                            : 'border-slate-200 bg-white text-slate-700'
                         }`}
                       >
                         {bt}
-                      </button>
+                      </Button>
                     ))}
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <div className="space-y-1">
+                      <Label htmlFor="billing-country" className="text-xs font-semibold text-slate-700">
                         País
-                      </label>
-                      <input
+                      </Label>
+                      <Input
+                        id="billing-country"
                         type="text"
                         value={billingCountry}
                         onChange={(e) => setBillingCountry(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-900"
+                        className="h-10 rounded-xl border-slate-200 text-xs"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <div className="space-y-1">
+                      <Label className="text-xs font-semibold text-slate-700">
                         Tipo doc.
-                      </label>
-                      <select
+                      </Label>
+                      <Select
                         value={billingDocType}
-                        onChange={(e) => setBillingDocType(e.target.value as 'DNI' | 'RUC' | 'CE')}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900"
+                        onValueChange={(v) => setBillingDocType(v as 'DNI' | 'RUC' | 'CE')}
                       >
-                        <option value="DNI">DNI</option>
-                        <option value="RUC">RUC</option>
-                        <option value="CE">CE</option>
-                      </select>
+                        <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="DNI">DNI</SelectItem>
+                          <SelectItem value="RUC">RUC</SelectItem>
+                          <SelectItem value="CE">CE</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <div className="space-y-1">
+                      <Label htmlFor="billing-doc-number" className="text-xs font-semibold text-slate-700">
                         Número doc.
-                      </label>
-                      <input
+                      </Label>
+                      <Input
+                        id="billing-doc-number"
                         type="text"
                         value={billingDocNumber}
                         onChange={(e) => setBillingDocNumber(e.target.value)}
                         placeholder={billingDocType === 'RUC' ? '20...' : 'Número'}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-900 tabular-nums"
+                        className="h-10 rounded-xl border-slate-200 text-xs tabular-nums"
                       />
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <div className="space-y-1">
+                    <Label htmlFor="billing-name" className="text-xs font-semibold text-slate-700">
                       {billingType === 'Factura' ? 'Razón social' : 'Nombre completo'}
-                    </label>
-                    <input
+                    </Label>
+                    <Input
+                      id="billing-name"
                       type="text"
                       value={billingName}
                       onChange={(e) => setBillingName(e.target.value)}
                       placeholder="Nombre o razón social para el comprobante"
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 text-xs text-slate-900"
+                      className="h-10 rounded-xl border-slate-200 text-xs"
                     />
                   </div>
                 </div>
@@ -1025,7 +1064,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
           </div>
 
           {/* Sticky Footer */}
-          <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-white flex items-center justify-between gap-4 shrink-0">
+          <DialogFooter className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-white flex-row items-center justify-between sm:justify-between gap-4 shrink-0">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 TOTAL
@@ -1045,25 +1084,26 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2.5">
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={onClose}
                 disabled={isSubmitting}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 cursor-pointer"
+                className="rounded-xl text-xs sm:text-sm font-semibold"
               >
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 disabled={isSubmitting || cartItems.length === 0 || !salesChannel}
-                className="px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+                className="rounded-xl text-xs sm:text-sm font-bold"
               >
                 {isSubmitting ? 'Creando...' : 'Crear pedido'}
-              </button>
+              </Button>
             </div>
-          </div>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

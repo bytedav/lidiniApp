@@ -89,7 +89,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       }
 
       const rawLimit = Number(req.query.limit || 100);
-      const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(200, Math.trunc(rawLimit))) : 100;
+      const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(500, Math.trunc(rawLimit))) : 100;
       const cursor = req.query.cursor ? String(req.query.cursor).trim() : null;
       const search = req.query.search ? String(req.query.search).trim() : null;
       const category = req.query.category ? String(req.query.category).trim() : null;
@@ -166,10 +166,21 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       }
 
       const resolvedStoreId = prod?.storeId || targetStore?.id || '';
+      const optionImageUrls = Array.isArray((prod as any)?.variants)
+        ? (prod as any).variants.flatMap((v: any) =>
+            Array.isArray(v?.options)
+              ? v.options.map((o: any) => o?.imageUrl).filter((u: any): u is string => typeof u === 'string' && Boolean(u.trim()))
+              : []
+          )
+        : [];
+      const allProductMedia = [
+        ...(Array.isArray(prod?.images) ? prod.images : []),
+        ...optionImageUrls,
+      ];
       const result = await deleteCatalogProduct(serviceDeps, {
         productId,
         resolvedStoreId,
-        existingImages: prod?.images,
+        existingImages: allProductMedia,
         cleanSlug,
       });
 

@@ -1,5 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Button } from '../../components/ui/button';
+import { Checkbox } from '../../components/ui/checkbox';
+import { AudioPlayerBox, VideoPlayerBox } from '../../components/MediaPlayers';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import { Switch } from '../../components/ui/switch';
+import { Tabs, TabsList, TabsTrigger } from '../../components/ui/tabs';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '../../components/ui/collapsible';
+import { Textarea } from '../../components/ui/textarea';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -238,7 +266,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   ];
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5 animate-fade-in">
+    <div className="w-full space-y-5 animate-fade-in">
       <SellerPageHeader
         title="Personalidad"
         subtitle="Cómo conversa tu vendedor, ofrece productos y cierra ventas."
@@ -257,33 +285,34 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
         </div>
         <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+            <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
               Nombre del vendedor
-            </label>
-            <input
+            </Label>
+            <Input
               type="text"
               value={config.sellerName}
               onChange={(e) => patchConfig({ sellerName: e.target.value })}
               placeholder="Ej: Maya"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13.5px] text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
+              className="h-auto px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15"
             />
           </div>
           <div>
-            <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">Género</label>
-            <div className="relative">
-              <select
-                value={config.gender}
-                onChange={(e) =>
-                  patchConfig({ gender: e.target.value as SellerPersonalityConfig['gender'] })
-                }
-                className="w-full appearance-none px-3.5 py-2.5 pr-9 rounded-xl border border-slate-200 bg-white text-[13.5px] text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all cursor-pointer"
-              >
-                <option value="Femenino">Femenino</option>
-                <option value="Masculino">Masculino</option>
-                <option value="Neutro">Neutro</option>
-              </select>
-              <IoChevronDownOutline className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            </div>
+            <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">Género</Label>
+            <Select
+              value={config.gender}
+              onValueChange={(val) =>
+                patchConfig({ gender: val as SellerPersonalityConfig['gender'] })
+              }
+            >
+              <SelectTrigger className="w-full h-auto px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900 shadow-none focus:border-[#164e43] focus:ring-[#164e43]/15">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Femenino">Femenino</SelectItem>
+                <SelectItem value="Masculino">Masculino</SelectItem>
+                <SelectItem value="Neutro">Neutro</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
       </section>
@@ -292,19 +321,20 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
       <section className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-100 bg-slate-50/50 flex items-center gap-2 relative">
           <h2 className="text-[14px] font-semibold text-slate-900">Tono de voz y lenguaje</h2>
-          <button
-            type="button"
-            onClick={() => setToneInfoOpen((v) => !v)}
-            className="text-slate-400 hover:text-slate-600 cursor-pointer"
-            aria-label="Más información sobre el tono de voz"
-          >
-            <IoHelpCircleOutline className="w-4 h-4" />
-          </button>
-          {toneInfoOpen && (
-            <div className="absolute left-5 top-11 z-20 max-w-xs rounded-xl border border-slate-200 bg-white shadow-xl p-3 text-[12px] text-slate-600">
+          <Popover open={toneInfoOpen} onOpenChange={setToneInfoOpen}>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Más información sobre el tono de voz"
+              >
+                <IoHelpCircleOutline className="w-4 h-4" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="max-w-xs rounded-xl border-slate-200 p-3 text-[12px] text-slate-600 shadow-xl">
               Define la personalidad con la que Maya redacta saludos, responde consultas y hace seguimiento.
-            </div>
-          )}
+            </PopoverContent>
+          </Popover>
         </div>
         <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {toneOptions.map((item) => {
@@ -316,7 +346,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 onClick={() => patchConfig({ tone: item.id })}
                 className={`text-left rounded-xl p-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
                   selected
-                    ? 'border-[#164e43] bg-[#ecfdf5]/50 shadow-2xs'
+                    ? 'border-[#164e43] bg-[#ecfdf5]/50'
                     : 'border-slate-200 bg-white hover:border-slate-300'
                 }`}
               >
@@ -363,7 +393,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 onClick={() => patchConfig({ responseLength: item.id })}
                 className={`text-left rounded-xl p-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
                   selected
-                    ? 'border-[#164e43] bg-[#ecfdf5]/50 shadow-2xs'
+                    ? 'border-[#164e43] bg-[#ecfdf5]/50'
                     : 'border-slate-200 bg-white hover:border-slate-300'
                 }`}
               >
@@ -409,7 +439,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                   onClick={() => patchConfig({ emojiUsage: item.id })}
                   className={`text-left rounded-xl p-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
                     selected
-                      ? 'border-[#164e43] bg-[#ecfdf5]/50 shadow-2xs'
+                      ? 'border-[#164e43] bg-[#ecfdf5]/50'
                       : 'border-slate-200 bg-white hover:border-slate-300'
                   }`}
                 >
@@ -436,92 +466,85 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
           </div>
 
           <div className="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200/80 cursor-pointer hover:bg-slate-50/70">
-              <div>
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200/80 hover:bg-slate-50/70">
+              <Label htmlFor="switch-use-customer-name" className="block cursor-pointer space-y-0.5 flex-1">
                 <p className="text-[13px] font-semibold text-slate-800">Llamar al cliente por su nombre</p>
-                <p className="text-[12px] text-slate-500">Usa el nombre del perfil de WhatsApp cuando esté disponible.</p>
-              </div>
-              <input
-                type="checkbox"
+                <p className="text-[12px] font-normal text-slate-500">Usa el nombre del perfil de WhatsApp cuando esté disponible.</p>
+              </Label>
+              <Switch
+                id="switch-use-customer-name"
                 checked={config.useCustomerName}
-                onChange={(e) => patchConfig({ useCustomerName: e.target.checked })}
-                className="sr-only"
+                onCheckedChange={(checked) => patchConfig({ useCustomerName: checked })}
+                className="data-[state=checked]:bg-[#164e43]"
               />
-              <span
-                className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                  config.useCustomerName ? 'bg-[#164e43]' : 'bg-slate-300'
-                }`}
-              >
-                <span
-                  className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                    config.useCustomerName ? 'translate-x-4' : 'translate-x-0'
-                  }`}
-                />
-              </span>
-            </label>
+            </div>
 
-            <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200/80 cursor-pointer hover:bg-slate-50/70">
-              <div>
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200/80 hover:bg-slate-50/70">
+              <Label htmlFor="switch-avoid-robot-phrases" className="block cursor-pointer space-y-0.5 flex-1">
                 <p className="text-[13px] font-semibold text-slate-800">Evitar frases robóticas</p>
-                <p className="text-[12px] text-slate-500">Evita respuestas de asistente genérico o listas excesivas.</p>
-              </div>
-              <input
-                type="checkbox"
+                <p className="text-[12px] font-normal text-slate-500">Evita respuestas de asistente genérico o listas excesivas.</p>
+              </Label>
+              <Switch
+                id="switch-avoid-robot-phrases"
                 checked={config.avoidRobotPhrases}
-                onChange={(e) => patchConfig({ avoidRobotPhrases: e.target.checked })}
-                className="sr-only"
+                onCheckedChange={(checked) => patchConfig({ avoidRobotPhrases: checked })}
+                className="data-[state=checked]:bg-[#164e43]"
               />
-              <span
-                className={`w-10 h-6 rounded-full p-0.5 transition-colors shrink-0 ${
-                  config.avoidRobotPhrases ? 'bg-[#164e43]' : 'bg-slate-300'
-                }`}
-              >
-                <span
-                  className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                    config.avoidRobotPhrases ? 'translate-x-4' : 'translate-x-0'
-                  }`}
-                />
-              </span>
-            </label>
+            </div>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <label className="block text-[12.5px] font-medium text-slate-700">
-                Reglas generales de conversación
-              </label>
+          <Collapsible defaultOpen={false} className="rounded-xl border border-slate-200/85 bg-slate-50/50 overflow-hidden">
+            <CollapsibleTrigger asChild>
               <button
                 type="button"
-                onClick={() =>
-                  patchConfig({ generalInstructions: DEFAULT_GENERAL_SELLER_INSTRUCTIONS })
-                }
-                className="text-[11.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                className="group w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-100/60 transition-colors cursor-pointer"
               >
-                Restaurar predeterminadas
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-semibold text-slate-800">
+                    Reglas generales de conversación
+                  </div>
+                  <p className="text-[11.5px] text-slate-500 mt-0.5 truncate">
+                    Indicaciones globales sobre cómo presentar productos y evitar preguntas repetidas.
+                  </p>
+                </div>
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#164e43] shrink-0">
+                  <span>Editar reglas</span>
+                  <IoChevronDownOutline className="w-4 h-4 transition-transform group-data-[state=open]:rotate-180" />
+                </span>
               </button>
-            </div>
-            <p className="text-[12px] text-slate-500 mb-2">
-              Indicaciones globales para toda conversación (cómo presentar productos, no repetir preguntas ni enviar todo el catálogo de golpe). Puedes editarlas libremente o borrarlas.
-            </p>
-            <textarea
-              rows={5}
-              value={config.generalInstructions ?? DEFAULT_GENERAL_SELLER_INSTRUCTIONS}
-              onChange={(e) => patchConfig({ generalInstructions: e.target.value })}
-              placeholder="Ej: Habla natural, no envíes todo el catálogo si el cliente no lo pidió, muestra un producto por mensaje y no vuelvas a preguntar datos que ya dio."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 resize-y"
-            />
-          </div>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="px-4 pb-4 pt-2 border-t border-slate-200/70 space-y-2.5 bg-white">
+              <div className="flex items-center justify-end">
+                <button
+                  type="button"
+                  onClick={() =>
+                    patchConfig({ generalInstructions: DEFAULT_GENERAL_SELLER_INSTRUCTIONS })
+                  }
+                  className="text-[11.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                >
+                  Restaurar predeterminadas
+                </button>
+              </div>
+              <Textarea
+                rows={5}
+                value={config.generalInstructions ?? DEFAULT_GENERAL_SELLER_INSTRUCTIONS}
+                onChange={(e) => patchConfig({ generalInstructions: e.target.value })}
+                placeholder="Ej: Habla natural, no envíes todo el catálogo si el cliente no lo pidió, muestra un producto por mensaje y no vuelvas a preguntar datos que ya dio."
+                className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
+              />
+            </CollapsibleContent>
+          </Collapsible>
 
           <div>
-            <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+            <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
               Indicaciones adicionales del estilo de habla (opcional)
-            </label>
-            <textarea
+            </Label>
+            <Textarea
               rows={3}
               value={config.customInstructions}
               onChange={(e) => patchConfig({ customInstructions: e.target.value })}
               placeholder="Ej: Tutear siempre al cliente, usar modismos locales suaves y ofrecer envíos en el primer contacto."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 resize-y"
+              className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
             />
           </div>
 
@@ -532,28 +555,29 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 Prueba con IA real ({config.sellerName || 'Maya'} · {config.tone})
               </p>
               <div className="flex items-center gap-2">
-                <div className="inline-flex items-center p-0.5 rounded-full bg-slate-200/70 border border-slate-200">
-                  {(['borrador', 'publicado'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => {
-                        setPreviewMode(m);
-                        setPreviewBubbles([]);
-                        setPreviewReply(null);
-                        setPreviewError(null);
-                        setPreviewMatchedInfo(null);
-                      }}
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize cursor-pointer transition-colors ${
-                        previewMode === m
-                          ? 'bg-[#164e43] text-white'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
+                <Tabs
+                  value={previewMode}
+                  onValueChange={(val) => {
+                    const m = val as 'borrador' | 'publicado';
+                    setPreviewMode(m);
+                    setPreviewBubbles([]);
+                    setPreviewReply(null);
+                    setPreviewError(null);
+                    setPreviewMatchedInfo(null);
+                  }}
+                >
+                  <TabsList className="h-7 p-0.5 rounded-full bg-slate-200/70 border border-slate-200">
+                    {(['borrador', 'publicado'] as const).map((m) => (
+                      <TabsTrigger
+                        key={m}
+                        value={m}
+                        className="h-6 px-2.5 py-0 rounded-full text-[11px] font-semibold capitalize data-[state=active]:bg-[#164e43] data-[state=active]:text-white data-[state=active]:shadow-none"
+                      >
+                        {m}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
                 <span className="text-[11px] text-slate-500">
                   {previewMode === 'publicado' ? 'Igual a WhatsApp' : 'Con tus cambios actuales'}
                 </span>
@@ -562,12 +586,12 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
 
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="space-y-2 min-w-0 flex-1">
-                <input
+                <Input
                   type="text"
                   value={previewPrompt}
                   onChange={(e) => setPreviewPrompt(e.target.value)}
                   placeholder="Mensaje de prueba (ej: Hola, ¿qué productos tienes?)"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                  className="h-auto px-3 py-2 rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-800 shadow-none focus-visible:border-[#164e43]"
                 />
                 {previewError ? (
                   <p className="text-[12.5px] text-red-700 leading-relaxed">{previewError}</p>
@@ -600,7 +624,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 )}
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <button
+                <Button
                   type="button"
                   disabled={isTestingPreview}
                   onClick={async () => {
@@ -652,17 +676,18 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                     }
                     setIsTestingPreview(false);
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                  className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold"
                 >
                   {isTestingPreview ? 'Generando...' : 'Probar con IA'}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => onNavigateSubTab('agente-flujos')}
-                  className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] transition-colors cursor-pointer"
+                  className="rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] hover:text-[#164e43]"
                 >
                   Personalizar flujo
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -774,7 +799,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5 animate-fade-in">
+    <div className="w-full space-y-5 animate-fade-in">
       <SellerPageHeader
         title="Mensajes"
         subtitle="Define las reglas o mensajes que guían a tu vendedor."
@@ -796,13 +821,14 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
         </div>
         <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[13.5px] text-slate-600">Se edita en Flujos y Reglas, en Saludo.</p>
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={() => onNavigateSubTab('agente-flujos')}
-            className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer"
+            className="rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
           >
             Editar saludo
-          </button>
+          </Button>
         </div>
       </section>
 
@@ -819,19 +845,21 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
           {/* Situaciones para derivar */}
           <div className="space-y-2.5 relative">
             <div className="flex items-center gap-1.5">
-              <label className="text-[13px] font-semibold text-slate-900">Situaciones para derivar</label>
-              <button
-                type="button"
-                onClick={() => setShowSituationsTooltip((v) => !v)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <IoHelpCircleOutline className="w-4 h-4" />
-              </button>
-              {showSituationsTooltip && (
-                <div className="absolute left-0 top-7 z-20 max-w-xs rounded-xl border border-slate-200 bg-white shadow-xl p-3 text-[12px] text-slate-600">
+              <Label className="text-[13px] font-semibold text-slate-900">Situaciones para derivar</Label>
+              <Popover open={showSituationsTooltip} onOpenChange={setShowSituationsTooltip}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    aria-label="Ayuda situaciones para derivar"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="max-w-xs rounded-xl border-slate-200 p-3 text-[12px] text-slate-600 shadow-xl">
                   Cuando ocurra cualquiera de estas situaciones, Maya marcará la conversación como pendiente de atención humana.
-                </div>
-              )}
+                </PopoverContent>
+              </Popover>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-white">
@@ -851,7 +879,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                   </button>
                 </span>
               ))}
-              <input
+              <Input
                 type="text"
                 value={customSituationInput}
                 onChange={(e) => setCustomSituationInput(e.target.value)}
@@ -862,7 +890,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                   }
                 }}
                 placeholder="Agregar otra situación y presiona Enter..."
-                className="flex-1 min-w-[180px] text-[12.5px] text-slate-800 outline-none py-0.5 bg-transparent"
+                className="flex-1 min-w-[180px] h-auto border-0 shadow-none text-[12.5px] text-slate-800 py-0.5 px-1 bg-transparent focus-visible:ring-0"
               />
             </div>
 
@@ -885,47 +913,43 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
           {/* Pausar al transferir */}
           <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-4 relative">
             <div className="flex items-center gap-1.5">
-              <span className="text-[13px] font-semibold text-slate-900">Pausar al transferir</span>
-              <button
-                type="button"
-                onClick={() => setShowPauseTooltip((v) => !v)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <IoHelpCircleOutline className="w-4 h-4" />
-              </button>
-              {showPauseTooltip && (
-                <div className="absolute left-0 top-9 z-20 max-w-xs rounded-xl border border-slate-200 bg-white shadow-xl p-3 text-[12.5px] text-slate-700">
+              <Label htmlFor="switch-pause-transfer" className="text-[13px] font-semibold text-slate-900 cursor-pointer">
+                Pausar al transferir
+              </Label>
+              <Popover open={showPauseTooltip} onOpenChange={setShowPauseTooltip}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                    aria-label="Ayuda pausar al transferir"
+                  >
+                    <IoHelpCircleOutline className="w-4 h-4" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="max-w-xs rounded-xl border-slate-200 p-3 text-[12.5px] text-slate-700 shadow-xl">
                   El vendedor se pausa automáticamente cuando transfiere la conversación.
-                </div>
-              )}
+                </PopoverContent>
+              </Popover>
             </div>
 
-            <button
-              type="button"
-              onClick={() => patchConfig({ pauseOnTransfer: !config.pauseOnTransfer })}
-              aria-label="Pausar al transferir"
-              className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer ${
-                config.pauseOnTransfer ? 'bg-[#164e43]' : 'bg-slate-300'
-              }`}
-            >
-              <span
-                className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                  config.pauseOnTransfer ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
+            <Switch
+              id="switch-pause-transfer"
+              checked={config.pauseOnTransfer}
+              onCheckedChange={(checked) => patchConfig({ pauseOnTransfer: checked })}
+              className="data-[state=checked]:bg-[#164e43]"
+            />
           </div>
 
           {/* Mensaje al derivar */}
           <div className="pt-4 border-t border-slate-100 space-y-2">
-            <label className="block text-[13px] font-semibold text-slate-900">
+            <Label className="block text-[13px] font-semibold text-slate-900">
               Mensaje al derivar <span className="text-slate-400 font-normal">(Opcional)</span>
-            </label>
-            <textarea
+            </Label>
+            <Textarea
               rows={2}
               value={config.transferMessage}
               onChange={(e) => patchConfig({ transferMessage: e.target.value })}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13.5px] text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 resize-y"
+              className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
             />
           </div>
         </div>
@@ -940,19 +964,12 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               Define cuándo enviar un aviso automático fuera del horario operativo.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => patchConfig({ offlineEnabled: !config.offlineEnabled })}
-            className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-              config.offlineEnabled ? 'bg-[#164e43]' : 'bg-slate-300'
-            }`}
-          >
-            <span
-              className={`block w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                config.offlineEnabled ? 'translate-x-5' : 'translate-x-0'
-              }`}
-            />
-          </button>
+          <Switch
+            aria-label="Activar horario fuera de atención"
+            checked={config.offlineEnabled}
+            onCheckedChange={(checked) => patchConfig({ offlineEnabled: checked })}
+            className="data-[state=checked]:bg-[#164e43]"
+          />
         </div>
 
         <div className="p-5 space-y-4">
@@ -963,25 +980,27 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                 {config.offlineSchedule.filter((d) => d.enabled).length} días con horario activo configurado
               </span>
             </div>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setScheduleModalOpen(true)}
-              className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] transition-colors cursor-pointer"
+              className="rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] hover:text-[#164e43]"
             >
               Días y horario
-            </button>
+            </Button>
           </div>
 
           {config.offlineEnabled && (
             <div>
-              <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+              <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
                 Mensaje fuera de horario
-              </label>
-              <textarea
+              </Label>
+              <Textarea
                 rows={2}
                 value={config.offlineMessage}
                 onChange={(e) => patchConfig({ offlineMessage: e.target.value })}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43]"
+                className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43]"
               />
             </div>
           )}
@@ -989,30 +1008,41 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
       </section>
 
       {/* Instrucciones de análisis multimedia y audio por tienda */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-[15.5px] font-bold text-slate-900">
-              Análisis de audios, imágenes y stickers
-            </h2>
-            <p className="text-[12.5px] text-slate-500">
-              Personaliza qué debe identificar el agente cuando un cliente envía notas de voz, fotos, comprobantes o stickers.
-            </p>
-          </div>
+      <Collapsible defaultOpen={false} className="rounded-2xl border border-slate-200/85 bg-white overflow-hidden">
+        <CollapsibleTrigger asChild>
           <button
             type="button"
-            onClick={() => patchConfig({ mediaInstructions: { ...DEFAULT_MEDIA_INSTRUCTIONS } })}
-            className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+            className="group w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
           >
-            Restaurar predeterminadas
+            <div className="min-w-0">
+              <h2 className="text-[15px] font-bold text-slate-900">
+                Análisis de audios, imágenes y stickers
+              </h2>
+              <p className="text-[12.5px] text-slate-500 mt-0.5 truncate">
+                Personaliza qué debe identificar el agente cuando un cliente envía notas de voz, fotos, comprobantes o stickers.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#164e43] shrink-0">
+              <span>Avanzado</span>
+              <IoChevronDownOutline className="w-4 h-4 transition-transform group-data-[state=open]:rotate-180" />
+            </span>
           </button>
-        </div>
-        <div className="p-5 space-y-4">
+        </CollapsibleTrigger>
+        <CollapsibleContent className="border-t border-slate-100 p-5 space-y-4">
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={() => patchConfig({ mediaInstructions: { ...DEFAULT_MEDIA_INSTRUCTIONS } })}
+              className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+            >
+              Restaurar predeterminadas
+            </button>
+          </div>
           <div>
-            <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+            <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
               Instrucción para imágenes y videos
-            </label>
-            <textarea
+            </Label>
+            <Textarea
               rows={3}
               value={
                 config.mediaInstructions?.imageAndVideoInstruction ??
@@ -1026,14 +1056,14 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                   },
                 })
               }
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] resize-y"
+              className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] resize-y"
             />
           </div>
           <div>
-            <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+            <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
               Instrucción para stickers
-            </label>
-            <textarea
+            </Label>
+            <Textarea
               rows={2}
               value={
                 config.mediaInstructions?.stickerInstruction ??
@@ -1047,15 +1077,15 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                   },
                 })
               }
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] resize-y"
+              className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] resize-y"
             />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
-              <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+              <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
                 Instrucción de transcripción de audio
-              </label>
-              <textarea
+              </Label>
+              <Textarea
                 rows={2}
                 value={
                   config.mediaInstructions?.audioInstruction ??
@@ -1069,14 +1099,14 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                     },
                   })
                 }
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43] resize-y"
+                className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] resize-y"
               />
             </div>
             <div>
-              <label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
+              <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
                 Token de silencio
-              </label>
-              <input
+              </Label>
+              <Input
                 type="text"
                 value={
                   config.mediaInstructions?.audioSilenceToken ??
@@ -1090,107 +1120,87 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                     },
                   })
                 }
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-[13px] text-slate-900 outline-none focus:border-[#164e43]"
+                className="h-auto px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43]"
               />
             </div>
           </div>
-        </div>
-      </section>
+        </CollapsibleContent>
+      </Collapsible>
 
       {/* Modal Días y horario */}
-      {scheduleModalOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
-            onClick={() => setScheduleModalOpen(false)}
-          >
-            <div
-              className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-                <div>
-                  <h3 className="text-[16px] font-bold text-slate-900">Días y horario</h3>
-                  <p className="text-[12.5px] text-slate-500">
-                    Configura el horario en que el vendedor atiende en tiempo real.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setScheduleModalOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
+      <Dialog open={scheduleModalOpen} onOpenChange={setScheduleModalOpen}>
+        <DialogContent className="sm:max-w-lg rounded-2xl p-0 overflow-hidden gap-0">
+          <DialogHeader className="px-5 py-4 border-b border-slate-100 text-left space-y-0.5">
+            <DialogTitle className="text-[16px] font-bold text-slate-900">Días y horario</DialogTitle>
+            <DialogDescription className="text-[12.5px] text-slate-500">
+              Configura el horario en que el vendedor atiende en tiempo real.
+            </DialogDescription>
+          </DialogHeader>
 
-              <div className="p-5 space-y-2.5 max-h-[65dvh] overflow-y-auto">
-                {config.offlineSchedule.map((row, idx) => (
-                  <div
-                    key={row.day}
-                    className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-slate-200/80 bg-white"
-                  >
-                    <label className="flex items-center gap-2.5 min-w-[120px] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={row.enabled}
-                        onChange={(e) => {
-                          const next = config.offlineSchedule.map((r, i) =>
-                            i === idx ? { ...r, enabled: e.target.checked } : r
-                          );
-                          patchConfig({ offlineSchedule: next });
-                        }}
-                        className="accent-[#164e43] w-4 h-4 rounded"
-                      />
-                      <span className="text-[13px] font-semibold text-slate-800">{row.day}</span>
-                    </label>
+          <div className="p-5 space-y-2.5 max-h-[65dvh] overflow-y-auto">
+            {config.offlineSchedule.map((row, idx) => (
+              <div
+                key={row.day}
+                className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-slate-200/80 bg-white"
+              >
+                <Label className="flex items-center gap-2.5 min-w-[120px] cursor-pointer">
+                  <Checkbox
+                    checked={row.enabled}
+                    onCheckedChange={(checked) => {
+                      const next = config.offlineSchedule.map((r, i) =>
+                        i === idx ? { ...r, enabled: Boolean(checked) } : r
+                      );
+                      patchConfig({ offlineSchedule: next });
+                    }}
+                    className="data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
+                  />
+                  <span className="text-[13px] font-semibold text-slate-800">{row.day}</span>
+                </Label>
 
-                    {row.enabled ? (
-                      <div className="flex items-center gap-2 text-[12.5px]">
-                        <input
-                          type="time"
-                          value={row.from}
-                          onChange={(e) => {
-                            const next = config.offlineSchedule.map((r, i) =>
-                              i === idx ? { ...r, from: e.target.value } : r
-                            );
-                            patchConfig({ offlineSchedule: next });
-                          }}
-                          className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-800"
-                        />
-                        <span className="text-slate-400">a</span>
-                        <input
-                          type="time"
-                          value={row.to}
-                          onChange={(e) => {
-                            const next = config.offlineSchedule.map((r, i) =>
-                              i === idx ? { ...r, to: e.target.value } : r
-                            );
-                            patchConfig({ offlineSchedule: next });
-                          }}
-                          className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-800"
-                        />
-                      </div>
-                    ) : (
-                      <span className="text-[12px] text-slate-400 italic">Cerrado</span>
-                    )}
+                {row.enabled ? (
+                  <div className="flex items-center gap-2 text-[12.5px]">
+                    <Input
+                      type="time"
+                      value={row.from}
+                      onChange={(e) => {
+                        const next = config.offlineSchedule.map((r, i) =>
+                          i === idx ? { ...r, from: e.target.value } : r
+                        );
+                        patchConfig({ offlineSchedule: next });
+                      }}
+                      className="w-auto h-auto px-2.5 py-1 rounded-lg border-slate-200 text-slate-800 shadow-none"
+                    />
+                    <span className="text-slate-400">a</span>
+                    <Input
+                      type="time"
+                      value={row.to}
+                      onChange={(e) => {
+                        const next = config.offlineSchedule.map((r, i) =>
+                          i === idx ? { ...r, to: e.target.value } : r
+                        );
+                        patchConfig({ offlineSchedule: next });
+                      }}
+                      className="w-auto h-auto px-2.5 py-1 rounded-lg border-slate-200 text-slate-800 shadow-none"
+                    />
                   </div>
-                ))}
+                ) : (
+                  <span className="text-[12px] text-slate-400 italic">Cerrado</span>
+                )}
               </div>
+            ))}
+          </div>
 
-              <div className="px-5 py-3.5 border-t border-slate-100 flex justify-end gap-2 bg-slate-50/50">
-                <button
-                  type="button"
-                  onClick={() => setScheduleModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold cursor-pointer"
-                >
-                  Guardar horario
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+          <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/50">
+            <Button
+              type="button"
+              onClick={() => setScheduleModalOpen(false)}
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
+            >
+              Guardar horario
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
@@ -1498,7 +1508,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   );
 
   return (
-    <div ref={canvasWrapperRef} className="relative w-full h-full bg-[#f5f6f8]" onClick={onCloseAddMenu}>
+    <div ref={canvasWrapperRef} className="relative w-full h-full bg-background" onClick={onCloseAddMenu}>
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}
@@ -3379,57 +3389,67 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 </div>
               )}
 
-              {copilotAuthOpen && (
-                <div className="absolute left-3 bottom-16 z-30 w-72 rounded-2xl bg-white border border-slate-200 shadow-2xl p-4 space-y-2.5 animate-scale-in">
-                  <p className="text-[12.5px] font-semibold text-slate-700">
-                    Autorizaciones (24 h)
-                  </p>
-                  <label className="flex items-start gap-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(config.copilotAutoApply)}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        const nextExpiry = checked
-                          ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-                          : null;
-                        updateFlows(
-                          (prev) => ({
-                            ...prev,
-                            copilotAutoApply: checked,
-                            copilotAutoApplyExpiresAt: nextExpiry,
-                          }),
-                          false
-                        );
-                        void updateCopilotAuthApi(checked, settings.username, settings.id);
-                      }}
-                      className="mt-0.5 w-4 h-4 rounded accent-[#164e43] cursor-pointer"
-                    />
-                    <div>
-                      <p className="text-[13px] font-semibold text-slate-900">
-                        Aplicar cambios automáticamente
-                      </p>
-                      <p className="text-[12px] text-slate-500 leading-snug mt-0.5">
-                        Maya aplica al borrador cada revisión completa que termine
-                      </p>
-                    </div>
-                  </label>
-                </div>
-              )}
-
               <form onSubmit={handleSendCopilot} className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCopilotAuthOpen((v) => !v)}
-                  aria-label="Autorizaciones de Maya"
-                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                    copilotAuthOpen
-                      ? 'bg-[#ecfdf5] text-[#164e43]'
-                      : 'text-slate-500 hover:bg-slate-100'
-                  }`}
-                >
-                  <IoEllipsisHorizontal className="w-4 h-4" />
-                </button>
+                <Popover open={copilotAuthOpen} onOpenChange={setCopilotAuthOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Autorizaciones de Maya"
+                      className={`w-8 h-8 rounded-full shrink-0 ${
+                        copilotAuthOpen
+                          ? 'bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
+                          : 'text-slate-500 hover:bg-slate-100'
+                      }`}
+                    >
+                      <IoEllipsisHorizontal className="w-4 h-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    side="top"
+                    align="start"
+                    sideOffset={10}
+                    className="w-72 rounded-2xl border-slate-200 shadow-2xl p-4 space-y-2.5"
+                  >
+                    <p className="text-[12.5px] font-semibold text-slate-700">
+                      Autorizaciones (24 h)
+                    </p>
+                    <Label
+                      htmlFor="copilot-auto-apply"
+                      className="flex items-start gap-2.5 cursor-pointer select-none font-normal"
+                    >
+                      <Checkbox
+                        id="copilot-auto-apply"
+                        checked={Boolean(config.copilotAutoApply)}
+                        onCheckedChange={(val) => {
+                          const checked = Boolean(val);
+                          const nextExpiry = checked
+                            ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+                            : null;
+                          updateFlows(
+                            (prev) => ({
+                              ...prev,
+                              copilotAutoApply: checked,
+                              copilotAutoApplyExpiresAt: nextExpiry,
+                            }),
+                            false
+                          );
+                          void updateCopilotAuthApi(checked, settings.username, settings.id);
+                        }}
+                        className="mt-0.5 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
+                      />
+                      <div>
+                        <p className="text-[13px] font-semibold text-slate-900">
+                          Aplicar cambios automáticamente
+                        </p>
+                        <p className="text-[12px] text-slate-500 leading-snug mt-0.5">
+                          Maya aplica al borrador cada revisión completa que termine
+                        </p>
+                      </div>
+                    </Label>
+                  </PopoverContent>
+                </Popover>
 
                 <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-200/90 bg-white focus-within:border-[#164e43]">
                   <button
@@ -3440,12 +3460,12 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   >
                     <IoDocumentTextOutline className="w-4 h-4" />
                   </button>
-                  <input
+                  <Input
                     type="text"
                     value={copilotInput}
                     onChange={(e) => setCopilotInput(e.target.value)}
                     placeholder="¡Pregúntale algo a Maya!"
-                    className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-900 outline-none placeholder:text-slate-400"
+                    className="flex-1 min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-[13px] text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
                   />
                   {sentPromptsHistory.length > 0 && (
                     <div className="flex flex-col -my-1 shrink-0">
@@ -3486,12 +3506,13 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   )}
                 </div>
 
-                <button
+                <Button
                   type="submit"
+                  size="icon"
                   aria-label={copilotInput.trim() ? 'Enviar a Maya' : 'Dictar por voz'}
-                  className={`w-9 h-9 rounded-full text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                  className={`w-9 h-9 rounded-full text-white shrink-0 ${
                     isListeningMic
-                      ? 'bg-rose-600 animate-pulse'
+                      ? 'bg-rose-600 hover:bg-rose-700 animate-pulse'
                       : 'bg-slate-900 hover:bg-[#164e43]'
                   }`}
                 >
@@ -3500,7 +3521,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   ) : (
                     <IoMicOutline className="w-4 h-4" />
                   )}
-                </button>
+                </Button>
               </form>
             </div>
           </div>
@@ -3622,7 +3643,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                                   <div className="text-[11px] font-semibold text-[#164e43] truncate">
                                     {media.title || 'Audio'}
                                   </div>
-                                  <audio controls src={media.url} className="w-full h-8" />
+                                  <AudioPlayerBox src={media.url} />
                                 </div>
                               );
                             }
@@ -3632,10 +3653,11 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                                   key={`${media.url}-${mIdx}`}
                                   className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50"
                                 >
-                                  <video
-                                    controls
+                                  <VideoPlayerBox
                                     src={media.url}
-                                    className="w-full max-h-44 bg-black"
+                                    title={media.title || 'Video'}
+                                    className="rounded-none"
+                                    mediaClassName="max-h-44"
                                   />
                                   <div className="px-2.5 py-1 text-[11px] font-medium text-slate-700 truncate">
                                     {media.title || 'Video'}
@@ -3730,19 +3752,21 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             </div>
 
             <form onSubmit={handleSendSimMessage} className="p-2.5 sm:p-3 border-t border-slate-200 bg-white flex gap-2 shrink-0">
-              <input
+              <Input
                 type="text"
                 value={simInput}
                 onChange={(e) => setSimInput(e.target.value)}
                 placeholder="Prueba preguntando por productos, pagos o envíos..."
-                className="flex-1 px-4 py-2 rounded-full border border-slate-200 bg-slate-50 text-[13px] outline-none focus:border-[#164e43] focus:bg-white"
+                className="flex-1 h-auto px-4 py-2 rounded-full border-slate-200 bg-slate-50 text-[13px] focus-visible:border-[#164e43] focus-visible:bg-white"
               />
-              <button
+              <Button
                 type="submit"
-                className="w-9 h-9 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white flex items-center justify-center shrink-0 cursor-pointer"
+                size="icon"
+                aria-label="Enviar mensaje de simulación"
+                className="w-9 h-9 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shrink-0"
               >
                 <IoPaperPlaneOutline className="w-4 h-4" />
-              </button>
+              </Button>
             </form>
           </div>
         )}
@@ -3894,6 +3918,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                 if (!alreadyExists) {
                   saveWorkspaceConfigSection(settings.username, 'visualCatalog', {
                     ...existing.visualCatalog,
+                    customized: true,
                     draftItems: [
                       ...existing.visualCatalog.draftItems,
                       {

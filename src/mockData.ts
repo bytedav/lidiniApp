@@ -384,7 +384,6 @@ export const createDefaultPaymentPageConfig = (): PaymentPageConfig => {
     mercadoPagoConnected: false,
     mercadoPagoAccountLabel: '',
     mercadoPagoConnectedAt: null,
-    paymentTiming: 'al_confirmar',
     manualMethods,
     qrAttachmentEnabled: false,
     qrImages: [],

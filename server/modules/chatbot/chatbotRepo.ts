@@ -237,14 +237,34 @@ export async function findOrderForChatbotLookupInRepo(
 
   const orderSelect = {
     id: true,
+    storeId: true,
+    orderNumber: true,
     status: true,
+    workflowStage: true,
     amount: true,
     currency: true,
     deliveryMethod: true,
     paymentMethod: true,
+    paymentCondition: true,
+    pendingPaymentAmount: true,
+    shippingCost: true,
+    customerName: true,
+    customerEmail: true,
+    customerPhone: true,
+    customerDocType: true,
+    customerDocNumber: true,
     createdAt: true,
     items: {
-      select: { name: true, quantity: true },
+      select: { id: true, productId: true, name: true, price: true, quantity: true },
+    },
+    store: {
+      select: { id: true, username: true, businessName: true, currency: true },
+    },
+    onlinePayments: {
+      where: { provider: 'mercadopago' },
+      orderBy: { createdAt: 'desc' as const },
+      take: 5,
+      select: { id: true, status: true, mpOrderId: true, checkoutUrl: true, amount: true, createdAt: true },
     },
   };
 
@@ -268,6 +288,54 @@ export async function findOrderForChatbotLookupInRepo(
       },
       orderBy: { createdAt: 'desc' },
       select: orderSelect,
+    })
+    .catch(() => null);
+}
+
+export async function findOrderForOnlineIntakeInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  orderId: string
+) {
+  const orderRepo = (prisma as any)?.order;
+  if (!orderRepo || typeof orderRepo.findFirst !== 'function') return null;
+  return orderRepo
+    .findFirst({
+      where: {
+        id: { equals: orderId, mode: 'insensitive' },
+        storeId,
+      },
+      select: {
+        id: true,
+        storeId: true,
+        orderNumber: true,
+        status: true,
+        workflowStage: true,
+        amount: true,
+        currency: true,
+        deliveryMethod: true,
+        paymentMethod: true,
+        paymentCondition: true,
+        pendingPaymentAmount: true,
+        shippingCost: true,
+        customerName: true,
+        customerEmail: true,
+        customerPhone: true,
+        customerDocType: true,
+        customerDocNumber: true,
+        items: {
+          select: { id: true, productId: true, name: true, price: true, quantity: true },
+        },
+        store: {
+          select: { id: true, username: true, businessName: true, currency: true },
+        },
+        onlinePayments: {
+          where: { provider: 'mercadopago' },
+          orderBy: { createdAt: 'desc' as const },
+          take: 5,
+          select: { id: true, status: true, mpOrderId: true, checkoutUrl: true, amount: true, createdAt: true },
+        },
+      },
     })
     .catch(() => null);
 }

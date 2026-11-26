@@ -16,9 +16,50 @@ export type AppScreen =
   | 'dashboard' 
   | 'login'
   | 'signup'
+  | 'capture-phone'
+  | 'welcome-form'
+  | 'create-organization'
+  | 'businesses'
+  | 'create-store'
   | 'welcome'
   | 'auth-result'
+  | 'invite'
   | 'admin';
+
+export interface UserOnboardingProfileDTO {
+  salesChannels: string[];
+  dailyOrdersRange: string;
+  businessModel: string;
+  catalogSizeRange: string;
+  monthlyAdSpendRange: string;
+  acquisitionSource: string;
+  acquisitionOtherDetail?: string | null;
+  whatsappOnboardingOptIn: boolean;
+  completedSteps: number;
+  completedAt?: string | null;
+}
+
+export interface AccessibleBusinessSummary {
+  id: string;
+  username: string;
+  businessName: string;
+  category: string;
+  logoUrl: string | null;
+  isDisabled: boolean;
+  suspensionReason: string | null;
+  accessType?: 'owner' | 'member';
+  accessRole?: 'Propietario' | 'Admin' | 'Usuario';
+  membershipStatus?: 'active' | 'pending';
+  memberId?: string;
+}
+
+export interface StoreCreationQuota {
+  canCreateStore: boolean;
+  ownedStoreCount: number;
+  maxStores: number | null;
+  activePlanKey: string;
+  reason: 'FREE_PLAN_LIMIT' | null;
+}
 
 export type InicioSubTab = 'general' | 'pedidos';
 
@@ -56,6 +97,7 @@ export interface ProductVariantOption {
   visible: boolean;
   sku?: string;
   barcode?: string;
+  imageUrl?: string;
 }
 
 export interface ProductVariant {
@@ -66,6 +108,13 @@ export interface ProductVariant {
   minSelections?: number;
   maxSelections?: number;
   options: ProductVariantOption[];
+}
+
+export interface ProductWholesaleTier {
+  id: string;
+  minQuantity: number;
+  unitPrice: number;
+  sortOrder?: number;
 }
 
 export interface Product {
@@ -87,6 +136,10 @@ export interface Product {
   badges: string[];
   isArchived?: boolean;
   variants: ProductVariant[];
+  wholesaleMinQuantity?: number;
+  wholesaleMinMessage?: string;
+  wholesaleSumVariants?: boolean;
+  wholesaleTiers?: ProductWholesaleTier[];
   weight?: string;
   depth?: string;
   height?: string;
@@ -114,14 +167,11 @@ export interface ManualPaymentMethod {
   qrImages?: string[];
 }
 
-export type OnlinePaymentTiming = 'al_confirmar' | 'antes_enviar' | 'contraentrega';
-
 export interface PaymentPageConfig {
   onlinePaymentEnabled: boolean;
   mercadoPagoConnected: boolean;
   mercadoPagoAccountLabel?: string;
   mercadoPagoConnectedAt?: string | null;
-  paymentTiming?: OnlinePaymentTiming;
   manualMethods: ManualPaymentMethod[];
   qrAttachmentEnabled: boolean;
   qrImages: string[];
@@ -220,6 +270,7 @@ export interface StoreSettings {
   webBuilderPublished?: MiWebConfig | null;
   categoriesFull?: StoreCategoryItem[];
   promotions?: Promotion[];
+  currentUserAccessRole?: 'Propietario' | 'Admin' | 'Usuario';
   members?: Array<{
     id: string;
     name: string;
@@ -230,6 +281,7 @@ export interface StoreSettings {
     isOwner: boolean;
     invitedAt?: string;
     createdAt?: string;
+    inviteToken?: string;
   }>;
   mayaNumbers?: Array<{
     id: string;
@@ -868,6 +920,7 @@ export interface PlanDefinition {
   name: 'PLAN GRATUITO' | 'PLAN INICIAL' | 'PLAN COMERCIAL' | 'PLAN PREMIUM';
   maxProducts: string;
   productLimit?: number | null;
+  storeLimit?: number | null;
   badgeBg: string;
   badgeText: string;
   features?: string[];

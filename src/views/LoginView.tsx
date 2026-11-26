@@ -1,20 +1,51 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { IoEyeOffOutline, IoEyeOutline, IoKeyOutline } from '../components/Icons';
 import { supabase } from '../utils/supabase';
 import {
   validateLoginCredentials,
   sendPasswordResetEmail,
-  completePendingStoreRegistration
+  completePendingStoreRegistration,
+  signInWithGoogleOAuth,
+  type StoreInvitePreview,
 } from '../services/storeService';
 import { PWAInstallButton } from '../components/PWAInstallButton';
 import { ADMIN_BASE, extractSafeAdminNext } from '../routing/dashboardRoutes';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { AuthFramedStage, GoogleLogoIcon } from '../components/AuthFramedStage';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import { Field, FieldLabel } from '../components/ui/field';
+import { Input } from '../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '../components/ui/input-group';
+import { Alert, AlertDescription } from '../components/ui/alert';
+import { Separator } from '../components/ui/separator';
+import { Spinner } from '../components/ui/spinner';
+import type { AccessibleBusinessSummary } from '../types';
 
 interface LoginViewProps {
-  onSuccess: (shopSlug: string, isAdmin?: boolean) => Promise<boolean> | boolean | void;
+  onSuccess: (
+    shopSlug: string,
+    isAdmin?: boolean,
+    stores?: AccessibleBusinessSummary[]
+  ) => Promise<boolean> | boolean | void;
   onAdminSuccess?: () => void;
   onNavigateToSignup?: () => void;
   isPasswordRecoveryMode?: boolean;
   onPasswordRecoveryFinished?: () => void;
+  initialEmail?: string;
+  invitePreview?: StoreInvitePreview | null;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
@@ -23,8 +54,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onNavigateToSignup,
   isPasswordRecoveryMode = false,
   onPasswordRecoveryFinished,
+  initialEmail = '',
+  invitePreview = null,
 }) => {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
+  useEffect(() => {
+    if (initialEmail && !email) {
+      setEmail(initialEmail);
+    }
+  }, [initialEmail]);
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -32,6 +70,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [forgotEmailError, setForgotEmailError] = useState<string | null>(null);
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
@@ -81,7 +120,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
       }
 
       if (result.slug) {
-        const ok = await onSuccess(result.slug, Boolean(result.isAdmin));
+        const ok = await onSuccess(result.slug, Boolean(result.isAdmin), result.stores);
         if (ok === false) {
           setErrorMessage('No se pudo cargar tu tienda. Inténtalo de nuevo en unos segundos.');
         }
@@ -103,13 +142,56 @@ export const LoginView: React.FC<LoginViewProps> = ({
           }
           return;
         }
-        setInfoMessage('Tu cuenta no tiene una tienda asociada. Por favor completa el alta o contacta a soporte.');
+        await onSuccess('', false, result.stores || []);
       }
     } catch (err: any) {
       setErrorMessage(err?.message || 'No se pudo iniciar sesión. Inténtalo nuevamente.');
     } finally {
-      // Siempre liberar el botón (antes quedaba en "Iniciando sesión..." si algo fallaba o tardaba)
       setIsLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (isLoading || isGoogleLoading) return;
+    setIsGoogleLoading(true);
+    setErrorMessage(null);
+    setInfoMessage(null);
+    try {
+      const res = await signInWithGoogleOAuth();
+      if (!res.success) {
+        if (res.cancelled) {
+          if (res.error) setInfoMessage(res.error);
+        } else {
+          setErrorMessage(res.error || 'No se pudo iniciar sesión con Google.');
+        }
+        setIsGoogleLoading(false);
+        return;
+      }
+
+      if (res.verified) {
+        const safeAdminNext =
+          typeof window !== 'undefined' ? extractSafeAdminNext(window.location.search) : null;
+        const isNextAdmin =
+          typeof window !== 'undefined' &&
+          (window.location.pathname.toLowerCase() === ADMIN_BASE ||
+            window.location.pathname.toLowerCase().startsWith(`${ADMIN_BASE}/`) ||
+            Boolean(safeAdminNext));
+
+        if (res.isAdmin && isNextAdmin) {
+          goToAdmin();
+          setIsGoogleLoading(false);
+          return;
+        }
+
+        const ok = await onSuccess(res.slug || '', Boolean(res.isAdmin), res.stores || []);
+        if (ok === false) {
+          setErrorMessage('No se pudo cargar tu tienda. Inténtalo de nuevo en unos segundos.');
+        }
+        setIsGoogleLoading(false);
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'No se pudo conectar con Google.');
+      setIsGoogleLoading(false);
     }
   };
 
@@ -153,281 +235,362 @@ export const LoginView: React.FC<LoginViewProps> = ({
     }
   };
 
-  const initialLetter = email ? email.charAt(0).toUpperCase() : 'L';
-
   // =========================================================================
   // VISTA: PANTALLA "NUEVA CONTRASEÑA" (PASSWORD_RECOVERY)
   // =========================================================================
   if (isPasswordRecoveryMode) {
     return (
-      <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
-        <div className="w-full max-w-[390px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
-          <div className="w-24 h-24 rounded-full bg-[#1e5144] text-white flex items-center justify-center text-3xl font-light absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
-            <IoKeyOutline className="w-10 h-10" />
-          </div>
-
-          <div className="text-center mb-6">
-            <h2 className="text-lg md:text-xl font-bold text-slate-900">Nueva contraseña</h2>
-            <p className="text-sm text-slate-600 mt-1">
+      <AuthFramedStage>
+        <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-8 gap-0">
+          <div className="mb-6">
+            <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center mb-4">
+              <IoKeyOutline className="w-5 h-5" />
+            </div>
+            <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
+              Nueva contraseña
+            </h1>
+            <p className="text-[13.5px] text-slate-500 mt-1">
               Ingresa tu nueva clave de acceso de al menos 8 caracteres.
             </p>
           </div>
 
           {recoverySuccess ? (
-            <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-center text-sm font-semibold space-y-2">
-              <p>✓ ¡Contraseña actualizada con éxito!</p>
-              <p className="text-xs text-emerald-600">Entrando a tu panel...</p>
-            </div>
+            <Alert className="p-4 bg-emerald-50 border-emerald-200 text-emerald-800 rounded-xl text-center">
+              <AlertDescription className="col-span-full justify-items-center text-sm font-semibold text-emerald-800 space-y-1.5">
+                <p>✓ ¡Contraseña actualizada con éxito!</p>
+                <p className="text-xs text-emerald-600 font-normal">Entrando a tu panel...</p>
+              </AlertDescription>
+            </Alert>
           ) : (
             <form onSubmit={handleUpdatePassword} className="space-y-4">
               {recoveryError && (
-                <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg font-medium text-center">
-                  {recoveryError}
-                </div>
+                <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl">
+                  <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+                    {recoveryError}
+                  </AlertDescription>
+                </Alert>
               )}
 
-              <div>
-                <label className="block text-sm font-semibold text-slate-800 mb-1">
+              <Field className="gap-1.5">
+                <FieldLabel className="text-[13px] font-semibold text-slate-800">
                   Nueva contraseña
-                </label>
-                <div className="relative flex items-center">
-                  <input
+                </FieldLabel>
+                <InputGroup className="h-10 rounded-xl border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+                  <InputGroupInput
                     type={showNewPassword ? 'text' : 'password'}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
-                    className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-slate-900 outline-none pr-11 font-normal"
+                    className="h-full px-3.5 text-sm text-slate-900"
                     placeholder="Mínimo 8 caracteres"
                     required
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPassword(!showNewPassword)}
-                    className="absolute right-3 text-slate-500 hover:text-slate-800 p-1"
-                  >
-                    {showNewPassword ? <IoEyeOffOutline className="w-5 h-5" /> : <IoEyeOutline className="w-5 h-5" />}
-                  </button>
-                </div>
-              </div>
+                  <InputGroupAddon align="inline-end" className="pr-1.5">
+                    <InputGroupButton
+                      size="icon-xs"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      aria-label={showNewPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                      className="text-slate-400 hover:text-slate-700"
+                    >
+                      {showNewPassword ? (
+                        <IoEyeOffOutline className="w-4 h-4" />
+                      ) : (
+                        <IoEyeOutline className="w-4 h-4" />
+                      )}
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                </InputGroup>
+              </Field>
 
-              <div>
-                <label className="block text-sm font-semibold text-slate-800 mb-1">
+              <Field className="gap-1.5">
+                <FieldLabel className="text-[13px] font-semibold text-slate-800">
                   Confirmar contraseña
-                </label>
-                <input
+                </FieldLabel>
+                <Input
                   type={showNewPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3.5 py-3 rounded-lg bg-[#edf2fa] border border-transparent focus:border-[#1e5144] focus:bg-white text-slate-900 outline-none font-normal"
+                  className="h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm text-slate-900 shadow-none"
                   placeholder="Repite tu contraseña"
                   required
                 />
-              </div>
+              </Field>
 
-              <button
+              <Button
                 type="submit"
                 disabled={isUpdatingPassword}
-                className="w-full py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] transition-colors cursor-pointer shadow-sm disabled:opacity-75 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+                className="w-full h-11 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-1"
               >
                 {isUpdatingPassword ? (
                   <>
-                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <Spinner />
                     <span>Guardando contraseña...</span>
                   </>
                 ) : (
                   'Guardar nueva contraseña'
                 )}
-              </button>
+              </Button>
             </form>
           )}
-        </div>
-      </main>
+        </Card>
+      </AuthFramedStage>
     );
   }
 
   // =========================================================================
   // VISTA: LOGIN REGULAR
   // =========================================================================
+  const canSubmit = email.trim().length > 0 && password.length > 0;
+
   return (
-    <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-0 sm:px-4 py-16 sm:py-20 relative">
+    <AuthFramedStage>
       {/* Forgot Password Modal */}
-      {showForgotModal && (
-        <div className="fixed inset-0 z-[130] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 text-slate-800 space-y-4 border border-slate-100">
-            <h3 className="text-lg md:text-xl font-bold text-slate-900">
+      <Dialog
+        open={showForgotModal}
+        onOpenChange={(open) => {
+          setShowForgotModal(open);
+          if (!open) {
+            setForgotEmailSent(false);
+            setForgotEmailError(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-sm rounded-2xl p-6 text-slate-800 space-y-4 border-slate-200/90">
+          <DialogHeader className="text-left">
+            <DialogTitle className="text-lg font-bold text-slate-900">
               Recuperar contraseña
-            </h3>
-            <p className="text-base text-slate-600 leading-relaxed">
+            </DialogTitle>
+            <DialogDescription className="text-[13.5px] text-slate-500 leading-relaxed">
               Ingresa el correo electrónico asociado a tu cuenta para enviarte un enlace de recuperación.
-            </p>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-[#edf2fa] rounded-lg border border-slate-300 outline-none focus:border-[#1e5144]"
-              placeholder="tu@email.com"
-            />
-            {forgotEmailSent && (
-              <p className="text-sm sm:text-base text-emerald-700 font-semibold bg-emerald-50 p-2.5 rounded">
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15"
+            placeholder="ejemplo@correo.com"
+          />
+          {forgotEmailSent && (
+            <Alert className="bg-emerald-50 border-emerald-200 text-emerald-800 rounded-xl p-3">
+              <AlertDescription className="col-span-full text-[13px] font-medium text-emerald-800">
                 ✓ Se ha enviado el correo de recuperación. Revisa tu bandeja de entrada.
-              </p>
-            )}
-            {forgotEmailError && (
-              <p className="text-sm sm:text-base text-red-700 font-medium bg-red-50 p-2.5 rounded">
+              </AlertDescription>
+            </Alert>
+          )}
+          {forgotEmailError && (
+            <Alert variant="destructive" className="bg-rose-50 border-rose-200 text-rose-700 rounded-xl p-3">
+              <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
                 {forgotEmailError}
-              </p>
-            )}
-            <div className="flex justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowForgotModal(false);
-                  setForgotEmailSent(false);
-                  setForgotEmailError(null);
-                }}
-                className="px-4 py-2 text-base font-semibold text-slate-600 hover:text-slate-800 cursor-pointer"
-              >
-                Cerrar
-              </button>
-              <button
-                type="button"
-                disabled={isSendingReset}
-                onClick={async () => {
-                  setIsSendingReset(true);
-                  setForgotEmailError(null);
-                  const res = await sendPasswordResetEmail(email);
-                  setIsSendingReset(false);
-                  if (res.success) {
-                    setForgotEmailSent(true);
-                  } else {
-                    setForgotEmailError(res.error || 'Error enviando enlace.');
-                  }
-                }}
-                className="px-5 py-2 text-base font-bold text-white bg-[#1e5144] hover:bg-[#163f35] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-              >
-                {isSendingReset ? 'Enviando...' : 'Enviar enlace'}
-              </button>
-            </div>
+              </AlertDescription>
+            </Alert>
+          )}
+          <DialogFooter className="flex-row justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setShowForgotModal(false);
+                setForgotEmailSent(false);
+                setForgotEmailError(null);
+              }}
+              className="rounded-xl text-[13px] font-semibold"
+            >
+              Cerrar
+            </Button>
+            <Button
+              type="button"
+              disabled={isSendingReset || !email.trim()}
+              onClick={async () => {
+                setIsSendingReset(true);
+                setForgotEmailError(null);
+                const res = await sendPasswordResetEmail(email);
+                setIsSendingReset(false);
+                if (res.success) {
+                  setForgotEmailSent(true);
+                } else {
+                  setForgotEmailError(res.error || 'Error enviando enlace.');
+                }
+              }}
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
+            >
+              {isSendingReset ? 'Enviando...' : 'Enviar enlace'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Centered White Login Card */}
+      <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-8 gap-0">
+        {invitePreview && (
+          <div className="mb-4 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-[12.5px] text-emerald-950 leading-normal">
+            Inicia sesión con <strong>{invitePreview.invitedEmail}</strong> para unirte a{' '}
+            <strong>{invitePreview.storeName}</strong> ({invitePreview.role}).
           </div>
+        )}
+        <div className="mb-6">
+          <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">
+            ¡Bienvenido de nuevo!
+          </h1>
+          <p className="text-[13.5px] text-slate-500 mt-1">
+            Ingresa tus credenciales para acceder a tu tienda.
+          </p>
         </div>
-      )}
 
-      {/* Main Login Card */}
-      <div className="w-full max-w-none sm:max-w-[390px] bg-[#eff5f2] sm:bg-white rounded-none sm:rounded-2xl shadow-none sm:shadow-[0_4px_25px_rgba(0,0,0,0.06)] px-6 py-7 pt-16 sm:p-7 sm:pt-16 relative">
-        {/* Top overlapping circular avatar */}
-        <div className="w-24 h-24 rounded-full bg-[#1e5144] text-white flex items-center justify-center text-3xl font-light absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm">
-          {initialLetter}
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {errorMessage && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg font-medium text-center">
-              {errorMessage}
-            </div>
+            <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl">
+              <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+                {errorMessage}
+              </AlertDescription>
+            </Alert>
           )}
 
           {infoMessage && (
-            <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg font-medium text-center space-y-2">
+            <div className="p-3.5 bg-amber-50 border border-amber-200 text-amber-900 text-[13px] rounded-xl font-medium space-y-2.5">
               <p>{infoMessage}</p>
               {onNavigateToSignup && (
-                <button
+                <Button
                   type="button"
+                  size="xs"
                   onClick={onNavigateToSignup}
-                  className="px-3 py-1 bg-[#1e5144] text-white text-xs font-bold rounded-md hover:bg-[#164034]"
+                  className="bg-[#164e43] text-white font-semibold hover:bg-[#123e35]"
                 >
                   Crear mi tienda ahora
-                </button>
+                </Button>
               )}
             </div>
           )}
 
           {/* E-mail field */}
-          <div>
-            <label className="block text-base font-semibold text-slate-800 mb-1.5">
-              E-mail
-            </label>
-            <input
+          <Field className="gap-1.5">
+            <FieldLabel htmlFor="login-email" className="text-[13px] font-semibold text-slate-800">
+              Email
+            </FieldLabel>
+            <Input
+              id="login-email"
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => {
                 setEmail(e.target.value);
                 if (errorMessage) setErrorMessage(null);
                 if (infoMessage) setInfoMessage(null);
               }}
-              className="w-full px-3.5 py-3 rounded-lg bg-white sm:bg-[#edf2fa] border border-[#3b5998]/40 focus:border-[#1e5144] focus:bg-white text-slate-900 outline-none transition-all font-normal"
-              placeholder="tu@email.com"
+              className="h-10 px-3.5 rounded-xl border-slate-200 bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm text-slate-900 placeholder:text-slate-400 shadow-none"
+              placeholder="ejemplo@correo.com"
               required
             />
-          </div>
+          </Field>
 
           {/* Password field */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-base font-semibold text-slate-800">
+          <Field className="gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel htmlFor="login-password" className="text-[13px] font-semibold text-slate-800">
                 Contraseña
-              </label>
-              <button
+              </FieldLabel>
+              <Button
                 type="button"
+                variant="link"
                 onClick={() => setShowForgotModal(true)}
-                className="text-sm sm:text-base text-[#1e5144] hover:underline font-medium cursor-pointer"
+                className="h-auto p-0 text-[12.5px] text-[#164e43] hover:text-[#123e35] font-medium"
               >
-                Recuperar contraseña
-              </button>
+                ¿Olvidaste tu contraseña?
+              </Button>
             </div>
-            <div className="relative flex items-center">
-              <input
+            <InputGroup className="h-10 rounded-xl border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+              <InputGroupInput
+                id="login-password"
                 type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
                   if (errorMessage) setErrorMessage(null);
                   if (infoMessage) setInfoMessage(null);
                 }}
-                className="w-full px-3.5 py-3 rounded-lg bg-white sm:bg-[#edf2fa] border border-slate-200/80 sm:border-transparent focus:border-[#1e5144] focus:bg-white text-slate-900 outline-none transition-all pr-11 font-normal"
+                placeholder="Tu contraseña"
+                className="h-full px-3.5 text-sm text-slate-900 placeholder:text-slate-400"
                 required
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 text-slate-500 hover:text-slate-800 cursor-pointer p-1"
-                aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
-              >
-                {showPassword ? (
-                  <IoEyeOffOutline className="w-5 h-5" />
-                ) : (
-                  <IoEyeOutline className="w-5 h-5" />
-                )}
-              </button>
-            </div>
-          </div>
+              <InputGroupAddon align="inline-end" className="pr-1.5">
+                <InputGroupButton
+                  size="icon-xs"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="text-slate-400 hover:text-slate-700"
+                  aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                >
+                  {showPassword ? (
+                    <IoEyeOffOutline className="w-4 h-4" />
+                  ) : (
+                    <IoEyeOutline className="w-4 h-4" />
+                  )}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+          </Field>
 
           {/* Submit button */}
-          <button
+          <Button
             type="submit"
-            disabled={isLoading}
-            className="w-full py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#163f35] transition-colors cursor-pointer shadow-sm disabled:opacity-60 disabled:cursor-not-allowed"
+            disabled={isLoading || isGoogleLoading || !canSubmit}
+            className="w-full h-11 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] disabled:bg-slate-300 disabled:text-white disabled:opacity-100 shadow-none transition-colors mt-1"
           >
-            {isLoading ? 'Iniciando sesión...' : 'Iniciar sesión'}
-          </button>
+            {isLoading ? (
+              <>
+                <Spinner />
+                <span>Iniciando sesión...</span>
+              </>
+            ) : (
+              'Iniciar sesión'
+            )}
+          </Button>
         </form>
 
-        {/* Bottom register link */}
+        <div className="my-5 flex items-center gap-3">
+          <Separator className="flex-1" />
+          <span className="text-xs font-medium text-slate-400">o</span>
+          <Separator className="flex-1" />
+        </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isLoading || isGoogleLoading}
+          onClick={handleGoogleSignIn}
+          className="w-full h-11 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm shadow-none gap-2.5"
+        >
+          {isGoogleLoading ? (
+            <>
+              <Spinner />
+              <span>Conectando con Google...</span>
+            </>
+          ) : (
+            <>
+              <GoogleLogoIcon className="w-4 h-4 shrink-0" />
+              <span>Continuar con Google</span>
+            </>
+          )}
+        </Button>
+
         {onNavigateToSignup && (
-          <div className="mt-7 text-center border-t border-slate-200/70 sm:border-slate-100 pt-5">
-            <span className="text-slate-600 text-base">¿No tienes una cuenta? </span>
-            <button
+          <p className="mt-5 text-center text-[13px] text-slate-500">
+            ¿Aún no tienes una cuenta?{' '}
+            <Button
               type="button"
+              variant="link"
               onClick={onNavigateToSignup}
-              className="text-[#1e5144] font-bold text-base hover:underline cursor-pointer"
+              className="h-auto p-0 text-[#164e43] hover:text-[#123e35] font-semibold text-[13px]"
             >
-              Crea tu tienda gratis
-            </button>
-          </div>
+              Crear cuenta gratis
+            </Button>
+          </p>
         )}
 
         <div className="mt-4 empty:hidden">
           <PWAInstallButton variant="card" />
         </div>
-      </div>
-    </main>
+      </Card>
+    </AuthFramedStage>
   );
 };
+

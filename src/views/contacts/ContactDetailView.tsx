@@ -1,5 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useMemo, useState } from 'react';
 import {
   ContactCustomFieldDTO,
   ContactOptInStatus,
@@ -12,14 +11,31 @@ import {
   IoChatbubbleEllipsesOutline,
   IoCheckmarkOutline,
   IoChevronBackOutline,
-  IoChevronDownOutline,
   IoChevronForwardOutline,
   IoChevronUpOutline,
   IoCloseOutline,
   IoEllipsisVerticalOutline,
   IoInformationCircleOutline,
 } from '../../components/Icons';
-import { AnchoredPopover } from '../../components/AnchoredPopover';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Card } from '../../components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../components/ui/collapsible';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from '../../components/ui/sheet';
 import {
   formatCurrencyPen,
   formatOptInLabel,
@@ -101,7 +117,6 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
   const [addingTag, setAddingTag] = useState(false);
 
   // Desktop actions dropdown & Mobile sheets
-  const actionsBtnRef = useRef<HTMLButtonElement | null>(null);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [mobileTagModalOpen, setMobileTagModalOpen] = useState(false);
 
@@ -201,47 +216,85 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
   }, [contact.favoriteProducts]);
 
   return (
-    <div className="bg-white min-h-full">
+    <div className="min-h-full md:flex-1 md:min-h-0 md:overflow-y-auto">
       {/* =====================================================================
           DESKTOP / LAPTOP VIEW (2-Column Contact Profile matching screenshots)
          ===================================================================== */}
-      <div className="hidden md:block max-w-[1160px] mx-auto px-6 lg:px-8 pt-4 pb-16">
+      <div className="hidden md:block w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-6 space-y-3">
         {/* Top Action Row */}
-        <div className="flex items-center justify-between gap-4 mb-6">
-          <button
+        <div className="flex items-center justify-between gap-4">
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-slate-600 hover:text-slate-900 transition-colors cursor-pointer"
+            className="gap-1.5 text-[13.5px] font-medium text-slate-600 hover:text-slate-900 px-2"
           >
             <IoChevronBackOutline className="w-4 h-4" />
             <span>Contactos</span>
-          </button>
+          </Button>
 
           <div className="flex items-center gap-2">
-            <button
+            <Button
               type="button"
               onClick={() => onGoToConversation(contact)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+              className="gap-2 px-4 py-2.5 h-auto rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs whitespace-nowrap"
             >
               <IoChatbubbleEllipsesOutline className="w-4 h-4" />
               <span>Ir a la conversación</span>
-            </button>
+            </Button>
 
-            <button
-              ref={actionsBtnRef}
-              type="button"
-              onClick={() => setActionsMenuOpen((v) => !v)}
-              aria-label="Más acciones"
-              className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 transition-colors cursor-pointer"
-            >
-              <IoEllipsisVerticalOutline className="w-4 h-4" />
-            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label="Más acciones"
+                  className="w-9 h-9 rounded-xl border-slate-200 text-slate-600"
+                >
+                  <IoEllipsisVerticalOutline className="w-4 h-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
+                {contact.optInStatus !== 'confirmado' ? (
+                  <DropdownMenuItem
+                    onClick={() => void handleOptInAction('confirmado', 'formulario')}
+                    className="rounded-xl text-[13px] font-medium cursor-pointer"
+                  >
+                    Marcar con permiso (opt-in)
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem
+                    onClick={() => void handleOptInAction('sin_confirmar')}
+                    className="rounded-xl text-[13px] font-medium cursor-pointer"
+                  >
+                    Marcar como sin confirmar
+                  </DropdownMenuItem>
+                )}
+                {contact.optInStatus !== 'de_baja' && (
+                  <DropdownMenuItem
+                    onClick={() => void handleOptInAction('de_baja')}
+                    className="rounded-xl text-[13px] font-medium cursor-pointer"
+                  >
+                    Dar de baja
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => void handleDelete()}
+                  className="rounded-xl text-[13px] font-semibold text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
+                >
+                  Eliminar contacto
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           {/* LEFT COLUMN: Identity, KPI Metrics, Favorite Products, Tags */}
-          <div className="lg:col-span-7 space-y-6">
+          <Card className="lg:col-span-7 rounded-2xl border-slate-200/85 bg-white p-5 sm:p-6 space-y-5 shadow-none">
             {/* Avatar & Header */}
             <div className="flex items-start gap-4">
               <div className="w-12 h-12 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200/80 flex items-center justify-center text-lg font-bold shrink-0">
@@ -263,11 +316,13 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                     <span>{segmentBadge.label}</span>
                     <IoChevronForwardOutline className="w-3 h-3" />
                   </button>
-                  <span
-                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${optInBadgeCls}`}
+                  <Badge
+                    variant={contact.optInStatus === 'confirmado' ? 'primary' : 'secondary'}
+                    appearance="light"
+                    className={optInBadgeCls}
                   >
                     {optInLabel}
-                  </span>
+                  </Badge>
                 </div>
               </div>
             </div>
@@ -368,95 +423,101 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
               )}
 
               <form onSubmit={handleSubmitTag} className="flex items-center gap-2 max-w-[340px]">
-                <input
+                <Input
                   type="text"
                   list="crm-available-tags"
                   value={newTagInput}
                   onChange={(e) => setNewTagInput(e.target.value)}
                   placeholder="Nueva etiqueta"
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13px] text-slate-900 placeholder:text-slate-400 outline-none"
+                  className="flex-1 h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[13px]"
                 />
                 <datalist id="crm-available-tags">
                   {availableTags.map((t) => (
                     <option key={t.id} value={t.name} />
                   ))}
                 </datalist>
-                <button
+                <Button
                   type="submit"
+                  variant="outline"
                   disabled={!newTagInput.trim() || addingTag}
-                  className={`px-3.5 py-2 rounded-xl border text-[13px] font-semibold transition-colors whitespace-nowrap ${
+                  className={`h-9 px-3.5 rounded-xl text-[13px] font-semibold whitespace-nowrap ${
                     newTagInput.trim() && !addingTag
-                      ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-emerald-100 cursor-pointer'
-                      : 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
+                      ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-emerald-100'
+                      : 'border-slate-200 bg-slate-50 text-slate-400'
                   }`}
                 >
                   Agregar
-                </button>
+                </Button>
               </form>
             </div>
-          </div>
+          </Card>
 
           {/* RIGHT COLUMN: Datos del contacto, Pedidos, Historial */}
-          <div className="lg:col-span-5 space-y-6">
+          <div className="lg:col-span-5 space-y-4">
             {/* Datos del contacto */}
-            <div className="space-y-3">
+            <Card className="rounded-2xl border-slate-200/85 bg-white p-5 space-y-3 shadow-none">
               <h2 className="text-[14px] font-bold text-slate-900">Datos del contacto</h2>
 
               <div className="space-y-1">
-                <label className="block text-xs text-slate-500">Nombre</label>
-                <input
+                <Label htmlFor="crm-detail-name" className="text-xs font-normal text-slate-500">Nombre</Label>
+                <Input
+                  id="crm-detail-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   onBlur={() => handleFieldBlur('name', name)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                  className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[13.5px]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs text-slate-500">Correo</label>
-                <input
+                <Label htmlFor="crm-detail-email" className="text-xs font-normal text-slate-500">Correo</Label>
+                <Input
+                  id="crm-detail-email"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   onBlur={() => handleFieldBlur('email', email)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                  className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[13.5px]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs text-slate-500">País</label>
-                <input
+                <Label htmlFor="crm-detail-country" className="text-xs font-normal text-slate-500">País</Label>
+                <Input
+                  id="crm-detail-country"
                   type="text"
                   value={country}
                   onChange={(e) => setCountry(e.target.value)}
                   onBlur={() => handleFieldBlur('country', country)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                  className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[13.5px]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs text-slate-500">Idioma</label>
-                <input
+                <Label htmlFor="crm-detail-language" className="text-xs font-normal text-slate-500">Idioma</Label>
+                <Input
+                  id="crm-detail-language"
                   type="text"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
                   onBlur={() => handleFieldBlur('language', language)}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                  className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[13.5px]"
                 />
               </div>
 
               {customFields.map((cf) => (
                 <div key={cf.id} className="space-y-1">
-                  <label className="block text-xs text-slate-500">{cf.label}</label>
-                  <input
+                  <Label htmlFor={`crm-detail-cf-${cf.id}`} className="text-xs font-normal text-slate-500">{cf.label}</Label>
+                  <Input
+                    id={`crm-detail-cf-${cf.id}`}
                     type={cf.fieldType === 'number' ? 'number' : cf.fieldType === 'date' ? 'date' : 'text'}
                     value={fieldValues[cf.id] || ''}
                     onChange={(e) =>
                       setFieldValues((prev) => ({ ...prev, [cf.id]: e.target.value }))
                     }
                     onBlur={(e) => handleCustomFieldBlur(cf.id, e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-slate-50/70 text-[13.5px] text-slate-900 outline-none"
+                    className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[13.5px]"
                   />
                 </div>
               ))}
@@ -470,15 +531,15 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   </p>
                 </div>
               )}
-            </div>
+            </Card>
 
             {/* Pedidos */}
-            <div className="space-y-2.5 pt-2">
+            <Card className="rounded-2xl border-slate-200/85 bg-white p-5 space-y-3 shadow-none">
               <h2 className="text-[14px] font-bold text-slate-900">Pedidos</h2>
               {contact.recentOrders.length === 0 ? (
                 <p className="text-[13px] text-slate-400">Sin pedidos</p>
               ) : (
-                <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                <div className="rounded-xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden">
                   {contact.recentOrders.map((ord) => {
                     const badge = getOrderBadgeStyle(ord);
                     const firstItemName = ord.items?.[0]?.name || 'Pedido';
@@ -513,84 +574,63 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   })}
                 </div>
               )}
-            </div>
+            </Card>
 
-            {/* Historial */}
-            <div className="space-y-3 pt-2">
-              <h2 className="text-[14px] font-bold text-slate-900">Historial</h2>
-              <div className="space-y-3">
-                {timelineEvents.map((ev, idx) => (
-                  <div key={ev.id} className="flex items-start gap-3 relative">
-                    <div className="flex flex-col items-center pt-1.5">
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                          idx === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
-                        }`}
-                      />
-                      {idx < timelineEvents.length - 1 && (
-                        <span className="w-px h-6 bg-slate-200 mt-1" />
-                      )}
+            {/* Historial (Collapsible to reduce visual clutter) */}
+            <Card className="rounded-2xl border-slate-200/85 bg-white p-5 shadow-none">
+              <Collapsible open={historialExpanded} onOpenChange={setHistorialExpanded}>
+                <CollapsibleTrigger asChild>
+                  <button
+                    type="button"
+                    className="w-full flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <h2 className="text-[14px] font-bold text-slate-900">Historial</h2>
+                      <Badge variant="secondary" appearance="light" size="xs" className="tabular-nums">
+                        {timelineEvents.length}
+                      </Badge>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-semibold text-slate-900 leading-snug">
-                        {ev.title}
-                      </p>
-                      <p className="text-xs text-slate-400 tabular-nums mt-0.5">
-                        {formatShortDateEs(ev.occurredAt)}
-                      </p>
+                    {historialExpanded ? (
+                      <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    ) : (
+                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    )}
+                  </button>
+                </CollapsibleTrigger>
+                {!historialExpanded && timelineEvents[0] && (
+                  <p className="text-xs text-slate-400 mt-1.5 tabular-nums truncate">
+                    {timelineEvents[0].title}: {formatShortDateEs(timelineEvents[0].occurredAt)}
+                  </p>
+                )}
+                <CollapsibleContent className="pt-3.5 space-y-3 animate-fade-in">
+                  {timelineEvents.map((ev, idx) => (
+                    <div key={ev.id} className="flex items-start gap-3 relative">
+                      <div className="flex flex-col items-center pt-1.5">
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                            idx === 0 ? 'bg-[#164e43]' : 'bg-slate-200'
+                          }`}
+                        />
+                        {idx < timelineEvents.length - 1 && (
+                          <span className="w-px h-6 bg-slate-200 mt-1" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-semibold text-slate-900 leading-snug">
+                          {ev.title}
+                        </p>
+                        <p className="text-xs text-slate-400 tabular-nums mt-0.5">
+                          {formatShortDateEs(ev.occurredAt)}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+                  ))}
+                </CollapsibleContent>
+              </Collapsible>
+            </Card>
           </div>
         </div>
       </div>
-
-      {/* Desktop Actions Popover */}
-      <AnchoredPopover
-        open={actionsMenuOpen}
-        anchorRef={actionsBtnRef}
-        onClose={() => setActionsMenuOpen(false)}
-        placement="bottom-end"
-      >
-        <div className="w-56 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 text-[13px]">
-          {contact.optInStatus !== 'confirmado' ? (
-            <button
-              type="button"
-              onClick={() => void handleOptInAction('confirmado', 'formulario')}
-              className="w-full px-4 py-2 text-left font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
-            >
-              Marcar con permiso (opt-in)
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void handleOptInAction('sin_confirmar')}
-              className="w-full px-4 py-2 text-left font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
-            >
-              Marcar como sin confirmar
-            </button>
-          )}
-          {contact.optInStatus !== 'de_baja' && (
-            <button
-              type="button"
-              onClick={() => void handleOptInAction('de_baja')}
-              className="w-full px-4 py-2 text-left font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
-            >
-              Dar de baja
-            </button>
-          )}
-          <div className="my-1 border-t border-slate-100" />
-          <button
-            type="button"
-            onClick={() => void handleDelete()}
-            className="w-full px-4 py-2 text-left font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
-          >
-            Eliminar contacto
-          </button>
-        </div>
-      </AnchoredPopover>
 
       {/* =====================================================================
           MOBILE VIEW (Level 3 Detail matching mobile screenshots - zero purple)
@@ -598,23 +638,27 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
       <div className="md:hidden pb-24 px-4 pt-3 space-y-4">
         {/* Top Row: < Contactos   ⋮ */}
         <div className="flex items-center justify-between gap-2">
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 text-[14px] font-medium text-slate-700 cursor-pointer py-1"
+            className="gap-1.5 text-[14px] font-medium text-slate-700 px-1"
           >
             <IoChevronBackOutline className="w-4 h-4" />
             <span>Contactos</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={() => setActionsMenuOpen(true)}
             aria-label="Acciones"
-            className="w-9 h-9 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 cursor-pointer"
+            className="w-9 h-9 rounded-full text-slate-700"
           >
             <IoEllipsisVerticalOutline className="w-4 h-4" />
-          </button>
+          </Button>
         </div>
 
         {/* Identity Row */}
@@ -735,7 +779,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
         </div>
 
         {/* Accordion 1: Datos del contacto */}
-        <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+        <Card className="rounded-2xl border-slate-200/90 bg-white overflow-hidden shadow-none">
           <button
             type="button"
             onClick={() => setDatosExpanded((v) => !v)}
@@ -757,62 +801,62 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           {datosExpanded && (
             <div className="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">
               <div className="space-y-1">
-                <label className="block text-xs text-slate-500">Nombre</label>
-                <input
+                <Label className="text-xs font-normal text-slate-500">Nombre</Label>
+                <Input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   onBlur={() => handleFieldBlur('name', name)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                  className="h-9 rounded-xl border-slate-200 bg-slate-50 focus-visible:border-[#164e43]"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs text-slate-500">Correo</label>
-                <input
+                <Label className="text-xs font-normal text-slate-500">Correo</Label>
+                <Input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   onBlur={() => handleFieldBlur('email', email)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                  className="h-9 rounded-xl border-slate-200 bg-slate-50 focus-visible:border-[#164e43]"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs text-slate-500">País</label>
-                <input
+                <Label className="text-xs font-normal text-slate-500">País</Label>
+                <Input
                   type="text"
                   value={country}
                   onChange={(e) => setCountry(e.target.value)}
                   onBlur={() => handleFieldBlur('country', country)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                  className="h-9 rounded-xl border-slate-200 bg-slate-50 focus-visible:border-[#164e43]"
                 />
               </div>
               <div className="space-y-1">
-                <label className="block text-xs text-slate-500">Idioma</label>
-                <input
+                <Label className="text-xs font-normal text-slate-500">Idioma</Label>
+                <Input
                   type="text"
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
                   onBlur={() => handleFieldBlur('language', language)}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                  className="h-9 rounded-xl border-slate-200 bg-slate-50 focus-visible:border-[#164e43]"
                 />
               </div>
               {customFields.map((cf) => (
                 <div key={cf.id} className="space-y-1">
-                  <label className="block text-xs text-slate-500">{cf.label}</label>
-                  <input
+                  <Label className="text-xs font-normal text-slate-500">{cf.label}</Label>
+                  <Input
                     type={cf.fieldType === 'number' ? 'number' : cf.fieldType === 'date' ? 'date' : 'text'}
                     value={fieldValues[cf.id] || ''}
                     onChange={(e) =>
                       setFieldValues((prev) => ({ ...prev, [cf.id]: e.target.value }))
                     }
                     onBlur={(e) => handleCustomFieldBlur(cf.id, e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-900 outline-none focus:border-[#164e43]"
+                    className="h-9 rounded-xl border-slate-200 bg-slate-50 focus-visible:border-[#164e43]"
                   />
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </Card>
 
         {/* Accordion 2: Pedidos */}
         <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
@@ -933,127 +977,91 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
 
       {/* Mobile Sticky Bottom Button: Ir a la conversación */}
       <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-4 py-3">
-        <button
+        <Button
           type="button"
           onClick={() => onGoToConversation(contact)}
-          className="w-full py-3 rounded-2xl bg-[#164e43] hover:bg-[#123e35] text-white text-[14px] font-semibold flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+          className="w-full h-auto py-3 rounded-2xl bg-[#164e43] hover:bg-[#123e35] text-white text-[14px] font-semibold gap-2 shadow-sm"
         >
           <IoChatbubbleEllipsesOutline className="w-4 h-4" />
           <span>Ir a la conversación</span>
-        </button>
+        </Button>
       </div>
 
       {/* Mobile Actions Bottom Sheet (⋮) */}
-      {actionsMenuOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="md:hidden fixed inset-0 z-[150] bg-black/45 flex flex-col justify-end"
-            onClick={() => setActionsMenuOpen(false)}
-          >
-            <div
-              className="bg-white rounded-t-3xl p-5 pb-8 space-y-2 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
+      <Sheet open={actionsMenuOpen} onOpenChange={setActionsMenuOpen}>
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 space-y-2">
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
+          <SheetHeader className="text-left p-0 pb-1">
+            <SheetTitle className="text-base font-bold text-slate-900">Acciones</SheetTitle>
+          </SheetHeader>
+          {contact.optInStatus !== 'confirmado' ? (
+            <button
+              type="button"
+              onClick={() => void handleOptInAction('confirmado', 'formulario')}
+              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
             >
-              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-2" />
-              <div className="flex items-center justify-between pb-1">
-                <h4 className="text-base font-bold text-slate-900">Acciones</h4>
-                <button
-                  type="button"
-                  onClick={() => setActionsMenuOpen(false)}
-                  className="p-1.5 rounded-full text-slate-500"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-              {contact.optInStatus !== 'confirmado' ? (
-                <button
-                  type="button"
-                  onClick={() => void handleOptInAction('confirmado', 'formulario')}
-                  className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43]"
-                >
-                  Marcar con permiso (opt-in)
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void handleOptInAction('sin_confirmar')}
-                  className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50"
-                >
-                  Marcar sin confirmar
-                </button>
-              )}
-              {contact.optInStatus !== 'de_baja' && (
-                <button
-                  type="button"
-                  onClick={() => void handleOptInAction('de_baja')}
-                  className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50"
-                >
-                  Dar de baja
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => void handleDelete()}
-                className="w-full px-4 py-3 rounded-2xl text-left text-sm font-semibold text-rose-600 hover:bg-rose-50"
-              >
-                Eliminar contacto
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
+              Marcar con permiso (opt-in)
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleOptInAction('sin_confirmar')}
+              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+            >
+              Marcar sin confirmar
+            </button>
+          )}
+          {contact.optInStatus !== 'de_baja' && (
+            <button
+              type="button"
+              onClick={() => void handleOptInAction('de_baja')}
+              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+            >
+              Dar de baja
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleDelete()}
+            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+          >
+            Eliminar contacto
+          </button>
+        </SheetContent>
+      </Sheet>
 
-      {/* Mobile Add Tag Modal */}
-      {mobileTagModalOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="md:hidden fixed inset-0 z-[150] bg-black/45 flex flex-col justify-end"
-            onClick={() => setMobileTagModalOpen(false)}
-          >
-            <form
-              onSubmit={handleSubmitTag}
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-t-3xl p-5 pb-8 space-y-4 shadow-2xl"
+      {/* Mobile Add Tag Bottom Sheet */}
+      <Sheet open={mobileTagModalOpen} onOpenChange={setMobileTagModalOpen}>
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 space-y-4">
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
+          <SheetHeader className="text-left p-0">
+            <SheetTitle className="text-base font-bold text-slate-900">Agregar etiqueta</SheetTitle>
+          </SheetHeader>
+          <form onSubmit={handleSubmitTag} className="space-y-4">
+            <Input
+              type="text"
+              autoFocus
+              list="crm-mobile-tags"
+              value={newTagInput}
+              onChange={(e) => setNewTagInput(e.target.value)}
+              placeholder="Ej. vip, mayorista, frecuente"
+              className="h-11 px-4 rounded-2xl border-slate-200 focus-visible:border-[#164e43]"
+            />
+            <datalist id="crm-mobile-tags">
+              {availableTags.map((t) => (
+                <option key={t.id} value={t.name} />
+              ))}
+            </datalist>
+            <Button
+              type="submit"
+              disabled={!newTagInput.trim() || addingTag}
+              className="w-full h-auto py-3 rounded-2xl bg-[#164e43] hover:bg-[#123e35] text-sm font-semibold text-white"
             >
-              <div className="flex items-center justify-between">
-                <h4 className="text-base font-bold text-slate-900">Agregar etiqueta</h4>
-                <button
-                  type="button"
-                  onClick={() => setMobileTagModalOpen(false)}
-                  className="p-1.5 rounded-full text-slate-500"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-              <input
-                type="text"
-                autoFocus
-                list="crm-mobile-tags"
-                value={newTagInput}
-                onChange={(e) => setNewTagInput(e.target.value)}
-                placeholder="Ej. vip, mayorista, frecuente"
-                className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:border-[#164e43] text-sm outline-none"
-              />
-              <datalist id="crm-mobile-tags">
-                {availableTags.map((t) => (
-                  <option key={t.id} value={t.name} />
-                ))}
-              </datalist>
-              <button
-                type="submit"
-                disabled={!newTagInput.trim() || addingTag}
-                className={`w-full py-3 rounded-2xl text-sm font-semibold text-white ${
-                  newTagInput.trim() && !addingTag ? 'bg-[#164e43]' : 'bg-[#164e43]/40'
-                }`}
-              >
-                {addingTag ? 'Agregando...' : 'Agregar'}
-              </button>
-            </form>
-          </div>,
-          document.body
-        )}
+              {addingTag ? 'Agregando...' : 'Agregar'}
+            </Button>
+          </form>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import { supabase } from '../utils/supabase';
+import { clearSupabaseCookieMirror, supabase } from '../utils/supabase';
 import { authRedirectUrl } from './authRedirect';
 import { CLIENT_TAB_ID } from '../utils/clientTabId';
 import { 
@@ -18,7 +18,9 @@ import {
   StoreVisit,
   StoreCustomer,
   CajaOrderFieldsConfig,
-  TeamModulesConfig
+  TeamModulesConfig,
+  AccessibleBusinessSummary,
+  UserOnboardingProfileDTO
 } from '../types';
 import { 
   getStoreDataBySlug, 
@@ -92,10 +94,41 @@ function cleanLegacyMockTransactions(txs: BalanceTransaction[]): BalanceTransact
 export interface LidiniSession {
   userId: string;
   email: string;
+  fullName?: string;
   slug: string;
   isAdmin: boolean;
   role: string;
+  hasPhone?: boolean;
+  phone?: string;
+  phoneCountryCode?: string;
+  hasCompletedOnboarding?: boolean;
+  stores?: AccessibleBusinessSummary[];
+  storeCreationQuota?: import('../types').StoreCreationQuota;
+  currentUserAccessRole?: 'Propietario' | 'Admin' | 'Usuario';
   timestamp: number;
+}
+
+const SELECTED_STORE_STORAGE_KEY = 'lidini_selected_store_slug';
+
+export function getPreferredStoreSlug(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    return (window.sessionStorage?.getItem(SELECTED_STORE_STORAGE_KEY) || '').trim().toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+export function setPreferredStoreSlug(slug?: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = (slug || '').trim().toLowerCase();
+    if (clean) {
+      window.sessionStorage?.setItem(SELECTED_STORE_STORAGE_KEY, clean);
+    } else {
+      window.sessionStorage?.removeItem(SELECTED_STORE_STORAGE_KEY);
+    }
+  } catch {}
 }
 
 let inMemorySession: LidiniSession | null = null;
@@ -387,6 +420,7 @@ function isAuthStorageKey(k: string): boolean {
 
 // Borra cookies y storage de autenticación del navegador (incluye cookies en chunks sb-xxx-auth-token.0/.1)
 function wipeBrowserAuthStorage(): void {
+  clearSupabaseCookieMirror();
   if (typeof window === 'undefined') return;
 
   try {
@@ -485,6 +519,7 @@ export function clearActiveSession(): Promise<void> {
 
   clearingPromise = (async () => {
     inMemorySession = null;
+    setPreferredStoreSlug(null);
     clearClientAccessToken();
     clearPrefetchedStoreCache();
     wipeBrowserAuthStorage();
@@ -532,8 +567,12 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
 
   try {
     const authHeader = await getClientAuthHeader();
-
-    const url = options?.includeStore ? '/api/auth/me?includeStore=1' : '/api/auth/me';
+    const preferredSlug = getPreferredStoreSlug();
+    const params = new URLSearchParams();
+    if (options?.includeStore) params.set('includeStore', '1');
+    if (preferredSlug) params.set('storeSlug', preferredSlug);
+    const qs = params.toString();
+    const url = qs ? `/api/auth/me?${qs}` : '/api/auth/me';
     let res = await fetch(url, {
       credentials: 'include',
       cache: 'no-store',
@@ -561,15 +600,38 @@ export async function getVerifiedSession(options?: { includeStore?: boolean }): 
       const data = await res.json();
       if (data.authenticated && data.user) {
         const slug = data.store?.username || '';
+        const stores: AccessibleBusinessSummary[] = Array.isArray(data.stores)
+          ? data.stores
+          : data.store?.username
+            ? [
+                {
+                  id: String(data.store.id || ''),
+                  username: String(data.store.username),
+                  businessName: String(data.store.businessName || data.store.username),
+                  category: '',
+                  logoUrl: null,
+                  isDisabled: false,
+                  suspensionReason: null,
+                },
+              ]
+            : [];
         if (options?.includeStore && data.fullStore && slug) {
           primeStoreDataCache(slug, data.fullStore);
         }
         const sess: LidiniSession = {
           userId: data.user.id,
           email: data.user.email,
+          fullName: typeof data.user.fullName === 'string' ? data.user.fullName.trim() : '',
           slug,
           isAdmin: Boolean(data.isAdmin),
           role: data.user.role || 'user',
+          hasPhone: Boolean(data.hasPhone),
+          phone: typeof data.phone === 'string' ? data.phone : '',
+          phoneCountryCode: typeof data.phoneCountryCode === 'string' ? data.phoneCountryCode : '+51',
+          hasCompletedOnboarding: Boolean(data.hasCompletedOnboarding),
+          stores,
+          ...(data.storeCreationQuota ? { storeCreationQuota: data.storeCreationQuota } : {}),
+          ...(data.currentUserAccessRole ? { currentUserAccessRole: data.currentUserAccessRole } : {}),
           timestamp: Date.now(),
         };
         inMemorySession = sess;
@@ -638,8 +700,11 @@ export function translateAuthError(errMsg: string): string {
   if (lower.includes('error sending confirmation email')) {
     return 'No se pudo enviar el correo de confirmación. Por favor verifica que tu correo sea válido.';
   }
+  if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
+    return 'El inicio de sesión con Google aún no está habilitado en la configuración de autenticación.';
+  }
   // Si el mensaje ya está redactado en español descriptivo, preservarlo
-  if (/[áéíóúñ¿¡]|(correo|tienda|usuario|contraseña|registrado|enlace|comercio)/i.test(errMsg)) {
+  if (/[áéíóúñ¿¡]|(correo|tienda|usuario|contraseña|registrado|enlace|comercio|google)/i.test(errMsg)) {
     return errMsg;
   }
   return errMsg || 'No se pudo completar la operación. Verifica tus datos e intenta nuevamente.';
@@ -651,6 +716,7 @@ export async function validateLoginCredentials(
 ): Promise<{
   success: boolean;
   slug?: string;
+  stores?: AccessibleBusinessSummary[];
   isAdmin?: boolean;
   noStore?: boolean;
   error?: string;
@@ -675,9 +741,24 @@ export async function validateLoginCredentials(
     const srvData = await srvRes.json().catch(() => null);
 
     if (srvRes.ok && srvData?.success) {
-      const { user, store, fullStore, isAdmin, slug, session } = srvData;
+      const { user, store, stores: rawStores, fullStore, isAdmin, slug, session } = srvData;
       const effectiveSlug = slug || store?.username || '';
       const effectiveAdmin = Boolean(isAdmin);
+      const stores: AccessibleBusinessSummary[] = Array.isArray(rawStores)
+        ? rawStores
+        : effectiveSlug
+          ? [
+              {
+                id: String(store?.id || ''),
+                username: String(effectiveSlug),
+                businessName: String(store?.businessName || effectiveSlug),
+                category: '',
+                logoUrl: null,
+                isDisabled: false,
+                suspensionReason: null,
+              },
+            ]
+          : [];
 
       if (fullStore && effectiveSlug) {
         primeStoreDataCache(effectiveSlug, fullStore);
@@ -700,14 +781,23 @@ export async function validateLoginCredentials(
       setActiveSession({
         userId: user?.id || '',
         email: cleanEmail,
+        fullName: typeof user?.fullName === 'string' ? user.fullName.trim() : '',
         slug: effectiveSlug,
         isAdmin: effectiveAdmin,
         role: user?.role || (effectiveAdmin ? 'admin' : 'user'),
+        hasPhone: Boolean(srvData.hasPhone),
+        phone: typeof srvData.phone === 'string' ? srvData.phone : '',
+        phoneCountryCode: typeof srvData.phoneCountryCode === 'string' ? srvData.phoneCountryCode : '+51',
+        hasCompletedOnboarding: Boolean(srvData.hasCompletedOnboarding),
+        stores,
+        ...(srvData.storeCreationQuota ? { storeCreationQuota: srvData.storeCreationQuota } : {}),
+        ...(srvData.currentUserAccessRole ? { currentUserAccessRole: srvData.currentUserAccessRole } : {}),
       });
 
       return {
         success: true,
         slug: effectiveSlug,
+        stores,
         isAdmin: effectiveAdmin,
         noStore: !effectiveSlug && !effectiveAdmin,
       };
@@ -749,6 +839,7 @@ export async function validateLoginCredentials(
     let storeSlug = '';
     let isAdmin = false;
     let role = 'user';
+    let fallbackStores: AccessibleBusinessSummary[] = [];
 
     try {
       const token = authData.session?.access_token;
@@ -763,6 +854,9 @@ export async function validateLoginCredentials(
         const meData = await meRes.json();
         if (meData?.store?.username) {
           storeSlug = meData.store.username;
+        }
+        if (Array.isArray(meData?.stores)) {
+          fallbackStores = meData.stores;
         }
         if (meData?.isAdmin) {
           isAdmin = true;
@@ -813,17 +907,18 @@ export async function validateLoginCredentials(
       slug: storeSlug,
       isAdmin,
       role: role || (isAdmin ? 'admin' : 'user'),
+      stores: fallbackStores,
     });
 
     if (storeSlug) {
-      return { success: true, slug: storeSlug, isAdmin };
+      return { success: true, slug: storeSlug, stores: fallbackStores, isAdmin };
     }
 
     if (isAdmin) {
-      return { success: true, slug: '', isAdmin: true, noStore: false };
+      return { success: true, slug: '', stores: fallbackStores, isAdmin: true, noStore: false };
     }
 
-    return { success: true, slug: '', isAdmin: false, noStore: true };
+    return { success: true, slug: '', stores: fallbackStores, isAdmin: false, noStore: true };
   } catch (err: any) {
     return { success: false, error: translateAuthError(err?.message || '') };
   }
@@ -845,6 +940,280 @@ export async function sendPasswordResetEmail(email: string): Promise<{ success: 
   }
 
   return { success: true };
+}
+
+export interface GoogleOAuthResult {
+  success: boolean;
+  verified?: boolean;
+  cancelled?: boolean;
+  slug?: string;
+  isAdmin?: boolean;
+  stores?: AccessibleBusinessSummary[];
+  storeCreationQuota?: import('../types').StoreCreationQuota;
+  error?: string;
+}
+
+interface GoogleOAuthPopupPayload {
+  type?: string;
+  code?: string;
+  accessToken?: string;
+  refreshToken?: string;
+  error?: string;
+  errorCode?: string;
+  errorDescription?: string;
+}
+
+function isRunningInsideIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export async function signInWithGoogleOAuth(): Promise<GoogleOAuthResult> {
+  let popup: Window | null = null;
+  const inIframe = isRunningInsideIframe();
+
+  try {
+    // Abrir el popup síncronamente dentro del clic del usuario cuando corre en iframe
+    // para evitar que el navegador bloquee la ventana emergente tras el await.
+    if (inIframe && typeof window !== 'undefined') {
+      const width = 500;
+      const height = 650;
+      const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+      const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+      popup = window.open(
+        'about:blank',
+        'lidini_google_oauth',
+        `width=${width},height=${height},left=${left},top=${top},menubar=no,toolbar=no,status=no,resizable=yes,scrollbars=yes`
+      );
+      if (!popup) {
+        return {
+          success: false,
+          error:
+            'Tu navegador bloqueó la ventana emergente de Google. Permite las ventanas emergentes para continuar.',
+        };
+      }
+      try {
+        popup.document.title = 'Conectando con Google · Lidini';
+        popup.document.body.innerHTML =
+          '<div style="font-family:-apple-system,BlinkMacSystemFont,sans-serif;display:flex;align-items:center;justify-content:center;min-height:90vh;color:#0f172a;text-align:center;padding:20px"><div><p style="font-size:15px;font-weight:600;margin:0 0 6px">Conectando con Google...</p><p style="font-size:13px;color:#64748b;margin:0">Un momento por favor.</p></div></div>';
+      } catch {}
+    }
+
+    let targetAuthUrl = '';
+
+    // Opción B (directa): si GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET están configurados en el servidor,
+    // Google muestra el dominio propio en la pantalla de consentimiento y autentica en Supabase vía signInWithIdToken.
+    try {
+      const startRes = await fetch('/api/auth/google/start', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+        }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (startRes.ok) {
+        const startJson = await startRes.json().catch(() => null);
+        if (startJson?.mode === 'direct_google' && typeof startJson?.authUrl === 'string') {
+          targetAuthUrl = startJson.authUrl;
+        }
+      }
+    } catch {
+      // Si el endpoint no responde a tiempo, usar el flujo estándar de Supabase.
+    }
+
+    if (!targetAuthUrl) {
+      const redirectTo =
+        typeof window !== 'undefined' ? authRedirectUrl('oauth') : undefined;
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'select_account',
+          },
+        },
+      });
+
+      if (error) {
+        if (popup && !popup.closed) popup.close();
+        return { success: false, error: translateAuthError(error.message) };
+      }
+      targetAuthUrl = data?.url || '';
+    }
+
+    if (!targetAuthUrl) {
+      if (popup && !popup.closed) popup.close();
+      return {
+        success: false,
+        error: 'No se pudo iniciar la conexión con Google. Inténtalo nuevamente.',
+      };
+    }
+
+    if (typeof window === 'undefined') {
+      return { success: true };
+    }
+
+    // Navegación directa cuando la app corre en ventana principal (fuera de iframe)
+    if (!inIframe) {
+      window.location.assign(targetAuthUrl);
+      return { success: true };
+    }
+
+    if (!popup || popup.closed) {
+      return { success: false, cancelled: true };
+    }
+
+    const callbackPayload = await new Promise<GoogleOAuthPopupPayload & { _closedWithoutMsg?: boolean }>(
+      (resolve) => {
+        let settled = false;
+        let closeGraceTimer: number | null = null;
+
+        const finish = (payload: GoogleOAuthPopupPayload & { _closedWithoutMsg?: boolean }) => {
+          if (settled) return;
+          settled = true;
+          window.removeEventListener('message', onMessage);
+          window.clearInterval(pollTimer);
+          window.clearTimeout(timeoutTimer);
+          if (closeGraceTimer !== null) window.clearTimeout(closeGraceTimer);
+          resolve(payload);
+        };
+
+        const onMessage = (event: MessageEvent) => {
+          if (event.origin !== window.location.origin) return;
+          const msg = event.data as GoogleOAuthPopupPayload | null;
+          if (!msg || typeof msg !== 'object' || msg.type !== 'LIDINI_GOOGLE_OAUTH_CALLBACK') {
+            return;
+          }
+          finish(msg);
+        };
+
+        window.addEventListener('message', onMessage);
+
+        // Dirigir el popup directamente a la URL de autenticación de Google / Supabase
+        try {
+          popup!.location.replace(targetAuthUrl);
+        } catch {
+          finish({ error: 'No se pudo abrir la página de inicio de sesión de Google.' });
+          return;
+        }
+
+        const pollTimer = window.setInterval(() => {
+          if (popup && popup.closed && closeGraceTimer === null) {
+            closeGraceTimer = window.setTimeout(() => {
+              finish({ _closedWithoutMsg: true });
+            }, 500);
+          }
+        }, 350);
+
+        const timeoutTimer = window.setTimeout(() => {
+          try {
+            if (popup && !popup.closed) popup.close();
+          } catch {}
+          finish({ error: 'Tiempo de espera agotado al conectar con Google. Inténtalo nuevamente.' });
+        }, 5 * 60_000);
+      }
+    );
+
+    if (callbackPayload._closedWithoutMsg) {
+      return { success: false, cancelled: true };
+    }
+
+    if (callbackPayload.error || callbackPayload.errorCode) {
+      const desc = (callbackPayload.errorDescription || callbackPayload.error || '')
+        .replace(/\+/g, ' ')
+        .trim();
+      const lower = `${callbackPayload.errorCode || ''} ${desc}`.toLowerCase();
+      if (callbackPayload.error === 'access_denied' || lower.includes('access_denied')) {
+        return {
+          success: false,
+          cancelled: true,
+          error: 'Se canceló el inicio de sesión con Google.',
+        };
+      }
+      return {
+        success: false,
+        error: desc || 'No se pudo completar el inicio de sesión con Google.',
+      };
+    }
+
+    let session: { access_token: string; expires_at?: number; refresh_token?: string } | null = null;
+
+    if (callbackPayload.code) {
+      const { data: exData, error: exErr } = await supabase.auth.exchangeCodeForSession(
+        callbackPayload.code
+      );
+      if (exErr || !exData?.session) {
+        return {
+          success: false,
+          error: translateAuthError(
+            exErr?.message || 'No se pudo validar tu sesión con Google. Inténtalo nuevamente.'
+          ),
+        };
+      }
+      session = exData.session;
+    } else if (callbackPayload.accessToken && callbackPayload.refreshToken) {
+      const { data: setData, error: setErr } = await supabase.auth.setSession({
+        access_token: callbackPayload.accessToken,
+        refresh_token: callbackPayload.refreshToken,
+      });
+      if (setErr || !setData?.session) {
+        return {
+          success: false,
+          error: translateAuthError(
+            setErr?.message || 'No se pudo iniciar sesión con Google. Inténtalo nuevamente.'
+          ),
+        };
+      }
+      session = setData.session;
+    } else {
+      const { data: sessData } = await supabase.auth.getSession();
+      session = sessData?.session || null;
+    }
+
+    if (!session?.access_token) {
+      return {
+        success: false,
+        error: 'No se recibió una sesión válida de Google. Inténtalo nuevamente.',
+      };
+    }
+
+    primeClientAccessToken(session.access_token, session.expires_at, session.refresh_token);
+
+    const verified = await getVerifiedSession({ includeStore: true });
+    if (!verified) {
+      return {
+        success: false,
+        error: 'Tu cuenta de Google fue validada, pero no pudimos cargar tu perfil. Inténtalo de nuevo.',
+      };
+    }
+
+    return {
+      success: true,
+      verified: true,
+      slug: verified.slug,
+      isAdmin: verified.isAdmin,
+      stores: verified.stores || [],
+      ...(verified.storeCreationQuota ? { storeCreationQuota: verified.storeCreationQuota } : {}),
+    };
+  } catch (err: any) {
+    if (popup && !popup.closed) {
+      try {
+        popup.close();
+      } catch {}
+    }
+    return {
+      success: false,
+      error: translateAuthError(err?.message || 'No se pudo conectar con Google.'),
+    };
+  }
 }
 
 // ----------------------------------------------------------------------------
@@ -1079,9 +1448,26 @@ function mapRawProducts(rawProducts: any[]): Product[] {
           visible: opt.visible ?? true,
           sku: opt.sku || undefined,
           barcode: opt.barcode || undefined,
+          imageUrl: opt.imageUrl || undefined,
         };
       }),
     })),
+    wholesaleMinQuantity:
+      typeof p.wholesaleMinQuantity === 'number' && p.wholesaleMinQuantity >= 1
+        ? p.wholesaleMinQuantity
+        : 1,
+    wholesaleMinMessage: p.wholesaleMinMessage || undefined,
+    wholesaleSumVariants: p.wholesaleSumVariants !== false,
+    wholesaleTiers: Array.isArray(p.wholesaleTiers)
+      ? p.wholesaleTiers
+          .map((wt: any, idx: number) => ({
+            id: String(wt.id || `wt_${idx}`),
+            minQuantity: Number(wt.minQuantity) || 1,
+            unitPrice: Number(wt.unitPrice) || 0,
+            sortOrder: typeof wt.sortOrder === 'number' ? wt.sortOrder : idx,
+          }))
+          .sort((a: any, b: any) => a.minQuantity - b.minQuantity)
+      : [],
     weight: p.weight || undefined,
     depth: p.depth || undefined,
     height: p.height || undefined,
@@ -1250,6 +1636,7 @@ function transformPrismaStoreToStoreData(storeRow: any, cleanSlug: string) {
         }))
       : [],
     promotions: Array.isArray(storeRow.promotions) ? storeRow.promotions : [],
+    currentUserAccessRole: storeRow.currentUserAccessRole || undefined,
     members: Array.isArray(storeRow.members) ? storeRow.members : undefined,
     mayaNumbers: Array.isArray(storeRow.mayaNumbers) ? storeRow.mayaNumbers : undefined,
     billingCards: Array.isArray(storeRow.billingCards) ? storeRow.billingCards : undefined,
@@ -1677,7 +2064,7 @@ async function internalLoadStoreData(
 
       const { data: prodsData } = await supabase
         .from('products')
-        .select('*, category:categories(name), product_variants(*, product_variant_options(*))')
+        .select('*, category:categories(name), product_variants(*, product_variant_options(*)), product_wholesale_tiers(*)')
         .eq('storeId', storeId)
         .order('sortOrder', { ascending: true })
         .order('createdAt', { ascending: true });
@@ -1727,9 +2114,26 @@ async function internalLoadStoreData(
                 visible: opt.visible ?? true,
                 sku: opt.sku || undefined,
                 barcode: opt.barcode || undefined,
+                imageUrl: opt.imageUrl || undefined,
               };
             }),
           })),
+          wholesaleMinQuantity:
+            typeof p.wholesaleMinQuantity === 'number' && p.wholesaleMinQuantity >= 1
+              ? p.wholesaleMinQuantity
+              : 1,
+          wholesaleMinMessage: p.wholesaleMinMessage || undefined,
+          wholesaleSumVariants: p.wholesaleSumVariants !== false,
+          wholesaleTiers: Array.isArray(p.product_wholesale_tiers)
+            ? p.product_wholesale_tiers
+                .map((wt: any, idx: number) => ({
+                  id: String(wt.id || `wt_${idx}`),
+                  minQuantity: Number(wt.minQuantity) || 1,
+                  unitPrice: Number(wt.unitPrice) || 0,
+                  sortOrder: typeof wt.sortOrder === 'number' ? wt.sortOrder : idx,
+                }))
+                .sort((a: any, b: any) => a.minQuantity - b.minQuantity)
+            : [],
           weight: p.weight || undefined,
           depth: p.depth || undefined,
           height: p.height || undefined,
@@ -2473,6 +2877,15 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
     width: product.width || null,
     sku: typeof product.sku === 'string' && product.sku.trim() ? product.sku.trim() : null,
     barcode: typeof product.barcode === 'string' && product.barcode.trim() ? product.barcode.trim() : null,
+    wholesaleMinQuantity:
+      typeof product.wholesaleMinQuantity === 'number' && product.wholesaleMinQuantity >= 1
+        ? Math.trunc(product.wholesaleMinQuantity)
+        : 1,
+    wholesaleMinMessage:
+      typeof product.wholesaleMinMessage === 'string' && product.wholesaleMinMessage.trim()
+        ? product.wholesaleMinMessage.trim()
+        : null,
+    wholesaleSumVariants: product.wholesaleSumVariants !== false,
     updatedAt: new Date().toISOString(),
   };
 
@@ -2543,6 +2956,7 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
                 visible: opt.visible ?? true,
                 sku: typeof opt.sku === 'string' && opt.sku.trim() ? opt.sku.trim() : null,
                 barcode: typeof opt.barcode === 'string' && opt.barcode.trim() ? opt.barcode.trim() : null,
+                imageUrl: typeof opt.imageUrl === 'string' && opt.imageUrl.trim() ? opt.imageUrl.trim() : null,
                 sortOrder: oIdx,
               });
             })
@@ -2550,6 +2964,21 @@ export async function syncProductToSupabase(product: Product, storeSlug?: string
         }
       })
     );
+  }
+  if (Array.isArray(product.wholesaleTiers)) {
+    await supabase.from('product_wholesale_tiers').delete().eq('productId', product.id);
+    if (product.wholesaleTiers.length > 0) {
+      await supabase.from('product_wholesale_tiers').insert(
+        product.wholesaleTiers.map((t, idx) => ({
+          id: t.id || `wt_${Date.now()}_${idx}`,
+          productId: product.id,
+          minQuantity: Math.max(2, Math.trunc(Number(t.minQuantity) || 2)),
+          unitPrice: Math.max(0, Number(t.unitPrice) || 0),
+          sortOrder: idx,
+          updatedAt: new Date().toISOString(),
+        }))
+      );
+    }
   }
 }
 
@@ -3800,6 +4229,188 @@ export async function registerUserAndStore(
   }
 }
 
+export interface RegisterUserAccountData {
+  fullName: string;
+  email: string;
+  phone?: string;
+  countryCode?: string;
+  password: string;
+}
+
+export async function registerUserAccount(
+  data: RegisterUserAccountData
+): Promise<{
+  success: boolean;
+  email?: string;
+  fullName?: string;
+  hasPhone?: boolean;
+  phone?: string;
+  phoneCountryCode?: string;
+  requiresEmailConfirmation?: boolean;
+  error?: string;
+}> {
+  const cleanName = data.fullName.trim();
+  const cleanEmail = data.email.trim().toLowerCase();
+  const cleanPassword = data.password.trim();
+  const cleanPhone = (data.phone || '').trim();
+  const cleanCountryCode = (data.countryCode || '+51').trim();
+
+  if (cleanName.length < 2) {
+    return { success: false, error: 'Por favor ingresa tu nombre completo.' };
+  }
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    return { success: false, error: 'Por favor ingresa un correo electrónico válido.' };
+  }
+  if (cleanPassword.length < 8) {
+    return { success: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
+  }
+
+  try {
+    const res = await fetch('/api/auth/register-user', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      credentials: 'include',
+      body: JSON.stringify({
+        fullName: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone || undefined,
+        countryCode: cleanCountryCode || undefined,
+        password: cleanPassword,
+      }),
+      signal: AbortSignal.timeout(20000),
+    });
+
+    const result = await res.json().catch(() => null);
+
+    if (res.ok && result?.success) {
+      if (result.session?.access_token) {
+        primeClientAccessToken(
+          result.session.access_token,
+          result.session.expires_at,
+          result.session.refresh_token
+        );
+        if (result.session.refresh_token) {
+          void supabase.auth
+            .setSession({
+              access_token: result.session.access_token,
+              refresh_token: result.session.refresh_token,
+            })
+            .catch(() => {});
+        }
+      } else {
+        void supabase.auth
+          .signInWithPassword({ email: cleanEmail, password: cleanPassword })
+          .catch(() => {});
+      }
+
+      const resolvedHasPhone =
+        typeof result.hasPhone === 'boolean'
+          ? result.hasPhone
+          : cleanPhone.replace(/\D/g, '').length >= 6;
+
+      setActiveSession({
+        userId: result.user?.id || '',
+        email: result.email || cleanEmail,
+        slug: '',
+        isAdmin: false,
+        role: result.user?.role || 'user',
+        hasPhone: resolvedHasPhone,
+        phone: result.phone || cleanPhone,
+        phoneCountryCode: result.phoneCountryCode || cleanCountryCode,
+        hasCompletedOnboarding: false,
+        stores: [],
+        timestamp: Date.now(),
+      });
+
+      return {
+        success: true,
+        email: result.email || cleanEmail,
+        fullName: result.fullName || cleanName,
+        hasPhone: resolvedHasPhone,
+        phone: result.phone || cleanPhone,
+        phoneCountryCode: result.phoneCountryCode || cleanCountryCode,
+      };
+    }
+
+    if (result?.error) {
+      return { success: false, error: translateAuthError(result.error) };
+    }
+  } catch (err) {
+    console.warn('API /api/auth/register-user no respondió, usando fallback directo:', err);
+  }
+
+  // Fallback directo en Supabase Auth (sin crear tienda)
+  try {
+    const fullPhone = cleanPhone
+      ? cleanPhone.startsWith('+')
+        ? cleanPhone
+        : `${cleanCountryCode} ${cleanPhone}`.trim()
+      : '';
+    const { data: authData, error: authError } = await supabase.auth.signUp({
+      email: cleanEmail,
+      password: cleanPassword,
+      options: {
+        emailRedirectTo: authRedirectUrl('signup'),
+        data: {
+          full_name: cleanName,
+          name: cleanName,
+          ...(fullPhone ? { phone: fullPhone } : {}),
+        },
+      },
+    });
+
+    if (authError) {
+      return { success: false, error: translateAuthError(authError.message) };
+    }
+    if (!authData.user) {
+      return { success: false, error: 'No se pudo crear la cuenta de usuario.' };
+    }
+    if (authData.user.identities && authData.user.identities.length === 0) {
+      return {
+        success: false,
+        error: 'Este correo electrónico ya se encuentra registrado. Por favor inicia sesión.',
+      };
+    }
+
+    const fallbackHasPhone = fullPhone.replace(/\D/g, '').length >= 6;
+    if (authData.session) {
+      primeClientAccessToken(
+        authData.session.access_token,
+        authData.session.expires_at,
+        authData.session.refresh_token
+      );
+      setActiveSession({
+        userId: authData.user.id,
+        email: cleanEmail,
+        slug: '',
+        isAdmin: false,
+        role: 'user',
+        hasPhone: fallbackHasPhone,
+        phone: fullPhone,
+        phoneCountryCode: cleanCountryCode,
+        hasCompletedOnboarding: false,
+        stores: [],
+        timestamp: Date.now(),
+      });
+      return {
+        success: true,
+        email: cleanEmail,
+        fullName: cleanName,
+        hasPhone: fallbackHasPhone,
+        phone: fullPhone,
+        phoneCountryCode: cleanCountryCode,
+      };
+    }
+
+    return { success: true, email: cleanEmail, fullName: cleanName, requiresEmailConfirmation: true };
+  } catch (err: any) {
+    return { success: false, error: translateAuthError(err?.message || '') };
+  }
+}
+
 export async function completePendingStoreRegistration(): Promise<{
   success: boolean;
   slug?: string;
@@ -3869,6 +4480,530 @@ export async function completePendingStoreRegistration(): Promise<{
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al completar el registro.' };
   }
+}
+
+export async function fetchOnboardingProfile(): Promise<{
+  success: boolean;
+  hasPhone?: boolean;
+  phone?: string;
+  phoneCountryCode?: string;
+  hasCompletedOnboarding?: boolean;
+  profile?: UserOnboardingProfileDTO | null;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry('/api/auth/onboarding', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        hasPhone: Boolean(json.hasPhone),
+        phone: json.phone || '',
+        phoneCountryCode: json.phoneCountryCode || '+51',
+        hasCompletedOnboarding: Boolean(json.hasCompletedOnboarding),
+        profile: json.profile || null,
+      };
+    }
+    return { success: false, error: json?.error || 'No se pudo cargar tu progreso.' };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error de conexión.' };
+  }
+}
+
+export async function saveCapturedPhone(
+  phone: string,
+  countryCode: string
+): Promise<{
+  success: boolean;
+  phone?: string;
+  phoneCountryCode?: string;
+  error?: string;
+}> {
+  const cleanPhone = phone.trim();
+  const cleanCode = countryCode.trim() || '+51';
+  if (cleanPhone.replace(/\D/g, '').length < 6) {
+    return { success: false, error: 'Ingresa un número de teléfono válido.' };
+  }
+
+  try {
+    const res = await fetchWithAuthRetry('/api/auth/capture-phone', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ phone: cleanPhone, countryCode: cleanCode }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      setActiveSession({
+        hasPhone: true,
+        phone: json.phone || cleanPhone,
+        phoneCountryCode: json.phoneCountryCode || cleanCode,
+      });
+      return {
+        success: true,
+        phone: json.phone,
+        phoneCountryCode: json.phoneCountryCode,
+      };
+    }
+    return {
+      success: false,
+      error: translateAuthError(json?.error || 'No se pudo guardar tu teléfono.'),
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar tu teléfono.' };
+  }
+}
+
+export async function saveOnboardingSurvey(
+  payload: Partial<UserOnboardingProfileDTO> & { markCompleted?: boolean }
+): Promise<{
+  success: boolean;
+  hasCompletedOnboarding?: boolean;
+  profile?: UserOnboardingProfileDTO | null;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry('/api/auth/onboarding', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      if (json.hasCompletedOnboarding) {
+        setActiveSession({ hasCompletedOnboarding: true });
+      }
+      return {
+        success: true,
+        hasCompletedOnboarding: Boolean(json.hasCompletedOnboarding),
+        profile: json.profile || null,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || 'No se pudo guardar tu respuesta.',
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error al guardar tu progreso.' };
+  }
+}
+
+export interface CreateOrganizationPayload {
+  businessName: string;
+  country: string;
+  currency: string;
+  category: string;
+  whatsappOnboardingOptIn: boolean;
+  email?: string;
+  username?: string;
+  whatsappNumber?: string;
+  personalPhone?: string;
+  createAdditional?: boolean;
+}
+
+export async function createOrganizationStore(
+  data: CreateOrganizationPayload
+): Promise<{
+  success: boolean;
+  store?: StoreSettings;
+  code?: string;
+  quota?: import('../types').StoreCreationQuota;
+  error?: string;
+}> {
+  const cleanEmail = (data.email || getActiveSession()?.email || '').trim().toLowerCase();
+  const cleanBusinessName = data.businessName.trim();
+  const cleanCategory = data.category.trim();
+  const cleanCountry = data.country.trim() || 'Perú';
+  const cleanCurrency = data.currency.trim().toUpperCase() || 'PEN';
+  const cleanUsername = (data.username || '').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+
+  if (!cleanBusinessName) {
+    return { success: false, error: 'Por favor ingresa el nombre de tu empresa.' };
+  }
+  if (!cleanCategory) {
+    return { success: false, error: 'Por favor selecciona una industria para tu negocio.' };
+  }
+
+  try {
+    const res = await fetchWithAuthRetry('/api/auth/complete-store', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        businessName: cleanBusinessName,
+        ...(cleanUsername ? { username: cleanUsername } : {}),
+        category: cleanCategory,
+        ...(data.whatsappNumber ? { whatsappNumber: data.whatsappNumber.trim() } : {}),
+        ...(data.personalPhone ? { personalPhone: data.personalPhone.trim() } : {}),
+        country: cleanCountry,
+        currency: cleanCurrency,
+        whatsappOnboardingOptIn: Boolean(data.whatsappOnboardingOptIn),
+        ...(data.createAdditional ? { createAdditional: true } : {}),
+      }),
+    });
+
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success && (json.slug || json.store?.username)) {
+      const effectiveSlug = json.slug || json.store?.username || '';
+      const rawStore = json.store || {};
+      const store: StoreSettings = {
+        ...initialSettings,
+        id: rawStore.id,
+        businessName: rawStore.businessName || cleanBusinessName,
+        username: effectiveSlug,
+        description: rawStore.description || '',
+        category: rawStore.category || cleanCategory,
+        whatsappNumber: rawStore.whatsappNumber || '',
+        personalPhone: rawStore.personalPhone || '',
+        country: rawStore.country || cleanCountry,
+        currency: rawStore.currency || cleanCurrency,
+        email: rawStore.email || cleanEmail,
+        balance: rawStore.balance != null ? Number(rawStore.balance) : 15.0,
+        primaryColor: rawStore.primaryColor || '#1e5144',
+        highlightMessage: rawStore.highlightMessage || '¡Bienvenido a nuestra tienda online!',
+        groupingMode: rawStore.groupingMode || 'fluida',
+        layoutBlock: rawStore.layoutBlock || 'horizontal',
+        moduleMayoristas: Boolean(rawStore.moduleMayoristas),
+        targetAudience: rawStore.targetAudience || '',
+        currentUserAccessRole: 'Propietario',
+      };
+
+      setActiveSession({
+        slug: effectiveSlug,
+        hasCompletedOnboarding: true,
+        ...(Array.isArray(json.stores) ? { stores: json.stores } : {}),
+        ...(json.storeCreationQuota ? { storeCreationQuota: json.storeCreationQuota } : {}),
+      });
+
+      return { success: true, store, quota: json.storeCreationQuota };
+    }
+
+    if (json?.quota) {
+      setActiveSession({ storeCreationQuota: json.quota });
+    }
+
+    return {
+      success: false,
+      code: typeof json?.code === 'string' ? json.code : undefined,
+      quota: json?.quota,
+      error: translateAuthError(json?.error || 'No se pudo crear tu negocio.'),
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: translateAuthError(err?.message || 'Error al crear el negocio.'),
+    };
+  }
+}
+
+export async function respondToStoreInvitation(
+  memberId: string,
+  action: 'accept' | 'reject'
+): Promise<{
+  success: boolean;
+  action?: 'accept' | 'reject';
+  storeUsername?: string;
+  stores?: AccessibleBusinessSummary[];
+  storeCreationQuota?: import('../types').StoreCreationQuota;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/auth/store-invitations/${encodeURIComponent(memberId)}/respond`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ action }),
+      }
+    );
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success) {
+      return {
+        success: false,
+        error: json?.error || 'No se pudo responder a la invitación.',
+      };
+    }
+
+    setActiveSession({
+      ...(Array.isArray(json.stores) ? { stores: json.stores } : {}),
+      ...(json.storeCreationQuota ? { storeCreationQuota: json.storeCreationQuota } : {}),
+    });
+
+    return {
+      success: true,
+      action: json.action || action,
+      storeUsername: json.storeUsername,
+      stores: Array.isArray(json.stores) ? json.stores : undefined,
+      storeCreationQuota: json.storeCreationQuota,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al responder la invitación.',
+    };
+  }
+}
+
+export interface StoreInvitePreview {
+  memberId: string;
+  storeName: string;
+  storeUsername: string;
+  logoUrl: string | null;
+  role: 'Admin' | 'Usuario';
+  invitedEmail: string;
+}
+
+const PENDING_INVITE_TOKEN_KEY = 'lidini_pending_invite_token';
+
+export function getPendingInviteToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = window.sessionStorage.getItem(PENDING_INVITE_TOKEN_KEY);
+    return val && val.trim() ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setPendingInviteToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = String(token || '').trim();
+    if (clean) {
+      window.sessionStorage.setItem(PENDING_INVITE_TOKEN_KEY, clean);
+    } else {
+      window.sessionStorage.removeItem(PENDING_INVITE_TOKEN_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearPendingInviteToken(): void {
+  setPendingInviteToken(null);
+}
+
+export function buildStoreInviteUrl(token: string): string {
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://app.lidini.com';
+  return `${origin}/invitacion?token=${encodeURIComponent(token)}`;
+}
+
+export async function createStoreInvitationApi(
+  storeSlug: string,
+  email: string,
+  role: 'Admin' | 'Usuario'
+): Promise<{
+  success: boolean;
+  invite?: {
+    id: string;
+    email: string;
+    role: 'Admin' | 'Usuario';
+    sentAt: string;
+    invitedAt?: string;
+    inviteToken: string;
+  };
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/store/${encodeURIComponent(storeSlug)}/invitations`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ email, role }),
+      }
+    );
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success || !json?.invite) {
+      return {
+        success: false,
+        error: json?.error || 'No se pudo crear la invitación.',
+      };
+    }
+    return { success: true, invite: json.invite };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al crear la invitación.',
+    };
+  }
+}
+
+export async function revokeStoreInvitationApi(
+  storeSlug: string,
+  memberId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const res = await fetchWithAuthRetry(
+      `/api/store/${encodeURIComponent(storeSlug)}/invitations/${encodeURIComponent(memberId)}`,
+      {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+      }
+    );
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success) {
+      return {
+        success: false,
+        error: json?.error || 'No se pudo eliminar la invitación.',
+      };
+    }
+    return { success: true };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al eliminar la invitación.',
+    };
+  }
+}
+
+export async function fetchStoreInvitationPreview(token: string): Promise<{
+  success: boolean;
+  invitation?: StoreInvitePreview;
+  code?: string;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(
+      `/api/auth/store-invitations/preview?token=${encodeURIComponent(token)}`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'include',
+        signal: AbortSignal.timeout(12000),
+      }
+    );
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success || !json?.invitation) {
+      return {
+        success: false,
+        code: json?.code,
+        error: json?.error || 'Esta invitación no es válida o ya venció.',
+      };
+    }
+    return { success: true, invitation: json.invitation };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'No se pudo verificar el enlace de invitación.',
+    };
+  }
+}
+
+export async function acceptStoreInvitationByToken(token: string): Promise<{
+  success: boolean;
+  storeUsername?: string;
+  storeName?: string;
+  role?: 'Admin' | 'Usuario';
+  stores?: AccessibleBusinessSummary[];
+  storeCreationQuota?: import('../types').StoreCreationQuota;
+  code?: string;
+  invitedEmail?: string;
+  currentEmail?: string;
+  error?: string;
+}> {
+  try {
+    const res = await fetchWithAuthRetry('/api/auth/store-invitations/accept-token', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ token }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.success) {
+      return {
+        success: false,
+        code: json?.code,
+        invitedEmail: json?.invitedEmail,
+        currentEmail: json?.currentEmail,
+        error: json?.error || 'No se pudo aceptar la invitación.',
+      };
+    }
+
+    setActiveSession({
+      ...(Array.isArray(json.stores) ? { stores: json.stores } : {}),
+      ...(json.storeCreationQuota ? { storeCreationQuota: json.storeCreationQuota } : {}),
+    });
+
+    return {
+      success: true,
+      storeUsername: json.storeUsername,
+      storeName: json.storeName,
+      role: json.role,
+      stores: Array.isArray(json.stores) ? json.stores : undefined,
+      storeCreationQuota: json.storeCreationQuota,
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Error de conexión al aceptar la invitación.',
+    };
+  }
+}
+
+export async function completeOAuthStoreRegistration(
+  data: Omit<RegisterData, 'password'> & { createAdditional?: boolean; currency?: string; whatsappOnboardingOptIn?: boolean }
+): Promise<{
+  success: boolean;
+  store?: StoreSettings;
+  code?: string;
+  quota?: import('../types').StoreCreationQuota;
+  error?: string;
+}> {
+  const cleanEmail = data.email.trim().toLowerCase();
+  const cleanUsername = data.username.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '');
+  const cleanBusinessName = data.businessName.trim();
+  const cleanCategory = data.category.trim();
+  const cleanWhatsapp = data.whatsappNumber.trim();
+  const cleanPhone = data.personalPhone.trim() || cleanWhatsapp;
+  const cleanCountry = data.country.trim() || 'Perú';
+
+  if (!cleanBusinessName) {
+    return { success: false, error: 'Por favor ingresa el nombre de tu comercio.' };
+  }
+  if (!cleanUsername || cleanUsername.length < 3) {
+    return { success: false, error: 'El nombre de usuario debe tener al menos 3 caracteres.' };
+  }
+  if (!cleanCategory) {
+    return { success: false, error: 'Por favor selecciona el rubro de tu comercio.' };
+  }
+  if (!cleanWhatsapp) {
+    return { success: false, error: 'Por favor ingresa tu número de WhatsApp.' };
+  }
+
+  return createOrganizationStore({
+    businessName: cleanBusinessName,
+    username: cleanUsername,
+    category: cleanCategory,
+    whatsappNumber: cleanWhatsapp,
+    personalPhone: cleanPhone,
+    country: cleanCountry,
+    currency: data.currency || 'PEN',
+    whatsappOnboardingOptIn: data.whatsappOnboardingOptIn ?? true,
+    email: cleanEmail,
+    createAdditional: data.createAdditional,
+  });
 }
 
 export async function getCurrentUserStoreSlug(): Promise<string | null> {

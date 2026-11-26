@@ -258,7 +258,6 @@ export async function upsertStorePaymentConfigInTx(
     storeId: string;
     configData: {
       requestedOnlinePaymentEnabled: boolean;
-      paymentTiming: string;
       qrAttachmentEnabled: boolean;
       qrImages: string[];
       notifyNewReceipts: boolean;
@@ -334,7 +333,6 @@ export async function upsertStorePaymentConfigInTx(
         mercadoPagoConnected,
         mercadoPagoAccountLabel,
         mercadoPagoConnectedAt,
-        paymentTiming: configData.paymentTiming as any,
         qrAttachmentEnabled: configData.qrAttachmentEnabled,
         qrImages: configData.qrImages,
         notifyNewReceipts: configData.notifyNewReceipts,
@@ -347,7 +345,6 @@ export async function upsertStorePaymentConfigInTx(
         mercadoPagoConnected,
         mercadoPagoAccountLabel,
         mercadoPagoConnectedAt,
-        paymentTiming: configData.paymentTiming as any,
         qrAttachmentEnabled: configData.qrAttachmentEnabled,
         qrImages: configData.qrImages,
         notifyNewReceipts: configData.notifyNewReceipts,
@@ -400,7 +397,6 @@ export async function upsertStorePaymentConfigInTx(
         mercadoPagoConnected,
         mercadoPagoAccountLabel,
         mercadoPagoConnectedAt: mercadoPagoConnectedAt ? mercadoPagoConnectedAt.toISOString() : null,
-        paymentTiming: configData.paymentTiming,
         qrAttachmentEnabled: configData.qrAttachmentEnabled,
         qrImages: configData.qrImages,
         notifyNewReceipts: configData.notifyNewReceipts,
@@ -544,6 +540,7 @@ export async function findOrderForOnlinePaymentLink(prisma: PrismaClient, orderI
       currency: true,
       status: true,
       workflowStage: true,
+      paymentMethod: true,
       paymentCondition: true,
       pendingPaymentAmount: true,
       shippingCost: true,
@@ -599,6 +596,7 @@ export async function findOrderForAgentPaymentLink(
       currency: true,
       status: true,
       workflowStage: true,
+      paymentMethod: true,
       paymentCondition: true,
       pendingPaymentAmount: true,
       shippingCost: true,

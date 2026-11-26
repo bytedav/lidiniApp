@@ -298,6 +298,9 @@ export async function findPublicAvailableStoreProductsInRepo(
           options: true,
         },
       },
+      wholesaleTiers: {
+        orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+      },
     },
   });
 }
@@ -315,6 +318,9 @@ export async function findStoreProductsWithVariantsByIdsInRepo(
         include: {
           options: true,
         },
+      },
+      wholesaleTiers: {
+        orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
       },
     },
   });
@@ -609,6 +615,7 @@ export async function resolveTargetStoreForOrderInRepo(
   username?: string;
   businessName?: string;
   currency?: string;
+  moduleMayoristas?: boolean;
   isDisabled: boolean;
   disabledReason: string | null;
   suspensionReason: string | null;
@@ -622,6 +629,7 @@ export async function resolveTargetStoreForOrderInRepo(
         username: true,
         businessName: true,
         currency: true,
+        moduleMayoristas: true,
         isDisabled: true,
         disabledReason: true,
         suspensionReason: true,
@@ -644,6 +652,7 @@ export async function resolveTargetStoreForOrderInRepo(
         username: true,
         businessName: true,
         currency: true,
+        moduleMayoristas: true,
         isDisabled: true,
         disabledReason: true,
         suspensionReason: true,

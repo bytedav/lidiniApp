@@ -25,6 +25,36 @@ import {
 } from '../../types';
 import { notifyAction } from '../../components/ActionToast';
 import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
+import { Button } from '../../components/ui/button';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '../../components/ui/collapsible';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Field, FieldLabel } from '../../components/ui/field';
+import { Input } from '../../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from '../../components/ui/input-group';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import { Switch } from '../../components/ui/switch';
+import { Textarea } from '../../components/ui/textarea';
 
 const BUSINESS_HOURS_TIMEZONES = [
   { value: 'America/Lima', label: 'Perú (America/Lima)' },
@@ -131,8 +161,6 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
   const [socialOpen, setSocialOpen] = useState<boolean>(
     Boolean(websiteUrl || instagramUser || tiktokUser || facebookPage || twitterUser)
   );
-  const [showProfileHelp, setShowProfileHelp] = useState(false);
-  const [showDescHelp, setShowDescHelp] = useState(false);
   const [learningIndex, setLearningIndex] = useState(0);
   const [learningModalOpen, setLearningModalOpen] = useState(false);
 
@@ -172,7 +200,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-2 sm:px-6 py-3 sm:py-5 space-y-6">
+    <div className="w-full space-y-3.5">
       <SellerPageHeader
         title="Mi negocio"
         subtitle="Configura la identidad y las redes sociales de tu tienda."
@@ -186,32 +214,35 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
 
       {/* Perfil de la tienda */}
       <section className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 relative">
+        <div className="px-4 sm:px-6 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
             <h2 className="text-[14.5px] font-semibold text-slate-900">Perfil de la tienda</h2>
-            <button
-              type="button"
-              onClick={() => setShowProfileHelp((v) => !v)}
-              aria-label="Ayuda sobre perfil de la tienda"
-              className="text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
-            >
-              <IoHelpCircleOutline className="w-4 h-4" />
-            </button>
-            {showProfileHelp && (
-              <div className="absolute left-0 top-7 z-30 w-72 sm:w-80 rounded-xl border border-slate-200 bg-white p-3 text-[12px] text-slate-600 shadow-lg">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Ayuda sobre perfil de la tienda"
+                  className="text-slate-400 hover:text-slate-600"
+                >
+                  <IoHelpCircleOutline className="w-4 h-4" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-72 sm:w-80 rounded-xl p-3 text-[12px] text-slate-600">
                 Maya utiliza esta información para presentarse, explicar qué vendes y dirigir clientes a tus canales oficiales.
-              </div>
-            )}
+              </PopoverContent>
+            </Popover>
           </div>
         </div>
 
-        <div className="p-4 sm:p-6 space-y-5">
+        <div className="py-3.5 sm:py-4 px-4 sm:px-6 space-y-3.5">
           {/* Nombre de la tienda */}
-          <div>
-            <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+          <Field className="gap-1.5">
+            <FieldLabel className="text-[13px] font-semibold text-slate-800">
               Nombre de la tienda
-            </label>
-            <input
+            </FieldLabel>
+            <Input
               type="text"
               value={businessName}
               onChange={(e) => {
@@ -219,34 +250,37 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 markDirty();
               }}
               placeholder="Ej: Mi Tienda Perú"
-              className="w-full rounded-xl border border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
+              className="h-auto rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15"
             />
-          </div>
+          </Field>
 
           {/* Descripción */}
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5 relative">
+          <Field className="gap-1.5">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <label className="text-[13px] font-semibold text-slate-800">Descripción</label>
-                <button
-                  type="button"
-                  onClick={() => setShowDescHelp((v) => !v)}
-                  aria-label="Ayuda sobre descripción"
-                  className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <IoHelpCircleOutline className="w-4 h-4" />
-                </button>
+                <FieldLabel className="text-[13px] font-semibold text-slate-800">Descripción</FieldLabel>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="Ayuda sobre descripción"
+                      className="text-slate-400 hover:text-slate-600"
+                    >
+                      <IoHelpCircleOutline className="w-4 h-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-72 rounded-xl p-3 text-[12px] text-slate-600">
+                    Describe tus productos principales, materiales, horarios o beneficios para que Maya responda con contexto real.
+                  </PopoverContent>
+                </Popover>
               </div>
               <span className="text-[12px] text-slate-400 tabular-nums">
                 {description.length}/1500
               </span>
-              {showDescHelp && (
-                <div className="absolute left-0 top-6 z-30 w-72 rounded-xl border border-slate-200 bg-white p-3 text-[12px] text-slate-600 shadow-lg">
-                  Describe tus productos principales, materiales, horarios o beneficios para que Maya responda con contexto real.
-                </div>
-              )}
             </div>
-            <textarea
+            <Textarea
               value={description}
               onChange={(e) => {
                 setDescription(e.target.value.slice(0, 1500));
@@ -255,19 +289,19 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
               maxLength={1500}
               rows={4}
               placeholder="Ej: Venta de zapatillas urbanas para hombres y mujeres con envíos a todo el Perú."
-              className="w-full rounded-xl border border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all resize-y min-h-[104px]"
+              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[104px]"
             />
-          </div>
+          </Field>
 
           {/* ¿A quién le vendes? */}
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-1.5">
-              <label className="text-[13px] font-semibold text-slate-800">¿A quién le vendes?</label>
+          <Field className="gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel className="text-[13px] font-semibold text-slate-800">¿A quién le vendes?</FieldLabel>
               <span className="text-[12px] text-slate-400 tabular-nums">
                 {targetAudience.length}/400
               </span>
             </div>
-            <textarea
+            <Textarea
               value={targetAudience}
               onChange={(e) => {
                 setTargetAudience(e.target.value.slice(0, 400));
@@ -276,18 +310,20 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
               maxLength={400}
               rows={3}
               placeholder="Ej: Hombres y mujeres jóvenes en Lima y provincias."
-              className="w-full rounded-xl border border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all resize-y min-h-[88px]"
+              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[88px]"
             />
-          </div>
+          </Field>
 
           {/* Ubicación / Dirección */}
-          <div>
-            <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+          <Field className="gap-1.5">
+            <FieldLabel className="text-[13px] font-semibold text-slate-800">
               Ubicación
-            </label>
-            <div className="relative">
-              <IoLocationOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
+            </FieldLabel>
+            <InputGroup className="h-auto rounded-xl border-slate-200/90 bg-slate-50/50 has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+              <InputGroupAddon align="inline-start" className="text-slate-400">
+                <IoLocationOutline className="w-4 h-4" />
+              </InputGroupAddon>
+              <InputGroupInput
                 type="text"
                 value={address}
                 onChange={(e) => {
@@ -295,130 +331,152 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                   markDirty();
                 }}
                 placeholder="Ej: Av. Javier Prado Este 2450, San Borja, Lima"
-                className="w-full rounded-xl border border-slate-200/90 bg-slate-50/50 focus:bg-white pl-10 pr-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
+                className="h-auto py-2.5 pr-3.5 text-[14px] text-slate-900 placeholder:text-slate-400"
               />
-            </div>
-          </div>
+            </InputGroup>
+          </Field>
 
           {/* Redes sociales (Opcional) */}
-          <div className="pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={() => setSocialOpen((v) => !v)}
-              className="w-full flex items-center justify-between py-2 text-[13.5px] font-semibold text-slate-700 hover:text-slate-900 transition-colors cursor-pointer"
-            >
-              <span>Redes sociales (Opcional)</span>
-              {socialOpen ? (
-                <IoChevronUpOutline className="w-4 h-4 text-slate-500" />
-              ) : (
-                <IoChevronDownOutline className="w-4 h-4 text-slate-500" />
-              )}
-            </button>
+          <Collapsible open={socialOpen} onOpenChange={setSocialOpen} className="pt-2 border-t border-slate-100">
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full h-auto justify-between px-0 py-2 text-[13.5px] font-semibold text-slate-700 hover:bg-transparent hover:text-slate-900"
+              >
+                <span>Redes sociales (Opcional)</span>
+                {socialOpen ? (
+                  <IoChevronUpOutline className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <IoChevronDownOutline className="w-4 h-4 text-slate-500" />
+                )}
+              </Button>
+            </CollapsibleTrigger>
 
-            {socialOpen && (
+            <CollapsibleContent>
               <div className="mt-1 divide-y divide-slate-100">
                 {/* Sitio web */}
                 <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
-                  <label className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
+                  <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     Sitio web
-                  </label>
-                  <div className="sm:col-span-8 relative">
-                    <IoGlobeOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={websiteUrl}
-                      onChange={(e) => {
-                        setWebsiteUrl(e.target.value);
-                        markDirty();
-                      }}
-                      placeholder="https://misitioweb.com"
-                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 focus:bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
-                    />
+                  </FieldLabel>
+                  <div className="sm:col-span-8">
+                    <InputGroup className="h-auto rounded-xl border-slate-200/90 bg-slate-50/60 has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+                      <InputGroupAddon align="inline-start" className="text-slate-400">
+                        <IoGlobeOutline className="w-4 h-4" />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        type="text"
+                        value={websiteUrl}
+                        onChange={(e) => {
+                          setWebsiteUrl(e.target.value);
+                          markDirty();
+                        }}
+                        placeholder="https://misitioweb.com"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                      />
+                    </InputGroup>
                   </div>
                 </div>
 
                 {/* Instagram */}
                 <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
-                  <label className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
+                  <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     Instagram
-                  </label>
-                  <div className="sm:col-span-8 relative">
-                    <IoLogoInstagram className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={instagramUser}
-                      onChange={(e) => {
-                        setInstagramUser(e.target.value);
-                        markDirty();
-                      }}
-                      placeholder="@minegocio"
-                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 focus:bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
-                    />
+                  </FieldLabel>
+                  <div className="sm:col-span-8">
+                    <InputGroup className="h-auto rounded-xl border-slate-200/90 bg-slate-50/60 has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+                      <InputGroupAddon align="inline-start" className="text-slate-400">
+                        <IoLogoInstagram className="w-4 h-4" />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        type="text"
+                        value={instagramUser}
+                        onChange={(e) => {
+                          setInstagramUser(e.target.value);
+                          markDirty();
+                        }}
+                        placeholder="@minegocio"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                      />
+                    </InputGroup>
                   </div>
                 </div>
 
                 {/* TikTok */}
                 <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
-                  <label className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
+                  <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     TikTok
-                  </label>
-                  <div className="sm:col-span-8 relative">
-                    <IoLogoTiktok className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={tiktokUser}
-                      onChange={(e) => {
-                        setTiktokUser(e.target.value);
-                        markDirty();
-                      }}
-                      placeholder="@minegocio"
-                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 focus:bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
-                    />
+                  </FieldLabel>
+                  <div className="sm:col-span-8">
+                    <InputGroup className="h-auto rounded-xl border-slate-200/90 bg-slate-50/60 has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+                      <InputGroupAddon align="inline-start" className="text-slate-400">
+                        <IoLogoTiktok className="w-4 h-4" />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        type="text"
+                        value={tiktokUser}
+                        onChange={(e) => {
+                          setTiktokUser(e.target.value);
+                          markDirty();
+                        }}
+                        placeholder="@minegocio"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                      />
+                    </InputGroup>
                   </div>
                 </div>
 
                 {/* Facebook */}
                 <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
-                  <label className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
+                  <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     Facebook
-                  </label>
-                  <div className="sm:col-span-8 relative">
-                    <IoLogoFacebook className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={facebookPage}
-                      onChange={(e) => {
-                        setFacebookPage(e.target.value);
-                        markDirty();
-                      }}
-                      placeholder="https://facebook.com/minegocio"
-                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 focus:bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
-                    />
+                  </FieldLabel>
+                  <div className="sm:col-span-8">
+                    <InputGroup className="h-auto rounded-xl border-slate-200/90 bg-slate-50/60 has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+                      <InputGroupAddon align="inline-start" className="text-slate-400">
+                        <IoLogoFacebook className="w-4 h-4" />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        type="text"
+                        value={facebookPage}
+                        onChange={(e) => {
+                          setFacebookPage(e.target.value);
+                          markDirty();
+                        }}
+                        placeholder="https://facebook.com/minegocio"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                      />
+                    </InputGroup>
                   </div>
                 </div>
 
                 {/* X (Twitter) */}
                 <div className="pt-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
-                  <label className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
+                  <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     X (Twitter)
-                  </label>
-                  <div className="sm:col-span-8 relative">
-                    <IoLogoTwitter className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={twitterUser}
-                      onChange={(e) => {
-                        setTwitterUser(e.target.value);
-                        markDirty();
-                      }}
-                      placeholder="@minegocio"
-                      className="w-full rounded-xl border border-slate-200/90 bg-slate-50/60 focus:bg-white pl-10 pr-3.5 py-2.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
-                    />
+                  </FieldLabel>
+                  <div className="sm:col-span-8">
+                    <InputGroup className="h-auto rounded-xl border-slate-200/90 bg-slate-50/60 has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
+                      <InputGroupAddon align="inline-start" className="text-slate-400">
+                        <IoLogoTwitter className="w-4 h-4" />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        type="text"
+                        value={twitterUser}
+                        onChange={(e) => {
+                          setTwitterUser(e.target.value);
+                          markDirty();
+                        }}
+                        placeholder="@minegocio"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                      />
+                    </InputGroup>
                   </div>
                 </div>
               </div>
-            )}
-          </div>
+            </CollapsibleContent>
+          </Collapsible>
         </div>
       </section>
 
@@ -439,25 +497,15 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 Mi tienda tiene horario de atención
               </p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={hasBusinessHours}
+            <Switch
+              checked={hasBusinessHours}
               aria-label="Mi tienda tiene horario de atención"
-              onClick={() => {
-                setHasBusinessHours(!hasBusinessHours);
+              onCheckedChange={(checked) => {
+                setHasBusinessHours(Boolean(checked));
                 markDirty();
               }}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                hasBusinessHours ? 'bg-[#164e43]' : 'bg-slate-200'
-              }`}
-            >
-              <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
-                  hasBusinessHours ? 'translate-x-5.5' : 'translate-x-0.5'
-                }`}
-              />
-            </button>
+              className="data-[state=checked]:bg-[#164e43]"
+            />
           </div>
 
           {!hasBusinessHours ? (
@@ -466,39 +514,68 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
             </p>
           ) : (
             <div className="space-y-4">
-              <div>
-                <label className="block text-[13px] font-semibold text-slate-800 mb-1.5">
+              <Field className="gap-1.5">
+                <FieldLabel className="text-[13px] font-semibold text-slate-800">
                   Zona horaria
-                </label>
-                <select
+                </FieldLabel>
+                <Select
                   value={businessHoursTimezone}
-                  onChange={(e) => {
-                    setBusinessHoursTimezone(e.target.value);
+                  onValueChange={(val) => {
+                    setBusinessHoursTimezone(val);
                     markDirty();
                   }}
-                  className="w-full rounded-xl border border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[13.5px] text-slate-900 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 transition-all"
                 >
-                  {BUSINESS_HOURS_TIMEZONES.map((tz) => (
-                    <option key={tz.value} value={tz.value}>
-                      {tz.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  <SelectTrigger className="h-10 rounded-xl border-slate-200/90 bg-slate-50/50 text-[13.5px] font-normal text-slate-900">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {BUSINESS_HOURS_TIMEZONES.map((tz) => (
+                      <SelectItem key={tz.value} value={tz.value}>
+                        {tz.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
 
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[13px] font-semibold text-slate-900">Horarios por día</p>
-                <button
-                  type="button"
-                  onClick={copyMondayToWeekdays}
-                  className="text-[12.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-                >
-                  Copiar lunes a Lun-Vie
-                </button>
-              </div>
+              <Collapsible defaultOpen={false} className="rounded-2xl border border-slate-200/85 bg-slate-50/40 overflow-hidden">
+                <CollapsibleTrigger asChild>
+                  <button
+                    type="button"
+                    className="group w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-100/60 transition-colors cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold text-slate-900">Horarios por día</p>
+                      <p className="text-[12px] text-slate-500 mt-0.5 truncate">
+                        {businessHoursSchedule.filter((d) => d.mode !== 'cerrado').length} de{' '}
+                        {businessHoursSchedule.length} días activos en la semana
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#164e43] shrink-0">
+                      <span>Configurar días</span>
+                      <IoChevronDownOutline className="w-4 h-4 transition-transform group-data-[state=open]:rotate-180" />
+                    </span>
+                  </button>
+                </CollapsibleTrigger>
 
-              <div className="space-y-2.5">
-                {businessHoursSchedule.map((dayRow) => (
+                <CollapsibleContent className="px-4 pb-4 pt-2 border-t border-slate-200/70 bg-white space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[12.5px] font-medium text-slate-500">
+                      Ajusta cada día o replica el lunes a toda la semana laboral.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      onClick={copyMondayToWeekdays}
+                      className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43] shrink-0"
+                    >
+                      Copiar lunes a Lun-Vie
+                    </Button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {businessHoursSchedule.map((dayRow) => (
                   <div
                     key={dayRow.day}
                     className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-2.5"
@@ -507,10 +584,10 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                       <span className="text-[13.5px] font-semibold text-slate-900">
                         {dayRow.day}
                       </span>
-                      <select
+                      <Select
                         value={dayRow.mode}
-                        onChange={(e) => {
-                          const nextMode = e.target.value as DayScheduleMode;
+                        onValueChange={(val) => {
+                          const nextMode = val as DayScheduleMode;
                           updateDaySchedule(dayRow.day, (curr) => ({
                             ...curr,
                             mode: nextMode,
@@ -526,19 +603,23 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                                 : curr.ranges,
                           }));
                         }}
-                        className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-[12.5px] font-semibold text-slate-700 outline-none focus:border-[#164e43]"
                       >
-                        <option value="con-horarios">Con horarios</option>
-                        <option value="abierto-24h">Abierto 24h</option>
-                        <option value="cerrado">Cerrado</option>
-                      </select>
+                        <SelectTrigger className="w-auto min-w-[140px] h-8 rounded-xl border-slate-200 bg-white text-[12.5px] font-semibold text-slate-700">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="con-horarios">Con horarios</SelectItem>
+                          <SelectItem value="abierto-24h">Abierto 24h</SelectItem>
+                          <SelectItem value="cerrado">Cerrado</SelectItem>
+                        </SelectContent>
+                      </Select>
                     </div>
 
                     {dayRow.mode === 'con-horarios' && (
                       <div className="space-y-2">
                         {dayRow.ranges.map((range) => (
                           <div key={range.id} className="flex items-center gap-2">
-                            <input
+                            <Input
                               type="time"
                               value={range.open}
                               onChange={(e) =>
@@ -549,10 +630,10 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                                   ),
                                 }))
                               }
-                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                              className="flex-1 min-w-0 h-8 px-2.5 py-1.5 rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-800"
                             />
                             <span className="text-[12px] text-slate-400">a</span>
-                            <input
+                            <Input
                               type="time"
                               value={range.close}
                               onChange={(e) =>
@@ -563,28 +644,32 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                                   ),
                                 }))
                               }
-                              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                              className="flex-1 min-w-0 h-8 px-2.5 py-1.5 rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-800"
                             />
                             {dayRow.ranges.length > 1 && (
-                              <button
+                              <Button
                                 type="button"
+                                variant="ghost"
+                                size="icon-xs"
                                 onClick={() =>
                                   updateDaySchedule(dayRow.day, (curr) => ({
                                     ...curr,
                                     ranges: curr.ranges.filter((r) => r.id !== range.id),
                                   }))
                                 }
-                                className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                                className="p-1.5 text-slate-400 hover:text-rose-600 shrink-0"
                                 aria-label="Quitar franja horaria"
                               >
                                 <IoTrashOutline className="w-4 h-4" />
-                              </button>
+                              </Button>
                             )}
                           </div>
                         ))}
 
-                        <button
+                        <Button
                           type="button"
+                          variant="link"
+                          size="xs"
                           onClick={() =>
                             updateDaySchedule(dayRow.day, (curr) => ({
                               ...curr,
@@ -598,16 +683,18 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                               ],
                             }))
                           }
-                          className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                          className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43]"
                         >
                           <IoAddOutline className="w-3.5 h-3.5" />
                           <span>Agregar franja</span>
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </div>
                 ))}
-              </div>
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
             </div>
           )}
         </div>
@@ -630,91 +717,83 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon"
               onClick={() =>
                 setLearningIndex((i) => (i - 1 + LEARNING_CARDS.length) % LEARNING_CARDS.length)
               }
               aria-label="Lección anterior"
-              className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-400 hover:text-slate-800 transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border-slate-200 bg-white hover:bg-slate-50 text-slate-400 hover:text-slate-800"
             >
               <IoChevronBackOutline className="w-4 h-4" />
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="icon"
               onClick={() => setLearningIndex((i) => (i + 1) % LEARNING_CARDS.length)}
               aria-label="Siguiente lección"
-              className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-400 hover:text-slate-800 transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border-slate-200 bg-white hover:bg-slate-50 text-slate-400 hover:text-slate-800"
             >
               <IoChevronForwardOutline className="w-4 h-4" />
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
               onClick={() => setLearningModalOpen(true)}
-              className="inline-flex items-center gap-1 px-4 py-2 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer"
+              className="rounded-full border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
             >
               <span>Ver todo</span>
               <IoChevronForwardOutline className="w-3.5 h-3.5" />
-            </button>
+            </Button>
           </div>
         </div>
       </section>
 
       {/* Modal de cápsulas rápidas (sin salir de la página) */}
-      {learningModalOpen && (
-        <div
-          className="fixed inset-0 z-[160] bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setLearningModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
-                  <IoSchoolOutline className="w-3.5 h-3.5" />
-                  Guía rápida de Maya
-                </span>
-                <h3 className="mt-1 text-lg font-bold text-slate-900">{activeLesson.title}</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLearningModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
+      <Dialog open={learningModalOpen} onOpenChange={setLearningModalOpen}>
+        <DialogContent className="max-w-lg rounded-2xl p-6 space-y-4">
+          <DialogHeader>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
+              <IoSchoolOutline className="w-3.5 h-3.5" />
+              Guía rápida de Maya
+            </span>
+            <DialogTitle>{activeLesson.title}</DialogTitle>
+            <DialogDescription className="sr-only">
+              Cápsulas rápidas sobre cómo configurar tu negocio para Maya
+            </DialogDescription>
+          </DialogHeader>
 
-            <div className="rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] p-4 space-y-2">
-              <div className="flex items-center justify-between text-[12px] font-semibold text-[#164e43]">
-                <span>Cápsula #{learningIndex + 1}</span>
-                <span>Duración: {activeLesson.duration} min</span>
-              </div>
-              <p className="text-[13.5px] text-slate-700 leading-relaxed">{activeLesson.summary}</p>
+          <div className="rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] p-4 space-y-2">
+            <div className="flex items-center justify-between text-[12px] font-semibold text-[#164e43]">
+              <span>Cápsula #{learningIndex + 1}</span>
+              <span>Duración: {activeLesson.duration} min</span>
             </div>
-
-            <div className="space-y-1.5">
-              {LEARNING_CARDS.map((card, idx) => (
-                <button
-                  key={card.id}
-                  type="button"
-                  onClick={() => setLearningIndex(idx)}
-                  className={`w-full text-left px-3.5 py-2.5 rounded-xl border text-[13px] flex items-center justify-between transition-colors cursor-pointer ${
-                    idx === learningIndex
-                      ? 'border-[#164e43] bg-[#ecfdf5]/60 text-[#164e43] font-semibold'
-                      : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                  }`}
-                >
-                  <span className="truncate pr-2">{card.title}</span>
-                  <span className="text-[11.5px] opacity-75 shrink-0">{card.duration}</span>
-                </button>
-              ))}
-            </div>
+            <p className="text-[13.5px] text-slate-700 leading-relaxed">{activeLesson.summary}</p>
           </div>
-        </div>
-      )}
+
+          <div className="space-y-1.5">
+            {LEARNING_CARDS.map((card, idx) => (
+              <Button
+                key={card.id}
+                type="button"
+                variant="outline"
+                onClick={() => setLearningIndex(idx)}
+                className={`w-full h-auto text-left px-3.5 py-2.5 rounded-xl text-[13px] justify-between font-normal ${
+                  idx === learningIndex
+                    ? 'border-[#164e43] bg-[#ecfdf5]/60 text-[#164e43] font-semibold hover:bg-[#ecfdf5]/80 hover:text-[#164e43]'
+                    : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                }`}
+              >
+                <span className="truncate pr-2">{card.title}</span>
+                <span className="text-[11.5px] opacity-75 shrink-0">{card.duration}</span>
+              </Button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

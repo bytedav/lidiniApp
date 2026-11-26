@@ -1,5 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useMemo, useState } from 'react';
 import {
   ContactCustomFieldDTO,
   ContactFilterCondition,
@@ -10,13 +9,37 @@ import {
 } from '../../types';
 import {
   IoAddOutline,
-  IoCheckmarkOutline,
-  IoChevronDownOutline,
-  IoCloseOutline,
-  IoCloudUploadOutline,
   IoDownloadOutline,
   IoTrashOutline,
 } from '../../components/Icons';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from '../../components/ui/field';
+import { FileUpload } from '../../components/ui/file-upload';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Textarea } from '../../components/ui/textarea';
+import { Checkbox } from '../../components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
 import {
   downloadSampleCsvTemplate,
   parseContactsCsvText,
@@ -115,7 +138,10 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
     };
   }, [contacts, groups, groupOperator, incomplete]);
 
-  if (!open || typeof document === 'undefined') return null;
+  const canSaveSegmentBase = useMemo(
+    () => !incomplete && segmentName.trim().length > 0 && !saving,
+    [incomplete, segmentName, saving]
+  );
 
   const handleAddGroup = () => {
     setGroups((prev) => [...prev, createEmptyGroup('tag')]);
@@ -203,46 +229,37 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
     );
   };
 
-  const canSaveSegment = !incomplete && segmentName.trim().length > 0 && !saving;
+  const canSaveSegment = canSaveSegmentBase;
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[140] bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-3 sm:p-5 animate-fade-in"
-      onClick={onClose}
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
     >
-      <div
-        className="bg-white w-full max-w-[640px] max-h-[90dvh] rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="px-6 pt-5 pb-3 flex items-center justify-between gap-3">
-          <h3 className="text-[17px] font-bold text-slate-900">
+      <DialogContent className="max-w-[640px] max-h-[90dvh] rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-6 pt-5 pb-3 pr-12">
+          <DialogTitle className="text-[17px] font-bold text-slate-900">
             {mode === 'segment' ? 'Nuevo segmento' : 'Filtros avanzados'}
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
+          </DialogTitle>
+        </DialogHeader>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-6 pb-5 space-y-4">
           {mode === 'segment' && (
             <div className="space-y-1.5">
-              <label className="block text-[13px] font-semibold text-slate-800">
+              <Label htmlFor="crm-segment-name" className="text-[13px] font-semibold text-slate-800">
                 Nombre del segmento
-              </label>
-              <input
+              </Label>
+              <Input
+                id="crm-segment-name"
                 type="text"
                 value={segmentName}
                 onChange={(e) => setSegmentName(e.target.value)}
                 placeholder="Nombre del segmento"
                 autoFocus
-                className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#164e43]/80 focus:border-[#164e43] bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-colors"
+                className="h-10 rounded-xl border-2 border-[#164e43]/80 focus-visible:border-[#164e43]"
               />
             </div>
           )}
@@ -254,14 +271,16 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                 {gIdx === 0 ? (
                   <span className="text-xs font-medium text-slate-500">Donde</span>
                 ) : (
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => handleToggleGroupOp(gIdx)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ecfdf5] border border-emerald-300 text-[#164e43] text-xs font-bold cursor-pointer hover:bg-emerald-100 transition-colors"
+                    className="rounded-full bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-bold hover:bg-emerald-100"
                   >
                     <span>{group.logicOp === 'OR' ? 'O' : 'Y'}</span>
                     <span className="text-[10px]">⇄</span>
-                  </button>
+                  </Button>
                 )}
               </div>
 
@@ -277,91 +296,104 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                             Donde
                           </span>
                         ) : (
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="xs"
                             onClick={() => handleToggleConditionOp(gIdx, cIdx)}
                             title="Cambiar entre Y / O"
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ecfdf5] border border-emerald-300 text-[#164e43] text-xs font-bold cursor-pointer hover:bg-emerald-100 transition-colors shrink-0"
+                            className="rounded-full bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-bold hover:bg-emerald-100 shrink-0"
                           >
                             <span>{cond.logicOp === 'OR' ? 'O' : 'Y'}</span>
                             <span className="text-[10px]">⇄</span>
-                          </button>
+                          </Button>
                         )}
 
                         {/* Field selector */}
-                        <div className="relative min-w-[140px] flex-1 sm:flex-initial">
-                          <select
+                        <div className="min-w-[140px] flex-1 sm:flex-initial">
+                          <Select
                             value={cond.fieldKey}
-                            onChange={(e) =>
-                              handleUpdateCondition(gIdx, cIdx, { fieldKey: e.target.value })
+                            onValueChange={(val) =>
+                              handleUpdateCondition(gIdx, cIdx, { fieldKey: val })
                             }
-                            className="w-full appearance-none pl-3 pr-8 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-[13px] font-medium text-slate-800 outline-none cursor-pointer"
                           >
-                            {allFields.map((f) => (
-                              <option key={f.key} value={f.key}>
-                                {f.label}
-                              </option>
-                            ))}
-                          </select>
-                          <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                            <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-[13px] font-medium text-slate-800">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="z-[160]">
+                              {allFields.map((f) => (
+                                <SelectItem key={f.key} value={f.key}>
+                                  {f.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </div>
 
                         {/* Operator selector */}
-                        <div className="relative min-w-[130px] flex-1 sm:flex-initial">
-                          <select
+                        <div className="min-w-[130px] flex-1 sm:flex-initial">
+                          <Select
                             value={cond.operator}
-                            onChange={(e) =>
-                              handleUpdateCondition(gIdx, cIdx, { operator: e.target.value })
+                            onValueChange={(val) =>
+                              handleUpdateCondition(gIdx, cIdx, { operator: val })
                             }
-                            className="w-full appearance-none pl-3 pr-8 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-[13px] font-medium text-slate-800 outline-none cursor-pointer"
                           >
-                            {fieldDef.operators.map((op) => (
-                              <option key={op.value} value={op.value}>
-                                {op.label}
-                              </option>
-                            ))}
-                          </select>
-                          <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                            <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-[13px] font-medium text-slate-800">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent className="z-[160]">
+                              {fieldDef.operators.map((op) => (
+                                <SelectItem key={op.value} value={op.value}>
+                                  {op.label}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
                         </div>
 
                         {/* Value Input */}
                         {opDef.requiresValue && (
                           <div className="flex items-center gap-1.5 min-w-[140px] flex-1">
                             {opDef.inputType === 'tag' && tags.length > 0 ? (
-                              <div className="relative w-full">
-                                <select
-                                  value={cond.value}
-                                  onChange={(e) =>
-                                    handleUpdateCondition(gIdx, cIdx, { value: e.target.value })
+                              <div className="w-full">
+                                <Select
+                                  value={cond.value || undefined}
+                                  onValueChange={(val) =>
+                                    handleUpdateCondition(gIdx, cIdx, { value: val })
                                   }
-                                  className="w-full appearance-none pl-3 pr-8 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-[13px] text-slate-800 outline-none cursor-pointer"
                                 >
-                                  <option value="">Etiqueta</option>
-                                  {tags.map((t) => (
-                                    <option key={t.id} value={t.name}>
-                                      {t.name}
-                                    </option>
-                                  ))}
-                                </select>
-                                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                                  <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-[13px] text-slate-800">
+                                    <SelectValue placeholder="Etiqueta" />
+                                  </SelectTrigger>
+                                  <SelectContent className="z-[160]">
+                                    {tags.map((t) => (
+                                      <SelectItem key={t.id} value={t.name}>
+                                        {t.name}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
                               </div>
                             ) : opDef.inputType === 'optin' ? (
-                              <div className="relative w-full">
-                                <select
+                              <div className="w-full">
+                                <Select
                                   value={cond.value || 'confirmado'}
-                                  onChange={(e) =>
-                                    handleUpdateCondition(gIdx, cIdx, { value: e.target.value })
+                                  onValueChange={(val) =>
+                                    handleUpdateCondition(gIdx, cIdx, { value: val })
                                   }
-                                  className="w-full appearance-none pl-3 pr-8 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-[13px] text-slate-800 outline-none cursor-pointer"
                                 >
-                                  <option value="confirmado">con permiso (formulario)</option>
-                                  <option value="sin_confirmar">sin confirmar</option>
-                                  <option value="de_baja">de baja</option>
-                                </select>
-                                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" />
+                                  <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-[13px] text-slate-800">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent className="z-[160]">
+                                    <SelectItem value="confirmado">con permiso (formulario)</SelectItem>
+                                    <SelectItem value="sin_confirmar">sin confirmar</SelectItem>
+                                    <SelectItem value="de_baja">de baja</SelectItem>
+                                  </SelectContent>
+                                </Select>
                               </div>
                             ) : (
-                              <input
+                              <Input
                                 type={
                                   opDef.inputType === 'number' || opDef.inputType === 'days'
                                     ? 'number'
@@ -379,46 +411,52 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                                       ? '1'
                                       : 'Valor'
                                 }
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-[13px] text-slate-900 placeholder:text-slate-400 outline-none tabular-nums"
+                                className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-white text-[13px] tabular-nums"
                               />
                             )}
                           </div>
                         )}
 
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon"
                           onClick={() => handleRemoveCondition(gIdx, cIdx)}
                           aria-label="Eliminar condición"
-                          className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
+                          className="h-8 w-8 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                         >
                           <IoTrashOutline className="w-4 h-4" />
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   );
                 })}
 
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => handleAddCondition(gIdx)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer"
+                  className="gap-1.5 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
                 >
                   <IoAddOutline className="w-4 h-4" />
                   <span>Agregar condición</span>
-                </button>
+                </Button>
               </div>
             </div>
           ))}
 
           <div>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={handleAddGroup}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer"
+              className="gap-1.5 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
             >
               <IoAddOutline className="w-4 h-4" />
               <span>Agregar grupo</span>
-            </button>
+            </Button>
           </div>
 
           {incomplete && (
@@ -442,67 +480,61 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2.5 bg-white">
+        <DialogFooter className="px-6 py-4 border-t border-slate-100 flex-row flex-wrap items-center justify-between gap-2.5 bg-white">
           <div>
             {mode === 'filter' && hasActiveFilter && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   onClearFilter();
                   onClose();
                 }}
-                className="px-3.5 py-2 rounded-xl text-[13px] font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="rounded-xl text-[13px] font-semibold text-slate-600"
               >
                 Limpiar filtro
-              </button>
+              </Button>
             )}
           </div>
 
           <div className="flex items-center gap-2.5 ml-auto">
             {mode === 'filter' ? (
               <>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => onSwitchToSegmentMode(groups, groupOperator)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+                  className="rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap"
                 >
                   Crear segmento
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   disabled={incomplete}
                   onClick={() => {
                     onApplyFilter(groups, groupOperator);
                     onClose();
                   }}
-                  className={`px-4 py-2 rounded-xl text-[13px] font-semibold text-white transition-colors whitespace-nowrap ${
-                    incomplete
-                      ? 'bg-[#164e43]/40 cursor-not-allowed'
-                      : 'bg-[#164e43] hover:bg-[#123e35] cursor-pointer'
-                  }`}
+                  className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-[13px] font-semibold text-white whitespace-nowrap"
                 >
                   Aplicar filtro
-                </button>
+                </Button>
               </>
             ) : (
-              <button
+              <Button
                 type="button"
                 disabled={!canSaveSegment}
                 onClick={() => void onSaveSegment(segmentName.trim(), groups, groupOperator)}
-                className={`px-5 py-2 rounded-xl text-[13px] font-semibold text-white transition-colors whitespace-nowrap ${
-                  !canSaveSegment
-                    ? 'bg-[#164e43]/40 cursor-not-allowed'
-                    : 'bg-[#164e43] hover:bg-[#123e35] cursor-pointer'
-                }`}
+                className="px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-[13px] font-semibold text-white whitespace-nowrap"
               >
                 {saving ? 'Guardando...' : 'Guardar'}
-              </button>
+              </Button>
             )}
           </div>
-        </div>
-      </div>
-    </div>,
-    document.body
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -544,8 +576,6 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
     }
   }, [open]);
 
-  if (!open || typeof document === 'undefined') return null;
-
   const phoneCheck = validateInternationalPhone(phone);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -570,106 +600,103 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[140] bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
-      onClick={onClose}
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
     >
-      <form
-        onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white w-full max-w-[480px] rounded-3xl shadow-2xl border border-slate-200 p-6 space-y-4 animate-scale-in"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-[17px] font-bold text-slate-900">Crear contacto</h3>
-            <p className="text-[13px] text-slate-500 mt-1 leading-snug">
-              Pasa por la misma validación que la importación: teléfono con código de país.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 hover:text-slate-900 transition-colors cursor-pointer shrink-0"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
+      <DialogContent className="max-w-[480px] rounded-3xl p-6">
+        <DialogHeader className="pr-8">
+          <DialogTitle className="text-[17px] font-bold text-slate-900">Crear contacto</DialogTitle>
+          <DialogDescription className="text-[13px] text-slate-500 mt-1 leading-snug">
+            Pasa por la misma validación que la importación: teléfono con código de país.
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="space-y-3.5 pt-1">
-          <div className="space-y-1">
-            <label className="block text-[13px] font-semibold text-slate-800">Teléfono</label>
-            <input
-              type="tel"
-              value={phone}
-              onChange={(e) => {
-                setPhone(e.target.value);
-                if (error) setError(null);
-              }}
-              placeholder="+51 987 654 321"
-              autoFocus
-              className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#164e43]/75 focus:border-[#164e43] bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-colors"
-            />
-            <p className="text-xs text-slate-500 leading-snug">
-              Escribe el teléfono en formato internacional, con + y código de país: +51987654321.
-            </p>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-3.5 pt-1">
+            <Field className="gap-1">
+              <FieldLabel htmlFor="crm-create-phone" className="text-[13px] font-semibold text-slate-800">
+                Teléfono
+              </FieldLabel>
+              <Input
+                id="crm-create-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (error) setError(null);
+                }}
+                placeholder="+51 987 654 321"
+                autoFocus
+                className="h-10 rounded-xl border-2 border-[#164e43]/75 focus-visible:border-[#164e43]"
+              />
+              <FieldDescription className="text-xs text-slate-500 leading-snug">
+                Escribe el teléfono en formato internacional, con + y código de país: +51987654321.
+              </FieldDescription>
+            </Field>
+
+            <Field className="gap-1">
+              <FieldLabel htmlFor="crm-create-name" className="text-[13px] font-semibold text-slate-800">
+                Nombre
+              </FieldLabel>
+              <Input
+                id="crm-create-name"
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+              />
+            </Field>
+
+            <Field className="gap-1">
+              <FieldLabel htmlFor="crm-create-email" className="text-[13px] font-semibold text-slate-800">
+                Email
+              </FieldLabel>
+              <Input
+                id="crm-create-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+              />
+            </Field>
+
+            <Field className="gap-1">
+              <FieldLabel htmlFor="crm-create-tags" className="text-[13px] font-semibold text-slate-800">
+                Etiquetas
+              </FieldLabel>
+              <Input
+                id="crm-create-tags"
+                type="text"
+                value={tags}
+                onChange={(e) => setTags(e.target.value)}
+                placeholder="vip|mayorista"
+                className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+              />
+            </Field>
           </div>
 
-          <div className="space-y-1">
-            <label className="block text-[13px] font-semibold text-slate-800">Nombre</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-sm text-slate-900 outline-none transition-colors"
-            />
-          </div>
+          {error && (
+            <FieldError className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700">
+              {error}
+            </FieldError>
+          )}
 
-          <div className="space-y-1">
-            <label className="block text-[13px] font-semibold text-slate-800">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-sm text-slate-900 outline-none transition-colors"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="block text-[13px] font-semibold text-slate-800">Etiquetas</label>
-            <input
-              type="text"
-              value={tags}
-              onChange={(e) => setTags(e.target.value)}
-              placeholder="vip|mayorista"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-colors"
-            />
-          </div>
-        </div>
-
-        {error && (
-          <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700">
-            {error}
-          </div>
-        )}
-
-        <div className="flex justify-end pt-2">
-          <button
-            type="submit"
-            disabled={!phoneCheck.valid || saving}
-            className={`px-5 py-2 rounded-xl text-[13px] font-semibold text-white transition-colors ${
-              !phoneCheck.valid || saving
-                ? 'bg-[#164e43]/40 cursor-not-allowed'
-                : 'bg-[#164e43] hover:bg-[#123e35] cursor-pointer'
-            }`}
-          >
-            {saving ? 'Creando...' : 'Crear'}
-          </button>
-        </div>
-      </form>
-    </div>,
-    document.body
+          <DialogFooter className="pt-2">
+            <Button
+              type="submit"
+              disabled={!phoneCheck.valid || saving}
+              className="px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-[13px] font-semibold text-white"
+            >
+              {saving ? 'Creando...' : 'Crear'}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -684,7 +711,6 @@ interface ImportCsvModalProps {
 }
 
 export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, onImport }) => {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [csvText, setCsvText] = useState('');
   const [importing, setImporting] = useState(false);
 
@@ -699,17 +725,14 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
   const validRows = useMemo(() => parsedRows.filter((r) => r.valid), [parsedRows]);
   const invalidRows = useMemo(() => parsedRows.filter((r) => !r.valid), [parsedRows]);
 
-  if (!open || typeof document === 'undefined') return null;
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleCsvFileAccepted = (files: File[]) => {
+    const file = files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       setCsvText(String(reader.result || ''));
     };
     reader.readAsText(file, 'utf-8');
-    e.target.value = '';
   };
 
   const handleImportSubmit = async () => {
@@ -723,65 +746,54 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[140] bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
-      onClick={onClose}
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
     >
-      <div
-        className="bg-white w-full max-w-[600px] max-h-[90dvh] rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-[17px] font-bold text-slate-900">Importar contactos desde CSV</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Usa teléfono en formato internacional (+51987654321). Etiquetas separadas por |
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
+      <DialogContent className="max-w-[600px] max-h-[90dvh] rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-6 py-4 pr-12 border-b border-slate-100">
+          <DialogTitle className="text-[17px] font-bold text-slate-900">
+            Importar contactos desde CSV
+          </DialogTitle>
+          <DialogDescription className="text-xs text-slate-500 mt-0.5">
+            Usa teléfono en formato internacional (+51987654321). Etiquetas separadas por |
+          </DialogDescription>
+        </DialogHeader>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <button
+          <div className="flex justify-end">
+            <Button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer"
-            >
-              <IoCloudUploadOutline className="w-4 h-4 text-[#164e43]" />
-              <span>Subir archivo .csv</span>
-            </button>
-            <button
-              type="button"
+              variant="link"
+              size="sm"
               onClick={downloadSampleCsvTemplate}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+              className="gap-1.5 h-auto p-0 text-xs font-semibold text-[#164e43]"
             >
               <IoDownloadOutline className="w-4 h-4" />
               <span>Descargar plantilla CSV</span>
-            </button>
+            </Button>
           </div>
 
-          <textarea
+          <FileUpload
+            accept=".csv,text/csv"
+            multiple={false}
+            maxFiles={1}
+            maxSize={5 * 1024 * 1024}
+            title="Suelta tu archivo .csv aquí"
+            description="Solo archivos .csv hasta 5 MB, o pega el contenido abajo"
+            browseLabel="Subir archivo .csv"
+            onFilesAccepted={handleCsvFileAccepted}
+          />
+
+          <Textarea
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
             rows={5}
             placeholder={'telefono,nombre,email,pais,idioma,etiquetas\n+51987654321,María Gómez,maria@ejemplo.com,Perú,Español,vip|mayorista'}
-            className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 focus:border-[#164e43] text-xs font-mono text-slate-800 outline-none resize-y"
+            className="rounded-2xl border-slate-200 focus-visible:border-[#164e43] text-xs font-mono resize-y"
           />
 
           {parsedRows.length > 0 && (
@@ -809,13 +821,13 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
                       <span className="text-slate-500 tabular-nums">{row.phone || '—'}</span>
                     </div>
                     {row.valid ? (
-                      <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] font-semibold shrink-0">
+                      <Badge variant="success" appearance="light" size="sm" className="shrink-0">
                         Válido
-                      </span>
+                      </Badge>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-600 font-semibold shrink-0">
+                      <Badge variant="destructive" appearance="light" size="sm" className="shrink-0">
                         Sin código +
-                      </span>
+                      </Badge>
                     )}
                   </div>
                 ))}
@@ -824,30 +836,28 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
           )}
         </div>
 
-        <div className="px-6 py-4 border-t border-slate-100 flex items-center justify-end gap-2.5 bg-white">
-          <button
+        <DialogFooter className="px-6 py-4 border-t border-slate-100 gap-2.5 bg-white">
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+            className="rounded-xl border-slate-200 text-xs font-semibold text-slate-700"
           >
             Cancelar
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             disabled={validRows.length === 0 || importing}
             onClick={() => void handleImportSubmit()}
-            className={`px-5 py-2 rounded-xl text-xs font-semibold text-white transition-colors ${
-              validRows.length === 0 || importing
-                ? 'bg-[#164e43]/40 cursor-not-allowed'
-                : 'bg-[#164e43] hover:bg-[#123e35] cursor-pointer'
-            }`}
+            className="px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-xs font-semibold text-white"
           >
             {importing ? 'Importando...' : `Importar (${validRows.length})`}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -890,8 +900,6 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
     }
   }, [open]);
 
-  if (!open || typeof document === 'undefined') return null;
-
   const builtInCols: Array<{ key: keyof TableColumnVisibility; label: string }> = [
     { key: 'ordersCount', label: 'Compras' },
     { key: 'lastOrderAt', label: 'Última compra' },
@@ -912,58 +920,44 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
     }
   };
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[140] bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
-      onClick={onClose}
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
     >
-      <div
-        className="bg-white w-full max-w-[460px] max-h-[90dvh] rounded-3xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <div>
-            <h3 className="text-[17px] font-bold text-slate-900">Campos y columnas</h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Personaliza las columnas visibles o agrega campos propios por contacto.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
+      <DialogContent className="max-w-[460px] max-h-[90dvh] rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-6 py-4 pr-12 border-b border-slate-100">
+          <DialogTitle className="text-[17px] font-bold text-slate-900">
+            Campos y columnas
+          </DialogTitle>
+          <DialogDescription className="text-xs text-slate-500 mt-0.5">
+            Personaliza las columnas visibles o agrega campos propios por contacto.
+          </DialogDescription>
+        </DialogHeader>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           <div className="space-y-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               Columnas del sistema
             </span>
-            <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100">
+            <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
               {builtInCols.map((col) => {
                 const checked = visibility[col.key];
                 return (
-                  <button
+                  <label
                     key={col.key}
-                    type="button"
-                    onClick={() => onChangeVisibility({ ...visibility, [col.key]: !checked })}
                     className="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
                   >
                     <span className="text-[13.5px] font-medium text-slate-800">{col.label}</span>
-                    <span
-                      className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${
-                        checked
-                          ? 'bg-[#164e43] border-[#164e43] text-white'
-                          : 'border-slate-300 bg-white'
-                      }`}
-                    >
-                      {checked && <IoCheckmarkOutline className="w-3.5 h-3.5" />}
-                    </span>
-                  </button>
+                    <Checkbox
+                      checked={checked}
+                      onCheckedChange={() =>
+                        onChangeVisibility({ ...visibility, [col.key]: !checked })
+                      }
+                    />
+                  </label>
                 );
               })}
             </div>
@@ -974,38 +968,31 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
               Campos personalizados ({customFields.length})
             </span>
             {customFields.length > 0 ? (
-              <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100">
+              <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
                 {customFields.map((cf) => (
                   <div
                     key={cf.id}
                     className="px-4 py-2.5 flex items-center justify-between gap-2 bg-white"
                   >
-                    <button
-                      type="button"
-                      onClick={() => void onToggleCustomVisibility(cf.id, !cf.isVisible)}
-                      className="flex items-center gap-2.5 flex-1 text-left cursor-pointer min-w-0"
-                    >
-                      <span
-                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                          cf.isVisible
-                            ? 'bg-[#164e43] border-[#164e43] text-white'
-                            : 'border-slate-300 bg-white'
-                        }`}
-                      >
-                        {cf.isVisible && <IoCheckmarkOutline className="w-3.5 h-3.5" />}
-                      </span>
+                    <label className="flex items-center gap-2.5 flex-1 text-left cursor-pointer min-w-0">
+                      <Checkbox
+                        checked={cf.isVisible}
+                        onCheckedChange={() => void onToggleCustomVisibility(cf.id, !cf.isVisible)}
+                      />
                       <span className="text-[13.5px] font-medium text-slate-800 truncate">
                         {cf.label}
                       </span>
-                    </button>
-                    <button
+                    </label>
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon"
                       onClick={() => void onDeleteColumn(cf.id)}
                       aria-label={`Eliminar columna ${cf.label}`}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                      className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                     >
                       <IoTrashOutline className="w-4 h-4" />
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>
@@ -1021,40 +1008,39 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
               Nueva columna
             </span>
             <div className="flex gap-2">
-              <input
+              <Input
                 type="text"
                 autoFocus={focusNewColumn}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder="Ej. Ciudad, RUC, Tipo cliente"
-                className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                className="flex-1 h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
               />
-              <select
+              <Select
                 value={fieldType}
-                onChange={(e) => setFieldType(e.target.value as 'text' | 'number' | 'date')}
-                className="px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-xs font-medium text-slate-700 outline-none cursor-pointer"
+                onValueChange={(val) => setFieldType(val as 'text' | 'number' | 'date')}
               >
-                <option value="text">Texto</option>
-                <option value="number">Número</option>
-                <option value="date">Fecha</option>
-              </select>
+                <SelectTrigger className="w-[120px] h-9 rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-700">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="z-[160]">
+                  <SelectItem value="text">Texto</SelectItem>
+                  <SelectItem value="number">Número</SelectItem>
+                  <SelectItem value="date">Fecha</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <button
+            <Button
               type="submit"
               disabled={!label.trim() || creating}
-              className={`w-full py-2.5 rounded-xl text-xs font-semibold text-white transition-colors ${
-                !label.trim() || creating
-                  ? 'bg-[#164e43]/40 cursor-not-allowed'
-                  : 'bg-[#164e43] hover:bg-[#123e35] cursor-pointer'
-              }`}
+              className="w-full h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-xs font-semibold text-white"
             >
               {creating ? 'Agregando...' : 'Agregar columna'}
-            </button>
+            </Button>
           </form>
         </div>
-      </div>
-    </div>,
-    document.body
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -1066,7 +1052,6 @@ export const CrmGuideModal: React.FC<{ open: boolean; onClose: () => void }> = (
   open,
   onClose,
 }) => {
-  if (!open || typeof document === 'undefined') return null;
   const tips = [
     {
       title: '1. Base única sincronizada',
@@ -1085,26 +1070,19 @@ export const CrmGuideModal: React.FC<{ open: boolean; onClose: () => void }> = (
       body: 'Las etiquetas agregadas en Contactos se reflejan al instante en Conversaciones para que tu equipo identifique a clientes VIP o mayoristas.',
     },
   ];
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[140] bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
-      onClick={onClose}
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
     >
-      <div
-        className="bg-white w-full max-w-[480px] rounded-3xl shadow-2xl border border-slate-200 p-6 space-y-4 animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-[17px] font-bold text-slate-900">Guía de Contactos CRM</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
+      <DialogContent className="max-w-[480px] rounded-3xl p-6 space-y-4">
+        <DialogHeader className="pr-8">
+          <DialogTitle className="text-[17px] font-bold text-slate-900">
+            Guía de Contactos CRM
+          </DialogTitle>
+        </DialogHeader>
 
         <div className="space-y-3">
           {tips.map((t) => (
@@ -1115,17 +1093,17 @@ export const CrmGuideModal: React.FC<{ open: boolean; onClose: () => void }> = (
           ))}
         </div>
 
-        <div className="flex justify-end pt-1">
-          <button
+        <DialogFooter className="pt-1">
+          <Button
             type="button"
+            size="sm"
             onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold cursor-pointer"
+            className="px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold"
           >
             Entendido
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };

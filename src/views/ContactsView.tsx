@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { flexRender, useTable } from '@tanstack/react-table';
+import { useVirtualizer, useWindowVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import {
   ContactCustomFieldDTO,
@@ -35,10 +35,52 @@ import {
   MenuContactosIcon,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
-import { AnchoredPopover } from '../components/AnchoredPopover';
 import { Skeleton } from '../components/Skeleton';
 import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { ButtonGroup } from '../components/ui/button-group';
+import { Card } from '../components/ui/card';
 import { Checkbox } from '../components/ui/checkbox';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '../components/ui/empty';
+import { Input } from '../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '../components/ui/input-group';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '../components/ui/popover';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from '../components/ui/sheet';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table';
 import {
   lidiniSortableTableFeatures,
   type LidiniSortableColumnDef,
@@ -173,10 +215,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   const [activeFilterGroupOp, setActiveFilterGroupOp] = useState<ContactLogicOp>('AND');
 
   // Popovers & Modals
-  const segmentBtnRef = useRef<HTMLButtonElement | null>(null);
-  const splitMenuBtnRef = useRef<HTMLButtonElement | null>(null);
   const [segmentPopoverOpen, setSegmentPopoverOpen] = useState(false);
-  const [splitMenuOpen, setSplitMenuOpen] = useState(false);
 
   const [filterModalState, setFilterModalState] = useState<{
     open: boolean;
@@ -824,6 +863,57 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     initialState: { sorting: [] },
   });
 
+  const desktopTableScrollRef = useRef<HTMLDivElement | null>(null);
+  const mobileContactsListRef = useRef<HTMLDivElement | null>(null);
+  const [mobileListOffsetTop, setMobileListOffsetTop] = useState(0);
+
+  const contactRows = contactsTable.getRowModel().rows;
+  const shouldVirtualizeDesktop = contactRows.length > 35;
+  const desktopRowVirtualizer = useVirtualizer({
+    count: shouldVirtualizeDesktop ? contactRows.length : 0,
+    getScrollElement: () => desktopTableScrollRef.current,
+    estimateSize: () => 50,
+    overscan: 10,
+  });
+  const desktopVirtualItems = shouldVirtualizeDesktop
+    ? desktopRowVirtualizer.getVirtualItems()
+    : [];
+  const desktopPaddingTop =
+    shouldVirtualizeDesktop && desktopVirtualItems.length > 0 ? desktopVirtualItems[0].start : 0;
+  const desktopPaddingBottom =
+    shouldVirtualizeDesktop && desktopVirtualItems.length > 0
+      ? Math.max(
+          0,
+          desktopRowVirtualizer.getTotalSize() -
+            desktopVirtualItems[desktopVirtualItems.length - 1].end
+        )
+      : 0;
+  const visibleDesktopContactRows = shouldVirtualizeDesktop
+    ? desktopVirtualItems.length > 0
+      ? desktopVirtualItems.map((vi) => contactRows[vi.index]).filter(Boolean)
+      : contactRows.slice(0, 25)
+    : contactRows;
+
+  const shouldVirtualizeMobile =
+    mobileLevel === 'list' && !loading && filteredContacts.length > 35;
+  const mobileListVirtualizer = useWindowVirtualizer({
+    count: shouldVirtualizeMobile ? filteredContacts.length : 0,
+    estimateSize: () => 88,
+    overscan: 6,
+    scrollMargin: mobileListOffsetTop,
+  });
+  const mobileVirtualItems = shouldVirtualizeMobile
+    ? mobileListVirtualizer.getVirtualItems()
+    : [];
+
+  useEffect(() => {
+    if (!shouldVirtualizeMobile) return;
+    const el = mobileContactsListRef.current;
+    if (el) {
+      setMobileListOffsetTop(el.offsetTop);
+    }
+  }, [shouldVirtualizeMobile, filteredContacts.length, searchQuery, selectedSegmentId]);
+
   // Filtered segments inside dropdown
   const filteredBuiltInSegments = useMemo(() => {
     const q = segmentSearchQuery.trim().toLowerCase();
@@ -860,51 +950,61 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   }
 
   return (
-    <div className="bg-white min-h-full">
+    <div className="min-h-full md:flex-1 md:min-h-0 md:flex md:flex-col">
       {/* =====================================================================
           DESKTOP / LAPTOP CONTACTS LIST VIEW
          ===================================================================== */}
-      <div className="hidden md:block max-w-[1260px] mx-auto px-6 lg:px-8 pt-4 pb-16 space-y-5">
+      <div className="hidden md:flex md:flex-col md:flex-1 md:min-h-0 w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-2.5 space-y-2.5">
         {/* Title Row */}
         <div className="flex items-center justify-between gap-4">
           <h1 className="text-[22px] font-bold text-slate-900 tracking-tight tabular-nums">
             Contactos · {filteredContacts.length}
           </h1>
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => setGuideOpen(true)}
-            className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+            className="h-9 px-4 rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap"
           >
             Ver guía
-          </button>
+          </Button>
         </div>
 
         {/* Toolbar Row */}
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
             {/* Search Input */}
-            <div className="relative w-full max-w-[260px]">
-              <input
+            <InputGroup className="w-full max-w-[260px] h-9 rounded-xl border-slate-200 bg-white shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+              <InputGroupAddon align="inline-start" className="pl-3 text-slate-400">
+                <IoSearchOutline className="w-4 h-4" />
+              </InputGroupAddon>
+              <InputGroupInput
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar por nombre, teléfono o email"
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] bg-white text-[13px] text-slate-900 placeholder:text-slate-400 outline-none transition-colors"
+                className="text-[13px]"
               />
               {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
+                <InputGroupAddon align="inline-end" className="pr-1.5">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label="Limpiar búsqueda"
+                    onClick={() => setSearchQuery('')}
+                    className="text-slate-400 hover:text-slate-600"
+                  >
+                    <IoCloseOutline className="w-4 h-4" />
+                  </InputGroupButton>
+                </InputGroupAddon>
               )}
-            </div>
+            </InputGroup>
 
             {/* Filtros avanzados button */}
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() =>
                 setFilterModalState({
                   open: true,
@@ -913,65 +1013,188 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   draftGroupOp: activeFilterGroupOp,
                 })
               }
-              className={`px-3.5 py-2 rounded-xl border text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-2 ${
+              className={`h-9 px-3.5 rounded-xl text-[13px] font-semibold whitespace-nowrap shrink-0 gap-2 ${
                 hasAdvancedFilter
-                  ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
+                  ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5]/90'
                   : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
               }`}
             >
               <span>Filtros avanzados</span>
               {hasAdvancedFilter && <span className="w-2 h-2 rounded-full bg-[#164e43]" />}
-            </button>
+            </Button>
 
-            {/* Seleccionar segmento dropdown trigger */}
-            <button
-              ref={segmentBtnRef}
-              type="button"
-              onClick={() => {
-                setSegmentSearchQuery('');
-                setSegmentPopoverOpen((v) => !v);
+            {/* Seleccionar segmento Popover */}
+            <Popover
+              open={segmentPopoverOpen}
+              onOpenChange={(open) => {
+                if (open) setSegmentSearchQuery('');
+                setSegmentPopoverOpen(open);
               }}
-              className={`px-3.5 py-2 rounded-xl border text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-2 ${
-                segmentPopoverOpen || selectedSegmentId !== 'todos'
-                  ? 'border-[#164e43]/60 bg-[#ecfdf5]/70 text-[#164e43]'
-                  : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
-              }`}
             >
-              <span>
-                {selectedSegmentId === 'todos' ? 'Seleccionar segmento' : activeSegmentLabel}
-              </span>
-              <IoChevronDownOutline className="w-3.5 h-3.5" />
-            </button>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className={`h-9 px-3.5 rounded-xl text-[13px] font-semibold whitespace-nowrap shrink-0 gap-2 ${
+                    segmentPopoverOpen || selectedSegmentId !== 'todos'
+                      ? 'border-[#164e43]/60 bg-[#ecfdf5]/70 text-[#164e43] hover:bg-[#ecfdf5]'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
+                  }`}
+                >
+                  <span>
+                    {selectedSegmentId === 'todos' ? 'Seleccionar segmento' : activeSegmentLabel}
+                  </span>
+                  <IoChevronDownOutline className="w-3.5 h-3.5" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[300px] p-0 rounded-2xl overflow-hidden">
+                <div className="px-2 py-2 border-b border-slate-100">
+                  <InputGroup className="h-8 border-0 shadow-none bg-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+                    <InputGroupAddon align="inline-start" className="pl-2 text-slate-400">
+                      <IoSearchOutline className="w-4 h-4" />
+                    </InputGroupAddon>
+                    <InputGroupInput
+                      type="text"
+                      autoFocus
+                      value={segmentSearchQuery}
+                      onChange={(e) => setSegmentSearchQuery(e.target.value)}
+                      placeholder="Buscar segmento..."
+                      className="text-[13px] text-slate-900 placeholder:text-slate-400"
+                    />
+                  </InputGroup>
+                </div>
+
+                <div className="max-h-[340px] overflow-y-auto p-1.5 space-y-0.5">
+                  {filteredBuiltInSegments.map((seg) => {
+                    const active = selectedSegmentId === seg.id;
+                    return (
+                      <button
+                        key={seg.id}
+                        type="button"
+                        onClick={() => handleSelectSegment(seg.id)}
+                        className={`w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-[13px] transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                            : 'text-slate-800 hover:bg-slate-50 font-medium'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          {active ? (
+                            <IoCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                          ) : (
+                            <span className="w-4 shrink-0" />
+                          )}
+                          <span className="truncate">{seg.label}</span>
+                        </span>
+                        {seg.id !== 'todos' && (
+                          <Badge variant="secondary" appearance="light" size="sm" className="tabular-nums shrink-0">
+                            {segmentCounts[seg.id] || 0}
+                          </Badge>
+                        )}
+                      </button>
+                    );
+                  })}
+
+                  {filteredCustomSegments.length > 0 && (
+                    <>
+                      <div className="my-1.5 border-t border-slate-100" />
+                      <p className="px-3 py-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                        Segmentos guardados
+                      </p>
+                      {filteredCustomSegments.map((seg) => {
+                        const active = selectedSegmentId === seg.id;
+                        return (
+                          <div
+                            key={seg.id}
+                            onClick={() => handleSelectSegment(seg.id)}
+                            className={`group w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-[13px] transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                                : 'text-slate-800 hover:bg-slate-50 font-medium'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2 min-w-0">
+                              {active ? (
+                                <IoCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                              ) : (
+                                <span className="w-4 shrink-0" />
+                              )}
+                              <span className="truncate">{seg.name}</span>
+                            </span>
+                            <span className="flex items-center gap-1 shrink-0">
+                              <Badge variant="secondary" appearance="light" size="sm" className="tabular-nums">
+                                {segmentCounts[seg.id] || 0}
+                              </Badge>
+                              <button
+                                type="button"
+                                onClick={(e) => void handleDeleteSegment(seg.id, e)}
+                                aria-label={`Eliminar segmento ${seg.name}`}
+                                className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 transition-opacity cursor-pointer"
+                              >
+                                <IoTrashOutline className="w-3.5 h-3.5" />
+                              </button>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => setColumnsModalState({ open: true, focusNew: false })}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="h-9 px-3.5 rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap shrink-0"
             >
               Campos
-            </button>
+            </Button>
 
             {/* Split Primary CTA: Crear contacto | v */}
-            <div className="inline-flex rounded-xl overflow-hidden shadow-2xs shrink-0">
-              <button
+            <ButtonGroup className="rounded-xl overflow-hidden shadow-2xs shrink-0">
+              <Button
                 type="button"
+                size="sm"
                 onClick={() => setCreateContactOpen(true)}
-                className="px-4 py-2 bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="h-9 px-4 bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold whitespace-nowrap"
               >
                 Crear contacto
-              </button>
-              <button
-                ref={splitMenuBtnRef}
-                type="button"
-                onClick={() => setSplitMenuOpen((v) => !v)}
-                aria-label="Más opciones para crear contacto"
-                className="px-2.5 py-2 bg-[#164e43] hover:bg-[#123e35] border-l border-white/20 text-white transition-colors cursor-pointer flex items-center justify-center"
-              >
-                <IoChevronDownOutline className="w-3.5 h-3.5" />
-              </button>
-            </div>
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="sm"
+                    aria-label="Más opciones para crear contacto"
+                    className="h-9 px-2.5 bg-[#164e43] hover:bg-[#123e35] border-l border-white/20 text-white"
+                  >
+                    <IoChevronDownOutline className="w-3.5 h-3.5" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48 rounded-2xl p-1.5 text-[13px]">
+                  <DropdownMenuItem
+                    onClick={() => setImportCsvOpen(true)}
+                    className="gap-2 rounded-xl font-medium cursor-pointer"
+                  >
+                    <IoCloudUploadOutline className="w-4 h-4" />
+                    <span>Importar CSV</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => exportContactsCsv(filteredContacts, customFields)}
+                    className="gap-2 rounded-xl font-medium cursor-pointer"
+                  >
+                    <IoDownloadOutline className="w-4 h-4" />
+                    <span>Exportar CSV</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </ButtonGroup>
           </div>
         </div>
 
@@ -982,13 +1205,15 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               <span className="tabular-nums">
                 {selectedIds.size} {selectedIds.size === 1 ? 'seleccionado' : 'seleccionados'}
               </span>
-              <button
+              <Button
                 type="button"
+                variant="link"
+                size="xs"
                 onClick={() => setSelectedIds(new Set())}
-                className="text-xs font-medium text-slate-600 hover:underline cursor-pointer"
+                className="h-auto p-0 text-xs font-medium text-slate-600"
               >
                 Deseleccionar
-              </button>
+              </Button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {bulkTagOpen ? (
@@ -999,128 +1224,150 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   }}
                   className="flex items-center gap-1.5"
                 >
-                  <input
+                  <Input
                     type="text"
                     value={bulkTagInput}
                     onChange={(e) => setBulkTagInput(e.target.value)}
                     placeholder="Etiqueta..."
                     autoFocus
-                    className="px-2.5 py-1 rounded-lg border border-emerald-300 bg-white text-xs outline-none"
+                    className="h-7 w-36 px-2.5 rounded-lg border-emerald-300 bg-white text-xs"
                   />
-                  <button
+                  <Button
                     type="submit"
-                    className="px-2.5 py-1 rounded-lg bg-[#164e43] text-white text-xs font-semibold cursor-pointer"
+                    size="xs"
+                    className="rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white font-semibold"
                   >
                     Aplicar
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
                     onClick={() => setBulkTagOpen(false)}
-                    className="p-1 text-slate-500 cursor-pointer"
+                    className="h-7 w-7 text-slate-500"
                   >
                     <IoCloseOutline className="w-3.5 h-3.5" />
-                  </button>
+                  </Button>
                 </form>
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => setBulkTagOpen(true)}
-                  className="px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-xs font-semibold text-[#164e43] hover:bg-emerald-50 cursor-pointer"
+                  className="rounded-xl bg-white border-emerald-200 text-[#164e43] hover:bg-emerald-50 font-semibold"
                 >
                   Agregar etiqueta
-                </button>
+                </Button>
               )}
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={() => void handleBulkAction('grant_optin')}
-                className="px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-xs font-semibold text-[#164e43] hover:bg-emerald-50 cursor-pointer"
+                className="rounded-xl bg-white border-emerald-200 text-[#164e43] hover:bg-emerald-50 font-semibold"
               >
                 Marcar con permiso
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={() => {
                   const chosen = contacts.filter((c) => selectedIds.has(c.id));
                   exportContactsCsv(chosen, customFields, 'contactos_seleccionados.csv');
                 }}
-                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="rounded-xl bg-white border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold"
               >
                 Exportar CSV
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="xs"
                 onClick={() => void handleBulkAction('delete')}
-                className="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                className="rounded-xl bg-white border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 font-semibold"
               >
                 Eliminar
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
         {/* Contacts Table */}
-        <div className="rounded-2xl border border-slate-200/80 bg-white overflow-x-auto">
+        <Card className="rounded-2xl border-slate-200/80 bg-white overflow-hidden shadow-none md:flex-1 md:min-h-0 md:flex md:flex-col">
           {loading ? (
-            <div className="p-6 space-y-3">
+            <div className="p-5 space-y-2.5">
               {[1, 2, 3, 4, 5].map((n) => (
-                <Skeleton key={n} className="w-full h-12 rounded-xl" />
+                <Skeleton key={n} className="w-full h-11 rounded-xl" />
               ))}
             </div>
           ) : filteredContacts.length === 0 ? (
-            <div className="py-16 px-6 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#ecfdf5] text-[#164e43] mx-auto flex items-center justify-center">
-                <MenuContactosIcon className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-sm font-bold text-slate-900">
+            <Empty className="py-8 px-6 border-0 gap-2.5">
+              <EmptyHeader>
+                <EmptyMedia variant="icon" className="w-12 h-12 rounded-2xl bg-[#ecfdf5] text-[#164e43]">
+                  <MenuContactosIcon className="w-6 h-6" />
+                </EmptyMedia>
+                <EmptyTitle className="text-sm font-bold text-slate-900">
                   {contacts.length === 0
                     ? 'Aún no tienes contactos'
                     : 'Ningún contacto coincide con tu búsqueda'}
-                </p>
-                <p className="text-xs text-slate-500 mt-1">
+                </EmptyTitle>
+                <EmptyDescription className="text-xs text-slate-500">
                   {contacts.length === 0
                     ? 'Crea un contacto manualmente o importa una lista en CSV.'
                     : 'Prueba ajustando el segmento o los filtros avanzados.'}
-                </p>
-              </div>
-              {contacts.length === 0 ? (
-                <div className="flex items-center justify-center gap-2 pt-1">
-                  <button
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent className="flex-row flex-wrap justify-center gap-2 pt-1">
+                {contacts.length === 0 ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setCreateContactOpen(true)}
+                      className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold"
+                    >
+                      Crear contacto
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setImportCsvOpen(true)}
+                      className="rounded-xl border-slate-200 text-slate-700 text-xs font-semibold"
+                    >
+                      Importar CSV
+                    </Button>
+                  </>
+                ) : (
+                  <Button
                     type="button"
-                    onClick={() => setCreateContactOpen(true)}
-                    className="px-4 py-2 rounded-xl bg-[#164e43] text-white text-xs font-semibold cursor-pointer"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSelectedSegmentId('todos');
+                      setActiveFilterGroups([]);
+                    }}
+                    className="rounded-xl border-slate-200 text-xs font-semibold text-slate-700"
                   >
-                    Crear contacto
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setImportCsvOpen(true)}
-                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
-                  >
-                    Importar CSV
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setSelectedSegmentId('todos');
-                    setActiveFilterGroups([]);
-                  }}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  Restablecer filtros
-                </button>
-              )}
-            </div>
+                    Restablecer filtros
+                  </Button>
+                )}
+              </EmptyContent>
+            </Empty>
           ) : (
-            <table className="w-full text-left border-collapse min-w-[780px]">
-              <thead>
+            <div
+              ref={desktopTableScrollRef}
+              className="overflow-auto md:flex-1 md:min-h-0"
+            >
+              <Table noWrapper className="w-full text-left border-collapse min-w-[780px]">
+              <TableHeader className="sticky top-0 z-10 bg-white shadow-[0_1px_0_0_#f1f5f9]">
                 {contactsTable.getHeaderGroups().map((headerGroup) => (
-                  <tr
+                  <TableRow
                     key={headerGroup.id}
-                    className="border-b border-slate-100 text-[12.5px] font-semibold text-slate-500"
+                    className="border-b border-slate-100 text-[12.5px] font-semibold text-slate-500 hover:bg-transparent"
                   >
                     {headerGroup.headers.map((header) => {
                       const id = header.column.id;
@@ -1128,21 +1375,21 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                       const sorted = header.column.getIsSorted();
                       const thClass =
                         id === 'select'
-                          ? 'py-3.5 pl-5 pr-2 w-10'
+                          ? 'py-2.5 pl-5 pr-2 w-10 h-auto whitespace-nowrap'
                           : id === 'ordersCount'
-                            ? 'py-3.5 px-3 text-right'
+                            ? 'py-2.5 px-3 text-right h-auto whitespace-nowrap'
                             : id === 'addColumn'
-                              ? 'py-3.5 pl-3 pr-5 text-right whitespace-nowrap'
-                              : id.startsWith('cf_')
-                                ? 'py-3.5 px-3 whitespace-nowrap'
-                                : 'py-3.5 px-3';
+                              ? 'py-2.5 pl-3 pr-5 text-right whitespace-nowrap h-auto'
+                              : 'py-2.5 px-3 whitespace-nowrap h-auto';
                       return (
-                        <th key={header.id} className={thClass}>
+                        <TableHead key={header.id} className={thClass}>
                           {header.isPlaceholder ? null : canSort ? (
-                            <button
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="xs"
                               onClick={header.column.getToggleSortingHandler()}
-                              className="inline-flex items-center gap-1 hover:text-slate-900 transition-colors cursor-pointer select-none"
+                              className="-ml-2 h-7 px-2 gap-1 text-[12.5px] font-semibold text-slate-500 hover:text-slate-900 select-none"
                             >
                               {flexRender(header.column.columnDef.header, header.getContext())}
                               {sorted === 'asc' ? (
@@ -1152,25 +1399,33 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                               ) : (
                                 <ArrowUpDown className="w-3 h-3 opacity-35 shrink-0" />
                               )}
-                            </button>
+                            </Button>
                           ) : (
                             flexRender(header.column.columnDef.header, header.getContext())
                           )}
-                        </th>
+                        </TableHead>
                       );
                     })}
-                  </tr>
+                  </TableRow>
                 ))}
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-[13.5px]">
-                {contactsTable.getRowModel().rows.map((row) => {
+              </TableHeader>
+              <TableBody className="divide-y divide-slate-100 text-[13.5px]">
+                {desktopPaddingTop > 0 && (
+                  <TableRow aria-hidden="true" className="hover:bg-transparent border-0">
+                    <TableCell
+                      colSpan={contactColumns.length}
+                      style={{ height: `${desktopPaddingTop}px`, padding: 0, border: 0 }}
+                    />
+                  </TableRow>
+                )}
+                {visibleDesktopContactRows.map((row) => {
                   const c = row.original;
                   const isChecked = selectedIds.has(c.id);
                   return (
-                    <tr
+                    <TableRow
                       key={row.id}
                       onClick={() => openContactDetail(c)}
-                      className={`hover:bg-slate-50/80 transition-colors cursor-pointer ${
+                      className={`hover:bg-slate-50/80 transition-colors cursor-pointer border-slate-100 ${
                         isChecked ? 'bg-[#ecfdf5]/40' : ''
                       }`}
                     >
@@ -1178,169 +1433,46 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                         const id = cell.column.id;
                         const tdClass =
                           id === 'select'
-                            ? 'py-3.5 pl-5 pr-2 align-middle'
+                            ? 'py-2.5 pl-5 pr-2 align-middle'
                             : id === 'ordersCount'
-                              ? 'py-3.5 px-3 text-right align-middle'
+                              ? 'py-2.5 px-3 text-right align-middle'
                               : id === 'addColumn'
-                                ? 'py-3.5 pl-3 pr-5 text-right align-middle'
-                                : 'py-3.5 px-3 align-middle';
+                                ? 'py-2.5 pl-3 pr-5 text-right align-middle'
+                                : 'py-2.5 px-3 align-middle';
                         return (
-                          <td key={cell.id} className={tdClass}>
+                          <TableCell key={cell.id} className={tdClass}>
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                          </td>
+                          </TableCell>
                         );
                       })}
-                    </tr>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
+                {desktopPaddingBottom > 0 && (
+                  <TableRow aria-hidden="true" className="hover:bg-transparent border-0">
+                    <TableCell
+                      colSpan={contactColumns.length}
+                      style={{ height: `${desktopPaddingBottom}px`, padding: 0, border: 0 }}
+                    />
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+            </div>
           )}
-        </div>
+        </Card>
       </div>
-
-      {/* Desktop Segment Selector Popover */}
-      <AnchoredPopover
-        open={segmentPopoverOpen}
-        anchorRef={segmentBtnRef}
-        onClose={() => setSegmentPopoverOpen(false)}
-        placement="bottom-start"
-      >
-        <div className="w-[300px] bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
-          <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center gap-2">
-            <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
-            <input
-              type="text"
-              autoFocus
-              value={segmentSearchQuery}
-              onChange={(e) => setSegmentSearchQuery(e.target.value)}
-              placeholder="Buscar segmento..."
-              className="flex-1 bg-transparent text-[13px] text-slate-900 placeholder:text-slate-400 outline-none"
-            />
-          </div>
-
-          <div className="max-h-[340px] overflow-y-auto p-1.5 space-y-0.5">
-            {filteredBuiltInSegments.map((seg) => {
-              const active = selectedSegmentId === seg.id;
-              return (
-                <button
-                  key={seg.id}
-                  type="button"
-                  onClick={() => handleSelectSegment(seg.id)}
-                  className={`w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-[13px] transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                      : 'text-slate-800 hover:bg-slate-50 font-medium'
-                  }`}
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    {active ? (
-                      <IoCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />
-                    ) : (
-                      <span className="w-4 shrink-0" />
-                    )}
-                    <span className="truncate">{seg.label}</span>
-                  </span>
-                  {seg.id !== 'todos' && (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold tabular-nums shrink-0">
-                      {segmentCounts[seg.id] || 0}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-
-            {filteredCustomSegments.length > 0 && (
-              <>
-                <div className="my-1.5 border-t border-slate-100" />
-                <p className="px-3 py-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
-                  Segmentos guardados
-                </p>
-                {filteredCustomSegments.map((seg) => {
-                  const active = selectedSegmentId === seg.id;
-                  return (
-                    <div
-                      key={seg.id}
-                      onClick={() => handleSelectSegment(seg.id)}
-                      className={`group w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-[13px] transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                          : 'text-slate-800 hover:bg-slate-50 font-medium'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        {active ? (
-                          <IoCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />
-                        ) : (
-                          <span className="w-4 shrink-0" />
-                        )}
-                        <span className="truncate">{seg.name}</span>
-                      </span>
-                      <span className="flex items-center gap-1 shrink-0">
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold tabular-nums">
-                          {segmentCounts[seg.id] || 0}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={(e) => void handleDeleteSegment(seg.id, e)}
-                          aria-label={`Eliminar segmento ${seg.name}`}
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 transition-opacity cursor-pointer"
-                        >
-                          <IoTrashOutline className="w-3.5 h-3.5" />
-                        </button>
-                      </span>
-                    </div>
-                  );
-                })}
-              </>
-            )}
-          </div>
-        </div>
-      </AnchoredPopover>
-
-      {/* Desktop Split CTA Dropdown */}
-      <AnchoredPopover
-        open={splitMenuOpen}
-        anchorRef={splitMenuBtnRef}
-        onClose={() => setSplitMenuOpen(false)}
-        placement="bottom-end"
-      >
-        <div className="w-48 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 text-[13px]">
-          <button
-            type="button"
-            onClick={() => {
-              setSplitMenuOpen(false);
-              setImportCsvOpen(true);
-            }}
-            className="w-full px-4 py-2 text-left font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] flex items-center gap-2 cursor-pointer"
-          >
-            <IoCloudUploadOutline className="w-4 h-4" />
-            <span>Importar CSV</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setSplitMenuOpen(false);
-              exportContactsCsv(filteredContacts, customFields);
-            }}
-            className="w-full px-4 py-2 text-left font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2 cursor-pointer"
-          >
-            <IoDownloadOutline className="w-4 h-4" />
-            <span>Exportar CSV</span>
-          </button>
-        </div>
-      </AnchoredPopover>
 
       {/* =====================================================================
           MOBILE VIEW: LEVEL 1 HUB ("CRM") & LEVEL 2 CONTACTS LIST
          ===================================================================== */}
-      <div className="md:hidden pb-24">
+      <div className="md:hidden pb-16">
         {mobileLevel === 'hub' ? (
-          <div className="px-4 pt-3 space-y-4">
+          <div className="px-3.5 pt-2 space-y-3">
             <h1 className="text-[22px] font-bold text-slate-900">CRM</h1>
 
             {/* Summary KPI + WhatsApp connection card */}
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-3.5 shadow-2xs">
+            <Card className="rounded-2xl border-slate-200/90 bg-white py-3 px-4 space-y-2.5 shadow-2xs">
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <p className="text-[11px] text-slate-500">Contactos</p>
@@ -1365,13 +1497,15 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                         WhatsApp conectado {whatsappStatus.connectedPhone ? `(${whatsappStatus.connectedPhone})` : ''}
                       </p>
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="link"
+                      size="xs"
                       onClick={() => onOpenWhatsAppChannel?.()}
-                      className="text-xs font-semibold text-[#164e43] shrink-0 cursor-pointer"
+                      className="h-auto p-0 text-xs font-semibold text-[#164e43] shrink-0"
                     >
                       Ver canal
-                    </button>
+                    </Button>
                   </>
                 ) : (
                   <>
@@ -1381,27 +1515,30 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                         Tu número de WhatsApp se desconectó
                       </p>
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="link"
+                      size="xs"
                       onClick={() => onOpenWhatsAppChannel?.()}
-                      className="text-xs font-bold text-[#164e43] whitespace-nowrap shrink-0 cursor-pointer"
+                      className="h-auto p-0 text-xs font-bold text-[#164e43] whitespace-nowrap shrink-0"
                     >
                       Reconectar WhatsApp
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
-            </div>
+            </Card>
 
             {/* Primary Action Button */}
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => setImportCsvOpen(true)}
-              className="w-full flex items-center justify-center gap-2 px-3 py-3 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900 cursor-pointer"
+              className="w-full h-auto gap-2 px-3 py-3 rounded-2xl border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900"
             >
               <IoCloudUploadOutline className="w-4 h-4 text-slate-600 shrink-0" />
               <span>Importar contactos</span>
-            </button>
+            </Button>
 
             {/* CONTACTOS Grouped Segment List */}
             <div className="space-y-2 pt-1">
@@ -1600,45 +1737,53 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               </button>
 
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   onClick={() => setMobileAddSheetOpen(true)}
                   aria-label="Agregar contactos"
-                  className="w-9 h-9 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-700 cursor-pointer"
+                  className="w-9 h-9 rounded-xl border-slate-200 text-slate-700"
                 >
                   <IoAddOutline className="w-5 h-5" />
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   onClick={() => setMobileMoreSheetOpen(true)}
                   aria-label="Más opciones"
-                  className="w-9 h-9 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-700 cursor-pointer"
+                  className="w-9 h-9 rounded-xl border-slate-200 text-slate-700"
                 >
                   <IoEllipsisHorizontal className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
             </div>
 
             {/* Search Input */}
-            <div className="relative">
-              <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
+            <InputGroup className="h-10 rounded-2xl border-slate-200 bg-slate-50/70 shadow-none has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+              <InputGroupAddon align="inline-start" className="pl-3.5 text-slate-400">
+                <IoSearchOutline className="w-4 h-4" />
+              </InputGroupAddon>
+              <InputGroupInput
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar por nombre, teléfono o email"
-                className="w-full pl-10 pr-9 py-2.5 rounded-2xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none"
               />
               {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
+                <InputGroupAddon align="inline-end" className="pr-2">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label="Limpiar búsqueda"
+                    onClick={() => setSearchQuery('')}
+                    className="text-slate-400"
+                  >
+                    <IoCloseOutline className="w-4 h-4" />
+                  </InputGroupButton>
+                </InputGroupAddon>
               )}
-            </div>
+            </InputGroup>
 
             {/* Filter Pills: Segment · count v   &   Filtros avanzados */}
             <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
@@ -1675,7 +1820,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             </div>
 
             {/* Contact Cards List */}
-            <div className="rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-100 overflow-hidden">
+            <div
+              ref={mobileContactsListRef}
+              className="rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-100 overflow-hidden"
+            >
               {loading ? (
                 <div className="p-4 space-y-3">
                   {[1, 2, 3, 4].map((n) => (
@@ -1683,14 +1831,75 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   ))}
                 </div>
               ) : filteredContacts.length === 0 ? (
-                <div className="py-12 px-4 text-center space-y-2">
-                  <p className="text-sm font-semibold text-slate-800">Sin contactos</p>
-                  <p className="text-xs text-slate-500">
-                    No hay resultados en este segmento o filtro.
-                  </p>
+                <Empty className="py-12 px-4 border-0 gap-2">
+                  <EmptyHeader>
+                    <EmptyTitle className="text-sm font-semibold text-slate-800">Sin contactos</EmptyTitle>
+                    <EmptyDescription className="text-xs text-slate-500">
+                      No hay resultados en este segmento o filtro.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : shouldVirtualizeMobile && mobileVirtualItems.length > 0 ? (
+                <div
+                  style={{
+                    height: `${mobileListVirtualizer.getTotalSize()}px`,
+                    position: 'relative',
+                    width: '100%',
+                  }}
+                >
+                  {mobileVirtualItems.map((vi) => {
+                    const c = filteredContacts[vi.index];
+                    if (!c) return null;
+                    const hasName = Boolean(c.name && c.name.trim());
+                    return (
+                      <div
+                        key={c.id}
+                        data-index={vi.index}
+                        ref={mobileListVirtualizer.measureElement}
+                        onClick={() => openContactDetail(c)}
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: '100%',
+                          transform: `translateY(${vi.start - mobileListVirtualizer.options.scrollMargin}px)`,
+                        }}
+                        className={`px-4 py-3.5 active:bg-slate-50 cursor-pointer space-y-1.5 ${
+                          vi.index > 0 ? 'border-t border-slate-100' : ''
+                        }`}
+                      >
+                        <div className="flex items-baseline justify-between gap-2">
+                          <p className="text-[14.5px] font-bold text-slate-900 truncate">
+                            {hasName ? c.name : c.phone || '—'}
+                          </p>
+                          {c.lastOrderAt && (
+                            <span className="text-xs text-slate-400 tabular-nums shrink-0">
+                              {formatShortDateEs(c.lastOrderAt)}
+                            </span>
+                          )}
+                        </div>
+
+                        {hasName && (
+                          <p className="text-[13px] text-slate-500 tabular-nums">{c.phone}</p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                          <span className="text-xs text-slate-500 tabular-nums mr-1">
+                            {c.ordersCount || 0} {c.ordersCount === 1 ? 'compra' : 'compras'}
+                          </span>
+                          {renderOptInPill(c.optInStatus)}
+                          {c.tags.map((t) => (
+                            <Badge key={t.id} variant="secondary" appearance="light" size="sm">
+                              {t.name}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               ) : (
-                filteredContacts.map((c) => {
+                (shouldVirtualizeMobile ? filteredContacts.slice(0, 25) : filteredContacts).map((c) => {
                   const hasName = Boolean(c.name && c.name.trim());
                   return (
                     <div
@@ -1719,12 +1928,9 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                         </span>
                         {renderOptInPill(c.optInStatus)}
                         {c.tags.map((t) => (
-                          <span
-                            key={t.id}
-                            className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-medium"
-                          >
+                          <Badge key={t.id} variant="secondary" appearance="light" size="sm">
                             {t.name}
-                          </span>
+                          </Badge>
                         ))}
                       </div>
                     </div>
@@ -1737,170 +1943,116 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       </div>
 
       {/* Mobile Bottom Sheet: Agregar contactos (+ button) */}
-      {mobileAddSheetOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="md:hidden fixed inset-0 z-[150] bg-black/45 flex flex-col justify-end"
-            onClick={() => setMobileAddSheetOpen(false)}
+      <Sheet open={mobileAddSheetOpen} onOpenChange={setMobileAddSheetOpen}>
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 space-y-1.5">
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
+          <SheetHeader className="text-left p-0 pb-1">
+            <SheetTitle className="text-base font-bold text-slate-900">Agregar contactos</SheetTitle>
+          </SheetHeader>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileAddSheetOpen(false);
+              setCreateContactOpen(true);
+            }}
+            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
           >
-            <div
-              className="bg-white rounded-t-3xl p-5 pb-8 space-y-1.5 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-2" />
-              <div className="flex items-center justify-between pb-1">
-                <h4 className="text-base font-bold text-slate-900">Agregar contactos</h4>
-                <button
-                  type="button"
-                  onClick={() => setMobileAddSheetOpen(false)}
-                  className="p-1.5 rounded-full text-slate-500"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileAddSheetOpen(false);
-                  setCreateContactOpen(true);
-                }}
-                className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50"
-              >
-                Crear contacto
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileAddSheetOpen(false);
-                  setImportCsvOpen(true);
-                }}
-                className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50"
-              >
-                Importar CSV
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
+            Crear contacto
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileAddSheetOpen(false);
+              setImportCsvOpen(true);
+            }}
+            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+          >
+            Importar CSV
+          </button>
+        </SheetContent>
+      </Sheet>
 
       {/* Mobile Bottom Sheet: More options (... button) */}
-      {mobileMoreSheetOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="md:hidden fixed inset-0 z-[150] bg-black/45 flex flex-col justify-end"
-            onClick={() => setMobileMoreSheetOpen(false)}
+      <Sheet open={mobileMoreSheetOpen} onOpenChange={setMobileMoreSheetOpen}>
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 space-y-1.5">
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
+          <SheetHeader className="text-left p-0 pb-1">
+            <SheetTitle className="text-base font-bold text-slate-900">Opciones</SheetTitle>
+          </SheetHeader>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMoreSheetOpen(false);
+              setColumnsModalState({ open: true, focusNew: false });
+            }}
+            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
           >
-            <div
-              className="bg-white rounded-t-3xl p-5 pb-8 space-y-1.5 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-2" />
-              <div className="flex items-center justify-between pb-1">
-                <h4 className="text-base font-bold text-slate-900">Opciones</h4>
-                <button
-                  type="button"
-                  onClick={() => setMobileMoreSheetOpen(false)}
-                  className="p-1.5 rounded-full text-slate-500"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreSheetOpen(false);
-                  setColumnsModalState({ open: true, focusNew: false });
-                }}
-                className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50"
-              >
-                Campos
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMoreSheetOpen(false);
-                  exportContactsCsv(filteredContacts, customFields);
-                }}
-                className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50"
-              >
-                Exportar CSV
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
+            Campos
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMoreSheetOpen(false);
+              exportContactsCsv(filteredContacts, customFields);
+            }}
+            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+          >
+            Exportar CSV
+          </button>
+        </SheetContent>
+      </Sheet>
 
       {/* Mobile Bottom Sheet: Seleccionar segmento */}
-      {mobileSegmentSheetOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="md:hidden fixed inset-0 z-[150] bg-black/45 flex flex-col justify-end"
-            onClick={() => setMobileSegmentSheetOpen(false)}
-          >
-            <div
-              className="bg-white rounded-t-3xl p-5 pb-8 max-h-[82dvh] flex flex-col space-y-3 shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto shrink-0" />
-              <div className="flex items-center justify-between shrink-0">
-                <h4 className="text-base font-bold text-slate-900">Segmentos</h4>
+      <Sheet open={mobileSegmentSheetOpen} onOpenChange={setMobileSegmentSheetOpen}>
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 max-h-[82dvh] flex flex-col space-y-3">
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto shrink-0" />
+          <SheetHeader className="text-left p-0 shrink-0">
+            <SheetTitle className="text-base font-bold text-slate-900">Segmentos</SheetTitle>
+          </SheetHeader>
+          <div className="overflow-y-auto space-y-1">
+            {BUILTIN_SEGMENTS.map((seg) => {
+              const active = selectedSegmentId === seg.id;
+              return (
                 <button
+                  key={seg.id}
                   type="button"
-                  onClick={() => setMobileSegmentSheetOpen(false)}
-                  className="p-1.5 rounded-full text-slate-500"
+                  onClick={() => handleSelectSegment(seg.id)}
+                  className={`w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-left text-sm cursor-pointer ${
+                    active
+                      ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                      : 'text-slate-800 hover:bg-slate-50 font-medium'
+                  }`}
                 >
-                  <IoCloseOutline className="w-5 h-5" />
+                  <span>{seg.label}</span>
+                  <Badge variant="secondary" appearance="light" size="sm" className="tabular-nums">
+                    {segmentCounts[seg.id] || 0}
+                  </Badge>
                 </button>
-              </div>
-              <div className="overflow-y-auto space-y-1">
-                {BUILTIN_SEGMENTS.map((seg) => {
-                  const active = selectedSegmentId === seg.id;
-                  return (
-                    <button
-                      key={seg.id}
-                      type="button"
-                      onClick={() => handleSelectSegment(seg.id)}
-                      className={`w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-left text-sm ${
-                        active
-                          ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                          : 'text-slate-800 hover:bg-slate-50 font-medium'
-                      }`}
-                    >
-                      <span>{seg.label}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold tabular-nums">
-                        {segmentCounts[seg.id] || 0}
-                      </span>
-                    </button>
-                  );
-                })}
-                {segments.map((seg) => {
-                  const active = selectedSegmentId === seg.id;
-                  return (
-                    <button
-                      key={seg.id}
-                      type="button"
-                      onClick={() => handleSelectSegment(seg.id)}
-                      className={`w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-left text-sm ${
-                        active
-                          ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                          : 'text-slate-800 hover:bg-slate-50 font-medium'
-                      }`}
-                    >
-                      <span>{seg.name}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold tabular-nums">
-                        {segmentCounts[seg.id] || 0}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+              );
+            })}
+            {segments.map((seg) => {
+              const active = selectedSegmentId === seg.id;
+              return (
+                <button
+                  key={seg.id}
+                  type="button"
+                  onClick={() => handleSelectSegment(seg.id)}
+                  className={`w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-left text-sm cursor-pointer ${
+                    active
+                      ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                      : 'text-slate-800 hover:bg-slate-50 font-medium'
+                  }`}
+                >
+                  <span>{seg.name}</span>
+                  <Badge variant="secondary" appearance="light" size="sm" className="tabular-nums">
+                    {segmentCounts[seg.id] || 0}
+                  </Badge>
+                </button>
+              );
+            })}
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* Modals */}
       <AdvancedFilterModal

@@ -47,7 +47,69 @@ export interface AdminStoreItem {
   productCount: number;
   orderCount: number;
   createdAt: string;
+  onboardingProfile?: {
+    salesChannels: string[];
+    dailyOrdersRange: string;
+    businessModel: string;
+    catalogSizeRange: string;
+    monthlyAdSpendRange: string;
+    acquisitionSource: string;
+    acquisitionOtherDetail?: string;
+    whatsappOnboardingOptIn: boolean;
+    completedAt?: string | null;
+  } | null;
 }
+
+export const ONBOARDING_ACQUISITION_LABELS: Record<string, string> = {
+  google: 'Buscando en Google',
+  meta_ads: 'Anuncio en Instagram o Facebook',
+  redes_sociales: 'Redes sociales (IG, TikTok, YT)',
+  amigo_conocido: 'Recomendación de amigo o conocido',
+  visita_tienda: 'Visita presencial en tienda',
+  influencer_creador: 'Influencer o creador',
+  agencia_empresa: 'Empresa o agencia',
+  otro: 'Otro',
+};
+
+export const ONBOARDING_MODEL_LABELS: Record<string, string> = {
+  mayorista: 'Vende por mayor',
+  marca_propia: 'Marca propia',
+  importo_revendo: 'Importa o revende',
+  servicios: 'Ofrece servicios',
+};
+
+export const ONBOARDING_CHANNEL_LABELS: Record<string, string> = {
+  gamarra_ropa: 'Tienda en Gamarra',
+  mayorista_otra_zona: 'Mayorista otra zona',
+  minorista: 'Tienda minorista',
+  online: 'Vende online',
+  todavia_no: 'Todavía no vende',
+};
+
+export const ONBOARDING_ORDERS_LABELS: Record<string, string> = {
+  todavia_no: 'Todavía no vende',
+  '1_2': '1 o 2 pedidos/día',
+  '3_10': '3 a 10 pedidos/día',
+  '10_20': '10 a 20 pedidos/día',
+  '20_50': '20 a 50 pedidos/día',
+  mas_50: 'Más de 50 pedidos/día',
+};
+
+export const ONBOARDING_CATALOG_LABELS: Record<string, string> = {
+  hasta_10: 'Hasta 10 variantes',
+  '10_20': '10 a 20 variantes',
+  '20_50': '20 a 50 variantes',
+  '50_200': '50 a 200 variantes',
+  mas_200: 'Más de 200 variantes',
+};
+
+export const ONBOARDING_AD_SPEND_LABELS: Record<string, string> = {
+  no_invierto: 'No invierte en anuncios',
+  menos_1500: 'Menos de S/ 1,500/mes',
+  '1500_3000': 'S/ 1,500 – S/ 3,000/mes',
+  '3000_6000': 'S/ 3,000 – S/ 6,000/mes',
+  mas_6000: 'Más de S/ 6,000/mes',
+};
 
 export const CLIENT_SELF_DISABLE_REASON = 'Tienda pausada temporalmente';
 
@@ -97,6 +159,7 @@ export interface AdminPlanItem {
   name: string;
   maxProducts: string;
   productLimit?: number | null;
+  storeLimit?: number | null;
   badgeBg: string;
   badgeText: string;
   monthlyRatePEN: number;
@@ -189,6 +252,15 @@ export interface SaaSMetrics {
   storesWithoutProducts: number;
   expiringSoonSubs: ExpiringSubAlert[];
   expiredSubs: ExpiringSubAlert[];
+  onboardingMetrics?: {
+    totalProfiles: number;
+    completedProfiles: number;
+    whatsappOptInCount: number;
+    acquisitionBreakdown: Array<{ source: string; count: number }>;
+    otherAcquisitionDetails: Array<{ detail: string; storeName?: string; createdAt: string }>;
+    businessModels: Array<{ model: string; count: number }>;
+    dailyOrdersBreakdown: Array<{ range: string; count: number }>;
+  };
 }
 
 
@@ -236,6 +308,15 @@ export const EMPTY_SAAS_METRICS: SaaSMetrics = {
   storesWithoutProducts: 0,
   expiringSoonSubs: [],
   expiredSubs: [],
+  onboardingMetrics: {
+    totalProfiles: 0,
+    completedProfiles: 0,
+    whatsappOptInCount: 0,
+    acquisitionBreakdown: [],
+    otherAcquisitionDetails: [],
+    businessModels: [],
+    dailyOrdersBreakdown: [],
+  },
 };
 
 // ----------------------------------------------------------------------------
@@ -949,6 +1030,7 @@ export async function fetchSaaSPlans(): Promise<AdminPlanItem[]> {
           name: p.name,
           maxProducts: p.productLimit ? `Hasta ${p.productLimit} productos.` : 'Sin límite.',
           productLimit: p.productLimit ?? null,
+          storeLimit: p.storeLimit ?? null,
           badgeBg: p.badgeBg || 'bg-[#86efac]',
           badgeText: p.badgeText || 'text-slate-800',
           monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
@@ -1769,6 +1851,149 @@ export async function runAdminDbOrphansAudit(options: {
     return { success: false, error: json?.error || 'Error al auditar datos huérfanos en BD' };
   } catch (err: any) {
     return { success: false, error: err?.message || 'Error al auditar datos huérfanos en BD' };
+  }
+}
+
+export interface AdminStoreMemberOwner {
+  userId: string;
+  email: string;
+  fullName: string;
+}
+
+export interface AdminStoreMemberItem {
+  id: string;
+  storeId: string;
+  userId?: string | null;
+  grantedByUserId?: string | null;
+  email: string;
+  name: string;
+  phone: string;
+  role: 'Admin' | 'Usuario' | string;
+  status: 'active' | 'pending' | string;
+  isOwner: boolean;
+  invitedAt?: string | null;
+  acceptedAt?: string | null;
+  createdAt?: string | null;
+}
+
+export async function fetchAdminStoreMembers(storeId: string): Promise<{
+  success: boolean;
+  owner?: AdminStoreMemberOwner;
+  members: AdminStoreMemberItem[];
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(`/api/admin/stores/${encodeURIComponent(storeId)}/members`, {
+      method: 'GET',
+      credentials: 'include',
+      headers,
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        owner: json.owner,
+        members: Array.isArray(json.members) ? json.members : [],
+      };
+    }
+    return {
+      success: false,
+      members: [],
+      error: json?.error || 'Error al cargar accesos de la tienda',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      members: [],
+      error: err?.message || 'Error al cargar accesos de la tienda',
+    };
+  }
+}
+
+export async function grantAdminStoreMemberAccess(
+  storeId: string,
+  payload: {
+    email: string;
+    name?: string;
+    phone?: string;
+    role: 'Admin' | 'Usuario';
+    status?: 'active' | 'pending';
+  }
+): Promise<{
+  success: boolean;
+  member?: AdminStoreMemberItem;
+  members?: AdminStoreMemberItem[];
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(`/api/admin/stores/${encodeURIComponent(storeId)}/members`, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: JSON.stringify({
+        email: payload.email.trim().toLowerCase(),
+        ...(payload.name ? { name: payload.name.trim() } : {}),
+        ...(payload.phone ? { phone: payload.phone.trim() } : {}),
+        role: payload.role,
+        status: payload.status || 'active',
+      }),
+    });
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        member: json.member,
+        members: Array.isArray(json.members) ? json.members : undefined,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || 'No se pudo asignar el acceso a la tienda',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'No se pudo asignar el acceso a la tienda',
+    };
+  }
+}
+
+export async function revokeAdminStoreMemberAccess(
+  storeId: string,
+  memberId: string
+): Promise<{
+  success: boolean;
+  members?: AdminStoreMemberItem[];
+  error?: string;
+}> {
+  try {
+    const headers = await getAdminAuthHeaders();
+    const res = await fetch(
+      `/api/admin/stores/${encodeURIComponent(storeId)}/members/${encodeURIComponent(memberId)}`,
+      {
+        method: 'DELETE',
+        credentials: 'include',
+        headers,
+      }
+    );
+    const json = await res.json().catch(() => null);
+    if (res.ok && json?.success) {
+      return {
+        success: true,
+        members: Array.isArray(json.members) ? json.members : undefined,
+      };
+    }
+    return {
+      success: false,
+      error: json?.error || 'No se pudo revocar el acceso del miembro',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'No se pudo revocar el acceso del miembro',
+    };
   }
 }
 

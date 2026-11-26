@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Order,
   OrderItem,
@@ -33,10 +33,12 @@ import {
   getNextWorkflowAction,
   getOrderDisplayNumber,
   getOrderUnitsCount,
+  isMercadoPagoPaymentMethod,
   PAYMENT_CONDITION_META,
   STAGE_META,
 } from './orderHelpers';
 import { StageIcon, StageStatusMenu } from './StageStatusMenu';
+import { Spinner } from '../../components/ui/spinner';
 import {
   IoAddOutline,
   IoArrowBackOutline,
@@ -61,8 +63,50 @@ import {
   IoTrashOutline,
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
-import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { MercadoPagoPaymentLinkPanel } from '../../components/MercadoPagoPaymentLinkPanel';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '../../components/ui/sheet';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '../../components/ui/popover';
+import { Button } from '../../components/ui/button';
+import { Badge } from '../../components/ui/badge';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group';
+import { Textarea } from '../../components/ui/textarea';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '../../components/ui/accordion';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
 
 interface OrderDetailModalProps {
   order: Order | null;
@@ -99,8 +143,6 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-  const printBtnRef = useRef<HTMLButtonElement | null>(null);
-  const statusBtnRef = useRef<HTMLButtonElement | null>(null);
   const [productsExpanded, setProductsExpanded] = useState(true);
 
   // Payment validation / editing
@@ -255,6 +297,8 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
     return base;
   }, [settings, paymentDraftMethod]);
 
+  const isMercadoPagoSelected = isMercadoPagoPaymentMethod(paymentDraftMethod);
+
   if (!order) return null;
 
   const stage = getEffectiveWorkflowStage(order);
@@ -322,6 +366,28 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
       }
     } finally {
       setSavingPayment(false);
+    }
+  };
+
+  const handleBeforeGenerateOnlinePayment = async (): Promise<boolean> => {
+    if (isReadOnly || !isMercadoPagoSelected) return false;
+    const savedMethod = (order.paymentMethod || '').trim();
+    if (!isMercadoPagoPaymentMethod(savedMethod)) {
+      const res = await onPatchOrder(order.id, {
+        paymentMethod: paymentDraftMethod.trim() || 'Mercado Pago',
+      });
+      return res.success;
+    }
+    return true;
+  };
+
+  const handleOnlinePaymentGenerated = (orderId: string, payment: OrderOnlinePaymentSummary) => {
+    onOnlinePaymentGenerated?.(orderId, payment);
+    const savedMethod = (order.paymentMethod || '').trim();
+    if (!isMercadoPagoPaymentMethod(savedMethod) && isMercadoPagoSelected && !isReadOnly) {
+      void onPatchOrder(orderId, {
+        paymentMethod: paymentDraftMethod.trim() || 'Mercado Pago',
+      });
     }
   };
 
@@ -445,36 +511,43 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[105] bg-black/40 backdrop-blur-[1px] flex justify-end animate-fade-in"
-      onClick={onClose}
-    >
-      <div
-        className="w-full md:w-[560px] lg:w-[620px] h-[100dvh] bg-white shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+    <Sheet open={Boolean(order)} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        className="w-full sm:max-w-[560px] lg:max-w-[620px] h-[100dvh] p-0 gap-0 flex flex-col overflow-hidden"
       >
+        <SheetTitle className="sr-only">Pedido #{displayNumber}</SheetTitle>
+        <SheetDescription className="sr-only">
+          Detalles, estado, pagos y edición del pedido #{displayNumber}
+        </SheetDescription>
+
         {/* Top Bar */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-white shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={onClose}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 px-2 py-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+              className="gap-1.5 text-xs sm:text-sm font-semibold text-slate-700 hover:text-slate-900 px-2"
             >
               <IoArrowBackOutline className="w-4 h-4" />
               <span>Cerrar</span>
-            </button>
+            </Button>
             <span className="text-base font-extrabold text-slate-900 tabular-nums truncate">
               #{displayNumber}
             </span>
-            <span className="hidden sm:inline-flex px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold">
+            <Badge variant="secondary" size="xs" className="hidden sm:inline-flex font-semibold">
               {getEffectiveChannel(order)}
-            </span>
+            </Badge>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               disabled={isReadOnly}
               onClick={async () => {
                 if (isReadOnly) return;
@@ -491,57 +564,45 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     ? 'Quitar marca de prueba'
                     : 'Marcar como prueba'
               }
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
-                isReadOnly
-                  ? 'opacity-50 cursor-not-allowed'
-                  : 'cursor-pointer'
-              } ${
+              className={`gap-1 text-[11px] font-semibold ${
                 order.isTestOrder
-                  ? 'border-amber-300 bg-amber-50 text-amber-800'
-                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:hover:bg-white'
+                  ? 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 hover:text-amber-900'
+                  : 'border-slate-200 bg-white text-slate-600'
               }`}
             >
               <IoFlaskOutline className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">{order.isTestOrder ? 'Prueba' : 'Real'}</span>
-            </button>
+            </Button>
 
-            <div className="relative">
-              <button
-                ref={printBtnRef}
-                type="button"
-                disabled={isGeneratingPdf}
-                onClick={() => {
-                  if (!isGeneratingPdf) setPrintMenuOpen((v) => !v);
-                }}
-                aria-label={isGeneratingPdf ? 'Imprimiendo comprobante' : 'Imprimir'}
-                title={isGeneratingPdf ? 'Imprimiendo...' : 'Imprimir o descargar PDF'}
-                className={`h-8 rounded-lg border flex items-center justify-center gap-1.5 transition-colors ${
-                  isGeneratingPdf
-                    ? 'px-2.5 border-[#164e43]/30 bg-[#f0fdf4] text-[#164e43] cursor-wait'
-                    : 'w-8 border-slate-200 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer'
-                }`}
-              >
-                {isGeneratingPdf ? (
-                  <>
-                    <span className="w-3.5 h-3.5 rounded-full border-2 border-[#164e43]/25 border-t-[#164e43] animate-spin shrink-0" />
-                    <span className="hidden sm:inline text-[11px] font-semibold">Imprimiendo...</span>
-                  </>
-                ) : (
-                  <IoPrintOutline className="w-4 h-4" />
-                )}
-              </button>
-              <AnchoredPopover
-                open={printMenuOpen}
-                anchorRef={printBtnRef}
-                onClose={() => setPrintMenuOpen(false)}
-                placement="bottom-end"
-                zIndex={10010}
-                className="w-52 bg-white rounded-xl border border-slate-200 shadow-xl py-1.5"
-              >
-                <button
+            <DropdownMenu open={printMenuOpen} onOpenChange={setPrintMenuOpen}>
+              <DropdownMenuTrigger asChild>
+                <Button
                   type="button"
+                  variant="outline"
+                  size={isGeneratingPdf ? 'xs' : 'icon-sm'}
                   disabled={isGeneratingPdf}
-                  onClick={async () => {
+                  aria-label={isGeneratingPdf ? 'Imprimiendo comprobante' : 'Imprimir'}
+                  title={isGeneratingPdf ? 'Imprimiendo...' : 'Imprimir o descargar PDF'}
+                  className={
+                    isGeneratingPdf
+                      ? 'border-[#164e43]/30 bg-[#f0fdf4] text-[#164e43] cursor-wait gap-1.5'
+                      : 'border-slate-200 bg-white text-slate-700'
+                  }
+                >
+                  {isGeneratingPdf ? (
+                    <>
+                      <Spinner className="size-3.5 text-[#164e43] shrink-0" />
+                      <span className="hidden sm:inline text-[11px] font-semibold">Imprimiendo...</span>
+                    </>
+                  ) : (
+                    <IoPrintOutline className="w-4 h-4" />
+                  )}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem
+                  disabled={isGeneratingPdf}
+                  onSelect={async () => {
                     setPrintMenuOpen(false);
                     setIsGeneratingPdf(true);
                     try {
@@ -550,14 +611,12 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       setIsGeneratingPdf(false);
                     }
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Ticket térmico 80mm
-                </button>
-                <button
-                  type="button"
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   disabled={isGeneratingPdf}
-                  onClick={async () => {
+                  onSelect={async () => {
                     setPrintMenuOpen(false);
                     setIsGeneratingPdf(true);
                     try {
@@ -566,14 +625,12 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       setIsGeneratingPdf(false);
                     }
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Comanda A4
-                </button>
-                <button
-                  type="button"
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   disabled={isGeneratingPdf}
-                  onClick={async () => {
+                  onSelect={async () => {
                     setPrintMenuOpen(false);
                     setIsGeneratingPdf(true);
                     try {
@@ -582,14 +639,12 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       setIsGeneratingPdf(false);
                     }
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Comprobante PDF
-                </button>
-                <button
-                  type="button"
+                </DropdownMenuItem>
+                <DropdownMenuItem
                   disabled={isGeneratingPdf}
-                  onClick={async () => {
+                  onSelect={async () => {
                     setPrintMenuOpen(false);
                     setIsGeneratingPdf(true);
                     try {
@@ -598,29 +653,30 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       setIsGeneratingPdf(false);
                     }
                   }}
-                  className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
                 >
                   Guía para despachar PDF
-                </button>
-              </AnchoredPopover>
-            </div>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="icon-sm"
               disabled={isReadOnly}
               onClick={() => {
                 if (!isReadOnly) onRequestDelete(order);
               }}
               aria-label="Eliminar pedido"
               title={isReadOnly ? readOnlyLabel : 'Eliminar pedido'}
-              className={`w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center transition-colors ${
+              className={
                 isReadOnly
-                  ? 'text-slate-300 opacity-50 cursor-not-allowed'
-                  : 'hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600 cursor-pointer'
-              }`}
+                  ? 'text-slate-300 opacity-50'
+                  : 'hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600'
+              }
             >
               <IoTrashOutline className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -650,24 +706,20 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     <IoLockClosedOutline className="w-3 h-3 opacity-75" />
                   </span>
                 ) : (
-                  <>
-                    <button
-                      ref={statusBtnRef}
-                      type="button"
-                      onClick={() => setStatusMenuOpen((v) => !v)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer ${stageMeta.badgeClass}`}
-                    >
-                      <StageIcon stage={stage} className="w-3.5 h-3.5" />
-                      <span>{stageMeta.label}</span>
-                      <IoChevronDownOutline className="w-3.5 h-3.5 opacity-75" />
-                    </button>
-
-                    <AnchoredPopover
-                      open={statusMenuOpen}
-                      anchorRef={statusBtnRef}
-                      onClose={() => setStatusMenuOpen(false)}
-                      placement="bottom-end"
-                      zIndex={10010}
+                  <Popover open={statusMenuOpen} onOpenChange={setStatusMenuOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer ${stageMeta.badgeClass}`}
+                      >
+                        <StageIcon stage={stage} className="w-3.5 h-3.5" />
+                        <span>{stageMeta.label}</span>
+                        <IoChevronDownOutline className="w-3.5 h-3.5 opacity-75" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="end"
+                      className="w-auto p-0 border-0 bg-transparent shadow-none"
                     >
                       <StageStatusMenu
                         currentStage={stage}
@@ -675,8 +727,8 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                           void handleStageSelect(stKey);
                         }}
                       />
-                    </AnchoredPopover>
-                  </>
+                    </PopoverContent>
+                  </Popover>
                 )}
               </div>
             </div>
@@ -745,8 +797,10 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </button>
 
               {!editMode && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   disabled={isReadOnly}
                   onClick={() => {
                     if (isReadOnly) return;
@@ -760,15 +814,11 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     setEditMode(true);
                     setProductsExpanded(true);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 ${
-                    isReadOnly
-                      ? 'opacity-45 cursor-not-allowed'
-                      : 'hover:bg-slate-50 cursor-pointer'
-                  }`}
+                  className="gap-1.5 rounded-xl text-xs font-semibold"
                 >
                   <IoPencilOutline className="w-3.5 h-3.5" />
                   <span>Editar</span>
-                </button>
+                </Button>
               )}
             </div>
 
@@ -855,76 +905,88 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     </div>
 
                     <div className="flex items-center justify-end gap-2 pt-2">
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => setReviewChangesStep(false)}
                         disabled={isSavingItems}
-                        className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        className="rounded-xl text-xs font-semibold"
                       >
                         Volver a editar
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        size="sm"
                         onClick={handleSaveItemsAndTotals}
                         disabled={isSavingItems}
-                        className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold cursor-pointer"
+                        className="rounded-xl text-xs font-bold"
                       >
                         {isSavingItems ? 'Guardando...' : 'Guardar cambios'}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (
                   <>
                     {/* Quick toggles inside edit mode */}
                     <div className="flex flex-wrap gap-2">
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="xs"
                         onClick={() => setEditingCustomer((v) => !v)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                        className="rounded-xl gap-1.5 text-xs font-semibold"
                       >
                         <IoCreateOutline className="w-3.5 h-3.5" />
                         <span>Editar cliente y entrega</span>
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="xs"
                         onClick={() => setEditPromoOpen((v) => !v)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                        className="rounded-xl gap-1.5 text-xs font-semibold"
                       >
                         <IoPricetagOutline className="w-3.5 h-3.5 text-[#164e43]" />
                         <span>Agregar o cambiar promoción</span>
-                      </button>
+                      </Button>
                     </div>
 
                     {editPromoOpen && (
                       <div className="p-3 rounded-xl border border-emerald-200 bg-white space-y-2.5">
                         <div className="text-xs font-bold text-slate-900">Promoción aplicable</div>
-                        <select
-                          value={editPromoId}
-                          onChange={(e) => {
-                            setEditPromoId(e.target.value);
-                            if (e.target.value) setEditManualDiscountStr('');
+                        <Select
+                          value={editPromoId || '__none__'}
+                          onValueChange={(val) => {
+                            const next = val === '__none__' ? '' : val;
+                            setEditPromoId(next);
+                            if (next) setEditManualDiscountStr('');
                           }}
-                          className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900"
                         >
-                          <option value="">Sin promoción automática</option>
-                          {promotions.map((pr) => (
-                            <option key={pr.id} value={pr.id}>
-                              {pr.name}
-                            </option>
-                          ))}
-                        </select>
+                          <SelectTrigger className="w-full h-9 rounded-lg border-slate-200 bg-white text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="__none__">Sin promoción automática</SelectItem>
+                            {promotions.map((pr) => (
+                              <SelectItem key={pr.id} value={pr.id}>
+                                {pr.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                         {!editPromoId && (
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          <div className="space-y-1">
+                            <Label className="text-[11px] font-semibold text-slate-600">
                               O ingresa descuento manual (S/)
-                            </label>
-                            <input
+                            </Label>
+                            <Input
                               type="number"
                               min="0"
                               step="0.10"
                               value={editManualDiscountStr}
                               onChange={(e) => setEditManualDiscountStr(e.target.value)}
-                              className="w-full h-9 px-3 rounded-lg border border-slate-200 text-xs text-slate-900 tabular-nums"
+                              className="h-9 rounded-lg border-slate-200 text-xs tabular-nums"
                             />
                           </div>
                         )}
@@ -1002,15 +1064,19 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                               </div>
 
                               <div className="flex items-center gap-2">
-                                <button
+                                <Button
                                   type="button"
+                                  variant="ghost"
+                                  size="xs"
                                   onClick={() => setPickerMode({ kind: 'swap', itemId: it.id })}
-                                  className="text-xs font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                                  className="text-xs font-semibold text-slate-700 hover:text-[#164e43]"
                                 >
                                   Cambiar producto
-                                </button>
-                                <button
+                                </Button>
+                                <Button
                                   type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
                                   disabled={editItems.length <= 1}
                                   onClick={() =>
                                     setEditItems((prev) => prev.filter((x) => x.id !== it.id))
@@ -1020,10 +1086,10 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                                       ? 'Un pedido necesita al menos un producto'
                                       : 'Quitar producto'
                                   }
-                                  className="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-600 disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                                  className="text-slate-400 hover:text-rose-600"
                                 >
                                   <IoTrashOutline className="w-4 h-4" />
-                                </button>
+                                </Button>
                               </div>
                             </div>
 
@@ -1037,28 +1103,28 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       })}
                     </div>
 
-                    <button
+                    <Button
                       type="button"
                       onClick={() => setPickerMode({ kind: 'add' })}
-                      className="w-full py-2.5 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      className="w-full h-10 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold gap-1.5"
                     >
                       <IoAddOutline className="w-4 h-4" />
                       <span>Agregar producto</span>
-                    </button>
+                    </Button>
 
-                    <div className="pt-1">
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <div className="pt-1 space-y-1">
+                      <Label className="text-xs font-semibold text-slate-700">
                         Costo de envío
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         type="number"
                         min="0"
                         step="0.10"
                         value={editShippingCostStr}
                         onChange={(e) => setEditShippingCostStr(e.target.value)}
-                        className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 tabular-nums"
+                        className="h-10 rounded-xl border-slate-200 bg-white tabular-nums"
                       />
-                      <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                      <p className="text-[11px] text-slate-500 leading-snug">
                         Importe cobrado en este pedido. Cambiarlo no vuelve a cotizar ni modifica una etiqueta de envío.
                       </p>
                     </div>
@@ -1076,23 +1142,26 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     </div>
 
                     <div className="flex items-center justify-end gap-2 pt-1">
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => {
                           setEditMode(false);
                           setReviewChangesStep(false);
                         }}
-                        className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        className="rounded-xl text-xs font-semibold"
                       >
                         Cancelar
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        size="sm"
                         onClick={() => setReviewChangesStep(true)}
-                        className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold cursor-pointer"
+                        className="rounded-xl text-xs font-bold"
                       >
                         Revisar cambios
-                      </button>
+                      </Button>
                     </div>
                   </>
                 )}
@@ -1100,69 +1169,87 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
             )}
           </section>
 
-          {/* Información de envío */}
-          <section className="space-y-3 border-t border-slate-100 pt-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                <IoCubeOutline className="w-4 h-4 text-slate-500" />
-                <span>Información de envío</span>
-              </div>
-              <span className="px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold">
-                {getEffectiveCarrier(order) || 'Sin envío'}
-              </span>
-            </div>
+          {/* Información de envío (desplegable limpio) */}
+          <section className="border-t border-slate-100 pt-2">
+            <Accordion
+              type="single"
+              collapsible
+              defaultValue={trackingDraft || !getEffectiveCarrier(order) ? 'shipping' : undefined}
+            >
+              <AccordionItem value="shipping" className="border-0">
+                <AccordionTrigger className="py-3 hover:no-underline cursor-pointer">
+                  <div className="flex items-center justify-between gap-2 flex-1 pr-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                      <IoCubeOutline className="w-4 h-4 text-slate-500" />
+                      <span>Información de envío</span>
+                    </div>
+                    <Badge variant="secondary" size="xs" className="font-semibold">
+                      {getEffectiveCarrier(order) || 'Sin envío'}
+                    </Badge>
+                  </div>
+                </AccordionTrigger>
+                <AccordionContent className="pb-3 pt-1">
+                  {/* Manual Courier & Tracking */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-semibold text-slate-600">
+                        Courier / Método de envío
+                      </Label>
+                      <Select
+                        value={carrierDraft || '__none__'}
+                        disabled={isReadOnly}
+                        onValueChange={(val) => {
+                          if (isReadOnly) return;
+                          const next = val === '__none__' ? '' : val;
+                          setCarrierDraft(next);
+                          void handleSaveCarrierAndTracking(next);
+                        }}
+                      >
+                        <SelectTrigger className="w-full h-9 rounded-xl border-slate-200 bg-white text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">
+                            {shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Elegir envío'}
+                          </SelectItem>
+                          {shippingOptions.map((opt) => (
+                            <SelectItem key={opt} value={opt}>
+                              {opt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-            {/* Manual Courier & Tracking */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Courier / Método de envío
-                </label>
-                <select
-                  value={carrierDraft}
-                  disabled={isReadOnly}
-                  onChange={(e) => {
-                    if (isReadOnly) return;
-                    setCarrierDraft(e.target.value);
-                    void handleSaveCarrierAndTracking(e.target.value);
-                  }}
-                  className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 cursor-pointer disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
-                >
-                  <option value="">
-                    {shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Elegir envío'}
-                  </option>
-                  {shippingOptions.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Código de rastreo / Guía
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    value={trackingDraft}
-                    disabled={isReadOnly}
-                    onChange={(e) => setTrackingDraft(e.target.value)}
-                    placeholder={isReadOnly ? 'Sin código registrado' : 'Ej: SHL-004821'}
-                    className="flex-1 h-9 px-3 rounded-xl border border-slate-200 text-xs text-slate-900 tabular-nums disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
-                  />
-                  <button
-                    type="button"
-                    disabled={isReadOnly}
-                    onClick={() => void handleSaveCarrierAndTracking()}
-                    className="px-3 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-white text-xs font-bold text-slate-800 cursor-pointer"
-                  >
-                    OK
-                  </button>
-                </div>
-              </div>
-            </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px] font-semibold text-slate-600">
+                        Código de rastreo / Guía
+                      </Label>
+                      <div className="flex gap-1.5">
+                        <Input
+                          type="text"
+                          value={trackingDraft}
+                          disabled={isReadOnly}
+                          onChange={(e) => setTrackingDraft(e.target.value)}
+                          placeholder={isReadOnly ? 'Sin código registrado' : 'Ej: SHL-004821'}
+                          className="flex-1 h-9 rounded-xl border-slate-200 text-xs tabular-nums"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isReadOnly}
+                          onClick={() => void handleSaveCarrierAndTracking()}
+                          className="h-9 rounded-xl text-xs font-bold"
+                        >
+                          OK
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           </section>
 
           {/* Informaciones de pago / Confirmar condición de pago */}
@@ -1177,17 +1264,29 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </span>
             </div>
 
-            <MercadoPagoPaymentLinkPanel
-              order={order}
-              settings={settings}
-              disabled={isReadOnly}
-              onOnlinePaymentGenerated={onOnlinePaymentGenerated}
-            />
+            {isMercadoPagoSelected && (
+              <MercadoPagoPaymentLinkPanel
+                order={order}
+                settings={settings}
+                selectedPaymentMethod={paymentDraftMethod}
+                disabled={isReadOnly}
+                onBeforeGenerate={handleBeforeGenerateOnlinePayment}
+                onOnlinePaymentGenerated={handleOnlinePaymentGenerated}
+              />
+            )}
 
             <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3">
               <div className="text-xs font-bold text-slate-800">Confirmar condición de pago</div>
 
-              <div className="space-y-2">
+              <RadioGroup
+                value={paymentDraftCond}
+                disabled={isReadOnly}
+                onValueChange={(val) => {
+                  if (isReadOnly) return;
+                  setPaymentDraftCond(val as OrderPaymentCondition);
+                }}
+                className="gap-2"
+              >
                 {(
                   [
                     { key: 'completo', label: 'Pago completado' },
@@ -1196,10 +1295,12 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                   ] as const
                 ).map((opt) => {
                   const selected = paymentDraftCond === opt.key;
+                  const radioId = `detail-payment-cond-${opt.key}`;
                   return (
-                    <label
+                    <Label
                       key={opt.key}
-                      className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-colors ${
+                      htmlFor={radioId}
+                      className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm transition-colors font-normal ${
                         isReadOnly
                           ? 'cursor-not-allowed opacity-70'
                           : 'cursor-pointer'
@@ -1212,30 +1313,11 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       }`}
                     >
                       <span>{opt.label}</span>
-                      <input
-                        type="radio"
-                        name="detail_payment_cond"
-                        disabled={isReadOnly}
-                        checked={selected}
-                        onChange={() => {
-                          if (isReadOnly) return;
-                          setPaymentDraftCond(opt.key);
-                        }}
-                        className="sr-only"
-                      />
-                      <span
-                        className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
-                          selected
-                            ? 'bg-[#164e43] border-[#164e43] text-white'
-                            : 'bg-white border-slate-300'
-                        }`}
-                      >
-                        {selected && <IoCheckmarkOutline className="w-3 h-3" />}
-                      </span>
-                    </label>
+                      <RadioGroupItem id={radioId} value={opt.key} disabled={isReadOnly} />
+                    </Label>
                   );
                 })}
-              </div>
+              </RadioGroup>
 
               {paymentDraftCond === 'parcial' && (
                 <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200 space-y-1.5">
@@ -1247,7 +1329,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                       Pagado: {formatMoney(Math.max(0, Number(order.amount || 0) - (Number(paymentDraftPendingStr) || 0)), order.currency)}
                     </span>
                   </div>
-                  <input
+                  <Input
                     type="number"
                     min="0"
                     max={Number(order.amount || 0)}
@@ -1256,35 +1338,40 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                     value={paymentDraftPendingStr}
                     onChange={(e) => setPaymentDraftPendingStr(e.target.value)}
                     placeholder="0.00"
-                    className="w-full h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 tabular-nums outline-none focus:border-[#164e43] disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
+                    className="h-9 rounded-lg border-slate-200 bg-white text-xs tabular-nums"
                   />
                 </div>
               )}
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-                <select
-                  value={paymentDraftMethod}
+                <Select
+                  value={paymentDraftMethod || '__none__'}
                   disabled={isReadOnly}
-                  onChange={(e) => setPaymentDraftMethod(e.target.value)}
-                  className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
+                  onValueChange={(v) => setPaymentDraftMethod(v === '__none__' ? '' : v)}
                 >
-                  <option value="">
-                    {paymentOptions.length === 0 ? 'Sin métodos configurados' : 'Método: Sin especificar'}
-                  </option>
-                  {paymentOptions.map((m) => (
-                    <option key={m} value={m}>
-                      {m}
-                    </option>
-                  ))}
-                </select>
-                <button
+                  <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-xs w-full sm:w-56">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">
+                      {paymentOptions.length === 0 ? 'Sin métodos configurados' : 'Método: Sin especificar'}
+                    </SelectItem>
+                    {paymentOptions.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
                   type="button"
+                  size="sm"
                   onClick={() => void handleSavePaymentCondition()}
                   disabled={isReadOnly || savingPayment}
-                  className="px-4 h-9 rounded-xl bg-[#18181b] hover:bg-zinc-800 disabled:opacity-45 disabled:cursor-not-allowed disabled:hover:bg-[#18181b] text-white text-xs font-bold cursor-pointer"
+                  className="h-9 rounded-xl bg-[#18181b] hover:bg-zinc-800 text-white text-xs font-bold"
                 >
                   {savingPayment ? 'Guardando...' : 'Guardar cambios'}
-                </button>
+                </Button>
               </div>
             </div>
           </section>
@@ -1296,96 +1383,99 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
                 <IoPersonOutline className="w-4 h-4 text-slate-500" />
                 <span>Informaciones del cliente</span>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="link"
+                size="xs"
                 disabled={isReadOnly}
                 onClick={() => {
                   if (!isReadOnly) setEditingCustomer((v) => !v);
                 }}
-                className={`text-xs font-semibold ${
-                  isReadOnly
-                    ? 'text-slate-400 opacity-50 cursor-not-allowed'
-                    : 'text-[#164e43] hover:underline cursor-pointer'
-                }`}
+                className="h-auto p-0 text-xs font-semibold text-[#164e43]"
               >
                 {editingCustomer && !isReadOnly ? 'Cancelar' : 'Editar'}
-              </button>
+              </Button>
             </div>
 
             {editingCustomer && !isReadOnly ? (
               <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input
+                  <Input
                     type="text"
                     value={custNameDraft}
                     onChange={(e) => setCustNameDraft(e.target.value)}
                     placeholder="Nombre del cliente"
-                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs"
+                    className="h-9 rounded-xl border-slate-200 bg-white text-xs"
                   />
-                  <input
+                  <Input
                     type="tel"
                     value={custPhoneDraft}
                     onChange={(e) => setCustPhoneDraft(e.target.value)}
                     placeholder="Teléfono"
-                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs tabular-nums"
+                    className="h-9 rounded-xl border-slate-200 bg-white text-xs tabular-nums"
                   />
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  <select
+                  <Select
                     value={custDocTypeDraft}
-                    onChange={(e) => setCustDocTypeDraft(e.target.value as any)}
-                    className="h-9 px-2.5 rounded-xl border border-slate-200 bg-white text-xs"
+                    onValueChange={(v) => setCustDocTypeDraft(v as any)}
                   >
-                    <option value="DNI">DNI</option>
-                    <option value="CE">CE</option>
-                    <option value="RUC">RUC</option>
-                  </select>
-                  <input
+                    <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="DNI">DNI</SelectItem>
+                      <SelectItem value="CE">CE</SelectItem>
+                      <SelectItem value="RUC">RUC</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
                     type="text"
                     value={custDocNumDraft}
                     onChange={(e) => setCustDocNumDraft(e.target.value)}
                     placeholder="Documento"
-                    className="col-span-2 h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs tabular-nums"
+                    className="col-span-2 h-9 rounded-xl border-slate-200 bg-white text-xs tabular-nums"
                   />
                 </div>
-                <input
+                <Input
                   type="text"
                   value={addrDraft}
                   onChange={(e) => setAddrDraft(e.target.value)}
                   placeholder="Dirección completa o agencia"
-                  className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs"
+                  className="h-9 rounded-xl border-slate-200 bg-white text-xs"
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <input
+                  <Input
                     type="text"
                     value={districtDraft}
                     onChange={(e) => setDistrictDraft(e.target.value)}
                     placeholder="Distrito / Ciudad"
-                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs"
+                    className="h-9 rounded-xl border-slate-200 bg-white text-xs"
                   />
-                  <input
+                  <Input
                     type="text"
                     value={instructionsDraft}
                     onChange={(e) => setInstructionsDraft(e.target.value)}
                     placeholder="Referencia de entrega"
-                    className="h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs"
+                    className="h-9 rounded-xl border-slate-200 bg-white text-xs"
                   />
                 </div>
-                <textarea
+                <Textarea
                   rows={2}
                   value={notesDraft}
                   onChange={(e) => setNotesDraft(e.target.value)}
                   placeholder="Notas del pedido"
-                  className="w-full p-2.5 rounded-xl border border-slate-200 bg-white text-xs resize-none"
+                  className="rounded-xl border-slate-200 bg-white text-xs resize-none"
                 />
                 <div className="flex justify-end">
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     onClick={handleSaveCustomerInfo}
-                    className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold cursor-pointer"
+                    className="rounded-xl text-xs font-bold"
                   >
                     Guardar datos
-                  </button>
+                  </Button>
                 </div>
               </div>
             ) : (
@@ -1455,256 +1545,283 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </div>
             )}
 
-            {/* Facturación */}
-            <div className="p-3.5 rounded-2xl border border-slate-200 bg-white space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                  <IoReceiptOutline className="w-4 h-4 text-slate-500" />
-                  <span>Datos de facturación</span>
-                </div>
-                <button
-                  type="button"
-                  disabled={isReadOnly}
-                  onClick={() => {
-                    if (!isReadOnly) setEditingBilling((v) => !v);
-                  }}
-                  className={`text-xs font-semibold ${
-                    isReadOnly
-                      ? 'text-slate-400 opacity-50 cursor-not-allowed'
-                      : 'text-[#164e43] hover:underline cursor-pointer'
-                  }`}
-                >
-                  {editingBilling && !isReadOnly ? 'Cancelar' : order.billingType ? 'Editar' : 'Agregar'}
-                </button>
-              </div>
-
-              {editingBilling && !isReadOnly ? (
-                <div className="space-y-2.5 pt-1">
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['Boleta', 'Factura', 'Nota de venta'] as const).map((bt) => (
-                      <button
-                        key={bt}
-                        type="button"
-                        onClick={() => setBillingTypeDraft(bt)}
-                        className={`py-1.5 rounded-lg border text-xs font-bold cursor-pointer ${
-                          billingTypeDraft === bt
-                            ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
-                            : 'border-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {bt}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <select
-                      value={billingDocTypeDraft}
-                      onChange={(e) => setBillingDocTypeDraft(e.target.value as any)}
-                      className="h-9 px-2 rounded-xl border border-slate-200 bg-white text-xs"
-                    >
-                      <option value="DNI">DNI</option>
-                      <option value="RUC">RUC</option>
-                      <option value="CE">CE</option>
-                    </select>
-                    <input
-                      type="text"
-                      value={billingDocNumberDraft}
-                      onChange={(e) => setBillingDocNumberDraft(e.target.value)}
-                      placeholder="N° documento"
-                      className="col-span-2 h-9 px-3 rounded-xl border border-slate-200 text-xs tabular-nums"
-                    />
-                  </div>
-                  <input
-                    type="text"
-                    value={billingNameDraft}
-                    onChange={(e) => setBillingNameDraft(e.target.value)}
-                    placeholder="Nombre o razón social"
-                    className="w-full h-9 px-3 rounded-xl border border-slate-200 text-xs"
-                  />
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleSaveBillingInfo}
-                      className="px-4 py-1.5 rounded-xl bg-[#164e43] text-white text-xs font-bold cursor-pointer"
-                    >
-                      Guardar facturación
-                    </button>
-                  </div>
-                </div>
-              ) : order.billingType ? (
-                <div className="text-xs text-slate-700 space-y-1">
-                  <div className="font-semibold text-slate-900">{order.billingType}</div>
-                  {order.billingName && <div>{order.billingName}</div>}
-                  {order.billingDocNumber && (
-                    <div className="tabular-nums text-slate-500">
-                      {order.billingDocType || 'DOC'} {order.billingDocNumber}
+            {/* Facturación & Historial (acordeón compacto para mantener el detalle limpio) */}
+            <Accordion
+              type="multiple"
+              defaultValue={order.billingType || editingBilling ? ['billing'] : []}
+              className="rounded-2xl border border-slate-200 bg-white divide-y divide-slate-100"
+            >
+              <AccordionItem value="billing" className="border-0 px-3.5">
+                <AccordionTrigger className="py-3 hover:no-underline cursor-pointer">
+                  <div className="flex items-center justify-between gap-2 flex-1 pr-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                      <IoReceiptOutline className="w-4 h-4 text-slate-500" />
+                      <span>Datos de facturación</span>
                     </div>
-                  )}
-                </div>
-              ) : (
-                <p className="text-xs text-slate-500">Sin datos de facturación registrados.</p>
-              )}
-            </div>
-          </section>
+                    <span className="text-[11px] font-medium text-slate-500">
+                      {order.billingType || 'Sin registrar'}
+                    </span>
+                  </div>
+                </AccordionTrigger>
+                <AccordionContent className="pb-3.5 pt-0 space-y-2.5">
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      disabled={isReadOnly}
+                      onClick={() => {
+                        if (!isReadOnly) setEditingBilling((v) => !v);
+                      }}
+                      className="h-auto p-0 text-xs font-semibold text-[#164e43]"
+                    >
+                      {editingBilling && !isReadOnly ? 'Cancelar' : order.billingType ? 'Editar' : 'Agregar'}
+                    </Button>
+                  </div>
 
-          {/* Historial */}
-          <section className="space-y-3 border-t border-slate-100 pt-5 pb-4">
-            <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-              <IoTimeOutline className="w-4 h-4 text-slate-500" />
-              <span>Historial</span>
-            </div>
-
-            {order.history && order.history.length > 0 ? (
-              <div className="space-y-2.5">
-                {order.history.map((entry) => (
-                  <div key={entry.id} className="flex items-start gap-2.5 text-xs">
-                    <span className="w-2 h-2 rounded-full bg-[#164e43] mt-1.5 shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-semibold text-slate-900">{entry.title}</div>
-                      {entry.details && (
-                        <div className="text-slate-600 mt-0.5">{entry.details}</div>
-                      )}
-                      <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
-                        {entry.actor || 'Sistema'} · {new Date(entry.createdAt).toLocaleString('es-PE')}
+                  {editingBilling && !isReadOnly ? (
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(['Boleta', 'Factura', 'Nota de venta'] as const).map((bt) => (
+                          <Button
+                            key={bt}
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            onClick={() => setBillingTypeDraft(bt)}
+                            className={`rounded-lg text-xs font-bold ${
+                              billingTypeDraft === bt
+                                ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
+                                : 'border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {bt}
+                          </Button>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        <Select
+                          value={billingDocTypeDraft}
+                          onValueChange={(v) => setBillingDocTypeDraft(v as any)}
+                        >
+                          <SelectTrigger className="h-9 rounded-xl border-slate-200 bg-white text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="DNI">DNI</SelectItem>
+                            <SelectItem value="RUC">RUC</SelectItem>
+                            <SelectItem value="CE">CE</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          type="text"
+                          value={billingDocNumberDraft}
+                          onChange={(e) => setBillingDocNumberDraft(e.target.value)}
+                          placeholder="N° documento"
+                          className="col-span-2 h-9 rounded-xl border-slate-200 text-xs tabular-nums"
+                        />
+                      </div>
+                      <Input
+                        type="text"
+                        value={billingNameDraft}
+                        onChange={(e) => setBillingNameDraft(e.target.value)}
+                        placeholder="Nombre o razón social"
+                        className="h-9 rounded-xl border-slate-200 text-xs"
+                      />
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          size="xs"
+                          onClick={handleSaveBillingInfo}
+                          className="rounded-xl text-xs font-bold"
+                        >
+                          Guardar facturación
+                        </Button>
                       </div>
                     </div>
+                  ) : order.billingType ? (
+                    <div className="text-xs text-slate-700 space-y-1">
+                      <div className="font-semibold text-slate-900">{order.billingType}</div>
+                      {order.billingName && <div>{order.billingName}</div>}
+                      {order.billingDocNumber && (
+                        <div className="tabular-nums text-slate-500">
+                          {order.billingDocType || 'DOC'} {order.billingDocNumber}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">Sin datos de facturación registrados.</p>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+
+              <AccordionItem value="history" className="border-0 px-3.5">
+                <AccordionTrigger className="py-3 hover:no-underline cursor-pointer">
+                  <div className="flex items-center justify-between gap-2 flex-1 pr-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
+                      <IoTimeOutline className="w-4 h-4 text-slate-500" />
+                      <span>Historial del pedido</span>
+                    </div>
+                    <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                      {order.history?.length || 0} eventos
+                    </span>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <IoInformationCircleOutline className="w-4 h-4 text-slate-400" />
-                <span>No hay eventos registrados aún.</span>
-              </div>
-            )}
+                </AccordionTrigger>
+                <AccordionContent className="pb-3.5 pt-0">
+                  {order.history && order.history.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {order.history.map((entry) => (
+                        <div key={entry.id} className="flex items-start gap-2.5 text-xs">
+                          <span className="w-2 h-2 rounded-full bg-[#164e43] mt-1.5 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <div className="font-semibold text-slate-900">{entry.title}</div>
+                            {entry.details && (
+                              <div className="text-slate-600 mt-0.5">{entry.details}</div>
+                            )}
+                            <div className="text-[11px] text-slate-400 tabular-nums mt-0.5">
+                              {entry.actor || 'Sistema'} · {new Date(entry.createdAt).toLocaleString('es-PE')}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 text-xs text-slate-500">
+                      <IoInformationCircleOutline className="w-4 h-4 text-slate-400" />
+                      <span>No hay eventos registrados aún.</span>
+                    </div>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
           </section>
         </div>
 
         {/* Sticky Footer */}
         <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 bg-white flex items-center gap-3 shrink-0">
           {!isTerminal && (
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => onRequestReject(order)}
-              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-rose-600 text-sm font-bold transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none h-10 px-5 rounded-xl border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-rose-600 hover:text-rose-700 text-sm font-bold"
             >
               Rechazar
-            </button>
+            </Button>
           )}
           {nextAction ? (
-            <button
+            <Button
               type="button"
               onClick={() => handleStageSelect(nextAction.nextStage)}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-bold transition-colors cursor-pointer"
+              className="flex-1 h-10 rounded-xl text-sm font-bold gap-1.5"
             >
               <IoCheckmarkOutline className="w-4 h-4" />
               <span>{nextAction.buttonLabel}</span>
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
               type="button"
+              variant="secondary"
               onClick={onClose}
-              className="flex-1 py-2.5 px-5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-sm font-bold transition-colors cursor-pointer"
+              className="flex-1 h-10 rounded-xl text-sm font-bold"
             >
               Cerrar
-            </button>
+            </Button>
           )}
         </div>
-      </div>
+      </SheetContent>
 
       {/* Sub-modal: Agregar / Cambiar producto */}
-      {pickerMode !== 'none' && !isReadOnly && (
-        <div
-          className="fixed inset-0 z-[130] bg-black/50 flex items-end md:items-center justify-center p-0 md:p-4"
-          onClick={() => setPickerMode('none')}
-        >
-          <div
-            className="w-full md:max-w-lg bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85dvh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-              <h4 className="text-base font-bold text-slate-900">
-                {pickerMode.kind === 'swap' ? 'Cambiar producto' : 'Agregar producto'}
-              </h4>
-              <button
-                type="button"
-                onClick={() => setPickerMode('none')}
-                className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-4 border-b border-slate-100">
-              <div className="relative">
-                <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={pickerSearch}
-                  onChange={(e) => setPickerSearch(e.target.value)}
-                  placeholder="Buscar producto..."
-                  className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 text-sm text-slate-900"
-                />
-              </div>
-            </div>
-            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-              {pickerProducts.map((product) => {
-                const thumb = product.imageUrl || product.images?.[0];
-                const firstOptions = product.variants?.[0]?.options || [];
-                return (
-                  <div key={product.id} className="p-3.5 space-y-2">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        {thumb ? (
-                          <img
-                            src={thumb}
-                            alt={product.name}
-                            className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
-                            <IoCubeOutline className="w-5 h-5" />
-                          </div>
-                        )}
-                        <div className="min-w-0">
-                          <div className="text-sm font-bold text-slate-900 truncate">{product.name}</div>
-                          <div className="text-xs text-slate-500 tabular-nums">
-                            {formatMoney(product.price)}
-                          </div>
-                        </div>
-                      </div>
-                      {firstOptions.length === 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handlePickProduct(product)}
-                          className="px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold cursor-pointer shrink-0"
-                        >
-                          Elegir
-                        </button>
-                      )}
-                    </div>
-                    {firstOptions.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pl-12">
-                        {firstOptions.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            onClick={() =>
-                              handlePickProduct(product, opt.id, opt.name, Number(opt.price || 0))
-                            }
-                            className="px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#164e43] bg-slate-50 hover:bg-[#ecfdf5] text-xs font-semibold text-slate-800 cursor-pointer tabular-nums"
-                          >
-                            {opt.name} ({formatMoney(Number(product.price || 0) + Number(opt.price || 0))})
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+      <Dialog
+        open={pickerMode !== 'none' && !isReadOnly}
+        onOpenChange={(next) => {
+          if (!next) setPickerMode('none');
+        }}
+      >
+        <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[85dvh] flex flex-col">
+          <DialogHeader className="px-5 py-3.5 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
+            <DialogTitle className="text-base font-bold text-slate-900">
+              {pickerMode !== 'none' && pickerMode.kind === 'swap'
+                ? 'Cambiar producto'
+                : 'Agregar producto'}
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Selecciona un producto del catálogo para agregarlo o reemplazarlo
+            </DialogDescription>
+          </DialogHeader>
+          <div className="p-4 border-b border-slate-100 shrink-0">
+            <div className="relative">
+              <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                type="text"
+                value={pickerSearch}
+                onChange={(e) => setPickerSearch(e.target.value)}
+                placeholder="Buscar producto..."
+                className="h-10 pl-9 rounded-xl border-slate-200"
+              />
             </div>
           </div>
-        </div>
-      )}
-    </div>
+          <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+            {pickerProducts.map((product) => {
+              const thumb = product.imageUrl || product.images?.[0];
+              const firstOptions = product.variants?.[0]?.options || [];
+              return (
+                <div key={product.id} className="p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={product.name}
+                          className="w-10 h-10 rounded-xl object-cover border border-slate-200 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400 shrink-0">
+                          <IoCubeOutline className="w-5 h-5" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 truncate">{product.name}</div>
+                        <div className="text-xs text-slate-500 tabular-nums">
+                          {formatMoney(product.price)}
+                        </div>
+                      </div>
+                    </div>
+                    {firstOptions.length === 0 && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        onClick={() => handlePickProduct(product)}
+                        className="rounded-xl text-xs font-bold shrink-0"
+                      >
+                        Elegir
+                      </Button>
+                    )}
+                  </div>
+                  {firstOptions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pl-12">
+                      {firstOptions.map((opt) => (
+                        <Button
+                          key={opt.id}
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() =>
+                            handlePickProduct(product, opt.id, opt.name, Number(opt.price || 0))
+                          }
+                          className="rounded-lg bg-slate-50 hover:border-[#164e43] hover:bg-[#ecfdf5] text-xs font-semibold text-slate-800 tabular-nums"
+                        >
+                          {opt.name} ({formatMoney(Number(product.price || 0) + Number(opt.price || 0))})
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </Sheet>
   );
 };

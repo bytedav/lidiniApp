@@ -507,6 +507,11 @@ export async function buildToolImpactPreview(params: {
       const orderNumLabel = `#${ord.orderNumber || ord.id}`;
       const customerLabel = ord.customerName || ord.customerPhone || 'Cliente';
       const warnings: string[] = [];
+      if (!/mercado\s*pago|mercadopago|mercado_pago/i.test(String(ord.paymentMethod || ''))) {
+        warnings.push(
+          `ATENCIÓN: el método de pago elegido del pedido es "${ord.paymentMethod || 'Sin especificar'}" (no Mercado Pago)`
+        );
+      }
       if (ord.paymentCondition === 'completo') {
         warnings.push('ATENCIÓN: el pedido ya figura como pago completo');
       }

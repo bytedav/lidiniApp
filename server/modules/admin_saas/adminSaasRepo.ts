@@ -85,6 +85,7 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
         expiringRows,
         txAggRows,
         newsCount,
+        onboardingProfiles,
       ] = await Promise.all([
         prisma.$queryRawUnsafe<any[]>(`
           SELECT
@@ -192,6 +193,21 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
           WHERE s."deletedAt" IS NULL
         `),
         prisma.newsItem.count(),
+        prisma.userOnboardingProfile
+          .findMany({
+            select: {
+              acquisitionSource: true,
+              acquisitionOtherDetail: true,
+              businessModel: true,
+              dailyOrdersRange: true,
+              whatsappOnboardingOptIn: true,
+              completedAt: true,
+              createdAt: true,
+              store: { select: { businessName: true, username: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+          })
+          .catch(() => []),
       ]);
 
       return {
@@ -205,13 +221,14 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
         stores: [],
         txs: [],
         newsCount,
+        onboardingProfiles,
       };
     } catch (err) {
       console.warn('[findAdminMetricsSnapshot] SQL aggregate fallback to Prisma:', err);
     }
   }
 
-  const [stores, txs, newsCount] = await Promise.all([
+  const [stores, txs, newsCount, onboardingProfiles] = await Promise.all([
     prisma.store.findMany({
       where: { deletedAt: null },
       select: {
@@ -261,9 +278,24 @@ export async function findAdminMetricsSnapshot(prisma: PrismaClient) {
       },
     }),
     prisma.newsItem.count(),
+    prisma.userOnboardingProfile
+      .findMany({
+        select: {
+          acquisitionSource: true,
+          acquisitionOtherDetail: true,
+          businessModel: true,
+          dailyOrdersRange: true,
+          whatsappOnboardingOptIn: true,
+          completedAt: true,
+          createdAt: true,
+          store: { select: { businessName: true, username: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      })
+      .catch(() => []),
   ]);
 
-  return { aggregated: null, stores, txs, newsCount };
+  return { aggregated: null, stores, txs, newsCount, onboardingProfiles };
 }
 
 export async function findAdminStoresWithPlanCounts(
@@ -313,6 +345,25 @@ export async function findAdminStoresWithPlanCounts(
         },
         _count: {
           select: { products: true, orders: true },
+        },
+        user: {
+          select: {
+            phone: true,
+            phoneCountryCode: true,
+            onboardingProfile: {
+              select: {
+                salesChannels: true,
+                dailyOrdersRange: true,
+                businessModel: true,
+                catalogSizeRange: true,
+                monthlyAdSpendRange: true,
+                acquisitionSource: true,
+                acquisitionOtherDetail: true,
+                whatsappOnboardingOptIn: true,
+                completedAt: true,
+              },
+            },
+          },
         },
       },
     }),
@@ -480,7 +531,17 @@ export async function findStoreForDelete(prisma: PrismaClient, storeId: string) 
     where: { id: storeId },
     include: {
       user: true,
-      products: { select: { id: true, images: true } },
+      products: {
+        select: {
+          id: true,
+          images: true,
+          variants: {
+            select: {
+              options: { select: { imageUrl: true } },
+            },
+          },
+        },
+      },
       transactions: { select: { receiptUrl: true } },
       chatbotConfig: { select: { evolutionInstanceName: true } },
     },
@@ -611,6 +672,13 @@ export async function hardDeleteStoreGraphInTransaction(
 
       await tx.orderOnlinePayment.deleteMany({ where: { storeId: params.storeId } });
       await tx.order.deleteMany({ where: { storeId: params.storeId } });
+
+      await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_wholesale_tiers WHERE "productId" IN (
+          SELECT id FROM public.products WHERE "storeId" = $1
+        )`,
+        params.storeId
+      );
 
       await tx.$executeRawUnsafe(
         `DELETE FROM public.product_variant_options WHERE "variantId" IN (
@@ -983,3 +1051,122 @@ export async function updateUserRoleRecord(
     select: { id: true, email: true, role: true, isActive: true },
   });
 }
+
+export async function findStoreOwnerAndMembers(prisma: PrismaClient, storeId: string) {
+  return prisma.store.findFirst({
+    where: { id: storeId, deletedAt: null },
+    select: {
+      id: true,
+      username: true,
+      businessName: true,
+      userId: true,
+      email: true,
+      user: {
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+        },
+      },
+      members: {
+        orderBy: [{ isOwner: 'desc' }, { createdAt: 'asc' }],
+        select: {
+          id: true,
+          storeId: true,
+          userId: true,
+          grantedByUserId: true,
+          name: true,
+          email: true,
+          phone: true,
+          role: true,
+          status: true,
+          isOwner: true,
+          invitedAt: true,
+          acceptedAt: true,
+          createdAt: true,
+        },
+      },
+    },
+  });
+}
+
+export async function findUserByEmailInsensitive(prisma: PrismaClient, cleanEmail: string) {
+  return prisma.user.findFirst({
+    where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+    select: { id: true, email: true, fullName: true, phone: true },
+  });
+}
+
+export async function upsertStoreMemberByAdmin(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    email: string;
+    userId: string | null;
+    grantedByUserId?: string;
+    name: string;
+    phone: string;
+    role: 'Admin' | 'Usuario';
+    status: 'active' | 'pending';
+  }
+) {
+  const acceptedAt = params.status === 'active' ? new Date() : null;
+  return prisma.storeMember.upsert({
+    where: {
+      storeId_email: {
+        storeId: params.storeId,
+        email: params.email,
+      },
+    },
+    update: {
+      ...(params.userId ? { userId: params.userId } : {}),
+      ...(params.grantedByUserId ? { grantedByUserId: params.grantedByUserId } : {}),
+      ...(params.name ? { name: params.name } : {}),
+      ...(params.phone ? { phone: params.phone } : {}),
+      role: params.role,
+      status: params.status,
+      ...(acceptedAt ? { acceptedAt } : { acceptedAt: null }),
+    },
+    create: {
+      id: `mem_adm_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      storeId: params.storeId,
+      userId: params.userId,
+      grantedByUserId: params.grantedByUserId || null,
+      name: params.name,
+      email: params.email,
+      phone: params.phone,
+      role: params.role,
+      status: params.status,
+      isOwner: false,
+      invitedAt: new Date(),
+      acceptedAt,
+    },
+  });
+}
+
+export async function deleteStoreMemberByAdmin(
+  prisma: PrismaClient,
+  storeId: string,
+  memberId: string
+) {
+  const existing = await prisma.storeMember.findFirst({
+    where: { id: memberId, storeId },
+    select: {
+      id: true,
+      storeId: true,
+      userId: true,
+      email: true,
+      role: true,
+      status: true,
+      isOwner: true,
+    },
+  });
+  if (!existing) return { found: false as const };
+  if (existing.isOwner) return { found: true as const, isOwner: true as const, existing };
+
+  await prisma.storeMember.delete({
+    where: { id: memberId },
+  });
+  return { found: true as const, isOwner: false as const, existing };
+}
+

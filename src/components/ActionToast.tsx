@@ -1,6 +1,7 @@
 import React from 'react';
 import { toast } from 'sonner';
 import { AlertCircle, CheckCircle2, Sparkles, X } from 'lucide-react';
+import { Button } from './ui/button';
 import { Toaster } from './ui/sonner';
 import { playNotificationSound } from '../utils/notificationSound';
 
@@ -81,27 +82,31 @@ export function notifyAction(
         </div>
 
         {options?.actionLabel && options?.onAction && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="xs"
             onClick={() => {
               options.onAction?.();
               toast.dismiss(t);
             }}
-            className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-emerald-200 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+            className="h-auto px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-emerald-200 hover:text-emerald-100 text-xs font-semibold shrink-0"
           >
             {options.actionLabel}
-          </button>
+          </Button>
         )}
 
         {isError && (
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
             onClick={() => toast.dismiss(t)}
             aria-label="Cerrar notificación"
-            className="p-1 -mr-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="h-7 w-7 p-1 -mr-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10 shrink-0"
           >
             <X className="w-4 h-4" />
-          </button>
+          </Button>
         )}
       </div>
     ),

@@ -39,7 +39,7 @@ export const DialogContent = React.forwardRef<
       ref={ref}
       data-slot="dialog-content"
       className={cn(
-        'fixed left-1/2 top-1/2 z-[101] grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl animate-scale-in focus:outline-none',
+        'fixed left-1/2 top-1/2 z-[101] grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-3 rounded-2xl border border-slate-200 bg-white py-4 px-6 shadow-2xl animate-scale-in focus:outline-none',
         className
       )}
       {...props}
@@ -62,7 +62,7 @@ export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLD
   return (
     <div
       data-slot="dialog-header"
-      className={cn('flex flex-col space-y-1.5 text-left', className)}
+      className={cn('flex flex-col space-y-1 text-left', className)}
       {...props}
     />
   );
@@ -98,7 +98,7 @@ export const DialogDescription = React.forwardRef<
   <DialogPrimitive.Description
     ref={ref}
     data-slot="dialog-description"
-    className={cn('text-xs text-slate-500 leading-relaxed', className)}
+    className={cn('text-xs text-slate-500 leading-normal', className)}
     {...props}
   />
 ));

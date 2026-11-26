@@ -25,7 +25,13 @@ import {
   MenuPromocionesIcon,
 } from './Icons';
 import { TeamModulesConfig } from '../types';
-import { adminPathFromTab, isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
+import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Collapsible, CollapsibleContent } from './ui/collapsible';
+import { Input } from './ui/input';
+import { Avatar, AvatarFallback } from './ui/avatar';
 
 export interface DrawerSubEntry {
   id: string;
@@ -98,9 +104,14 @@ export interface MobileNavigationDrawerProps {
 }
 
 const renderProntoBadge = (text = 'Pronto') => (
-  <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none shrink-0">
+  <Badge
+    variant="primary"
+    appearance="light"
+    size="xs"
+    className="px-2 py-0.5 rounded-full text-[10px] leading-none shrink-0"
+  >
     {text}
-  </span>
+  </Badge>
 );
 
 export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
@@ -121,7 +132,6 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
   onOpenHelp,
   onOpenFeedback,
   onOpenBalance,
-  onNavigateToAdmin,
   onLogout,
   onComingSoon,
   isInstalled,
@@ -321,17 +331,19 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
               {entryInner}
             </a>
           ) : (
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={handleEntryClick}
-              className="flex-1 flex items-center gap-3 px-3 py-2.5 min-h-[44px] text-sm text-left min-w-0 cursor-pointer"
+              className="flex-1 h-auto rounded-none justify-start gap-3 px-3 py-2.5 min-h-[44px] text-sm text-left min-w-0 font-inherit hover:bg-transparent"
             >
               {entryInner}
-            </button>
+            </Button>
           )}
 
-          <button
+          <Button
             type="button"
+            variant="ghost"
             aria-label={hasSubItems ? `Expandir ${entry.label}` : entry.label}
             onClick={() => {
               if (entry.comingSoon) {
@@ -346,12 +358,17 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                 onClose();
               }
             }}
-            className="pr-3 py-2.5 min-h-[44px] flex items-center gap-2 shrink-0 cursor-pointer"
+            className="h-auto rounded-none pl-1 pr-3 py-2.5 min-h-[44px] flex items-center gap-2 shrink-0 hover:bg-transparent"
           >
             {typeof entry.badge === 'number' && entry.badge > 0 && (
-              <span className="px-2 py-0.5 text-[11px] font-bold bg-[#ecfdf5] text-[#164e43] rounded-full leading-none tabular-nums">
+              <Badge
+                variant="primary"
+                appearance="light"
+                size="xs"
+                className="px-2 py-0.5 text-[11px] font-bold rounded-full leading-none tabular-nums"
+              >
                 {entry.badge}
-              </span>
+              </Badge>
             )}
             {entry.badgeText && renderProntoBadge(entry.badgeText)}
             {entry.rightIcon}
@@ -361,7 +378,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
               ) : (
                 <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
               ))}
-          </button>
+          </Button>
         </div>
 
         {isSubOpen && entry.subItems && (
@@ -392,9 +409,9 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                   </span>
                   <span className="flex items-center gap-1.5 shrink-0">
                     {typeof sub.badge === 'number' && sub.badge > 0 && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-500 text-white rounded-full">
+                      <Badge variant="warning" appearance="solid" size="xs" className="rounded-full">
                         {sub.badge}
-                      </span>
+                      </Badge>
                     )}
                     {sub.badgeText && renderProntoBadge(sub.badgeText)}
                     {hasNested &&
@@ -423,8 +440,9 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       {subInner}
                     </a>
                   ) : (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       onClick={() => {
                         if (hasNested) {
                           setExpandedSubmenus((prev) => ({
@@ -440,10 +458,10 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                         sub.onClick();
                         onClose();
                       }}
-                      className={subCls}
+                      className={`${subCls} h-auto`}
                     >
                       {subInner}
-                    </button>
+                    </Button>
                   )}
 
                   {isNestedOpen && sub.subItems && (
@@ -477,9 +495,10 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                             {nestedInner}
                           </a>
                         ) : (
-                          <button
+                          <Button
                             key={nested.id}
                             type="button"
+                            variant="ghost"
                             onClick={() => {
                               if (nested.comingSoon || !nested.onClick) {
                                 onComingSoon(nested.label);
@@ -488,10 +507,10 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                               nested.onClick();
                               onClose();
                             }}
-                            className={nestedCls}
+                            className={`${nestedCls} h-auto`}
                           >
                             {nestedInner}
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
@@ -540,23 +559,26 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
           <>
             {/* "< Más" Submenu Header */}
             <div className="px-4 h-14 border-b border-slate-100 flex items-center justify-between shrink-0">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => setMoreSubmenuOpen(false)}
-                className="inline-flex items-center gap-2 text-[15px] font-semibold text-slate-900 hover:text-[#164e43] cursor-pointer py-2 min-h-[44px]"
+                className="h-auto px-0 py-2 min-h-[44px] inline-flex items-center gap-2 text-[15px] font-semibold text-slate-900 hover:bg-transparent hover:text-[#164e43]"
               >
                 <IoChevronBackOutline className="w-5 h-5 text-slate-700" />
                 <span>Más</span>
-              </button>
-              <button
+              </Button>
+              <Button
                 ref={closeButtonRef}
                 type="button"
+                variant="ghost"
+                size="icon"
                 onClick={onClose}
                 aria-label="Cerrar menú"
-                className="w-11 h-11 min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100 active:bg-slate-200/80 transition-all duration-150 cursor-pointer"
+                className="w-11 h-11 min-w-[44px] min-h-[44px] -mr-2 rounded-full text-slate-600 hover:bg-slate-100 active:bg-slate-200/80"
               >
-                <X className="w-6 h-6" strokeWidth={1.75} aria-hidden="true" />
-              </button>
+                <X className="w-6 h-6 size-6" strokeWidth={1.75} aria-hidden="true" />
+              </Button>
             </div>
 
             {/* "< Más" Scrollable Sections */}
@@ -600,8 +622,9 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                   </span>
                 </a>
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => {
                     onClose();
                     if (onOpenBalance) {
@@ -610,7 +633,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       onComingSoon('Saldo y Recargas');
                     }
                   }}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
+                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 text-left"
                 >
                   <span className="flex items-center gap-3">
                     <IoWalletOutline className="w-5 h-5 text-slate-500 shrink-0" />
@@ -619,7 +642,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                   <span className="text-xs font-bold text-[#164e43] tabular-nums">
                     S/ {balance.toFixed(2)}
                   </span>
-                </button>
+                </Button>
               </div>
 
               <div className="my-2 border-t border-slate-100" />
@@ -627,32 +650,35 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                 AYUDA
               </div>
               <div className="space-y-0.5">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => onComingSoon('Tutoriales')}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
                   <span className="flex items-center gap-3">
                     <IoSchoolOutline className="w-5 h-5 text-slate-400 shrink-0" />
                     <span>Tutoriales</span>
                   </span>
                   {renderProntoBadge()}
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => onComingSoon('Asesorías con expertos')}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
                   <span className="flex items-center gap-3">
                     <MenuAsesoriasIcon className="w-5 h-5 text-slate-400 shrink-0" />
                     <span>Asesorías con expertos</span>
                   </span>
                   {renderProntoBadge()}
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => {
                     onClose();
                     if (onOpenHelp) {
@@ -661,26 +687,28 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       onComingSoon('Centro de ayuda');
                     }
                   }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
+                  className="w-full h-auto justify-start gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 text-left"
                 >
                   <IoHeadsetOutline className="w-5 h-5 text-slate-500 shrink-0" />
                   <span>Centro de ayuda</span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => onComingSoon('Mis tickets')}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
                   <span className="flex items-center gap-3">
                     <IoHelpBuoyOutline className="w-5 h-5 text-slate-400 shrink-0" />
                     <span>Mis tickets</span>
                   </span>
                   {renderProntoBadge()}
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => {
                     onClose();
                     if (onOpenFeedback) {
@@ -689,11 +717,11 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       onComingSoon('Danos tu opinión');
                     }
                   }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
+                  className="w-full h-auto justify-start gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 text-left"
                 >
                   <MenuOpinionIcon className="w-5 h-5 text-slate-500 shrink-0" />
                   <span>Danos tu opinión</span>
-                </button>
+                </Button>
               </div>
 
               <div className="my-2 border-t border-slate-100" />
@@ -701,41 +729,44 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                 BENEFICIOS
               </div>
               <div className="space-y-0.5 pb-4">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => onComingSoon('Beneficios para ti')}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
                   <span className="flex items-center gap-3">
                     <IoSparklesOutline className="w-5 h-5 text-slate-400 shrink-0" />
                     <span>Beneficios para ti</span>
                   </span>
                   {renderProntoBadge()}
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => onComingSoon('Programa de referidos')}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
                   <span className="flex items-center gap-3">
                     <IoGiftOutline className="w-5 h-5 text-slate-400 shrink-0" />
                     <span>Programa de referidos</span>
                   </span>
                   {renderProntoBadge()}
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => onComingSoon('Acceso anticipado')}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
                 >
                   <span className="flex items-center gap-3">
                     <IoFlaskOutline className="w-5 h-5 text-slate-400 shrink-0" />
                     <span>Acceso anticipado</span>
                   </span>
                   {renderProntoBadge()}
-                </button>
+                </Button>
               </div>
             </div>
           </>
@@ -745,27 +776,31 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
             <div className="px-4 h-14 border-b border-slate-100 flex items-center justify-between shrink-0">
               {logo}
               <div className="flex items-center gap-0.5">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => setSearchOpen((v) => !v)}
                   aria-label="Buscar en el menú"
-                  className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer ${
+                  className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-full ${
                     searchOpen
-                      ? 'bg-[#ecfdf5] text-[#164e43]'
+                      ? 'bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                       : 'text-slate-700 hover:bg-slate-100 active:bg-slate-200/80'
                   }`}
                 >
-                  <IoSearchOutline className="w-5 h-5" />
-                </button>
-                <button
+                  <IoSearchOutline className="w-5 h-5 size-5" />
+                </Button>
+                <Button
                   ref={closeButtonRef}
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={onClose}
                   aria-label="Cerrar menú"
-                  className="w-11 h-11 min-w-[44px] min-h-[44px] -mr-2 rounded-full flex items-center justify-center text-slate-700 hover:bg-slate-100 active:bg-slate-200/80 transition-all duration-150 cursor-pointer"
+                  className="w-11 h-11 min-w-[44px] min-h-[44px] -mr-2 rounded-full text-slate-700 hover:bg-slate-100 active:bg-slate-200/80"
                 >
-                  <X className="w-6 h-6" strokeWidth={1.75} aria-hidden="true" />
-                </button>
+                  <X className="w-6 h-6 size-6" strokeWidth={1.75} aria-hidden="true" />
+                </Button>
               </div>
             </div>
 
@@ -796,23 +831,25 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
               <div className="px-4 pt-2 pb-1 shrink-0">
                 <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-[#164e43]/40">
                   <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                  <input
+                  <Input
                     type="text"
                     autoFocus
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Buscar en el menú..."
-                    className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 outline-none"
+                    className="flex-1 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-sm text-slate-800 placeholder:text-slate-400 focus-visible:ring-0"
                   />
                   {searchQuery && (
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       aria-label="Limpiar búsqueda"
                       onClick={() => setSearchQuery('')}
-                      className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                      className="size-6 rounded-full text-slate-400 hover:text-slate-600"
                     >
                       <IoCloseOutline className="w-4 h-4" />
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -820,7 +857,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
 
             {/* Shortcut / App Install Banner */}
             {!isInstalled && !searchQuery.trim() && (
-              <div className="mx-4 mt-2.5 p-3 rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] shrink-0">
+              <Card className="mx-4 mt-2.5 p-3 rounded-2xl bg-[#ecfdf5] border-[#bbf7d0] shrink-0 shadow-none">
                 <div className="flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-[#164e43] text-white flex items-center justify-center shrink-0">
@@ -830,8 +867,9 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       ¡Crea tu acceso directo a LIDINI!
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    size="xs"
                     onClick={() => {
                       if (isInstallable) {
                         void onInstallApp();
@@ -839,20 +877,22 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                         setShortcutStepsOpen((v) => !v);
                       }
                     }}
-                    className="px-3 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                    className="px-3 py-1.5 h-auto rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold shrink-0"
                   >
                     Ver pasos
-                  </button>
+                  </Button>
                 </div>
 
-                {shortcutStepsOpen && (
-                  <p className="mt-2 pt-2 border-t border-[#bbf7d0] text-[11px] text-[#164e43] leading-relaxed">
-                    {isIOS
-                      ? 'En Safari toca Compartir y selecciona "Agregar a inicio".'
-                      : 'En el menú de tu navegador (⋮) toca "Instalar aplicación" o "Agregar a pantalla principal".'}
-                  </p>
-                )}
-              </div>
+                <Collapsible open={shortcutStepsOpen} onOpenChange={setShortcutStepsOpen}>
+                  <CollapsibleContent>
+                    <p className="mt-2 pt-2 border-t border-[#bbf7d0] text-[11px] text-[#164e43] leading-relaxed">
+                      {isIOS
+                        ? 'En Safari toca Compartir y selecciona "Agregar a inicio".'
+                        : 'En el menú de tu navegador (⋮) toca "Instalar aplicación" o "Agregar a pantalla principal".'}
+                    </p>
+                  </CollapsibleContent>
+                </Collapsible>
+              </Card>
             )}
 
             {/* Scrollable Full Menu Tree */}
@@ -899,17 +939,18 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                             {searchInner}
                           </a>
                         ) : (
-                          <button
+                          <Button
                             key={item.id}
                             type="button"
+                            variant="ghost"
                             onClick={() => {
                               item.onSelect();
                               if (!item.comingSoon) onClose();
                             }}
-                            className={searchCls}
+                            className={`${searchCls} h-auto`}
                           >
                             {searchInner}
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
@@ -928,48 +969,54 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         MI EQUIPO
                       </span>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-sm"
                         onClick={() => setTeamModalOpen((v) => !v)}
                         aria-label="Gestionar tu equipo"
-                        className={`w-6 h-6 rounded-lg flex items-center justify-center cursor-pointer transition-colors ${
+                        className={`size-6 rounded-lg ${
                           teamModalOpen
-                            ? 'bg-[#164e43] text-white'
-                            : 'bg-[#ecfdf5] text-[#164e43]'
+                            ? 'bg-[#164e43] text-white hover:bg-[#164e43] hover:text-white'
+                            : 'bg-[#ecfdf5] text-[#164e43] hover:bg-[#d1fae5] hover:text-[#164e43]'
                         }`}
                       >
                         <IoAddOutline className="w-4 h-4" />
-                      </button>
+                      </Button>
                     </div>
 
                     {teamModalOpen && (
-                      <div className="mx-1.5 mb-2 p-3 rounded-2xl bg-slate-50/90 border border-slate-200/90 space-y-3 animate-scale-in">
+                      <Card className="mx-1.5 mb-2 p-3 rounded-2xl bg-slate-50/90 border-slate-200/90 space-y-3 animate-scale-in shadow-none">
                         <div className="flex items-center justify-between">
                           <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
                             TU EQUIPO
                           </span>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-sm"
                             aria-label="Cerrar panel de equipo"
                             onClick={() => setTeamModalOpen(false)}
-                            className="text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer"
+                            className="size-6 rounded-full text-slate-400 hover:text-slate-600 p-0.5"
                           >
                             <IoCloseOutline className="w-4 h-4" />
-                          </button>
+                          </Button>
                         </div>
 
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2.5">
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <div
-                                className={`w-8 h-8 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0 transition-colors ${
-                                  effectiveTeamModules.sellerActive
-                                    ? 'bg-[#164e43]'
-                                    : 'bg-amber-600'
-                                }`}
-                              >
-                                IA
-                              </div>
+                              <Avatar className="size-8">
+                                <AvatarFallback
+                                  className={`text-white text-[11px] font-bold transition-colors ${
+                                    effectiveTeamModules.sellerActive
+                                      ? 'bg-[#164e43]'
+                                      : 'bg-amber-600'
+                                  }`}
+                                >
+                                  IA
+                                </AvatarFallback>
+                              </Avatar>
                               <div className="min-w-0">
                                 <div className="text-xs font-bold text-slate-900 truncate">
                                   Vendedor
@@ -985,29 +1032,33 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                                 </div>
                               </div>
                             </div>
-                            <button
+                            <Button
                               type="button"
+                              size="xs"
+                              variant={effectiveTeamModules.sellerActive ? 'outline' : 'default'}
                               onClick={() =>
                                 onToggleTeamModule(
                                   'sellerActive',
                                   !effectiveTeamModules.sellerActive
                                 )
                               }
-                              className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                              className={`px-3 py-1 h-auto rounded-full text-[11px] font-semibold ${
                                 effectiveTeamModules.sellerActive
-                                  ? 'bg-white border border-slate-200 text-slate-700'
-                                  : 'bg-[#164e43] text-white'
+                                  ? 'bg-white border-slate-200 text-slate-700'
+                                  : 'bg-[#164e43] text-white hover:bg-[#123e35]'
                               }`}
                             >
                               {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
-                            </button>
+                            </Button>
                           </div>
 
                           <div className="flex items-center justify-between gap-2.5">
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <div className="w-8 h-8 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11px] font-bold flex items-center justify-center shrink-0">
-                                W
-                              </div>
+                              <Avatar className="size-8">
+                                <AvatarFallback className="bg-[#ecfdf5] text-[#164e43] text-[11px] font-bold">
+                                  W
+                                </AvatarFallback>
+                              </Avatar>
                               <div className="min-w-0">
                                 <div className="text-xs font-bold text-slate-900 truncate">
                                   Mi web
@@ -1017,8 +1068,10 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                                 </div>
                               </div>
                             </div>
-                            <button
+                            <Button
                               type="button"
+                              size="xs"
+                              variant={effectiveTeamModules.showMiWebModule ? 'soft' : 'default'}
                               onClick={() =>
                                 onToggleTeamModule(
                                   'showMiWebModule',
@@ -1026,17 +1079,17 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                                   'Mi web'
                                 )
                               }
-                              className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer ${
+                              className={`px-3 py-1 h-auto rounded-full text-[11px] font-semibold ${
                                 effectiveTeamModules.showMiWebModule
                                   ? 'bg-[#ecfdf5] border border-emerald-200 text-[#164e43]'
-                                  : 'bg-[#164e43] text-white'
+                                  : 'bg-[#164e43] text-white hover:bg-[#123e35]'
                               }`}
                             >
                               {effectiveTeamModules.showMiWebModule ? 'Quitar' : 'Sumar'}
-                            </button>
+                            </Button>
                           </div>
                         </div>
-                      </div>
+                      </Card>
                     )}
 
                     {storeMenuGroups.equipo.map(renderDrawerEntry)}
@@ -1052,13 +1105,14 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
 
                     {/* Ayuda (movido desde la barra superior al menú lateral) */}
                     {onOpenHelp && (
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
                         onClick={() => {
                           onClose();
                           onOpenHelp();
                         }}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-sm font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100 cursor-pointer text-left transition-colors"
+                        className="w-full h-auto justify-start gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-sm font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100 text-left"
                       >
                         <HelpCircle
                           className="w-[21px] h-[21px] text-slate-500 shrink-0"
@@ -1066,20 +1120,21 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                           aria-hidden="true"
                         />
                         <span>Ayuda y soporte</span>
-                      </button>
+                      </Button>
                     )}
 
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       onClick={() => setMoreSubmenuOpen(true)}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-sm font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100 cursor-pointer transition-colors"
+                      className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-sm font-medium text-slate-800 hover:bg-slate-50 active:bg-slate-100"
                     >
                       <span className="flex items-center gap-3">
                         <IoEllipsisHorizontal className="w-[21px] h-[21px] text-slate-500 shrink-0" />
                         <span>Más</span>
                       </span>
                       <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-                    </button>
+                    </Button>
                   </div>
                 </>
               )}
@@ -1105,78 +1160,72 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                   <MenuPromocionesIcon className="w-[20px] h-[20px] text-slate-500 shrink-0" />
                   <span>Planes y precios</span>
                 </a>
-
-                {onNavigateToAdmin && (
-                  <a
-                    href={adminPathFromTab('resumen')}
-                    onClick={(e) => {
-                      if (!isPlainLeftClick(e)) return;
-                      e.preventDefault();
-                      onClose();
-                      onNavigateToAdmin();
-                    }}
-                    className="px-3 py-1 rounded-lg bg-[#164e43] text-white text-[11px] font-bold tracking-wider cursor-pointer"
-                  >
-                    ADMIN
-                  </a>
-                )}
               </div>
 
-              {accountExpanded && (
-                <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-2 space-y-1 text-xs">
-                  <a
-                    href={pathFromState({
-                      tab: 'configuracion',
-                      subtab: 'cuenta',
-                      businessConfigTab: 'cuenta',
-                    })}
-                    onClick={(e) => {
-                      if (!isPlainLeftClick(e)) return;
-                      e.preventDefault();
-                      onClose();
-                      onNavigateTo('configuracion', 'cuenta');
-                    }}
-                    className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
-                  >
-                    <IoSettingsOutline className="w-4 h-4 text-slate-500" />
-                    <span>Cuenta y tienda</span>
-                  </a>
-                  {onOpenHelp && (
-                    <button
-                      type="button"
-                      onClick={() => {
+              <Collapsible open={accountExpanded} onOpenChange={setAccountExpanded}>
+                <CollapsibleContent>
+                  <Card className="rounded-2xl bg-slate-50 border-slate-200/80 p-2 space-y-1 text-xs shadow-none mb-2">
+                    <a
+                      href={pathFromState({
+                        tab: 'configuracion',
+                        subtab: 'cuenta',
+                        businessConfigTab: 'cuenta',
+                      })}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
                         onClose();
-                        onOpenHelp();
+                        onNavigateTo('configuracion', 'cuenta');
                       }}
                       className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
                     >
-                      <IoHeadsetOutline className="w-4 h-4 text-slate-500" />
-                      <span>Centro de ayuda</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onLogout();
-                    }}
-                    className="w-full px-3 py-2 rounded-xl text-left font-semibold text-rose-600 hover:bg-rose-50 flex items-center gap-2 cursor-pointer"
-                  >
-                    <IoLogOutOutline className="w-4 h-4" />
-                    <span>Cerrar sesión</span>
-                  </button>
-                </div>
-              )}
+                      <IoSettingsOutline className="w-4 h-4 text-slate-500" />
+                      <span>Cuenta y tienda</span>
+                    </a>
+                    {onOpenHelp && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                          onClose();
+                          onOpenHelp();
+                        }}
+                        className="w-full h-auto justify-start px-3 py-2 rounded-xl text-left text-xs font-medium text-slate-700 hover:bg-white"
+                      >
+                        <IoHeadsetOutline className="w-4 h-4 text-slate-500" />
+                        <span>Centro de ayuda</span>
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => {
+                        onClose();
+                        onLogout();
+                      }}
+                      className="w-full h-auto justify-start px-3 py-2 rounded-xl text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                    >
+                      <IoLogOutOutline className="w-4 h-4" />
+                      <span>Cerrar sesión</span>
+                    </Button>
+                  </Card>
+                </CollapsibleContent>
+              </Collapsible>
 
               <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => setAccountExpanded((v) => !v)}
-                  className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer py-1"
+                  className="h-auto px-0 py-1 justify-start gap-2.5 min-w-0 flex-1 text-left hover:bg-transparent"
                 >
-                  <div className="w-8 h-8 rounded-full bg-slate-100 border border-slate-200 text-slate-800 text-xs font-extrabold flex items-center justify-center shrink-0 uppercase">
-                    {(storeSlug?.[0] || 'L').toUpperCase()}
-                  </div>
+                  <Avatar className="size-8 border border-slate-200">
+                    <AvatarFallback className="bg-slate-100 text-slate-800 text-xs font-extrabold uppercase">
+                      {(storeSlug?.[0] || 'L').toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
                   <span className="text-sm font-bold text-slate-900 truncate">
                     {storeSlug || 'Mi tienda'}
                   </span>
@@ -1185,17 +1234,18 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       accountExpanded ? 'rotate-0' : 'rotate-180'
                     }`}
                   />
-                </button>
+                </Button>
 
                 <div className="h-7 w-px bg-slate-200 shrink-0" />
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
                   onClick={() => {
                     onClose();
                     onOpenBalance?.();
                   }}
-                  className="pl-2 pr-1 py-1 text-right shrink-0 cursor-pointer"
+                  className="h-auto pl-2 pr-1 py-1 text-right shrink-0 flex-col items-end gap-0 hover:bg-transparent"
                 >
                   <div className="text-[11px] font-medium text-slate-400 leading-tight">
                     Saldo
@@ -1204,7 +1254,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                     <span>S/ {balance.toFixed(2)}</span>
                     <span className="w-2 h-2 rounded-full bg-[#10b981]" />
                   </div>
-                </button>
+                </Button>
               </div>
             </div>
           </>

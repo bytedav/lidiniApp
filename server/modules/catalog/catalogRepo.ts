@@ -32,6 +32,13 @@ export async function findProductForDeleteInRepo(prisma: PrismaClient, productId
     select: {
       storeId: true,
       images: true,
+      variants: {
+        select: {
+          options: {
+            select: { imageUrl: true },
+          },
+        },
+      },
       store: {
         select: { userId: true, isDisabled: true, disabledReason: true, suspensionReason: true },
       },
@@ -199,17 +206,29 @@ export async function upsertSingleProductRowInRepo(
     explicitSortOrder: number | null;
     sku: string | null;
     barcode: string | null;
+    wholesaleMinQuantity: number;
+    wholesaleMinMessage: string | null;
+    wholesaleSumVariants: boolean;
   }
 ) {
   if (!hasDatabaseUrl()) {
     return prisma.product.upsert({
       where: { id: params.productId },
-      update: { name: params.name, price: params.numericPrice },
+      update: {
+        name: params.name,
+        price: params.numericPrice,
+        wholesaleMinQuantity: params.wholesaleMinQuantity,
+        wholesaleMinMessage: params.wholesaleMinMessage,
+        wholesaleSumVariants: params.wholesaleSumVariants,
+      },
       create: {
         id: params.productId,
         storeId: params.storeId,
         name: params.name,
         price: params.numericPrice,
+        wholesaleMinQuantity: params.wholesaleMinQuantity,
+        wholesaleMinMessage: params.wholesaleMinMessage,
+        wholesaleSumVariants: params.wholesaleSumVariants,
       },
     });
   }
@@ -229,12 +248,16 @@ export async function upsertSingleProductRowInRepo(
      INSERT INTO "products" (
        "id", "storeId", "categoryId", "name", "price", "description", "images", "productType",
        "isAvailable", "hasStock", "stockQuantity", "manageStock", "previousPrice", "isFeatured",
-       "badges", "isArchived", "weight", "depth", "height", "width", "sku", "barcode", "sortOrder", "updatedAt"
+       "badges", "isArchived", "weight", "depth", "height", "width", "sku", "barcode",
+       "wholesaleMinQuantity", "wholesaleMinMessage", "wholesaleSumVariants",
+       "sortOrder", "updatedAt"
      )
      SELECT
        $4, $2, cat.id, $5, $6::numeric(10,2), $7, $8::text[], $9,
        $10, $11, $12::int4, $13, $14::numeric(10,2), $15,
-       $16::text[], $17, $18, $19, $20, $21, $23, $24, next_sort.val, NOW()
+       $16::text[], $17, $18, $19, $20, $21, $23, $24,
+       $25::int4, $26, $27::boolean,
+       next_sort.val, NOW()
      FROM cat, next_sort
      ON CONFLICT ("id") DO UPDATE SET
        "categoryId" = EXCLUDED."categoryId",
@@ -257,6 +280,9 @@ export async function upsertSingleProductRowInRepo(
        "width" = EXCLUDED."width",
        "sku" = EXCLUDED."sku",
        "barcode" = EXCLUDED."barcode",
+       "wholesaleMinQuantity" = EXCLUDED."wholesaleMinQuantity",
+       "wholesaleMinMessage" = EXCLUDED."wholesaleMinMessage",
+       "wholesaleSumVariants" = EXCLUDED."wholesaleSumVariants",
        "sortOrder" = COALESCE($22::int4, "products"."sortOrder"),
        "updatedAt" = NOW()
      RETURNING *`,
@@ -283,7 +309,10 @@ export async function upsertSingleProductRowInRepo(
     params.width,
     params.explicitSortOrder,
     params.sku,
-    params.barcode
+    params.barcode,
+    params.wholesaleMinQuantity,
+    params.wholesaleMinMessage,
+    params.wholesaleSumVariants
   );
   return rows?.[0] || { id: params.productId, storeId: params.storeId, name: params.name };
 }
@@ -300,7 +329,7 @@ export async function findProductVariantsSnapshotInRepo(
       select: {
         id: true,
         title: true,
-        options: { select: { id: true, name: true } },
+        options: { select: { id: true, name: true, imageUrl: true } },
       },
     }),
     incomingVarIds.length > 0
@@ -323,6 +352,7 @@ export async function syncProductPostOpsInRepo(
   params: {
     storeId: string;
     productId: string;
+    pruneMissingVariants?: boolean;
     variantsPayload?: {
       vIds: string[];
       vTitles: string[];
@@ -342,6 +372,13 @@ export async function syncProductPostOpsInRepo(
       oSort: number[];
       oSkus: Array<string | null>;
       oBarcodes: Array<string | null>;
+      oImageUrls: Array<string | null>;
+    } | null;
+    wholesaleTiersPayload?: {
+      tIds: string[];
+      tMinQtys: number[];
+      tUnitPrices: number[];
+      tSorts: number[];
     } | null;
   }
 ) {
@@ -364,67 +401,139 @@ export async function syncProductPostOpsInRepo(
   ];
 
   const v = params.variantsPayload;
-  if (v && v.vIds.length > 0 && hasDatabaseUrl()) {
-    postSaveOps.push(
-      prisma.$executeRawUnsafe(
-        `WITH v_up AS (
-           INSERT INTO "product_variants" (
-             "id", "productId", "title", "isRequired", "selectionType", "minSelections", "maxSelections", "sortOrder"
-           )
-           SELECT
-             v.id, $1, v.title, v.is_req, v.sel_type::"VariantSelectionType", v.min_sel, v.max_sel, v.sort_ord
-           FROM unnest(
-             $2::text[], $3::text[], $4::boolean[], $5::text[], $6::int4[], $7::int4[], $8::int4[]
-           ) AS v(id, title, is_req, sel_type, min_sel, max_sel, sort_ord)
-           ON CONFLICT ("id") DO UPDATE SET
-             "title" = EXCLUDED."title",
-             "isRequired" = EXCLUDED."isRequired",
-             "selectionType" = EXCLUDED."selectionType",
-             "minSelections" = EXCLUDED."minSelections",
-             "maxSelections" = EXCLUDED."maxSelections",
-             "sortOrder" = EXCLUDED."sortOrder"
-           RETURNING "id"
-         )
-         INSERT INTO "product_variant_options" (
-           "id", "variantId", "name", "price", "hasStock", "manageStock", "stockQuantity", "visible", "sortOrder", "sku", "barcode"
-         )
-         SELECT
-           o.id, v_up.id, o.name, o.price::numeric(10,2), o.has_stk, o.mgr_stk, o.stk_qty, o.vis, o.sort_ord, o.sku, o.barcode
-         FROM unnest(
-           $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::boolean[], $15::int4[], $16::boolean[], $17::int4[], $18::text[], $19::text[]
-         ) AS o(id, var_id, name, price, has_stk, mgr_stk, stk_qty, vis, sort_ord, sku, barcode)
-         JOIN v_up ON v_up.id = o.var_id
-         ON CONFLICT ("id") DO UPDATE SET
-           "name" = EXCLUDED."name",
-           "price" = EXCLUDED."price",
-           "hasStock" = EXCLUDED."hasStock",
-           "manageStock" = EXCLUDED."manageStock",
-           "stockQuantity" = EXCLUDED."stockQuantity",
-           "visible" = EXCLUDED."visible",
-           "sortOrder" = EXCLUDED."sortOrder",
-           "sku" = EXCLUDED."sku",
-           "barcode" = EXCLUDED."barcode"`,
-        params.productId,
-        v.vIds,
-        v.vTitles,
-        v.vReq,
-        v.vSelType,
-        v.vMinSel,
-        v.vMaxSel,
-        v.vSort,
-        v.oIds,
-        v.oVarIds,
-        v.oNames,
-        v.oPrices,
-        v.oHasStk,
-        v.oMgrStk,
-        v.oStkQty,
-        v.oVis,
-        v.oSort,
-        v.oSkus,
-        v.oBarcodes
-      )
-    );
+  if (hasDatabaseUrl()) {
+    if (v && v.vIds.length > 0) {
+      postSaveOps.push(
+        (async () => {
+          if (params.pruneMissingVariants) {
+            await prisma.$executeRawUnsafe(
+              `DELETE FROM "product_variant_options" pvo
+               USING "product_variants" pv
+               WHERE pvo."variantId" = pv.id
+                 AND pv."productId" = $1
+                 AND (cardinality($2::text[]) = 0 OR pvo.id <> ALL($2::text[]))`,
+              params.productId,
+              v.oIds
+            );
+            await prisma.$executeRawUnsafe(
+              `DELETE FROM "product_variants"
+               WHERE "productId" = $1
+                 AND id <> ALL($2::text[])`,
+              params.productId,
+              v.vIds
+            );
+          }
+
+          await prisma.$executeRawUnsafe(
+            `WITH v_up AS (
+               INSERT INTO "product_variants" (
+                 "id", "productId", "title", "isRequired", "selectionType", "minSelections", "maxSelections", "sortOrder"
+               )
+               SELECT
+                 v.id, $1, v.title, v.is_req, v.sel_type::"VariantSelectionType", v.min_sel, v.max_sel, v.sort_ord
+               FROM unnest(
+                 $2::text[], $3::text[], $4::boolean[], $5::text[], $6::int4[], $7::int4[], $8::int4[]
+               ) AS v(id, title, is_req, sel_type, min_sel, max_sel, sort_ord)
+               ON CONFLICT ("id") DO UPDATE SET
+                 "title" = EXCLUDED."title",
+                 "isRequired" = EXCLUDED."isRequired",
+                 "selectionType" = EXCLUDED."selectionType",
+                 "minSelections" = EXCLUDED."minSelections",
+                 "maxSelections" = EXCLUDED."maxSelections",
+                 "sortOrder" = EXCLUDED."sortOrder"
+               RETURNING "id"
+             )
+             INSERT INTO "product_variant_options" (
+               "id", "variantId", "name", "price", "hasStock", "manageStock", "stockQuantity", "visible", "sortOrder", "sku", "barcode", "imageUrl"
+             )
+             SELECT
+               o.id, v_up.id, o.name, o.price::numeric(10,2), o.has_stk, o.mgr_stk, o.stk_qty, o.vis, o.sort_ord, o.sku, o.barcode, o.image_url
+             FROM unnest(
+               $9::text[], $10::text[], $11::text[], $12::numeric[], $13::boolean[], $14::boolean[], $15::int4[], $16::boolean[], $17::int4[], $18::text[], $19::text[], $20::text[]
+             ) AS o(id, var_id, name, price, has_stk, mgr_stk, stk_qty, vis, sort_ord, sku, barcode, image_url)
+             JOIN v_up ON v_up.id = o.var_id
+             ON CONFLICT ("id") DO UPDATE SET
+               "name" = EXCLUDED."name",
+               "price" = EXCLUDED."price",
+               "hasStock" = EXCLUDED."hasStock",
+               "manageStock" = EXCLUDED."manageStock",
+               "stockQuantity" = EXCLUDED."stockQuantity",
+               "visible" = EXCLUDED."visible",
+               "sortOrder" = EXCLUDED."sortOrder",
+               "sku" = EXCLUDED."sku",
+               "barcode" = EXCLUDED."barcode",
+               "imageUrl" = EXCLUDED."imageUrl"`,
+            params.productId,
+            v.vIds,
+            v.vTitles,
+            v.vReq,
+            v.vSelType,
+            v.vMinSel,
+            v.vMaxSel,
+            v.vSort,
+            v.oIds,
+            v.oVarIds,
+            v.oNames,
+            v.oPrices,
+            v.oHasStk,
+            v.oMgrStk,
+            v.oStkQty,
+            v.oVis,
+            v.oSort,
+            v.oSkus,
+            v.oBarcodes,
+            v.oImageUrls
+          );
+        })()
+      );
+    } else if (params.pruneMissingVariants) {
+      postSaveOps.push(
+        prisma.$executeRawUnsafe(
+          `DELETE FROM "product_variants" WHERE "productId" = $1`,
+          params.productId
+        )
+      );
+    }
+
+    if (params.wholesaleTiersPayload !== undefined) {
+      const wt = params.wholesaleTiersPayload;
+      postSaveOps.push(
+        (async () => {
+          if (!wt || wt.tIds.length === 0) {
+            await prisma.$executeRawUnsafe(
+              `DELETE FROM "product_wholesale_tiers" WHERE "productId" = $1`,
+              params.productId
+            );
+            return;
+          }
+          await prisma.$executeRawUnsafe(
+            `DELETE FROM "product_wholesale_tiers"
+             WHERE "productId" = $1
+               AND "minQuantity" <> ALL($2::int4[])`,
+            params.productId,
+            wt.tMinQtys
+          );
+          await prisma.$executeRawUnsafe(
+            `INSERT INTO "product_wholesale_tiers" (
+               "id", "productId", "minQuantity", "unitPrice", "sortOrder", "updatedAt"
+             )
+             SELECT
+               t.id, $1, t.min_qty, t.unit_price::numeric(10,2), t.sort_ord, NOW()
+             FROM unnest($2::text[], $3::int4[], $4::numeric[], $5::int4[])
+               AS t(id, min_qty, unit_price, sort_ord)
+             ON CONFLICT ("productId", "minQuantity") DO UPDATE SET
+               "unitPrice" = EXCLUDED."unitPrice",
+               "sortOrder" = EXCLUDED."sortOrder",
+               "updatedAt" = NOW()`,
+            params.productId,
+            wt.tIds,
+            wt.tMinQtys,
+            wt.tUnitPrices,
+            wt.tSorts
+          );
+        })()
+      );
+    }
   }
 
   await Promise.all(postSaveOps);
@@ -750,6 +859,9 @@ export async function findCatalogProductsInRepo(
         orderBy: { sortOrder: 'asc' },
         include: { options: { orderBy: { sortOrder: 'asc' } } },
       },
+      wholesaleTiers: {
+        orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
+      },
     },
     orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     take: filters.take,
@@ -929,7 +1041,7 @@ export async function findPaginatedCatalogProductsInRepo(
     includeArchived?: boolean;
   }
 ) {
-  const safeLimit = Math.max(1, Math.min(200, Math.trunc(opts.limit || 50)));
+  const safeLimit = Math.max(1, Math.min(500, Math.trunc(opts.limit || 50)));
   const cleanSearch = String(opts.search || '').trim();
   const cleanCategory = String(opts.category || '').trim();
   const includeArchived = opts.includeArchived !== false;
@@ -960,6 +1072,9 @@ export async function findPaginatedCatalogProductsInRepo(
           variants: {
             orderBy: { sortOrder: 'asc' },
             include: { options: { orderBy: { sortOrder: 'asc' } } },
+          },
+          wholesaleTiers: {
+            orderBy: [{ minQuantity: 'asc' }, { sortOrder: 'asc' }],
           },
         },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
@@ -1004,6 +1119,17 @@ export async function findPaginatedCatalogProductsInRepo(
         width: pr.width || null,
         sku: pr.sku || null,
         barcode: pr.barcode || null,
+        wholesaleMinQuantity: Number(pr.wholesaleMinQuantity) || 1,
+        wholesaleMinMessage: pr.wholesaleMinMessage || null,
+        wholesaleSumVariants: pr.wholesaleSumVariants !== false,
+        wholesaleTiers: Array.isArray(pr.wholesaleTiers)
+          ? pr.wholesaleTiers.map((wt: any) => ({
+              id: wt.id,
+              minQuantity: Number(wt.minQuantity),
+              unitPrice: Number(wt.unitPrice),
+              sortOrder: wt.sortOrder ?? 0,
+            }))
+          : [],
         createdAt: pr.createdAt instanceof Date ? pr.createdAt.toISOString() : pr.createdAt,
         sortOrder: pr.sortOrder ?? 0,
         variants: Array.isArray(pr.variants)

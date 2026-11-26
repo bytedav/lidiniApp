@@ -1,5 +1,26 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { Button } from '../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { SaveBar } from '../components/ui/save-bar';
+import { Spinner } from '../components/ui/spinner';
+import { SettingsFormSkeleton } from '../components/Skeleton';
 import { 
   ConfiguracionSubTab, 
   StoreSettings, 
@@ -13,20 +34,41 @@ import {
 } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
-import { TuNegocioView } from './settings/TuNegocioView';
-import { EnviosYPlazosView } from './settings/EnviosYPlazosView';
-import { MetodosDePagoView, MercadoPagoStatusSyncPatch } from './settings/MetodosDePagoView';
-import {
-  AgentePersonalidadView,
-  AgenteMensajesView,
-  AgenteFlujosView,
-} from './settings/SellerAgentSubViews';
-import { SellerRecordatoriosView } from './settings/SellerRecordatoriosView';
-import { SellerFaqView } from './settings/SellerFaqTemplatesView';
-import { SellerOverviewView } from './settings/SellerOverviewView';
-import { BusinessConfigTabId, BusinessConfigView } from './settings/BusinessConfigView';
-import { SaveSyncStatus } from './settings/SellerPageHeader';
+import type { MercadoPagoStatusSyncPatch } from './settings/MetodosDePagoView';
+import type { BusinessConfigTabId } from './settings/BusinessConfigView';
+import type { SaveSyncStatus } from './settings/SellerPageHeader';
 import { pathFromState } from '../routing/dashboardRoutes';
+
+const TuNegocioView = React.lazy(() =>
+  import('./settings/TuNegocioView').then((m) => ({ default: m.TuNegocioView }))
+);
+const EnviosYPlazosView = React.lazy(() =>
+  import('./settings/EnviosYPlazosView').then((m) => ({ default: m.EnviosYPlazosView }))
+);
+const MetodosDePagoView = React.lazy(() =>
+  import('./settings/MetodosDePagoView').then((m) => ({ default: m.MetodosDePagoView }))
+);
+const AgentePersonalidadView = React.lazy(() =>
+  import('./settings/SellerAgentSubViews').then((m) => ({ default: m.AgentePersonalidadView }))
+);
+const AgenteMensajesView = React.lazy(() =>
+  import('./settings/SellerAgentSubViews').then((m) => ({ default: m.AgenteMensajesView }))
+);
+const AgenteFlujosView = React.lazy(() =>
+  import('./settings/SellerAgentSubViews').then((m) => ({ default: m.AgenteFlujosView }))
+);
+const SellerRecordatoriosView = React.lazy(() =>
+  import('./settings/SellerRecordatoriosView').then((m) => ({ default: m.SellerRecordatoriosView }))
+);
+const SellerFaqView = React.lazy(() =>
+  import('./settings/SellerFaqTemplatesView').then((m) => ({ default: m.SellerFaqView }))
+);
+const SellerOverviewView = React.lazy(() =>
+  import('./settings/SellerOverviewView').then((m) => ({ default: m.SellerOverviewView }))
+);
+const BusinessConfigView = React.lazy(() =>
+  import('./settings/BusinessConfigView').then((m) => ({ default: m.BusinessConfigView }))
+);
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { normalizeBusinessHoursSchedule, createDefaultShippingZones, createDefaultPaymentPageConfig } from '../mockData';
 import { translateAuthError } from '../services/storeService';
@@ -34,9 +76,11 @@ import { supabase } from '../utils/supabase';
 import { authRedirectUrl } from '../services/authRedirect';
 import { IoCloseOutline } from '../components/Icons';
 import { isDraftOnlyField } from '../utils/dirtyIgnore';
+import { publishAgentSnapshot } from '../services/workspaceConfigService';
 
 interface SettingsViewProps {
   settings: StoreSettings;
+  currentUserEmail?: string;
   onUpdateSettings: (newSettings: Partial<StoreSettings>) => Promise<{ success: boolean; error?: string; newUsername?: string }> | void;
   defaultSubTab?: ConfiguracionSubTab;
   onActiveSubTabChange?: (tab: ConfiguracionSubTab) => void;
@@ -50,6 +94,8 @@ interface SettingsViewProps {
   onMercadoPagoStatusSync?: (patch: MercadoPagoStatusSyncPatch) => void;
   orders?: Order[];
   onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
+  onSyncModulesState?: (patch: Partial<Pick<StoreSettings, 'moduleMayoristas'>>) => void;
+  onNavigateToProducts?: () => void;
 }
 
 interface SettingsViewInnerProps extends SettingsViewProps {
@@ -94,6 +140,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
 
 const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   settings,
+  currentUserEmail,
   onUpdateSettings,
   defaultSubTab = 'informacion-general',
   onSubTabChange,
@@ -106,6 +153,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onLogout,
   onOpenWhatsAppChannel,
   onMercadoPagoStatusSync,
+  onSyncModulesState,
+  onNavigateToProducts,
 }) => {
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(
     normalizeSettingsSubTab(defaultSubTab)
@@ -594,24 +643,36 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   // Sin autoguardado: los cambios de Tu negocio, Envíos y plazos y Métodos de pago se guardan
   // solo al pulsar "Publicar" (o al elegir "Guardar" en el aviso de cambios sin guardar).
 
-  const handlePublishSellerSection = async () => {
+  const publishSellerSectionWithResult = async (): Promise<boolean> => {
     if (activeSubTab === 'envios-plazos') {
       const invalidZone = shippingZones.find((z) => !z.name.trim());
       if (invalidZone) {
         notifyAction('El nombre de la zona es obligatorio.', 'error');
-        return;
+        return false;
       }
       const missingPickup = shippingZones.some((z) =>
         z.deliveryTypes.some((d) => d.template === 'recojo_tienda' && !d.pickupAddress?.trim())
       );
       if (missingPickup) {
         notifyAction('La dirección del punto de recojo es obligatoria.', 'error');
-        return;
+        return false;
       }
     }
-    await triggerSaveNotification('publish', {
-      publishTimestamp: new Date().toISOString(),
+    const publishTs = new Date().toISOString();
+    const ok = await triggerSaveNotification('publish', {
+      publishTimestamp: publishTs,
     });
+    if (ok && (activeSubTab === 'metodos-pago' || activeSubTab === 'vendedor-resumen')) {
+      const cleanSlug = (username || settings.username || '').trim();
+      if (cleanSlug) {
+        await publishAgentSnapshot(cleanSlug, publishTs, settings.id);
+      }
+    }
+    return ok;
+  };
+
+  const handlePublishSellerSection = async (): Promise<void> => {
+    await publishSellerSectionWithResult();
   };
 
   // Cualquier edición en un campo de Configuración marca el formulario como "sin guardar"
@@ -669,8 +730,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         activeSubTab === 'agente-flujos'
           ? 'w-full flex-1 flex flex-col min-h-0 px-0 md:px-4 lg:px-5 pt-0 md:pt-2 pb-0 md:pb-3 overflow-hidden'
           : isModernSellerPage
-            ? 'w-full px-3.5 sm:px-6 lg:px-8 pt-2 sm:pt-3 pb-24 md:pb-10'
-            : 'w-full px-3 sm:px-5 pt-1 pb-6 space-y-6'
+            ? 'w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-24 md:pb-8'
+            : 'w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-8 space-y-5'
       }
     >
       {/* Horizontal Subtabs Scrollbar */}
@@ -689,6 +750,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         />
       )}
 
+      <Suspense fallback={<SettingsFormSkeleton />}>
       {/* ========================================================
           SUBTAB 0: RESUMEN DE VENDEDOR
           ======================================================== */}
@@ -767,6 +829,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       {(activeSubTab === 'cuenta' || activeSubTab === 'cuenta-api-keys') && (
         <BusinessConfigView
           settings={settings}
+          currentUserEmail={currentUserEmail}
           businessName={businessName}
           setBusinessName={setBusinessName}
           country={country}
@@ -791,6 +854,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           }}
           onSaveBusinessBasics={() => triggerSaveNotification('business-config')}
           onLogoutEverywhere={onLogout}
+          onSyncModulesState={onSyncModulesState}
+          onNavigateToProducts={onNavigateToProducts}
           initialTab={activeSubTab === 'cuenta-api-keys' ? 'api_keys' : businessConfigTab || 'cuenta'}
           activeTab={
             activeSubTab === 'cuenta-api-keys'
@@ -844,280 +909,295 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           onNavigateSubTab={handleSubTabChange}
         />
       )}
+      </Suspense>
 
           {/* Modal Cambiar E-mail */}
-          {showEmailModal && createPortal(
-            <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-              <div className="bg-white rounded-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
-                <button
-                  onClick={() => setShowEmailModal(false)}
-                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded border border-slate-200"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
+          <Dialog open={showEmailModal} onOpenChange={setShowEmailModal}>
+            <DialogContent className="max-w-sm rounded-xl py-4 px-6 text-xs">
+              <DialogHeader>
+                <DialogTitle>Cambiar e-mail</DialogTitle>
+                <DialogDescription>
+                  Tu e-mail actual es <span className="font-semibold text-slate-700">{email}</span>
+                </DialogDescription>
+              </DialogHeader>
 
-                <h3 className="text-lg font-bold text-slate-900">
-                  Cambiar e-mail
-                </h3>
-                <p className="text-xs text-slate-700 leading-relaxed">
-                  Tu e-mail actual es <span className="font-semibold">{email}</span>
-                </p>
-
-                {emailChangeSentTo ? (
-                  <div className="space-y-4 pt-1">
-                    <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs space-y-1.5">
-                      <p className="font-bold">Revisa tu correo para confirmar el cambio</p>
-                      <p>
-                        Enviamos un enlace de confirmación a <span className="font-semibold">{emailChangeSentTo}</span>.
-                        Tu correo de acceso cambiará cuando lo confirmes; hasta entonces sigues ingresando con el actual.
-                      </p>
-                    </div>
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => setShowEmailModal(false)}
-                        className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
-                      >
-                        Entendido
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                <div className="space-y-3.5 pt-1">
-                  <div>
-                    <label className="block font-semibold text-slate-800 mb-1">
-                      Nuevo e-mail <span className="text-emerald-600 font-bold">*</span>
-                    </label>
-                    <input
-                      type="email"
-                      value={emailChangeNew}
-                      data-dirty-ignore
-                      onChange={(e) => setEmailChangeNew(e.target.value)}
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded md:text-xs outline-none text-slate-800 border border-transparent focus:border-slate-300 focus:bg-white"
-                      required
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-800 mb-1">
-                      Contraseña actual <span className="text-emerald-600 font-bold">*</span>
-                    </label>
-                    <input
-                      type="password"
-                      value={emailChangePassword}
-                      data-dirty-ignore
-                      onChange={(e) => setEmailChangePassword(e.target.value)}
-                      placeholder="••••••••••••••"
-                      className="w-full px-3 py-2 bg-[#edf2f7] rounded md:text-xs outline-none text-slate-800 border border-transparent focus:border-slate-300 focus:bg-white"
-                      required
-                    />
-                    <p className="text-xs text-slate-500 mt-1">
-                      Ingresá la contraseña que utilizaste para ingresar
+              {emailChangeSentTo ? (
+                <div className="space-y-3 pt-1">
+                  <div className="py-3 px-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs space-y-1">
+                    <p className="font-bold">Revisa tu correo para confirmar el cambio</p>
+                    <p>
+                      Enviamos un enlace de confirmación a <span className="font-semibold">{emailChangeSentTo}</span>.
+                      Tu correo de acceso cambiará cuando lo confirmes; hasta entonces sigues ingresando con el actual.
                     </p>
                   </div>
+                  <DialogFooter>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setShowEmailModal(false)}
+                      className="px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded"
+                    >
+                      Entendido
+                    </Button>
+                  </DialogFooter>
                 </div>
+              ) : (
+                <>
+                  <div className="space-y-2.5 pt-1">
+                    <div>
+                      <Label className="block font-semibold text-slate-800 mb-1">
+                        Nuevo e-mail <span className="text-emerald-600 font-bold">*</span>
+                      </Label>
+                      <Input
+                        type="email"
+                        value={emailChangeNew}
+                        data-dirty-ignore
+                        onChange={(e) => setEmailChangeNew(e.target.value)}
+                        className="bg-[#edf2f7] rounded md:text-xs text-slate-800 border-transparent focus:border-slate-300 focus:bg-white"
+                        required
+                      />
+                    </div>
 
-                {emailChangeError && (
-                  <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">
-                    {emailChangeError}
-                  </p>
-                )}
+                    <div>
+                      <Label className="block font-semibold text-slate-800 mb-1">
+                        Contraseña actual <span className="text-emerald-600 font-bold">*</span>
+                      </Label>
+                      <Input
+                        type="password"
+                        value={emailChangePassword}
+                        data-dirty-ignore
+                        onChange={(e) => setEmailChangePassword(e.target.value)}
+                        placeholder="••••••••••••••"
+                        className="bg-[#edf2f7] rounded md:text-xs text-slate-800 border-transparent focus:border-slate-300 focus:bg-white"
+                        required
+                      />
+                      <p className="text-xs text-slate-500 mt-1">
+                        Ingresá la contraseña que utilizaste para ingresar
+                      </p>
+                    </div>
+                  </div>
 
-                <div className="flex items-center justify-end gap-2 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => setShowEmailModal(false)}
-                    className="px-4 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 cursor-pointer text-xs transition-colors"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    disabled={emailChangeLoading}
-                    onClick={handleChangeAccountEmail}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] disabled:opacity-75 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
-                  >
-                    {emailChangeLoading ? (
-                      <>
-                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Guardando...</span>
-                      </>
-                    ) : (
-                      'Guardar'
-                    )}
-                  </button>
-                </div>
-                  </>
-                )}
-              </div>
-            </div>,
-            document.body
-          )}
+                  {emailChangeError && (
+                    <p className="text-xs font-semibold text-red-600 bg-red-50 border border-red-200 rounded px-3 py-2">
+                      {emailChangeError}
+                    </p>
+                  )}
 
-          {/* Modal Habilitar Cuenta matching image_e9bdd890.png and image_44cbb6b6.png */}
-          {showEnableAccountModal && createPortal(
-            <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-              <div className="bg-white rounded-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
-                <button
+                  <DialogFooter className="pt-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setShowEmailModal(false)}
+                      className="bg-[#edf2f7] text-slate-700 font-bold hover:bg-slate-200 rounded"
+                    >
+                      Cancelar
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={emailChangeLoading}
+                      onClick={handleChangeAccountEmail}
+                      className="px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded"
+                    >
+                      {emailChangeLoading ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Spinner className="size-3.5" />
+                          <span>Guardando...</span>
+                        </span>
+                      ) : (
+                        'Guardar'
+                      )}
+                    </Button>
+                  </DialogFooter>
+                </>
+              )}
+            </DialogContent>
+          </Dialog>
+
+          {/* Modal Habilitar Cuenta */}
+          <AlertDialog
+            open={showEnableAccountModal}
+            onOpenChange={(open) => {
+              if (!open && !isTogglingAccount) setShowEnableAccountModal(false);
+            }}
+          >
+            <AlertDialogContent className="max-w-sm rounded-xl py-4 px-6 text-xs">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Habilitar tienda web</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Vuelve a habilitar tu tienda web para que tus clientes puedan acceder a tu catálogo público y hacer pedidos.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter className="pt-2">
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   disabled={isTogglingAccount}
                   onClick={() => setShowEnableAccountModal(false)}
-                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer p-1 rounded border border-slate-200"
+                  className="px-5 bg-[#edf2f7] text-slate-700 font-bold hover:bg-slate-200 rounded"
                 >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
-
-                <h3 className="text-lg font-bold text-slate-900">
-                  Habilitar tienda web
-                </h3>
-                <p className="text-xs text-slate-700 leading-relaxed">
-                  Vuelve a habilitar tu tienda web para que tus clientes puedan acceder a tu catálogo público y hacer pedidos.
-                </p>
-
-                <div className="flex items-center justify-end gap-2 pt-3">
-                  <button
-                    type="button"
-                    disabled={isTogglingAccount}
-                    onClick={() => setShowEnableAccountModal(false)}
-                    className="px-5 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer text-xs transition-colors"
-                  >
-                    Volver
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isTogglingAccount}
-                    onClick={async () => {
-                      if (isTogglingAccount) return;
-                      setIsTogglingAccount(true);
-                      try {
-                        const res = await onUpdateSettings({
-                          isDisabled: false,
-                          disabledReason: '',
-                          suspensionReason: null,
-                        });
-                        if (res && res.success === false) {
-                          setShowEnableAccountModal(false);
-                          notifyAction(res.error || 'No se pudo habilitar la tienda web.', 'error', {
-                            title: 'Error al guardar',
-                          });
-                          return;
-                        }
-                        setIsAccountDisabled(false);
+                  Volver
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isTogglingAccount}
+                  onClick={async () => {
+                    if (isTogglingAccount) return;
+                    setIsTogglingAccount(true);
+                    try {
+                      const res = await onUpdateSettings({
+                        isDisabled: false,
+                        disabledReason: '',
+                        suspensionReason: null,
+                      });
+                      if (res && res.success === false) {
                         setShowEnableAccountModal(false);
-                        notifyAction('Cambios guardados con éxito', 'success');
-                      } finally {
-                        setIsTogglingAccount(false);
+                        notifyAction(res.error || 'No se pudo habilitar la tienda web.', 'error', {
+                          title: 'Error al guardar',
+                        });
+                        return;
                       }
-                    }}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] disabled:hover:bg-[#1b4d3e] disabled:opacity-75 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
-                  >
-                    {isTogglingAccount ? (
-                      <>
-                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Habilitando...</span>
-                      </>
-                    ) : (
-                      'Habilitar'
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>,
-            document.body
-          )}
+                      setIsAccountDisabled(false);
+                      setShowEnableAccountModal(false);
+                      notifyAction('Cambios guardados con éxito', 'success');
+                    } finally {
+                      setIsTogglingAccount(false);
+                    }
+                  }}
+                  className="px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded"
+                >
+                  {isTogglingAccount ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Spinner className="size-3.5" />
+                      <span>Habilitando...</span>
+                    </span>
+                  ) : (
+                    'Habilitar'
+                  )}
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
           {/* Modal Deshabilitar Cuenta */}
-          {showDisableAccountModal && createPortal(
-            <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-              <div className="bg-white rounded-xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
-                <button
+          <AlertDialog
+            open={showDisableAccountModal}
+            onOpenChange={(open) => {
+              if (!open && !isTogglingAccount) setShowDisableAccountModal(false);
+            }}
+          >
+            <AlertDialogContent className="max-w-sm rounded-xl py-4 px-6 text-xs">
+              <AlertDialogHeader>
+                <AlertDialogTitle>Pausar tienda web</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Al pausar tu tienda web, tu catálogo público NO será visible para tus clientes hasta que lo vuelvas a habilitar. Tu panel y caja seguirán activos.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter className="pt-2">
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   disabled={isTogglingAccount}
                   onClick={() => setShowDisableAccountModal(false)}
-                  className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer p-1 rounded border border-slate-200"
+                  className="px-5 bg-[#edf2f7] text-slate-700 font-bold hover:bg-slate-200 rounded"
                 >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
-
-                <h3 className="text-lg font-bold text-slate-900">
-                  Pausar tienda web
-                </h3>
-                <p className="text-xs text-slate-700 leading-relaxed">
-                  Al pausar tu tienda web, tu catálogo público NO será visible para tus clientes hasta que lo vuelvas a habilitar. Tu panel y caja seguirán activos.
-                </p>
-
-                <div className="flex items-center justify-end gap-2 pt-3">
-                  <button
-                    type="button"
-                    disabled={isTogglingAccount}
-                    onClick={() => setShowDisableAccountModal(false)}
-                    className="px-5 py-2 bg-[#edf2f7] text-slate-700 font-bold rounded hover:bg-slate-200 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer text-xs transition-colors"
-                  >
-                    Volver
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isTogglingAccount}
-                    onClick={async () => {
-                      if (isTogglingAccount) return;
-                      setIsTogglingAccount(true);
-                      try {
-                        const res = await onUpdateSettings({
-                          isDisabled: true,
-                          disabledReason:
-                            (settings.disabledReason || '').trim() || 'Tienda pausada temporalmente',
-                          suspensionReason: 'owner_pause',
-                        });
-                        if (res && res.success === false) {
-                          setShowDisableAccountModal(false);
-                          notifyAction(res.error || 'No se pudo pausar la tienda web.', 'error', {
-                            title: 'Error al guardar',
-                          });
-                          return;
-                        }
-                        setIsAccountDisabled(true);
+                  Volver
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={isTogglingAccount}
+                  onClick={async () => {
+                    if (isTogglingAccount) return;
+                    setIsTogglingAccount(true);
+                    try {
+                      const res = await onUpdateSettings({
+                        isDisabled: true,
+                        disabledReason:
+                          (settings.disabledReason || '').trim() || 'Tienda pausada temporalmente',
+                        suspensionReason: 'owner_pause',
+                      });
+                      if (res && res.success === false) {
                         setShowDisableAccountModal(false);
-                        notifyAction('Cambios guardados con éxito', 'success');
-                      } finally {
-                        setIsTogglingAccount(false);
+                        notifyAction(res.error || 'No se pudo pausar la tienda web.', 'error', {
+                          title: 'Error al guardar',
+                        });
+                        return;
                       }
-                    }}
-                    className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-rose-700 hover:bg-rose-800 disabled:hover:bg-rose-700 disabled:opacity-75 disabled:cursor-not-allowed text-white font-bold rounded cursor-pointer text-xs transition-colors shadow-2xs"
-                  >
-                    {isTogglingAccount ? (
-                      <>
-                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Deshabilitando...</span>
-                      </>
-                    ) : (
-                      'Deshabilitar'
-                    )}
-                  </button>
-                </div>
-              </div>
-            </div>,
-            document.body
-          )}
+                      setIsAccountDisabled(true);
+                      setShowDisableAccountModal(false);
+                      notifyAction('Cambios guardados con éxito', 'success');
+                    } finally {
+                      setIsTogglingAccount(false);
+                    }
+                  }}
+                  className="px-5 bg-rose-700 hover:bg-rose-800 text-white font-bold rounded"
+                >
+                  {isTogglingAccount ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Spinner className="size-3.5" />
+                      <span>Deshabilitando...</span>
+                    </span>
+                  ) : (
+                    'Deshabilitar'
+                  )}
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
       {/* ========================================================
           SUBTAB 5: MÉTODOS DE PAGO
           ======================================================== */}
       {activeSubTab === 'metodos-pago' && (
-        <MetodosDePagoView
-          config={paymentConfig}
-          setConfig={setPaymentConfig}
-          lastPublishedAt={lastPublishedAt}
-          saveStatus={saveSyncStatus}
-          hasPendingChanges={hasUnsavedFieldChanges}
-          onPublish={handlePublishSellerSection}
-          settings={{ ...settings, paymentConfig }}
-          onNavigateSubTab={handleSubTabChange}
-          markDirty={markFormDirty}
-          onMercadoPagoStatusSync={handleMercadoPagoStatusSync}
-        />
+        <Suspense fallback={<SettingsFormSkeleton />}>
+          <MetodosDePagoView
+            config={paymentConfig}
+            setConfig={setPaymentConfig}
+            lastPublishedAt={lastPublishedAt}
+            saveStatus={saveSyncStatus}
+            hasPendingChanges={hasUnsavedFieldChanges}
+            onPublish={handlePublishSellerSection}
+            settings={{ ...settings, paymentConfig }}
+            onNavigateSubTab={handleSubTabChange}
+            markDirty={markFormDirty}
+            onMercadoPagoStatusSync={handleMercadoPagoStatusSync}
+          />
+        </Suspense>
       )}
 
+      {['informacion-general', 'envios-plazos', 'metodos-pago', 'cuenta'].includes(activeSubTab) && (
+        <SaveBar
+          dirty={hasUnsavedFieldChanges}
+          warnOnLeave={false}
+          message="Tienes cambios sin publicar"
+          savingMessage="Guardando..."
+          savedMessage="Cambios guardados"
+          errorMessage="Error al guardar"
+          saveLabel={activeSubTab === 'cuenta' ? 'Guardar' : 'Publicar'}
+          resetLabel="Descartar"
+          retryLabel="Reintentar"
+          onSave={async () => {
+            const ok =
+              activeSubTab === 'cuenta'
+                ? await triggerSaveNotification('save-bar')
+                : await publishSellerSectionWithResult();
+            if (ok === false) {
+              throw new Error('No se pudo guardar');
+            }
+          }}
+          onReset={() => {
+            dirtyRef.current = false;
+            setHasUnsavedFieldChanges(false);
+            onResetForm();
+          }}
+        />
+      )}
     </div>
   );
 };

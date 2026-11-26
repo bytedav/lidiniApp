@@ -4,7 +4,7 @@ export async function findReferencedMediaUrls(
   prisma: PrismaClient,
   uniqueUrls: string[]
 ): Promise<Set<string>> {
-  const [refStores, refProducts, refTxs, refChatMsgs, refPayConfigs, refManualMethods, refAgentConfigs] = await Promise.all([
+  const [refStores, refProducts, refVariantOptions, refTxs, refChatMsgs, refPayConfigs, refManualMethods, refAgentConfigs] = await Promise.all([
     prisma.store.findMany({
       where: {
         OR: [
@@ -18,6 +18,10 @@ export async function findReferencedMediaUrls(
     prisma.product.findMany({
       where: { images: { hasSome: uniqueUrls } },
       select: { images: true },
+    }),
+    prisma.productVariantOption.findMany({
+      where: { imageUrl: { in: uniqueUrls } },
+      select: { imageUrl: true },
     }),
     prisma.balanceTransaction.findMany({
       where: { receiptUrl: { in: uniqueUrls } },
@@ -50,6 +54,9 @@ export async function findReferencedMediaUrls(
     for (const img of p.images || []) {
       if (img) stillReferenced.add(img.trim());
     }
+  }
+  for (const vo of refVariantOptions) {
+    if (vo.imageUrl) stillReferenced.add(vo.imageUrl.trim());
   }
   for (const t of refTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
   for (const cm of refChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());
@@ -170,45 +177,71 @@ export async function findRemainingPrivateMediaUrls(prisma: PrismaClient) {
 export async function checkAssetOwnedByOtherUserInDb(
   prisma: PrismaClient,
   userId: string,
-  key: string
+  key: string,
+  dbUserId = '',
+  userEmail = ''
 ): Promise<boolean> {
   const pattern = `%${key}%`;
   const encodedPattern = `%${encodeURIComponent(key)}%`;
+  const cleanDbId = String(dbUserId || userId).trim();
+  const cleanEmail = String(userEmail || '').trim().toLowerCase();
+  const notAuthorizedPredicate = `NOT (
+    s."userId" = $1 OR ($4 <> '' AND s."userId" = $4)
+    OR EXISTS (
+      SELECT 1 FROM "store_members" sm
+      WHERE sm."storeId" = s.id
+        AND LOWER(COALESCE(sm.status, 'active')) = 'active'
+        AND (
+          sm."userId" = $1
+          OR ($4 <> '' AND sm."userId" = $4)
+          OR ($5 <> '' AND LOWER(sm.email) = $5)
+        )
+    )
+  )`;
   const rows = await prisma
     .$queryRawUnsafe<Array<{ found: number }>>(
       `SELECT 1 AS found FROM stores s
-       WHERE (s."userId" IS DISTINCT FROM $1)
+       WHERE ${notAuthorizedPredicate}
          AND (s."logoUrl" LIKE $2 OR s."bannerUrl" LIKE $2 OR s."mobileBannerUrl" LIKE $2)
        UNION ALL
        SELECT 1 AS found FROM products p
        JOIN stores s ON s.id = p."storeId"
-       WHERE (s."userId" IS DISTINCT FROM $1)
+       WHERE ${notAuthorizedPredicate}
          AND EXISTS (SELECT 1 FROM unnest(p.images) img WHERE img LIKE $2)
+       UNION ALL
+       SELECT 1 AS found FROM product_variant_options pvo
+       JOIN product_variants pv ON pv.id = pvo."variantId"
+       JOIN products p ON p.id = pv."productId"
+       JOIN stores s ON s.id = p."storeId"
+       WHERE ${notAuthorizedPredicate}
+         AND pvo."imageUrl" LIKE $2
        UNION ALL
        SELECT 1 AS found FROM balance_transactions bt
        JOIN stores s ON s.id = bt."storeId"
-       WHERE (s."userId" IS DISTINCT FROM $1)
+       WHERE ${notAuthorizedPredicate}
          AND (bt."receiptUrl" LIKE $2 OR bt."receiptUrl" LIKE $3)
        UNION ALL
        SELECT 1 AS found FROM chatbot_messages cm
        JOIN chatbot_conversations cc ON cc.id = cm."conversationId"
        JOIN stores s ON s.id = cc."storeId"
-       WHERE (s."userId" IS DISTINCT FROM $1)
+       WHERE ${notAuthorizedPredicate}
          AND (cm."mediaUrl" LIKE $2 OR cm."mediaUrl" LIKE $3)
        UNION ALL
        SELECT 1 AS found FROM store_payment_configs spc
        JOIN stores s ON s.id = spc."storeId"
-       WHERE (s."userId" IS DISTINCT FROM $1)
+       WHERE ${notAuthorizedPredicate}
          AND EXISTS (SELECT 1 FROM unnest(spc."qrImages") qi WHERE qi LIKE $2)
        UNION ALL
        SELECT 1 AS found FROM store_manual_payment_methods smm
        JOIN stores s ON s.id = smm."storeId"
-       WHERE (s."userId" IS DISTINCT FROM $1)
+       WHERE ${notAuthorizedPredicate}
          AND EXISTS (SELECT 1 FROM unnest(smm."qrImages") qi WHERE qi LIKE $2)
        LIMIT 1`,
       userId,
       pattern,
-      encodedPattern
+      encodedPattern,
+      cleanDbId,
+      cleanEmail
     )
     .catch(() => []);
   return Boolean(rows && rows.length > 0);
@@ -218,27 +251,43 @@ export async function checkUserAccessPrivateMediaInDb(
   prisma: PrismaClient,
   uid1: string,
   uid2: string,
-  key: string
+  key: string,
+  userEmail = ''
 ): Promise<boolean> {
   const pattern = `%${key}%`;
   const encodedPattern = `%${encodeURIComponent(key)}%`;
+  const cleanEmail = String(userEmail || '').trim().toLowerCase();
+  const authorizedPredicate = `(
+    s."userId" = $1 OR s."userId" = $2
+    OR EXISTS (
+      SELECT 1 FROM "store_members" sm
+      WHERE sm."storeId" = s.id
+        AND LOWER(COALESCE(sm.status, 'active')) = 'active'
+        AND (
+          sm."userId" = $1
+          OR sm."userId" = $2
+          OR ($5 <> '' AND LOWER(sm.email) = $5)
+        )
+    )
+  )`;
   const rows = await prisma
     .$queryRawUnsafe<Array<{ found: number }>>(
       `SELECT 1 AS found FROM chatbot_messages cm
        JOIN chatbot_conversations cc ON cc.id = cm."conversationId"
        JOIN stores s ON s.id = cc."storeId"
-       WHERE (s."userId" = $1 OR s."userId" = $2)
+       WHERE ${authorizedPredicate}
          AND (cm."mediaUrl" LIKE $3 OR cm."mediaUrl" LIKE $4)
        UNION ALL
        SELECT 1 AS found FROM balance_transactions bt
        JOIN stores s ON s.id = bt."storeId"
-       WHERE (s."userId" = $1 OR s."userId" = $2)
+       WHERE ${authorizedPredicate}
          AND (bt."receiptUrl" LIKE $3 OR bt."receiptUrl" LIKE $4)
        LIMIT 1`,
       uid1,
       uid2,
       pattern,
-      encodedPattern
+      encodedPattern,
+      cleanEmail
     )
     .catch(() => []);
 

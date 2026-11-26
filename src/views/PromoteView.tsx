@@ -2,15 +2,19 @@ import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { PromocionarSubTab, StoreSettings } from '../types';
 import { SubTabsNav } from '../components/SubTabsNav';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
+import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { pathFromState } from '../routing/dashboardRoutes';
 import { 
   IoCopyOutline, 
   IoCheckmarkOutline, 
   IoShareSocialOutline, 
   IoDownloadOutline, 
+  IoChevronDownOutline,
   IoChevronForwardOutline, 
   IoChevronBackOutline,
-  IoQrCodeOutline,
   IoDocumentTextOutline,
   IoBagHandleOutline
 } from '../components/Icons';
@@ -261,7 +265,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
   };
 
   return (
-    <div className="w-full px-3 sm:px-5 pt-1 pb-6 space-y-6">
+    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-10 space-y-5">
       {/* Subtab Navigation Row */}
       <SubTabsNav<PromocionarSubTab>
         activeTab={activeSubTab}
@@ -274,15 +278,15 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
       />
 
       {/* ===================================================
-          SUBTAB 1: COMPARTIR (screenshot 34)
+          SUBTAB 1: COMPARTIR
           =================================================== */}
       {activeSubTab === 'compartir' && (
-        <div className="space-y-6 text-xs text-slate-800">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="space-y-5 text-xs text-slate-800">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* Link de tu sitio */}
-            <div className="bg-[#eff7f3] border border-emerald-200/70 rounded-2xl p-5 space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center text-[#1b4d3e] shadow-2xs">
+            <Card className="bg-white border-slate-200/90 rounded-2xl p-5 space-y-3 shadow-none">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-[#ecfdf5] flex items-center justify-center text-[#164e43]">
                   <IoShareSocialOutline className="w-4 h-4" />
                 </div>
                 <h3 className="font-bold text-base text-slate-900">
@@ -298,18 +302,21 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                 <span className="font-bold text-slate-800 text-xs truncate">
                   {storeUrl}
                 </span>
-                <button
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   onClick={() => handleCopy(storeUrl, 'store')}
-                  className="icon-btn text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
+                  className="text-slate-500 hover:text-slate-800"
                   title="Copiar"
                 >
                   {copiedLink ? <IoCheckmarkOutline className="w-4 h-4 text-emerald-600" /> : <IoCopyOutline className="w-4 h-4" />}
-                </button>
+                </Button>
               </div>
-            </div>
+            </Card>
 
             {/* Compartir en Whatsapp y Facebook */}
-            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3 shadow-2xs">
+            <Card className="rounded-xl border-slate-200 p-5 space-y-3 shadow-2xs">
               <h3 className="font-bold text-base text-slate-900">
                 Compartir en Whatsapp y Facebook
               </h3>
@@ -318,28 +325,36 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
               </p>
 
               <div className="flex gap-3 pt-2">
-                <a
-                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent('¡Conoce mi espacio aquí!  ' + storeUrl)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-xs rounded-lg flex items-center justify-center gap-2 transition-colors"
+                <Button
+                  asChild
+                  className="flex-1 h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-xs rounded-lg"
                 >
-                  <span>💬 Whatsapp</span>
-                </a>
-                <a
-                  href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(storeUrl)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex-1 py-2.5 bg-[#1877f2] hover:bg-[#1565cf] text-white font-bold text-xs rounded-lg flex items-center justify-center gap-2 transition-colors"
+                  <a
+                    href={`https://api.whatsapp.com/send?text=${encodeURIComponent('¡Conoce mi espacio aquí!  ' + storeUrl)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span>💬 Whatsapp</span>
+                  </a>
+                </Button>
+                <Button
+                  asChild
+                  className="flex-1 h-9 bg-[#1877f2] hover:bg-[#1565cf] text-white font-bold text-xs rounded-lg"
                 >
-                  <span>f Facebook</span>
-                </a>
+                  <a
+                    href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(storeUrl)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <span>f Facebook</span>
+                  </a>
+                </Button>
               </div>
-            </div>
+            </Card>
           </div>
 
           {/* Agrega tu link a tu biografía de Instagram */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-2xs grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+          <Card className="rounded-xl border-slate-200 p-6 shadow-2xs grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
             <div className="md:col-span-8 space-y-4">
               <h3 className="font-bold text-base text-slate-900">
                 Agrega tu link a tu biografía de Instagram
@@ -376,94 +391,59 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                 </div>
               </div>
             </div>
-          </div>
+          </Card>
         </div>
       )}
 
       {/* ===================================================
-          SUBTAB 2: DISEÑOS IMPRESOS (screenshots 39, 40, 41)
+          SUBTAB 2: DISEÑOS IMPRESOS
           =================================================== */}
       {activeSubTab === 'disenos-impresos' && (
-        <div className="space-y-6 text-xs text-slate-800">
-          <div>
-            <h2 className="text-lg md:text-xl font-bold text-slate-900">Diseños impresos</h2>
-            <p className="text-xs text-slate-600 mt-1">
-              Imprime los diseños y colócalos donde prefieras, en tu comercio, para que tus clientes comiencen a pedir rápidamente.
-            </p>
-          </div>
-
-          {/* Mobile Top Tabs (matching image_405166ed.png) */}
-          <div className="grid grid-cols-2 md:hidden border-b border-slate-200 bg-white">
-            <button
-              type="button"
-              onClick={() => setPrintedFormat('menu')}
-              className={`flex items-center justify-center py-4 cursor-pointer transition-colors ${
-                printedFormat === 'menu'
-                  ? 'text-[#1b4d3e] border-b-2 border-b-[#1b4d3e]'
-                  : 'text-slate-400 hover:text-slate-600'
-              }`}
-            >
-              <IoDocumentTextOutline className="w-6 h-6" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setPrintedFormat('tienda')}
-              className={`flex items-center justify-center py-4 cursor-pointer transition-colors ${
-                printedFormat === 'tienda'
-                  ? 'text-[#1b4d3e] border-b-2 border-b-[#1b4d3e]'
-                  : 'text-slate-400 hover:text-slate-600'
-              }`}
-            >
-              <IoBagHandleOutline className="w-6 h-6" />
-            </button>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs grid grid-cols-1 md:grid-cols-12 min-h-[420px]">
-            {/* Desktop Left sidebar tabs */}
-            <div className="hidden md:block md:col-span-4 border-r border-slate-200 p-4 space-y-2 bg-[#f8fafc]/50">
-              <button
-                type="button"
-                onClick={() => setPrintedFormat('menu')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-xs font-bold text-left transition-colors cursor-pointer ${
-                  printedFormat === 'menu'
-                    ? 'bg-white shadow-xs text-slate-900 border-l-4 border-l-[#1b4d3e]'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <IoDocumentTextOutline className="w-4 h-4" />
-                <span>Menú Digital</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPrintedFormat('tienda')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-xs font-bold text-left transition-colors cursor-pointer ${
-                  printedFormat === 'tienda'
-                    ? 'bg-white shadow-xs text-slate-900 border-l-4 border-l-[#1b4d3e]'
-                    : 'text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <IoBagHandleOutline className="w-4 h-4" />
-                <span>Tienda Online</span>
-              </button>
+        <div className="space-y-5 text-xs text-slate-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg md:text-xl font-bold text-slate-900">Diseños impresos</h2>
+              <p className="text-xs text-slate-500 mt-1">
+                Imprime los diseños y colócalos en tu comercio para que tus clientes pidan al instante.
+              </p>
             </div>
 
-            {/* Right preview flyer card */}
-            <div className="col-span-1 md:col-span-8 p-4 sm:p-8 flex flex-col items-center justify-between space-y-6">
-              <div className="w-full text-left md:hidden font-bold text-sm text-slate-900">
-                {printedFormat === 'menu' ? 'Menú Digital' : 'Tienda Online'}
-              </div>
+            <Tabs
+              value={printedFormat}
+              onValueChange={(val) => setPrintedFormat(val as 'menu' | 'tienda')}
+            >
+              <TabsList className="h-9 p-1 bg-slate-200/70 rounded-xl">
+                <TabsTrigger
+                  value="menu"
+                  className="gap-1.5 px-3 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
+                >
+                  <IoDocumentTextOutline className="w-3.5 h-3.5" />
+                  <span>Menú Digital</span>
+                </TabsTrigger>
+                <TabsTrigger
+                  value="tienda"
+                  className="gap-1.5 px-3 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
+                >
+                  <IoBagHandleOutline className="w-3.5 h-3.5" />
+                  <span>Tienda Online</span>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
 
-              <div className="relative flex items-center justify-center w-full px-8 sm:px-12 min-h-[290px]">
+          <Card className="rounded-2xl border-slate-200/90 bg-white overflow-hidden shadow-none p-4 sm:p-6 flex flex-col items-center justify-between space-y-5">
+              <div className="relative flex items-center justify-center w-full px-6 sm:px-10 min-h-[290px]">
                 {/* Previous slide button */}
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => setPrintedSlideIndex((prev) => (prev === 0 ? 1 : 0))}
                   aria-label="Diseño anterior"
-                  className="icon-btn absolute left-0 sm:left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 p-2 rounded-full hover:bg-slate-100 cursor-pointer transition-colors"
+                  className="icon-btn absolute left-0 sm:left-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 rounded-full hover:bg-slate-100"
                 >
                   <IoChevronBackOutline className="w-6 h-6" />
-                </button>
+                </Button>
 
                 {printedSlideIndex === 0 ? (
                   /* Flyer banner HORIZONTAL preview */
@@ -557,14 +537,16 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                 )}
 
                 {/* Next slide button */}
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon"
                   onClick={() => setPrintedSlideIndex((prev) => (prev === 0 ? 1 : 0))}
                   aria-label="Siguiente diseño"
-                  className="icon-btn absolute right-0 sm:right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 p-2 rounded-full hover:bg-slate-100 cursor-pointer transition-colors"
+                  className="icon-btn absolute right-0 sm:right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-800 rounded-full hover:bg-slate-100"
                 >
                   <IoChevronForwardOutline className="w-6 h-6" />
-                </button>
+                </Button>
               </div>
 
               {/* Dots + orientation indicator */}
@@ -573,45 +555,54 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                   { idx: 0, label: 'Horizontal' },
                   { idx: 1, label: 'Vertical' },
                 ].map((dot) => (
-                  <button
+                  <Button
                     key={dot.idx}
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     aria-label={dot.label}
                     onClick={() => setPrintedSlideIndex(dot.idx)}
-                    className={`icon-btn h-2.5 rounded-full transition-all cursor-pointer ${
+                    className={`icon-btn h-2.5 p-0 rounded-full ${
                       printedSlideIndex === dot.idx
-                        ? 'w-5 bg-slate-700'
+                        ? 'w-5 bg-slate-700 hover:bg-slate-700'
                         : 'w-2.5 bg-slate-300 hover:bg-slate-400'
                     }`}
                   />
                 ))}
               </div>
 
-              {/* Specifications */}
-              <div className="text-left w-full space-y-1 text-xs">
-                <span className="font-bold text-slate-900">
-                  Especificaciones - {printedFormat === 'menu'
-                    ? (printedSlideIndex === 0 ? 'Menú horizontal' : 'Menú vertical')
-                    : (printedSlideIndex === 0 ? 'Tienda Online horizontal' : 'Tienda Online vertical')}
-                </span>
-                <ul className="list-disc list-inside text-slate-600 text-xs space-y-1">
-                  <li>Diseño impreso: 1 por hoja</li>
-                  <li>Tamaño A4 ({printedSlideIndex === 0 ? 'horizontal' : 'vertical'})</li>
-                  <li>Papel de impresión recomendado: papel ilustración 250 grs</li>
-                  <li>Recomendación: Plastificar una vez impreso</li>
-                </ul>
-              </div>
+              {/* Specifications (Collapsible) */}
+              <Collapsible defaultOpen={false} className="w-full max-w-md border border-slate-200/80 rounded-xl px-4 py-2.5 bg-slate-50/60">
+                <CollapsibleTrigger asChild>
+                  <button
+                    type="button"
+                    className="w-full flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-800 cursor-pointer"
+                  >
+                    <span>
+                      Especificaciones de impresión ({printedSlideIndex === 0 ? 'A4 horizontal' : 'A4 vertical'})
+                    </span>
+                    <IoChevronDownOutline className="w-4 h-4 text-slate-400 transition-transform [[data-state=open]_&]:rotate-180" />
+                  </button>
+                </CollapsibleTrigger>
+                <CollapsibleContent className="pt-2.5 animate-fade-in">
+                  <ul className="list-disc list-inside text-slate-600 text-xs space-y-1">
+                    <li>Diseño impreso: 1 por hoja</li>
+                    <li>Tamaño A4 ({printedSlideIndex === 0 ? 'horizontal' : 'vertical'})</li>
+                    <li>Papel recomendado: ilustración 250 grs</li>
+                    <li>Recomendación: plastificar una vez impreso</li>
+                  </ul>
+                </CollapsibleContent>
+              </Collapsible>
 
-              <button
+              <Button
                 type="button"
                 onClick={handleDownloadPrintDesign}
-                className="flex items-center gap-2 px-6 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg transition-colors cursor-pointer shadow-sm active:scale-95"
+                className="px-6 py-2.5 h-auto bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold rounded-xl shadow-xs"
               >
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar diseño</span>
-              </button>
-            </div>
-          </div>
+              </Button>
+          </Card>
         </div>
       )}
     </div>

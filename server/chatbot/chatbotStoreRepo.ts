@@ -2836,9 +2836,10 @@ export function getCachedAgentConfigFast(storeId: string): AgentConfigBundle | n
 export function getEffectivePublishedAgentSnapshot(
   bundle: AgentConfigBundle | null | undefined,
   storeName = 'Tu Tienda',
-  mode: 'publicado' | 'borrador' = 'publicado'
+  mode: 'publicado' | 'borrador' = 'publicado',
+  storeSlug?: string
 ): AgentPublishedSnapshot {
-  const safe = sanitizeAgentConfigBundle(bundle || {}, storeName);
+  const safe = sanitizeAgentConfigBundle(bundle || {}, storeName, storeSlug);
   if (mode === 'borrador') {
     return {
       personality: safe.personality,
@@ -2851,7 +2852,10 @@ export function getEffectivePublishedAgentSnapshot(
     };
   }
   if (!safe.publishedSnapshot) {
-    return buildPublishedSnapshotFromBundle(createDefaultAgentConfigBundle(storeName), '');
+    return buildPublishedSnapshotFromBundle(
+      createDefaultAgentConfigBundle(storeName, storeSlug),
+      ''
+    );
   }
   return safe.publishedSnapshot;
 }
@@ -2859,8 +2863,10 @@ export function getEffectivePublishedAgentSnapshot(
 export async function getAgentConfigForStore(
   prisma: PrismaClient,
   storeId: string,
-  storeName = 'Tu Tienda'
+  storeName = 'Tu Tienda',
+  storeSlug?: string
 ): Promise<AgentConfigBundle> {
+  let resolvedSlug = String(storeSlug || '').trim() || undefined;
   if (useDb() && typeof (prisma as any)?.chatbotAgentConfig?.findUnique === 'function') {
     try {
       const row = await (prisma as any).chatbotAgentConfig.findUnique({
@@ -2873,9 +2879,13 @@ export async function getAgentConfigForStore(
           copilotAutoApply: true,
           copilotAutoApplyExpiresAt: true,
           textRulesOverride: true,
+          store: { select: { username: true } },
         },
       });
       if (row) {
+        if (!resolvedSlug && typeof row.store?.username === 'string' && row.store.username.trim()) {
+          resolvedSlug = row.store.username.trim();
+        }
         const draftObj: Record<string, any> =
           row.draftJson && typeof row.draftJson === 'object' ? { ...row.draftJson } : {};
         const expiresIso =
@@ -2910,7 +2920,7 @@ export async function getAgentConfigForStore(
           flows: flowData,
           ...(row.publishedJson ? { publishedSnapshot: row.publishedJson } : {}),
         };
-        const normalized = sanitizeAgentConfigBundle(combined, storeName);
+        const normalized = sanitizeAgentConfigBundle(combined, storeName, resolvedSlug);
         if (row.publishedAt && !normalized.sellerOverview.lastPublishedAt) {
           normalized.sellerOverview.lastPublishedAt =
             row.publishedAt instanceof Date
@@ -2926,16 +2936,24 @@ export async function getAgentConfigForStore(
   } else if (useDb() && typeof (prisma as any)?.$queryRawUnsafe === 'function') {
     try {
       const rows = (await (prisma as any).$queryRawUnsafe(
-        `SELECT "draftJson", "publishedJson", "publishedAt" FROM "chatbot_agent_configs" WHERE "storeId" = $1 LIMIT 1`,
+        `SELECT c."draftJson", c."publishedJson", c."publishedAt", s."username" AS "storeUsername" FROM "chatbot_agent_configs" c LEFT JOIN "stores" s ON s."id" = c."storeId" WHERE c."storeId" = $1 LIMIT 1`,
         storeId
-      )) as Array<{ draftJson: any; publishedJson: any; publishedAt: Date | string | null }>;
+      )) as Array<{
+        draftJson: any;
+        publishedJson: any;
+        publishedAt: Date | string | null;
+        storeUsername?: string | null;
+      }>;
       if (Array.isArray(rows) && rows.length > 0) {
         const row = rows[0];
+        if (!resolvedSlug && typeof row.storeUsername === 'string' && row.storeUsername.trim()) {
+          resolvedSlug = row.storeUsername.trim();
+        }
         const combined = {
           ...(row.draftJson && typeof row.draftJson === 'object' ? row.draftJson : {}),
           ...(row.publishedJson ? { publishedSnapshot: row.publishedJson } : {}),
         };
-        const normalized = sanitizeAgentConfigBundle(combined, storeName);
+        const normalized = sanitizeAgentConfigBundle(combined, storeName, resolvedSlug);
         if (row.publishedAt && !normalized.sellerOverview.lastPublishedAt) {
           normalized.sellerOverview.lastPublishedAt =
             row.publishedAt instanceof Date
@@ -2950,12 +2968,28 @@ export async function getAgentConfigForStore(
     }
   }
 
+  if (!resolvedSlug && useDb() && typeof (prisma as any)?.store?.findUnique === 'function') {
+    try {
+      const storeRow = await (prisma as any).store.findUnique({
+        where: { id: storeId },
+        select: { username: true },
+      });
+      if (typeof storeRow?.username === 'string' && storeRow.username.trim()) {
+        resolvedSlug = storeRow.username.trim();
+      }
+    } catch {
+      // non-fatal
+    }
+  }
+
   let existing = memAgentConfigByStore.get(storeId);
   if (!existing) {
-    existing = createDefaultAgentConfigBundle(storeName);
+    existing = createDefaultAgentConfigBundle(storeName, resolvedSlug);
     memAgentConfigByStore.set(storeId, existing);
   }
-  return sanitizeAgentConfigBundle(existing, storeName);
+  const normalized = sanitizeAgentConfigBundle(existing, storeName, resolvedSlug);
+  memAgentConfigByStore.set(storeId, normalized);
+  return normalized;
 }
 
 export async function saveAgentConfigForStore(
@@ -2963,6 +2997,7 @@ export async function saveAgentConfigForStore(
   storeId: string,
   params: {
     storeName?: string;
+    storeSlug?: string;
     patch?: Partial<Omit<AgentConfigBundle, 'publishedSnapshot'>>;
     publish?: boolean;
     publishedAt?: string;
@@ -2971,7 +3006,7 @@ export async function saveAgentConfigForStore(
   }
 ): Promise<AgentConfigBundle> {
   const storeName = params.storeName || 'Tu Tienda';
-  const cur = await getAgentConfigForStore(prisma, storeId, storeName);
+  const cur = await getAgentConfigForStore(prisma, storeId, storeName, params.storeSlug);
   const patch = params.patch || {};
 
   // Compute 24h auto-apply expiration when toggled from patch.flows
@@ -3006,7 +3041,14 @@ export async function saveAgentConfigForStore(
       ? (patch as any).faqCategories
       : cur.faqCategories,
     visualCatalog: patch.visualCatalog
-      ? { ...cur.visualCatalog, ...patch.visualCatalog }
+      ? {
+          ...cur.visualCatalog,
+          ...patch.visualCatalog,
+          customized:
+            typeof patch.visualCatalog.customized === 'boolean'
+              ? patch.visualCatalog.customized
+              : true,
+        }
       : cur.visualCatalog,
     sellerOverview: patch.sellerOverview
       ? { ...cur.sellerOverview, ...patch.sellerOverview }
@@ -3014,7 +3056,7 @@ export async function saveAgentConfigForStore(
     publishedSnapshot: cur.publishedSnapshot,
   };
 
-  let bundle = sanitizeAgentConfigBundle(mergedRaw, storeName);
+  let bundle = sanitizeAgentConfigBundle(mergedRaw, storeName, params.storeSlug);
 
   if (params.publish) {
     const stamp =

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  IoCloseOutline,
   IoLogoWhatsapp,
   IoRefreshOutline,
   IoSearchOutline,
@@ -8,7 +9,31 @@ import {
   ChatbotConnectionStatus,
   fetchAdminChatbotOverview,
 } from '../../services/chatbotService';
-import { TableRowsSkeleton } from '../../components/Skeleton';
+import { AnimatedNumber } from '../../components/dashboardblocks/animated-number';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { DataTable, type LidiniColumnDef } from '../../components/ui/data-table';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '../../components/ui/empty';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '../../components/ui/input-group';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
 
 interface AdminChatbotConfigRow {
   id: string;
@@ -25,16 +50,18 @@ interface AdminChatbotProps {
   onToast: (text: string, type?: 'success' | 'error') => void;
 }
 
-function getConnLabel(status: ChatbotConnectionStatus): { label: string; cls: string } {
+function getConnLabel(
+  status: ChatbotConnectionStatus
+): { label: string; variant: 'success' | 'warning' | 'info' | 'secondary' } {
   switch (status) {
     case 'connected':
-      return { label: 'Conectado', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+      return { label: 'Conectado', variant: 'success' };
     case 'qr':
-      return { label: 'Esperando QR', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+      return { label: 'Esperando QR', variant: 'warning' };
     case 'connecting':
-      return { label: 'Conectando', cls: 'bg-sky-50 text-sky-800 border-sky-200' };
+      return { label: 'Conectando', variant: 'info' };
     default:
-      return { label: 'Desconectado', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+      return { label: 'Desconectado', variant: 'secondary' };
   }
 }
 
@@ -111,10 +138,60 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast }) => {
     });
   }, [configs, connFilter, storeSearch]);
 
+  const columns = useMemo<LidiniColumnDef<AdminChatbotConfigRow>[]>(
+    () => [
+      {
+        accessorKey: 'storeName',
+        header: 'Empresa',
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <div>
+              <div className="font-bold text-slate-900">{item.storeName || 'Sin nombre'}</div>
+              <div className="text-slate-500 font-mono text-[11px]">
+                @{item.storeUsername}
+                {item.connectedPhone ? ` • +${item.connectedPhone}` : ''}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'evolutionInstanceName',
+        header: 'Instancia',
+        meta: { cellClassName: 'font-mono text-slate-600' },
+        cell: ({ row }) => row.original.evolutionInstanceName || '-',
+      },
+      {
+        accessorKey: 'connectionStatus',
+        header: 'Conexión WA',
+        cell: ({ row }) => {
+          const conn = getConnLabel(row.original.connectionStatus);
+          return (
+            <Badge variant={conn.variant} size="sm" className="rounded-md">
+              {conn.label}
+            </Badge>
+          );
+        },
+      },
+      {
+        id: 'servicio',
+        enableSorting: false,
+        header: 'Servicio',
+        cell: () => (
+          <Badge variant="success" size="sm" className="rounded-md">
+            Gratis / Incluido
+          </Badge>
+        ),
+      },
+    ],
+    []
+  );
+
   return (
     <div className="space-y-6">
       {/* Header bar */}
-      <div className="bg-white border border-slate-200/80 rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+      <Card className="rounded-xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-[#1b4d3e] flex items-center justify-center shrink-0">
             <IoLogoWhatsapp className="w-5 h-5" />
@@ -130,137 +207,116 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast }) => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <span
-            className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
-              evolutionConfigured
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-amber-50 text-amber-800 border-amber-200'
-            }`}
-          >
+          <Badge variant={evolutionConfigured ? 'success' : 'warning'} size="md" className="rounded-md">
             {evolutionConfigured ? 'Evolution Go conectado' : 'Evolution Go sin credenciales'}
-          </span>
-          <button
+          </Badge>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => void loadOverview(false)}
             disabled={isLoading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition cursor-pointer whitespace-nowrap disabled:opacity-50"
           >
             <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             <span>Actualizar</span>
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs">
+        <Card className="rounded-xl p-4">
           <p className="text-xs font-semibold text-slate-500">Instancias activas</p>
-          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{metrics.total}</p>
-        </div>
-        <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs">
+          <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
+            <AnimatedNumber value={metrics.total} />
+          </p>
+        </Card>
+        <Card className="rounded-xl p-4">
           <p className="text-xs font-semibold text-slate-500">WhatsApp en línea</p>
-          <p className="text-2xl font-bold text-[#1b4d3e] mt-1 tabular-nums">{metrics.connectedWa}</p>
-        </div>
-        <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs">
+          <p className="text-2xl font-bold text-[#1b4d3e] mt-1 tabular-nums">
+            <AnimatedNumber value={metrics.connectedWa} />
+          </p>
+        </Card>
+        <Card className="rounded-xl p-4">
           <p className="text-xs font-semibold text-slate-500">Esperando QR</p>
-          <p className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">{metrics.waitingQr}</p>
-        </div>
+          <p className="text-2xl font-bold text-amber-700 mt-1 tabular-nums">
+            <AnimatedNumber value={metrics.waitingQr} />
+          </p>
+        </Card>
       </div>
 
-      {/* Store Configs Table */}
-      <div className="bg-white border border-slate-200/80 rounded-xl shadow-2xs overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-[#f8fafc]">
+      {/* Store Configs Filter + DataTable */}
+      <div className="space-y-3">
+        <Card className="rounded-xl px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white shadow-none">
           <div>
             <h3 className="text-sm font-bold text-slate-900">Instancias de WhatsApp activas</h3>
-            <p className="text-xs text-slate-500">Solo se muestran instancias reales existentes en Evolution Go. Al desvincularse se eliminan.</p>
+            <p className="text-xs text-slate-500">
+              Solo se muestran instancias reales existentes en Evolution Go. Al desvincularse se eliminan.
+            </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-            <div className="relative">
-              <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
+            <InputGroup className="w-full sm:w-64 h-8 bg-white">
+              <InputGroupAddon align="inline-start">
+                <IoSearchOutline className="w-4 h-4 text-slate-400" />
+              </InputGroupAddon>
+              <InputGroupInput
                 type="text"
                 value={storeSearch}
                 onChange={(e) => setStoreSearch(e.target.value)}
                 placeholder="Buscar tienda, instancia o número..."
-                className="w-full sm:w-60 pl-9 pr-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#1b4d3e]/20 focus:border-[#1b4d3e]"
+                className="h-8 text-xs"
               />
-            </div>
+              {storeSearch && (
+                <InputGroupAddon align="inline-end">
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label="Limpiar búsqueda"
+                    onClick={() => setStoreSearch('')}
+                  >
+                    <IoCloseOutline className="w-3.5 h-3.5" />
+                  </InputGroupButton>
+                </InputGroupAddon>
+              )}
+            </InputGroup>
 
-            <select
-              value={connFilter}
-              onChange={(e) => setConnFilter(e.target.value as any)}
-              className="px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1b4d3e]/20"
-            >
-              <option value="todas">Todas ({configs.length})</option>
-              <option value="connected">Conectados ({metrics.connectedWa})</option>
-              <option value="qr">Esperando QR ({metrics.waitingQr})</option>
-            </select>
+            <Select value={connFilter} onValueChange={(v) => setConnFilter(v as 'todas' | 'connected' | 'qr')}>
+              <SelectTrigger className="w-full sm:w-44 h-8 bg-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todas">Todas ({configs.length})</SelectItem>
+                <SelectItem value="connected">Conectados ({metrics.connectedWa})</SelectItem>
+                <SelectItem value="qr">Esperando QR ({metrics.waitingQr})</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-        </div>
+        </Card>
 
-        {isLoading ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-bold text-slate-600">
-                  <th className="py-2.5 px-4">Empresa</th>
-                  <th className="py-2.5 px-4">Instancia</th>
-                  <th className="py-2.5 px-4">Conexión WA</th>
-                  <th className="py-2.5 px-4">Servicio</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 text-xs">
-                <TableRowsSkeleton rows={5} cols={4} />
-              </tbody>
-            </table>
-          </div>
-        ) : filteredConfigs.length === 0 ? (
-          <div className="p-8 text-center text-xs text-slate-500">
-            No hay instancias de WhatsApp activas en Evolution Go.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-xs font-bold text-slate-600">
-                  <th className="py-2.5 px-4">Empresa</th>
-                  <th className="py-2.5 px-4">Instancia</th>
-                  <th className="py-2.5 px-4">Conexión WA</th>
-                  <th className="py-2.5 px-4">Servicio</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 text-xs">
-                {filteredConfigs.map((row) => {
-                  const conn = getConnLabel(row.connectionStatus);
-                  return (
-                    <tr key={row.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4">
-                        <div className="font-bold text-slate-900">{row.storeName || 'Sin nombre'}</div>
-                        <div className="text-slate-500 font-mono text-[11px]">
-                          @{row.storeUsername}{row.connectedPhone ? ` • +${row.connectedPhone}` : ''}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 font-mono text-slate-600">
-                        {row.evolutionInstanceName}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className={`inline-block px-2 py-0.5 rounded border font-semibold ${conn.cls}`}>
-                          {conn.label}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="inline-block px-2 py-0.5 rounded border font-semibold bg-emerald-50 text-emerald-800 border-emerald-200">
-                          Gratis / Incluido
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          columns={columns}
+          data={filteredConfigs}
+          isLoading={isLoading}
+          loadingRows={5}
+          pageSize={25}
+          getRowId={(row) => row.id}
+          tableClassName="text-xs"
+          emptyState={
+            <Empty className="py-8">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <IoLogoWhatsapp className="size-5 text-slate-400" />
+                </EmptyMedia>
+                <EmptyTitle className="text-sm font-semibold text-slate-700">
+                  Sin instancias activas
+                </EmptyTitle>
+                <EmptyDescription className="text-xs text-slate-500">
+                  No hay instancias de WhatsApp activas en Evolution Go que coincidan con el filtro.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          }
+        />
       </div>
     </div>
   );

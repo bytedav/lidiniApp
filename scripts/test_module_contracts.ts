@@ -79,6 +79,7 @@ function createPlanMockPrisma(planKey: string, overrides: Record<string, any> = 
           currency: 'PEN',
           status: 'Pendiente',
           workflowStage: 'en_validacion',
+          paymentMethod: 'Mercado Pago',
           paymentCondition: 'pendiente',
           pendingPaymentAmount: null,
           paidAmount: null,
@@ -94,7 +95,6 @@ function createPlanMockPrisma(planKey: string, overrides: Record<string, any> = 
       findUnique: async () => ({
         onlinePaymentEnabled: true,
         mercadoPagoConnected: true,
-        paymentTiming: 'al_confirmar',
         manualMethods: [],
       }),
     },

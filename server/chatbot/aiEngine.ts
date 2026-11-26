@@ -55,6 +55,7 @@ export interface ConversationCartState {
   usedTools?: string[];
   sentMediaUrls?: string[];
   sentVisualCatalogIds?: string[];
+  sentVisualCatalogAt?: number;
   sentNodeMediaKeys?: string[];
   checkout: {
     customerName?: string;
@@ -88,9 +89,22 @@ export interface LookedUpOrderInfo {
   currency?: string | null;
   deliveryMethod?: string | null;
   paymentMethod?: string | null;
+  paymentCondition?: string | null;
+  paymentUrl?: string | null;
   createdAt?: string | Date | null;
   items?: Array<{ name: string; quantity: number }>;
   trackingUrl?: string;
+}
+
+export interface ExistingOnlineOrderInfo {
+  id: string;
+  status: string;
+  paymentMethod?: string | null;
+  paymentCondition?: string | null;
+  amount?: number | null;
+  currency?: string | null;
+  checkoutUrl?: string | null;
+  isPaid?: boolean;
 }
 
 export interface OrderLookupResult {
@@ -185,6 +199,10 @@ export function normalizeCartState(raw: any): ConversationCartState {
     sentVisualCatalogIds: Array.isArray(raw.sentVisualCatalogIds)
       ? raw.sentVisualCatalogIds.filter((x: unknown): x is string => typeof x === 'string')
       : [],
+    sentVisualCatalogAt:
+      typeof raw.sentVisualCatalogAt === 'number' && Number.isFinite(raw.sentVisualCatalogAt)
+        ? raw.sentVisualCatalogAt
+        : undefined,
     sentNodeMediaKeys: Array.isArray(raw.sentNodeMediaKeys)
       ? raw.sentNodeMediaKeys.filter((x: unknown): x is string => typeof x === 'string')
       : [],
@@ -211,6 +229,10 @@ export function preserveSessionMediaHistory(
   nextState: ConversationCartState = createEmptyCartState()
 ): ConversationCartState {
   const prev = normalizeCartState(prevRawState);
+  const latestCatalogAt = Math.max(
+    prev.sentVisualCatalogAt || 0,
+    nextState?.sentVisualCatalogAt || 0
+  );
   return {
     ...nextState,
     sentMediaUrls: Array.from(
@@ -222,7 +244,84 @@ export function preserveSessionMediaHistory(
     sentNodeMediaKeys: Array.from(
       new Set([...(prev.sentNodeMediaKeys || []), ...(nextState?.sentNodeMediaKeys || [])])
     ),
+    ...(latestCatalogAt > 0 ? { sentVisualCatalogAt: latestCatalogAt } : {}),
   };
+}
+
+const VISUAL_CATALOG_DEDUP_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+type RecentHistoryMessage = { sender: string; text: string; mediaUrl?: string | null };
+
+function getRecentBotMessages(
+  recentHistory: RecentHistoryMessage[],
+  limit = 10
+): RecentHistoryMessage[] {
+  return recentHistory
+    .slice(-limit)
+    .filter((m) => m.sender === 'bot' || m.sender === 'ai');
+}
+
+function isVisualCatalogUrlInBotMessages(
+  url: string,
+  botMessages: RecentHistoryMessage[]
+): boolean {
+  const cleanUrl = String(url || '').trim();
+  if (!cleanUrl) return false;
+  return botMessages.some(
+    (m) =>
+      (m.mediaUrl && String(m.mediaUrl).trim() === cleanUrl) ||
+      String(m.text || '').includes(cleanUrl)
+  );
+}
+
+function isVisualCatalogItemRecentlySent(
+  vc: { id?: string; url: string },
+  state: ConversationCartState,
+  recentHistory: RecentHistoryMessage[],
+  nowMs = Date.now()
+): boolean {
+  const vcUrl = String(vc?.url || '').trim();
+  if (!vcUrl) return false;
+  const vcKey = vc.id || vcUrl;
+  const botMsgs = getRecentBotMessages(recentHistory, 10);
+  if (isVisualCatalogUrlInBotMessages(vcUrl, botMsgs)) {
+    return true;
+  }
+  const hasRecentWindow =
+    typeof state.sentVisualCatalogAt === 'number' &&
+    Number.isFinite(state.sentVisualCatalogAt) &&
+    nowMs - state.sentVisualCatalogAt < VISUAL_CATALOG_DEDUP_WINDOW_MS;
+  if (!hasRecentWindow) {
+    return false;
+  }
+  return (
+    (state.sentVisualCatalogIds || []).includes(vcKey) ||
+    (state.sentMediaUrls || []).includes(vcUrl)
+  );
+}
+
+function isExplicitVisualCatalogSendRequest(normCleanText: string): boolean {
+  if (!normCleanText) return false;
+  if (/^(?:el\s+|tu\s+|su\s+|ver\s+)?(?:catalogo|catalog|menu|folleto|brochure|lista de precios)$/i.test(normCleanText)) {
+    return true;
+  }
+  const hasSendOrResendVerb =
+    /\b(?:envi\w*|mand\w*|pas\w*|compart\w*|dam[ea]|muestr\w*|quier\w*|necesit\w*|tien\w*|ver|otra vez|de nuevo|nuevamente|reenvi\w*|vuelve)\b/.test(
+      normCleanText
+    );
+  const hasCatalogNoun =
+    /\b(?:catalogo|catalog|menu|lista|precios|pdf|enlace|link|archivo)\b/.test(normCleanText);
+  if (hasSendOrResendVerb && hasCatalogNoun) {
+    return true;
+  }
+  if (
+    /\b(?:no me llego|no llego|no veo|no aparece|falta|sin)\b.*\b(?:catalogo|catalog|menu|link|enlace|pdf|archivo)\b/.test(
+      normCleanText
+    )
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function normStr(s: string): string {
@@ -859,6 +958,55 @@ const COMPOSED_MESSAGES_JSON_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+function extractUrlsFromFacts(value: unknown, out: string[] = []): string[] {
+  if (!value) return out;
+  if (typeof value === 'string') {
+    const matches = value.match(/https?:\/\/[^\s<>"')\]}]+/gi);
+    if (matches) {
+      for (const m of matches) {
+        const clean = m.replace(/[.,;!?*]+$/, '').trim();
+        if (clean) out.push(clean);
+      }
+    }
+    return out;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) extractUrlsFromFacts(item, out);
+    return out;
+  }
+  if (typeof value === 'object') {
+    for (const v of Object.values(value as Record<string, unknown>)) {
+      extractUrlsFromFacts(v, out);
+    }
+  }
+  return out;
+}
+
+export function formatConfiguredOnlinePaymentMessage(params: {
+  configuredInstructions?: string | null;
+  checkoutUrl: string;
+  ctx: ChatbotStoreContext;
+  customerName?: string | null;
+  orderId?: string | null;
+  amountFormatted?: string | null;
+}): string {
+  const rawTemplate =
+    String(params.configuredInstructions || '').trim() || DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS;
+  let msg = interpolateAgentTemplateVars(rawTemplate, params.ctx, params.customerName);
+  if (params.orderId) {
+    msg = msg.replace(/\{\{\s*(?:pedido|orden)\s*\}\}/gi, `#${params.orderId}`);
+  }
+  if (params.amountFormatted) {
+    msg = msg.replace(/\{\{\s*(?:monto|total)\s*\}\}/gi, params.amountFormatted);
+  }
+  if (/\{\{\s*link_pago\s*\}\}/i.test(msg)) {
+    msg = msg.replace(/\{\{\s*link_pago\s*\}\}/gi, params.checkoutUrl);
+  } else if (!msg.includes(params.checkoutUrl)) {
+    msg = `${msg.trim()}\n${params.checkoutUrl}`;
+  }
+  return msg.trim();
+}
+
 async function composeContextualReplyWithAi(params: {
   task: string;
   facts: Record<string, any>;
@@ -884,7 +1032,9 @@ async function composeContextualReplyWithAi(params: {
     params.checkoutResponseExample,
     hasBotInHistory
   );
-  const allowedUrls = collectAllowedContextUrls(params.ctx);
+  const allowedUrls = Array.from(
+    new Set([...collectAllowedContextUrls(params.ctx), ...extractUrlsFromFacts(params.facts)])
+  );
 
   const systemPrompt = [
     `Eres el vendedor real de "${params.ctx.businessName}" en WhatsApp.`,
@@ -2904,7 +3054,7 @@ async function classifyWithAi(
   message: string,
   state: ConversationCartState,
   ctx: ChatbotStoreContext,
-  recentHistory: Array<{ sender: string; text: string }>,
+  recentHistory: RecentHistoryMessage[],
   customerName?: string | null
 ): Promise<ClassifyAiOutcome> {
   const provider = getAiProvider();
@@ -3300,7 +3450,7 @@ async function classifyWithAi(
     `2. PASO DE FLUJO PERSONALIZADO / ASESORÍA / ENVÍO (intent="flow_step"): Cuando ejecutas cualquier nodo del flujo (asesoría, calificación, envío/flete, recopilación de dataSlots o nodos personalizados), siguiendo su Objetivo/pasos/responseExample o procesando respuestas breves del cliente a tu pregunta anterior en recentHistory.`,
     `3. DERIVACIÓN HUMANA (intent="talk_to_human"): Si pide hablar con una persona/humano/asesor, está molesto/reclama (isAngryOrComplaint=true) o aplica una situación de derivación configurada. Incluye activeNodeId="${handoffIdHint}".`,
     `4. INFORMACIÓN DE LA TIENDA (intent="store_info"): Si pide horarios, dirección, teléfono, correo, sitio web, redes sociales (Instagram, Facebook, TikTok, X), qué vende (description), a quién vende (targetAudience) o info general usando ÚNICAMENTE los datos exactos de storeInfo, shippingZones, faqs y paymentMethods activos. Si una red social o enlace no aparece en storeInfo.socialLinks/websiteUrl, NO la inventes ni deduzcas usuarios.`,
-    `5. CATÁLOGO VISUAL Y RECOMENDACIÓN (intent="view_catalog"): Cuando el cliente pide ver catálogo/menú/qué productos venden. Si tu flujo tiene un nodo previo de Asesoría pendiente, enruta a "${advisoryIdHint}" con attachCatalogMedia=false. CRÍTICO ANTI-BUCLE: Consulta DATOS.state.alreadySentMedia.visualCatalogIds — si ya enviaste el catálogo visual en esta sesión, pon attachCatalogMedia=false y resendCatalogMedia=false (NUNCA lo reenvíes en bucle), salvo que el cliente pida explícitamente volver a enviarlo (entonces resendCatalogMedia=true y attachCatalogMedia=true). Si NO se ha enviado aún y existe contenido en DATOS.visualCatalog (PDF, imágenes o enlaces con su description en orden) y no hay un nodo previo obligatorio pendiente, pon attachCatalogMedia=true y activeNodeId="${catalogIdHint}" (el sistema adjuntará todos los elementos de visualCatalog en su orden y con su descripción configurada).`,
+    `5. CATÁLOGO VISUAL Y RECOMENDACIÓN (intent="view_catalog"): Cuando el cliente pide ver catálogo/menú/qué productos venden. Si tu flujo tiene un nodo previo de Asesoría pendiente, enruta a "${advisoryIdHint}" con attachCatalogMedia=false. CRÍTICO: Si existe contenido en DATOS.visualCatalog (PDF, imágenes o enlaces con su description en orden): (a) Si alreadySentInSession=false en DATOS.visualCatalog y no hay un nodo previo obligatorio pendiente, pon SIEMPRE attachCatalogMedia=true y activeNodeId="${catalogIdHint}" (el sistema adjuntará todos los elementos de visualCatalog en su orden y con su descripción configurada). (b) Si alreadySentInSession=true, pon attachCatalogMedia=false y resendCatalogMedia=false para NO repetirlo en preguntas de seguimiento, EXCEPTO cuando el cliente pida explícitamente el catálogo/menú de nuevo o diga que no lo recibió (ej. "envíame tu catálogo", "menú", "pásame el catálogo", "otra vez"): en ese caso pon resendCatalogMedia=true y attachCatalogMedia=true. Nunca afirmes "Aquí tienes nuestro catálogo" prometiendo un enlace o archivo si no estás activando attachCatalogMedia=true.`,
     `6. INICIAR PEDIDO (intent="start_order"): Si dice "quiero comprar" / "quiero pedir" sin elegir producto aún -> responde conversacionalmente según el flujo/personalidad preguntando qué busca o guiándolo brevemente; NUNCA arrojes catálogo ni múltiples productos si no preguntó por ellos.`,
     `7. CONSULTAS, FAQS Y ASESORÍA PUNTUAL (intent="ask_product_detail"): Si pregunta por FAQs, detalles/medidas/stock/precio de productos específicos, promociones/cupones, envíos o métodos de pago activos. Solo adjunta producto en attachProductIds/productPresentations si la pregunta trata de productos puntuales.`,
     `8. COMPRA Y CARRITO: Si pide productos concretos -> intent="add_items" con matchedProducts. Quitar -> intent="remove_item". Cupón -> intent="apply_coupon". Pagar/cerrar carrito -> intent="checkout_start".`,
@@ -3428,7 +3578,9 @@ async function classifyWithAi(
           }
         : null,
       alreadySentMedia: {
-        visualCatalogIds: state.sentVisualCatalogIds || [],
+        visualCatalogIds: activeVisualCatalog
+          .filter((v) => isVisualCatalogItemRecentlySent(v, state, recentHistory))
+          .map((v) => v.id || v.url),
         sentUrlsCount: (state.sentMediaUrls || []).length,
         nodeMediaKeys: state.sentNodeMediaKeys || [],
       },
@@ -3469,9 +3621,7 @@ async function classifyWithAi(
             category: v.category,
             ...(v.description ? { description: v.description } : {}),
             url: v.url,
-            alreadySentInSession:
-              (state.sentVisualCatalogIds || []).includes(v.id || v.url) ||
-              (state.sentMediaUrls || []).includes(v.url),
+            alreadySentInSession: isVisualCatalogItemRecentlySent(v, state, recentHistory),
           })),
         }
       : {}),
@@ -3481,7 +3631,6 @@ async function classifyWithAi(
       hasAnyPerMethodPaymentQr(ctx) ||
         (ctx.paymentConfig?.qrAttachmentEnabled && (ctx.paymentConfig?.qrImages?.length || 0) > 0)
     ),
-    paymentTiming: ctx.paymentConfig?.paymentTiming || 'al_confirmar',
     recentHistory: recentHistory.slice(-8).map((m) => ({ sender: m.sender, text: m.text })),
     customerMessage: message,
   };
@@ -4235,7 +4384,7 @@ async function buildOrderStatusLookupReply(
   recentHistory: Array<{ sender: string; text: string }>,
   customerName: string | null | undefined,
   isModifyOrCancelRequest: boolean
-): Promise<{ text: string; escalate: boolean }> {
+): Promise<{ text: string; paymentMessage?: string | null; escalate: boolean }> {
   if (lookup?.found && lookup.order) {
     const ord = lookup.order;
     const { badge, explanation } = formatOrderStatusBadgeAndNote(ord.status, ctx.businessName, ctx.language);
@@ -4243,23 +4392,29 @@ async function buildOrderStatusLookupReply(
     if (isModifyOrCancelRequest) {
       return { text: '', escalate: true };
     }
+    const isMpUnpaid = Boolean(
+      ord.paymentUrl && ord.paymentCondition !== 'completo'
+    );
+    const formattedAmount = ord.amount > 0 ? formatMoney(ord.amount, ctx.currencySymbol, ctx.hideDecimals) : null;
     const facts = {
       orderId: ord.id,
       statusBadge: badge,
       statusExplanation: explanation,
-      amount: ord.amount > 0 ? formatMoney(ord.amount, ctx.currencySymbol, ctx.hideDecimals) : null,
+      amount: formattedAmount,
       deliveryMethod: ord.deliveryMethod || null,
+      paymentMethod: ord.paymentMethod || null,
+      isAwaitingOnlinePayment: isMpUnpaid,
       items: (ord.items || []).slice(0, 6).map((it) => `${it.quantity}x ${it.name}`),
-      trackingUrl: ord.trackingUrl || null,
       requestedCode: requestedCode || null,
     };
     const fallbackLines = [
       `Pedido #${ord.id}: ${ord.status}`,
       ...(facts.amount ? [`Total: ${facts.amount}`] : []),
-      ...(ord.trackingUrl ? [`Rastreo: ${ord.trackingUrl}`] : []),
     ];
     const composed = await composeContextualReplyWithAi({
-      task: 'Informa al cliente el estado actual de su pedido usando los datos exactos de DATOS.facts y manteniendo el enlace de rastreo exacto si existe.',
+      task: isMpUnpaid
+        ? 'Informa al cliente de forma breve el estado actual de su pedido usando los datos exactos de DATOS.facts e indicando que el pago por Mercado Pago aún está pendiente (el enlace de pago se enviará en el siguiente mensaje). NO incluyas enlaces de seguimiento ni frases como "puedes seguirlo aquí" o "revisar los detalles y el avance aquí".'
+        : 'Informa al cliente de forma breve el estado actual de su pedido usando los datos exactos de DATOS.facts. NO incluyas enlaces de seguimiento ni frases como "puedes seguirlo aquí" o "revisar los detalles y el avance aquí".',
       facts,
       ctx,
       state,
@@ -4269,7 +4424,18 @@ async function buildOrderStatusLookupReply(
       maxMessages: 1,
     });
     const escalate = statusNorm === 'rechazado' || statusNorm === 'cancelado';
-    return { text: composed[0] || fallbackLines.join('\n'), escalate };
+    const text = (composed[0] || fallbackLines.join('\n')).trim();
+    const paymentMessage = isMpUnpaid && ord.paymentUrl
+      ? formatConfiguredOnlinePaymentMessage({
+          configuredInstructions: ctx.agentConfig?.messages?.onlinePaymentInstructions,
+          checkoutUrl: ord.paymentUrl,
+          ctx,
+          customerName,
+          orderId: ord.id,
+          amountFormatted: formattedAmount,
+        })
+      : null;
+    return { text, paymentMessage, escalate };
   }
 
   return { text: '', escalate: true };
@@ -4527,9 +4693,10 @@ async function runChatbotAiTurnCore(params: {
   customerName?: string | null;
   rawState: any;
   ctx: ChatbotStoreContext;
-  recentHistory: Array<{ sender: string; text: string }>;
+  recentHistory: RecentHistoryMessage[];
   isFirstMessageEver?: boolean;
   existingOnlineOrderStatus?: string | null;
+  existingOnlineOrder?: ExistingOnlineOrderInfo | null;
   lookupOrderStatus?: (orderCode?: string | null) => Promise<OrderLookupResult>;
 }): Promise<AiTurnResult> {
   const {
@@ -4540,10 +4707,37 @@ async function runChatbotAiTurnCore(params: {
     recentHistory,
     isFirstMessageEver,
     existingOnlineOrderStatus,
+    existingOnlineOrder,
     lookupOrderStatus,
   } = params;
   const state = normalizeCartState(params.rawState);
   const text = message.trim();
+
+  // Prune stale visual catalog dedup entries (e.g., from previous days/orders or legacy state without timestamp)
+  const activeVisualCatalogItems = ctx.agentConfig?.visualCatalog?.publishedItems || [];
+  const activeCatalogIdsSet = new Set(activeVisualCatalogItems.map((vc) => vc.id || vc.url));
+  const recentActiveCatalogUrls = new Set(
+    activeVisualCatalogItems
+      .filter((vc) => isVisualCatalogItemRecentlySent(vc, state, recentHistory))
+      .map((vc) => vc.url)
+  );
+  const recentActiveCatalogIds = new Set(
+    activeVisualCatalogItems
+      .filter((vc) => isVisualCatalogItemRecentlySent(vc, state, recentHistory))
+      .map((vc) => vc.id || vc.url)
+  );
+  const staleCatalogUrls = new Set(
+    activeVisualCatalogItems
+      .filter((vc) => !recentActiveCatalogUrls.has(vc.url))
+      .map((vc) => vc.url)
+  );
+  state.sentMediaUrls = (state.sentMediaUrls || []).filter((u) => !staleCatalogUrls.has(u));
+  state.sentVisualCatalogIds = (state.sentVisualCatalogIds || []).filter(
+    (id) => recentActiveCatalogIds.has(id) || (!activeCatalogIdsSet.has(id) && recentActiveCatalogIds.size > 0)
+  );
+  if (recentActiveCatalogIds.size === 0 && recentActiveCatalogUrls.size === 0) {
+    state.sentVisualCatalogAt = undefined;
+  }
 
   const detectedOnlineOrder = detectStorefrontOnlineOrder(text, ctx.storeUrl);
   const normMsgLower = normStr(text);
@@ -4554,10 +4748,24 @@ async function runChatbotAiTurnCore(params: {
       /\[(?:Imagen|Documento)[^\]]*\][^\n]*(?:comprobante|yape|plin|transferencia|deposito|pago|voucher|operacion|bcp|bbva|interbank|scotiabank|mercado\s*pago)/i.test(
         text
       );
+    const effectiveStatus = existingOnlineOrder?.status || existingOnlineOrderStatus || null;
+    const isMercadoPagoOrder = Boolean(
+      (existingOnlineOrder?.paymentMethod && /mercado\s*pago/i.test(existingOnlineOrder.paymentMethod)) ||
+        /\*?\s*(?:pago|metodo de pago|forma de pago)\s*:?\*?\s*mercado\s*pago/i.test(normMsgLower)
+    );
+    const isOrderPaid = Boolean(
+      existingOnlineOrder?.isPaid || existingOnlineOrder?.paymentCondition === 'completo'
+    );
+    const mpCheckoutUrl =
+      isMercadoPagoOrder && !isOrderPaid ? existingOnlineOrder?.checkoutUrl || null : null;
+    const formattedAmount =
+      existingOnlineOrder?.amount && existingOnlineOrder.amount > 0
+        ? formatMoney(existingOnlineOrder.amount, ctx.currencySymbol, ctx.hideDecimals)
+        : null;
+
     const fallbackLines: string[] = [
       `Recibimos tu pedido #${detectedOnlineOrder.orderId} de ${ctx.businessName}.`,
-      ...(existingOnlineOrderStatus ? [`Estado: ${existingOnlineOrderStatus}`] : []),
-      `Rastreo: ${detectedOnlineOrder.trackingUrl}`,
+      ...(effectiveStatus ? [`Estado: ${effectiveStatus}`] : []),
     ];
     // Se excluyen del historial los resúmenes de pedidos anteriores reenviados por el cliente: si el
     // modelo los ve, tiende a preguntar "¿cuál de todos tus pedidos quieres concretar?".
@@ -4568,14 +4776,19 @@ async function runChatbotAiTurnCore(params: {
     });
     const composed = await composeContextualReplyWithAi({
       task: [
-        'Confirma de manera natural según tu Personalidad que ya recibimos ESTE pedido de la tienda online, manteniendo intactos el código de pedido, el estado si existe y el enlace exacto de rastreo.',
+        'Confirma de manera natural según tu Personalidad que ya recibimos ESTE pedido de la tienda online, manteniendo intactos el código de pedido y el estado si existe. NO incluyas enlaces de rastreo/seguimiento ni frases como "puedes seguirlo aquí" o "revisar los detalles y el avance aquí".',
         'Habla únicamente de este pedido: NO menciones otros pedidos del cliente ni le preguntes cuál de sus pedidos quiere concretar.',
-        'NO prometas verificar el pago ni coordinar el envío, salvo que DATOS.facts.hasPaymentReceiptAttachment sea true.',
+        isMercadoPagoOrder && !isOrderPaid
+          ? 'El cliente eligió pagar con Mercado Pago y su pago aún está pendiente: indícale claramente que su pedido quedó registrado pendiente de pago y NO digas que ya está pagado ni que ya lo están preparando/enviando. Si DATOS.facts.hasOnlinePaymentLink es true, menciónale brevemente que a continuación le envías el enlace de pago.'
+          : 'NO prometas verificar el pago ni coordinar el envío, salvo que DATOS.facts.hasPaymentReceiptAttachment sea true.',
       ].join(' '),
       facts: {
         orderId: detectedOnlineOrder.orderId,
-        status: existingOnlineOrderStatus || null,
-        trackingUrl: detectedOnlineOrder.trackingUrl,
+        status: effectiveStatus,
+        paymentMethod:
+          existingOnlineOrder?.paymentMethod || (isMercadoPagoOrder ? 'Mercado Pago' : null),
+        isAwaitingOnlinePayment: isMercadoPagoOrder && !isOrderPaid,
+        hasOnlinePaymentLink: Boolean(mpCheckoutUrl),
         hasPaymentReceiptAttachment,
       },
       ctx,
@@ -4585,12 +4798,23 @@ async function runChatbotAiTurnCore(params: {
       fallbackMessages: [fallbackLines.join('\n')],
       maxMessages: 1,
     });
-    const ackText = composed[0] || fallbackLines.join('\n');
+    const ackText = (composed[0] || fallbackLines.join('\n')).trim();
     const ackBubbles = splitReplyByConfiguredLength(ackText, ctx);
+    const mpPaymentMessage = mpCheckoutUrl
+      ? formatConfiguredOnlinePaymentMessage({
+          configuredInstructions: ctx.agentConfig?.messages?.onlinePaymentInstructions,
+          checkoutUrl: mpCheckoutUrl,
+          ctx,
+          customerName,
+          orderId: detectedOnlineOrder.orderId,
+          amountFormatted: formattedAmount,
+        })
+      : '';
+    const finalBubbles = mpPaymentMessage ? [...ackBubbles, mpPaymentMessage] : ackBubbles;
     return {
-      replyText: ackBubbles.join('\n\n'),
-      replyMessages: ackBubbles,
-      outboundMessages: ackBubbles.map((text) => ({ text })),
+      replyText: finalBubbles.join('\n\n'),
+      replyMessages: finalBubbles,
+      outboundMessages: finalBubbles.map((bText) => ({ text: bText })),
       nextState: preserveSessionMediaHistory(state, createEmptyCartState()),
       ...(hasPaymentReceiptAttachment
         ? { escalateToPersonal: true, isPaymentReceiptDetected: true }
@@ -4613,9 +4837,14 @@ async function runChatbotAiTurnCore(params: {
       customerName,
       false
     );
+    const bubbles = [statusResult.text, statusResult.paymentMessage].filter(
+      (x): x is string => Boolean(x && x.trim())
+    );
     return {
-      replyText: statusResult.text,
-      ...(statusResult.text ? { replyMessages: [statusResult.text], outboundMessages: [{ text: statusResult.text }] } : {}),
+      replyText: bubbles.join('\n\n'),
+      ...(bubbles.length > 0
+        ? { replyMessages: bubbles, outboundMessages: bubbles.map((bText) => ({ text: bText })) }
+        : {}),
       nextState: state,
       ...(statusResult.escalate ? { escalateToPersonal: true } : {}),
     };
@@ -4749,6 +4978,7 @@ async function runChatbotAiTurnCore(params: {
     };
 
     if (opts.includeVisualCatalog) {
+      let pushedVisualCatalog = false;
       for (const vc of ctx.agentConfig?.visualCatalog?.publishedItems || []) {
         if (!vc?.url) continue;
         const vcKey = vc.id || vc.url;
@@ -4766,6 +4996,10 @@ async function runChatbotAiTurnCore(params: {
           vcKey,
           true
         );
+        pushedVisualCatalog = true;
+      }
+      if (pushedVisualCatalog) {
+        state.sentVisualCatalogAt = Date.now();
       }
     }
 
@@ -4951,9 +5185,14 @@ async function runChatbotAiTurnCore(params: {
       .filter(Boolean)
       .join('\n\n');
 
+    const greetingExplicitCatalog = isExplicitVisualCatalogSendRequest(nClean);
     const outboundMedia = buildTurnOutboundMedia({
-      includeVisualCatalog: parsed.attachCatalogMedia === true,
-      forceResendVisualCatalog: parsed.resendCatalogMedia === true,
+      includeVisualCatalog:
+        parsed.attachCatalogMedia === true ||
+        parsed.resendCatalogMedia === true ||
+        greetingExplicitCatalog,
+      forceResendVisualCatalog:
+        parsed.resendCatalogMedia === true || greetingExplicitCatalog,
       faqIds: parsed.matchedFaqIds,
       productIds: parsed.attachProductIds,
       activeNodeId: nodeMeta.activeNodeId,
@@ -5069,12 +5308,32 @@ async function runChatbotAiTurnCore(params: {
     Boolean(state.activeNodeId && state.activeNodeId !== entryFlowNodeId) ||
     Object.keys(state.collectedData || {}).length > 0;
 
+  const advisoryRoleNode = findFlowNodeByRole(activeFlowNodes, 'advisory');
+  const catalogRoleNode = findFlowNodeByRole(activeFlowNodes, 'catalog');
+  const asksExplicitCatalogSend = isExplicitVisualCatalogSendRequest(nClean);
+  const allActiveCatalogRecentlySent =
+    activeVisualCatalogItems.length > 0 &&
+    activeVisualCatalogItems.every((vc) =>
+      isVisualCatalogItemRecentlySent(vc, state, recentHistory)
+    );
+  const isNodeGatedByAdvisory = (resolvedNodeId: string): boolean =>
+    Boolean(
+      advisoryRoleNode &&
+        catalogRoleNode &&
+        advisoryRoleNode.id !== catalogRoleNode.id &&
+        resolvedNodeId === advisoryRoleNode.id &&
+        !parsed.attachCatalogMedia &&
+        !parsed.resendCatalogMedia &&
+        !asksExplicitCatalogSend
+    );
+
   // 1a. Flow Step execution (do NOT override an ongoing checkout_field when customer is simply answering the requested field)
   const shouldLetCheckoutFieldHandle =
     isOngoingCheckoutField &&
     !hasQuestionMark &&
     !isPaymentOrQrQuery(n, ctx) &&
     !parsed.attachCatalogMedia &&
+    !asksExplicitCatalogSend &&
     !(parsed.attachProductIds && parsed.attachProductIds.length > 0) &&
     !(parsed.matchedFaqIds && parsed.matchedFaqIds.length > 0);
   if (parsed.intent === 'flow_step' && !shouldLetCheckoutFieldHandle) {
@@ -5087,9 +5346,20 @@ async function runChatbotAiTurnCore(params: {
     state.activeNodeId = nodeMeta.activeNodeId;
     const executedNode = activeFlowNodes.find((nd) => nd.id === nodeMeta.activeNodeId);
     const asksQrOrPay = isPaymentOrQrQuery(n, ctx);
+    const gatedByAdvisory = isNodeGatedByAdvisory(nodeMeta.activeNodeId);
+    const shouldIncludeVisualCatalogInFlow =
+      activeVisualCatalogItems.length > 0 &&
+      !gatedByAdvisory &&
+      (parsed.attachCatalogMedia === true ||
+        parsed.resendCatalogMedia === true ||
+        asksExplicitCatalogSend);
+    const shouldForceResendInFlow =
+      parsed.resendCatalogMedia === true ||
+      asksExplicitCatalogSend ||
+      (shouldIncludeVisualCatalogInFlow && !allActiveCatalogRecentlySent);
     const outboundMedia = buildTurnOutboundMedia({
-      includeVisualCatalog: parsed.attachCatalogMedia === true,
-      forceResendVisualCatalog: parsed.resendCatalogMedia === true,
+      includeVisualCatalog: shouldIncludeVisualCatalogInFlow,
+      forceResendVisualCatalog: shouldForceResendInFlow,
       includePaymentQr: asksQrOrPay,
       faqIds: parsed.matchedFaqIds,
       productIds: parsed.attachProductIds,
@@ -5246,9 +5516,17 @@ async function runChatbotAiTurnCore(params: {
     );
     state.activeNodeId = nodeMeta.activeNodeId;
     const asksQrOrPay = isPaymentOrQrQuery(n, ctx);
+    const shouldIncludeVisualCatalogInInfo =
+      activeVisualCatalogItems.length > 0 &&
+      (parsed.attachCatalogMedia === true ||
+        parsed.resendCatalogMedia === true ||
+        asksExplicitCatalogSend);
     const outboundMedia = buildTurnOutboundMedia({
-      includeVisualCatalog: parsed.attachCatalogMedia === true,
-      forceResendVisualCatalog: parsed.resendCatalogMedia === true,
+      includeVisualCatalog: shouldIncludeVisualCatalogInInfo,
+      forceResendVisualCatalog:
+        parsed.resendCatalogMedia === true ||
+        asksExplicitCatalogSend ||
+        (shouldIncludeVisualCatalogInInfo && !allActiveCatalogRecentlySent),
       includePaymentQr: asksQrOrPay,
       faqIds: parsed.matchedFaqIds,
       productIds: parsed.attachProductIds,
@@ -5335,11 +5613,21 @@ async function runChatbotAiTurnCore(params: {
     );
     state.activeNodeId = nodeMeta.activeNodeId;
     const executedNode = activeFlowNodes.find((nd) => nd.id === nodeMeta.activeNodeId);
+    const gatedByAdvisory = isNodeGatedByAdvisory(nodeMeta.activeNodeId);
     const shouldAttachCatalog =
-      parsed.attachCatalogMedia === true || parsed.resendCatalogMedia === true;
+      activeVisualCatalogItems.length > 0 &&
+      !gatedByAdvisory &&
+      (parsed.attachCatalogMedia === true ||
+        parsed.resendCatalogMedia === true ||
+        asksExplicitCatalogSend ||
+        !allActiveCatalogRecentlySent);
+    const shouldForceResendCatalog =
+      parsed.resendCatalogMedia === true ||
+      asksExplicitCatalogSend ||
+      (shouldAttachCatalog && !allActiveCatalogRecentlySent);
     const outboundMedia = buildTurnOutboundMedia({
       includeVisualCatalog: shouldAttachCatalog,
-      forceResendVisualCatalog: parsed.resendCatalogMedia === true,
+      forceResendVisualCatalog: shouldForceResendCatalog,
       faqIds: parsed.matchedFaqIds,
       productIds: parsed.attachProductIds,
       activeNodeId: nodeMeta.activeNodeId,
@@ -5540,12 +5828,19 @@ async function runChatbotAiTurnCore(params: {
       parsed.intent === 'modify_order_existing'
     );
     const pendingQ = statusResult.escalate ? undefined : await getPendingCheckoutPromptIfNeeded();
+    const trailingParts = [statusResult.paymentMessage, pendingQ].filter(
+      (x): x is string => Boolean(x && x.trim())
+    );
     const multi = buildMultiBubbleTurnOutput({
       aiReply: statusResult.text,
-      extraTrailingText: pendingQ,
       ctx,
       customerName,
     });
+    for (const part of trailingParts) {
+      multi.outboundMessages.push({ text: part });
+      multi.replyMessages.push(part);
+    }
+    multi.replyText = multi.replyMessages.join('\n\n');
     const orderStepMeta = statusResult.escalate
       ? resolveFlowNodeMeta(ctx, ['derivacion'], 'Derivación humana', 'handoff')
       : resolveFlowNodeMeta(ctx, [currentFlowId, 'asesoria'], 'Seguimiento de pedidos BD', 'advisory');
@@ -5581,9 +5876,17 @@ async function runChatbotAiTurnCore(params: {
     state.activeNodeId = nodeMeta.activeNodeId;
     const hasActiveFaqs = Boolean(ctx.agentConfig?.faqs?.some(isActiveFaqItem));
     const asksQrOrPay = isPaymentOrQrQuery(n, ctx);
+    const shouldIncludeVisualCatalogInDetail =
+      activeVisualCatalogItems.length > 0 &&
+      (parsed.attachCatalogMedia === true ||
+        parsed.resendCatalogMedia === true ||
+        asksExplicitCatalogSend);
     const outboundMedia = buildTurnOutboundMedia({
-      includeVisualCatalog: parsed.attachCatalogMedia === true,
-      forceResendVisualCatalog: parsed.resendCatalogMedia === true,
+      includeVisualCatalog: shouldIncludeVisualCatalogInDetail,
+      forceResendVisualCatalog:
+        parsed.resendCatalogMedia === true ||
+        asksExplicitCatalogSend ||
+        (shouldIncludeVisualCatalogInDetail && !allActiveCatalogRecentlySent),
       includePaymentQr: asksQrOrPay,
       faqIds: parsed.matchedFaqIds,
       productIds: parsed.attachProductIds,
@@ -6405,21 +6708,29 @@ async function runChatbotAiTurnCore(params: {
       resetState.activeNodeId = entryFlowNodeId;
 
       const confirmNode = activeFlowNodes.find((nd) => nd.id === confirmMeta.activeNodeId) || null;
+      const isMpConfirm = /mercado\s*pago/i.test(String(state.checkout.paymentMethod || ''));
       const confirmReply =
         aiReply.trim() ||
         (
           await composeContextualReplyWithAi({
-            task: 'Agradece y confirma de forma breve y cálida según tu Personalidad que el pedido ya quedó registrado.',
+            task: isMpConfirm
+              ? 'Agradece y confirma de forma breve y cálida según tu Personalidad que el pedido ya quedó registrado pendiente de pago con Mercado Pago, indicando que a continuación recibirá el enlace para completar el pago.'
+              : 'Agradece y confirma de forma breve y cálida según tu Personalidad que el pedido ya quedó registrado.',
             facts: {
               total: formatMoney(totals.total, ctx.currencySymbol, ctx.hideDecimals),
               paymentMethod: state.checkout.paymentMethod || null,
+              awaitingOnlinePayment: isMpConfirm,
             },
             ctx,
             state,
             recentHistory,
             customerName,
             activeNode: confirmNode,
-            fallbackMessages: ['¡Pedido confirmado! Ya lo estamos preparando.'],
+            fallbackMessages: [
+              isMpConfirm
+                ? '¡Pedido registrado! A continuación te envío el enlace de pago de Mercado Pago.'
+                : '¡Pedido confirmado! Ya lo estamos preparando.',
+            ],
             maxMessages: 1,
           })
         )[0];
@@ -6510,9 +6821,18 @@ async function runChatbotAiTurnCore(params: {
       'advisory'
     );
     state.activeNodeId = nodeMeta.activeNodeId;
+    const shouldIncludeVisualCatalogInFallback =
+      activeVisualCatalogItems.length > 0 &&
+      !isNodeGatedByAdvisory(nodeMeta.activeNodeId) &&
+      (parsed.attachCatalogMedia === true ||
+        parsed.resendCatalogMedia === true ||
+        asksExplicitCatalogSend);
     const outboundMedia = buildTurnOutboundMedia({
-      includeVisualCatalog: parsed.attachCatalogMedia === true,
-      forceResendVisualCatalog: parsed.resendCatalogMedia === true,
+      includeVisualCatalog: shouldIncludeVisualCatalogInFallback,
+      forceResendVisualCatalog:
+        parsed.resendCatalogMedia === true ||
+        asksExplicitCatalogSend ||
+        (shouldIncludeVisualCatalogInFallback && !allActiveCatalogRecentlySent),
       faqIds: parsed.matchedFaqIds,
       productIds: parsed.attachProductIds,
       activeNodeId: nodeMeta.activeNodeId,
@@ -6599,9 +6919,10 @@ export async function runChatbotAiTurn(params: {
   customerName?: string | null;
   rawState: any;
   ctx: ChatbotStoreContext;
-  recentHistory: Array<{ sender: string; text: string }>;
+  recentHistory: RecentHistoryMessage[];
   isFirstMessageEver?: boolean;
   existingOnlineOrderStatus?: string | null;
+  existingOnlineOrder?: ExistingOnlineOrderInfo | null;
   lookupOrderStatus?: (orderCode?: string | null) => Promise<OrderLookupResult>;
 }): Promise<AiTurnResult> {
   const result = await runChatbotAiTurnCore(params);

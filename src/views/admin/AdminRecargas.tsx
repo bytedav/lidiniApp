@@ -22,6 +22,9 @@ import {
 import { Skeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '../../components/ui/empty';
+import { Input } from '../../components/ui/input';
+import { ToggleGroup, ToggleGroupItem } from '../../components/ui/toggle-group';
 import { DataTable, type LidiniColumnDef } from '../../components/ui/data-table';
 import {
   Sheet,
@@ -226,82 +229,67 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   return (
     <div className="space-y-5">
       {/* Barra superior estilo ReportsView */}
-      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 shadow-2xs">
+      <div className="bg-white border border-slate-200/85 rounded-xl p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
         <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3 w-full md:w-auto">
-          <div className="inline-flex rounded-md shadow-2xs max-w-full overflow-x-auto shrink-0 bg-white">
-            <button
-              onClick={() => setStatusFilter('pendientes')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                statusFilter === 'pendientes'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Pendientes
-            </button>
-            <button
-              onClick={() => setStatusFilter('completados')}
-              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                statusFilter === 'completados'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Completados
-            </button>
-            <button
-              onClick={() => setStatusFilter('rechazados')}
-              className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                statusFilter === 'rechazados'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Rechazados
-            </button>
-            <button
-              onClick={() => setStatusFilter('todas')}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                statusFilter === 'todas'
-                  ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-              }`}
-            >
-              Todas
-            </button>
-          </div>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={statusFilter}
+            onValueChange={(v) => {
+              if (v) setStatusFilter(v);
+            }}
+            className="rounded-md shadow-2xs max-w-full overflow-x-auto shrink-0 bg-white"
+          >
+            {[
+              { value: 'pendientes', label: 'Pendientes' },
+              { value: 'completados', label: 'Completados' },
+              { value: 'rechazados', label: 'Rechazados' },
+              { value: 'todas', label: 'Todas' },
+            ].map((opt) => (
+              <ToggleGroupItem
+                key={opt.value}
+                value={opt.value}
+                className="px-3 py-1.5 h-auto text-xs font-semibold whitespace-nowrap shrink-0 border-slate-300 text-slate-700 hover:bg-slate-50 data-[state=on]:bg-[#1b4d3e] data-[state=on]:text-white data-[state=on]:border-[#1b4d3e]"
+              >
+                {opt.label}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
 
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 text-xs font-medium text-slate-700 w-full sm:w-auto">
             <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
               <span className="text-slate-500 shrink-0">Desde</span>
-              <input
+              <Input
                 type="date"
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 outline-none min-w-0"
+                className="w-full h-auto bg-white border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 min-w-0"
               />
             </div>
             <div className="flex items-center gap-1.5 flex-1 min-w-[130px]">
               <span className="text-slate-500 shrink-0">Hasta</span>
-              <input
+              <Input
                 type="date"
                 value={dateTo}
                 onChange={(e) => setDateTo(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 outline-none min-w-0"
+                className="w-full h-auto bg-white border-slate-300 rounded px-2 py-1 md:text-xs text-slate-800 min-w-0"
               />
             </div>
             {(dateFrom || dateTo) && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => {
                   setDateFrom('');
                   setDateTo('');
                 }}
                 title="Limpiar fechas"
-                className="p-1 text-slate-400 hover:text-slate-700 shrink-0 cursor-pointer"
+                className="p-1 text-slate-400 hover:text-slate-700 shrink-0"
               >
                 <IoCloseOutline className="w-4 h-4" />
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -342,10 +330,16 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
         getRowId={(row) => row.id}
         onRowClick={(tx) => setSelectedTxId(tx.id)}
         emptyState={
-          <div className="flex flex-col items-center">
-            <IoReceiptOutline className="w-10 h-10 mb-2 text-slate-300" />
-            <span>No hay recargas registradas bajo este filtro.</span>
-          </div>
+          <Empty className="p-2 md:p-4 gap-2">
+            <EmptyHeader>
+              <EmptyMedia className="mb-0">
+                <IoReceiptOutline className="w-10 h-10 text-slate-300" />
+              </EmptyMedia>
+              <EmptyTitle className="text-xs font-normal text-slate-500">
+                No hay recargas registradas bajo este filtro.
+              </EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         }
       />
 
@@ -395,14 +389,16 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                 </p>
               </div>
 
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 onClick={() => setSelectedTxId(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100 transition shrink-0"
+                className="text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 shrink-0"
                 title="Cerrar ventana"
               >
                 <IoCloseOutline className="w-6 h-6" />
-              </button>
+              </Button>
             </div>
 
             {/* Body */}
@@ -496,14 +492,16 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                   </h4>
                   {selectedTx.receiptUrl && (
                     <div className="flex items-center gap-3">
-                      <button
+                      <Button
                         type="button"
+                        variant="link"
+                        size="xs"
                         onClick={() => onViewReceipt(selectedTx.receiptUrl, selectedTx.storeName)}
-                        className="inline-flex items-center gap-1 text-xs font-bold text-[#164e43] hover:underline cursor-pointer"
+                        className="h-auto p-0 gap-1 text-xs font-bold text-[#164e43]"
                       >
                         <IoEyeOutline className="w-4 h-4" />
                         Ampliar
-                      </button>
+                      </Button>
                       <a
                         href={resolvedSelectedReceiptUrl || selectedTx.receiptUrl}
                         target="_blank"
@@ -553,29 +551,31 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0">
               {selectedTx.status === 'pendiente_verificacion' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={() => onReview(selectedTx, false)}
-                    className="py-2.5 px-4 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition cursor-pointer"
+                    className="h-auto py-2.5 px-4 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border-rose-200 rounded-lg"
                   >
                     Rechazar
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     onClick={() => onReview(selectedTx, true)}
-                    className="py-2.5 px-4 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition shadow-2xs cursor-pointer"
+                    className="h-auto py-2.5 px-4 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg shadow-2xs"
                   >
                     Aprobar y Acreditar
-                  </button>
+                  </Button>
                 </div>
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => setSelectedTxId(null)}
-                  className="w-full py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition cursor-pointer"
+                  className="w-full h-auto py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border-slate-200 rounded-lg"
                 >
                   Cerrar
-                </button>
+                </Button>
               )}
             </div>
           </SheetContent>

@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   IoCheckmarkCircleOutline,
-  IoCloseOutline,
   IoFlashOutline,
   IoGlobeOutline,
   IoLinkOutline,
@@ -13,6 +11,22 @@ import {
   IoStorefrontOutline,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Empty, EmptyHeader, EmptyTitle } from '../components/ui/empty';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
+import { Textarea } from '../components/ui/textarea';
 import { StoreSettings } from '../types';
 import { submitFeedbackToSupabase } from '../services/storeService';
 import { loadWorkspaceConfig, saveWorkspaceConfigSection } from '../services/workspaceConfigService';
@@ -230,51 +244,54 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[1040px] mx-auto px-3.5 sm:px-6 pt-3 pb-14 space-y-5">
+    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-10 space-y-5">
       {/* Hero Banner */}
-      <div className="rounded-3xl bg-gradient-to-br from-[#ecfdf5] via-white to-[#d1fae5]/45 border border-[#bbf7d0]/80 p-6 sm:p-9 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div className="space-y-4 max-w-lg">
-          <div className="space-y-1.5">
-            <h1 className="text-[24px] sm:text-[28px] font-bold tracking-tight text-slate-900">
+      <Card className="rounded-2xl bg-white border-slate-200/90 p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 shadow-none">
+        <div className="space-y-3.5 max-w-lg">
+          <div className="space-y-1">
+            <h1 className="text-[22px] sm:text-[25px] font-bold tracking-tight text-slate-900">
               {HERO_SLIDES[heroSlide].title}
             </h1>
-            <p className="text-[13.5px] sm:text-[14.5px] text-slate-600 leading-relaxed">
+            <p className="text-[13.5px] text-slate-500 leading-relaxed">
               {HERO_SLIDES[heroSlide].subtitle}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
+            <Button
               type="button"
               onClick={() => setSuggestOpen(true)}
-              className="px-5 py-2.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold cursor-pointer transition-colors shadow-xs"
+              className="px-5 py-2.5 h-auto rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-xs"
             >
               Sugiere nuevas integraciones
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant="link"
               onClick={() => {
                 if (onOpenHelp) onOpenHelp();
                 else notifyAction('Escríbenos desde el Centro de ayuda', 'info');
               }}
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-800 hover:text-[#164e43] cursor-pointer transition-colors"
+              className="px-1 text-[13px] font-semibold text-slate-800 hover:text-[#164e43]"
             >
               <span>¿Necesitas ayuda? Habla con nosotros</span>
               <span>→</span>
-            </button>
+            </Button>
           </div>
 
           {/* Slide indicators */}
           <div className="flex items-center gap-1.5 pt-2">
             {HERO_SLIDES.map((_, idx) => (
-              <button
+              <Button
                 key={idx}
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 aria-label={`Slide ${idx + 1}`}
                 onClick={() => setHeroSlide(idx)}
-                className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  heroSlide === idx ? 'w-5 bg-[#164e43]' : 'w-1.5 bg-slate-300 hover:bg-slate-400'
+                className={`h-1.5 p-0 rounded-full ${
+                  heroSlide === idx ? 'w-5 bg-[#164e43] hover:bg-[#164e43]' : 'w-1.5 bg-slate-300 hover:bg-slate-400'
                 }`}
               />
             ))}
@@ -292,49 +309,55 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
           <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center rotate-2">
             <IoFlashOutline className="w-7 h-7 text-[#164e43]" />
           </div>
-          <div className="w-16 h-16 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center -rotate-2">
+          <div className="w-16 h-16 rounded-2xl bg-white shadow-sm border border-slate-200/80 flex items-center justify-center -rotate-2">
             <IoStorefrontOutline className="w-7 h-7 text-emerald-700" />
           </div>
         </div>
-      </div>
+      </Card>
 
-      {/* Search + Category Pills */}
+      {/* Search + Category Tabs */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
           <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
+          <Input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar integración..."
-            className="w-full pl-9 pr-4 py-2 rounded-full bg-white border border-slate-200 focus:border-[#164e43] outline-none text-[13px]"
+            className="h-9 pl-9 pr-4 rounded-xl bg-white border-slate-200 text-[13px]"
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {categories.map((cat) => {
-            const active = activeCat === cat;
-            const catSlug = INTEGRATIONS_CAT_LABEL_TO_SLUG[cat] || 'todas';
-            return (
-              <a
-                key={cat}
-                href={pathFromState({ tab: 'integraciones', integrationsCategory: catSlug })}
-                onClick={(e) => {
-                  if (!isPlainLeftClick(e)) return;
-                  e.preventDefault();
-                  setActiveCat(cat);
-                }}
-                className={`px-3.5 py-1.5 rounded-full text-[12.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'bg-[#164e43] text-white'
-                    : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {cat}
-              </a>
-            );
-          })}
-        </div>
+        <Tabs
+          value={activeCat}
+          onValueChange={(val) => setActiveCat(val as IntegrationCategory)}
+          className="overflow-x-auto max-w-full"
+        >
+          <TabsList className="h-9 p-1 bg-slate-200/70 rounded-xl inline-flex">
+            {categories.map((cat) => {
+              const catSlug = INTEGRATIONS_CAT_LABEL_TO_SLUG[cat] || 'todas';
+              return (
+                <TabsTrigger
+                  key={cat}
+                  value={cat}
+                  asChild
+                  className="px-3 rounded-lg text-[12.5px] font-semibold whitespace-nowrap data-[state=active]:bg-white data-[state=active]:text-[#164e43]"
+                >
+                  <a
+                    href={pathFromState({ tab: 'integraciones', integrationsCategory: catSlug })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
+                      setActiveCat(cat);
+                    }}
+                  >
+                    {cat}
+                  </a>
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
       </div>
 
       {/* Integrations Stacked Cards */}
@@ -344,9 +367,9 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
           const isWhatsappAttention = item.id === 'whatsapp' && !settings.isWhatsappVerified;
 
           return (
-            <div
+            <Card
               key={item.id}
-              className="bg-white rounded-2xl border border-slate-200/85 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-slate-300 transition-colors"
+              className="rounded-2xl border-slate-200/85 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-slate-300 transition-colors shadow-none"
             >
               <div className="flex items-start sm:items-center gap-3.5 min-w-0">
                 <div
@@ -360,86 +383,91 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                     <h2 className="text-[15px] font-bold text-slate-900">{item.name}</h2>
 
                     {item.comingSoon ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 text-[11px] font-semibold">
+                      <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
                         Pronto
-                      </span>
+                      </Badge>
                     ) : isWhatsappAttention ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-semibold">
+                      <Badge variant="warning" appearance="light" size="xs" className="rounded-full">
                         Requiere atención
-                      </span>
+                      </Badge>
                     ) : connected ? (
-                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#164e43] text-[11px] font-semibold">
+                      <Badge variant="success" appearance="light" size="xs" className="rounded-full">
                         Conectado
-                      </span>
+                      </Badge>
                     ) : (
-                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[11px] font-semibold">
+                      <Badge variant="secondary" appearance="light" size="xs" className="rounded-full">
                         Sin conectar
-                      </span>
+                      </Badge>
                     )}
 
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11px] font-semibold">
+                    <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
                       {item.category}
-                    </span>
+                    </Badge>
                   </div>
 
                   <p className="text-[13px] text-slate-500 leading-snug">{item.description}</p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-1 sm:pt-0">
-                <button
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-1 sm:pt-0">
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setDetailItem(item)}
-                  className="text-[13px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer px-2 py-1"
+                  className="text-[13px] font-semibold text-slate-700 hover:text-[#164e43]"
                 >
                   Detalles
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant={item.comingSoon ? 'outline' : 'default'}
+                  size="sm"
                   onClick={() => handleActionClick(item)}
                   className={
                     item.comingSoon
-                      ? 'px-5 py-2 rounded-full border border-dashed border-slate-200 bg-slate-50 text-slate-500 text-[13px] font-semibold transition-colors cursor-pointer min-w-[118px] text-center'
-                      : 'px-5 py-2 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-[13px] font-semibold transition-colors cursor-pointer min-w-[118px] text-center'
+                      ? 'px-5 rounded-full border-dashed border-slate-200 bg-slate-50 text-slate-500 text-[13px] font-semibold min-w-[118px]'
+                      : 'px-5 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-[13px] font-semibold min-w-[118px]'
                   }
                 >
                   {connected && item.actionLabel === 'Conectar' ? 'Administrar' : item.actionLabel}
-                </button>
+                </Button>
               </div>
-            </div>
+            </Card>
           );
         })}
 
         {filteredItems.length === 0 && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-[13.5px] text-slate-500">
-            No encontramos integraciones con ese criterio.
-          </div>
+          <Empty className="rounded-2xl border border-slate-200 bg-white p-10">
+            <EmptyHeader>
+              <EmptyTitle className="text-[13.5px] font-normal text-slate-500">
+                No encontramos integraciones con ese criterio.
+              </EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         )}
       </div>
 
       {/* Modal: Detalles de integración */}
-      {detailItem &&
-        createPortal(
-          <div className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-              <div className="flex items-start justify-between gap-3">
+      <Dialog open={Boolean(detailItem)} onOpenChange={(open) => !open && setDetailItem(null)}>
+        <DialogContent className="sm:max-w-md rounded-3xl p-6 gap-4">
+          {detailItem && (
+            <>
+              <DialogHeader className="space-y-0">
                 <div className="flex items-center gap-3">
-                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center ${detailItem.iconBg}`}>
+                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${detailItem.iconBg}`}>
                     {detailItem.icon}
                   </div>
                   <div>
-                    <h3 className="text-[17px] font-bold text-slate-900">{detailItem.name}</h3>
-                    <span className="text-[11.5px] font-semibold text-[#164e43]">{detailItem.category}</span>
+                    <DialogTitle className="text-[17px] font-bold text-slate-900">
+                      {detailItem.name}
+                    </DialogTitle>
+                    <DialogDescription className="text-[11.5px] font-semibold text-[#164e43]">
+                      {detailItem.category}
+                    </DialogDescription>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDetailItem(null)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
+              </DialogHeader>
 
               <p className="text-[13px] text-slate-600">{detailItem.description}</p>
 
@@ -452,76 +480,81 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 ))}
               </ul>
 
-              <div className="flex justify-end gap-2 pt-1">
-                <button
+              <DialogFooter className="gap-2 pt-1">
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setDetailItem(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[12.5px] font-semibold cursor-pointer"
+                  className="rounded-xl text-[12.5px]"
                 >
                   Cerrar
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  size="sm"
                   onClick={() => {
                     const target = detailItem;
                     setDetailItem(null);
                     handleActionClick(target);
                   }}
-                  className="px-5 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
+                  className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px]"
                 >
                   {detailItem.actionLabel}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Conectar Integración */}
-      {connectModalItem &&
-        createPortal(
-          <div className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[17px] font-bold text-slate-900">
+      <Dialog
+        open={Boolean(connectModalItem)}
+        onOpenChange={(open) => !open && setConnectModalItem(null)}
+      >
+        <DialogContent className="sm:max-w-md rounded-3xl p-6 gap-4">
+          {connectModalItem && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-[17px] font-bold text-slate-900">
                   Conectar {connectModalItem.name}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setConnectModalItem(null)}
-                  className="p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
+                </DialogTitle>
+                <DialogDescription className="sr-only">
+                  Configura el dominio o identificador de tienda para {connectModalItem.name}.
+                </DialogDescription>
+              </DialogHeader>
 
               <div className="space-y-3">
-                <label className="block text-[12.5px] font-semibold text-slate-800">
+                <Label className="text-[12.5px] font-semibold text-slate-800">
                   Dominio o identificador de tienda ({connectModalItem.name})
-                </label>
-                <input
+                </Label>
+                <Input
                   type="text"
                   value={connectFieldValue}
                   onChange={(e) => setConnectFieldValue(e.target.value)}
                   placeholder={`Ej: mi-tienda.${connectModalItem.id}.com`}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] outline-none text-[13px]"
+                  className="rounded-xl text-[13px]"
                 />
-                <div className="flex justify-end gap-2 pt-2">
+                <DialogFooter className="gap-2 pt-2">
                   {isConnected(connectModalItem.id) && (
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={() => {
                         toggleConnection(connectModalItem.id, false);
                         setConnectModalItem(null);
                         notifyAction(`${connectModalItem.name} desconectado`, 'info');
                       }}
-                      className="px-3.5 py-2 rounded-xl border border-rose-200 text-rose-700 text-[12.5px] font-semibold cursor-pointer"
+                      className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 text-[12.5px]"
                     >
                       Desconectar
-                    </button>
+                    </Button>
                   )}
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     onClick={() => {
                       const cleanVal = connectFieldValue.trim();
                       if (!cleanVal) {
@@ -532,104 +565,99 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                       setConnectModalItem(null);
                       notifyAction(`${connectModalItem.name} conectado correctamente`, 'success');
                     }}
-                    className="px-5 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
+                    className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px]"
                   >
                     Guardar conexión
-                  </button>
-                </div>
+                  </Button>
+                </DialogFooter>
               </div>
-            </div>
-          </div>,
-          document.body
-        )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Sugiere nuevas integraciones */}
-      {suggestOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
-                  <h3 className="text-[17px] font-bold text-slate-900">Sugiere una integración</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSuggestOpen(false)}
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    Nombre de la herramienta o plataforma
-                  </label>
-                  <input
-                    type="text"
-                    value={suggestName}
-                    onChange={(e) => setSuggestName(e.target.value)}
-                    placeholder="Ej: Alegra, Tiendanube, Izipay..."
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] outline-none text-[13px]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[12px] font-semibold text-slate-700 mb-1">
-                    ¿Cómo te gustaría usarla en LIDINI?
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={suggestNote}
-                    onChange={(e) => setSuggestNote(e.target.value)}
-                    placeholder="Cuéntanos brevemente tu flujo ideal..."
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] outline-none text-[13px] resize-none"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSuggestOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={suggestSubmitting}
-                  onClick={async () => {
-                    if (!suggestName.trim()) {
-                      notifyAction('Indica el nombre de la integración', 'error');
-                      return;
-                    }
-                    setSuggestSubmitting(true);
-                    try {
-                      const msg = `[Sugerencia integración] ${suggestName.trim()}${
-                        suggestNote.trim() ? `: ${suggestNote.trim()}` : ''
-                      }`;
-                      const ok = await submitFeedbackToSupabase(settings.username, msg);
-                      if (!ok) {
-                        notifyAction('No se pudo enviar la sugerencia. Inténtalo de nuevo.', 'error');
-                        return;
-                      }
-                      setSuggestOpen(false);
-                      setSuggestName('');
-                      setSuggestNote('');
-                      notifyAction('Sugerencia enviada al equipo de LIDINI', 'success');
-                    } finally {
-                      setSuggestSubmitting(false);
-                    }
-                  }}
-                  className="px-5 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-60"
-                >
-                  {suggestSubmitting ? 'Enviando...' : 'Enviar sugerencia'}
-                </button>
-              </div>
+      <Dialog open={suggestOpen} onOpenChange={setSuggestOpen}>
+        <DialogContent className="sm:max-w-md rounded-3xl p-6 gap-4">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[17px] font-bold text-slate-900">
+              <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
+              <span>Sugiere una integración</span>
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Envíanos el nombre y uso deseado de una nueva integración para LIDINI.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label className="text-[12px] font-semibold text-slate-700">
+                Nombre de la herramienta o plataforma
+              </Label>
+              <Input
+                type="text"
+                value={suggestName}
+                onChange={(e) => setSuggestName(e.target.value)}
+                placeholder="Ej: Alegra, Tiendanube, Izipay..."
+                className="rounded-xl text-[13px]"
+              />
             </div>
-          </div>,
-          document.body
-        )}
+            <div className="space-y-1.5">
+              <Label className="text-[12px] font-semibold text-slate-700">
+                ¿Cómo te gustaría usarla en LIDINI?
+              </Label>
+              <Textarea
+                rows={3}
+                value={suggestNote}
+                onChange={(e) => setSuggestNote(e.target.value)}
+                placeholder="Cuéntanos brevemente tu flujo ideal..."
+                className="rounded-xl text-[13px] resize-none"
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => setSuggestOpen(false)}
+              className="rounded-xl text-[12.5px]"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={suggestSubmitting}
+              onClick={async () => {
+                if (!suggestName.trim()) {
+                  notifyAction('Indica el nombre de la integración', 'error');
+                  return;
+                }
+                setSuggestSubmitting(true);
+                try {
+                  const msg = `[Sugerencia integración] ${suggestName.trim()}${
+                    suggestNote.trim() ? `: ${suggestNote.trim()}` : ''
+                  }`;
+                  const ok = await submitFeedbackToSupabase(settings.username, msg);
+                  if (!ok) {
+                    notifyAction('No se pudo enviar la sugerencia. Inténtalo de nuevo.', 'error');
+                    return;
+                  }
+                  setSuggestOpen(false);
+                  setSuggestName('');
+                  setSuggestNote('');
+                  notifyAction('Sugerencia enviada al equipo de LIDINI', 'success');
+                } finally {
+                  setSuggestSubmitting(false);
+                }
+              }}
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px]"
+            >
+              {suggestSubmitting ? 'Enviando...' : 'Enviar sugerencia'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

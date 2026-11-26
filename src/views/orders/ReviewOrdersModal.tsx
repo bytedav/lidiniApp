@@ -17,6 +17,18 @@ import {
   IoCubeOutline,
   IoPersonOutline,
 } from '../../components/Icons';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Progress } from '../../components/ui/progress';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
 
 interface ReviewOrdersModalProps {
   open: boolean;
@@ -81,42 +93,23 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[110] bg-black/45 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in">
-      <div
-        className="w-full md:max-w-lg bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
-
-        {/* Header */}
-        <div className="px-5 pt-3.5 pb-3 border-b border-slate-100">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar"
-              className="w-8 h-8 rounded-full text-slate-500 hover:text-slate-800 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-            <div className="text-center">
-              <div className="text-sm font-bold text-slate-900">Revisar pedidos</div>
-              {!isFinished && (
-                <div className="text-xs font-semibold text-slate-500 tabular-nums mt-0.5">
-                  {currentIndex + 1} de {total}
-                </div>
-              )}
-            </div>
-            <div className="w-8" />
+    <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[92dvh] flex flex-col">
+        <DialogHeader className="px-5 pt-4 pb-3 pr-10 border-b border-slate-100 space-y-2.5 text-center sm:text-center shrink-0">
+          <div>
+            <DialogTitle className="text-sm font-bold text-slate-900">Revisar pedidos</DialogTitle>
+            {!isFinished ? (
+              <DialogDescription className="text-xs font-semibold text-slate-500 tabular-nums mt-0.5">
+                {currentIndex + 1} de {total}
+              </DialogDescription>
+            ) : (
+              <DialogDescription className="sr-only">
+                Resumen de revisión de pedidos
+              </DialogDescription>
+            )}
           </div>
-
-          <div className="mt-3 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-            <div
-              className="h-full rounded-full bg-[#164e43] transition-all duration-300"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-        </div>
+          <Progress value={progressPct} className="h-1.5" />
+        </DialogHeader>
 
         {/* Body */}
         {isFinished ? (
@@ -132,18 +125,18 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
                 <strong className="text-rose-600">{rejectedCount}</strong>.
               </p>
             </div>
-            <button
+            <Button
               type="button"
               onClick={onClose}
-              className="w-full py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-bold transition-colors cursor-pointer"
+              className="w-full h-10 rounded-xl font-bold"
             >
               Volver a pedidos
-            </button>
+            </Button>
           </div>
         ) : activeOrder ? (
           <>
             <div className="p-5 overflow-y-auto space-y-4 flex-1">
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+              <Card className="rounded-2xl border-slate-200 bg-slate-50/50 p-4 space-y-3 shadow-none gap-0">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-semibold text-slate-500 tabular-nums">
@@ -156,18 +149,20 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1.5">
-                    <span className="px-2.5 py-0.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700">
+                    <Badge variant="outline" size="xs" className="bg-white text-slate-700">
                       {getEffectiveChannel(activeOrder)}
-                    </span>
+                    </Badge>
                     {(() => {
                       const pm = PAYMENT_CONDITION_META[getEffectivePaymentCondition(activeOrder)];
                       return (
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg border text-xs font-semibold ${pm.badgeClass}`}
+                        <Badge
+                          variant="outline"
+                          size="xs"
+                          className={`gap-1.5 ${pm.badgeClass}`}
                         >
                           <span className={`w-1.5 h-1.5 rounded-full ${pm.dotClass}`} />
                           {pm.label}
-                        </span>
+                        </Badge>
                       );
                     })()}
                   </div>
@@ -189,14 +184,14 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
                     Dirección: <span className="font-medium text-slate-800">{activeOrder.shippingAddress}</span>
                   </p>
                 )}
-              </div>
+              </Card>
 
               {/* Items list */}
               <div className="space-y-2">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   Productos del pedido
                 </div>
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl bg-white overflow-hidden">
+                <Card className="divide-y divide-slate-100 border-slate-200 rounded-2xl bg-white overflow-hidden shadow-none p-0 gap-0">
                   {(activeOrder.items || []).map((item) => {
                     const img = getItemImage(item, products);
                     return (
@@ -228,34 +223,35 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
                       </div>
                     );
                   })}
-                </div>
+                </Card>
               </div>
             </div>
 
             {/* Footer Actions */}
-            <div className="px-5 py-3.5 border-t border-slate-100 bg-white flex items-center gap-3 shrink-0">
-              <button
+            <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-white flex-row items-center gap-3 shrink-0">
+              <Button
                 type="button"
+                variant="outline"
                 onClick={handleRejectCurrent}
                 disabled={isBusy}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 text-sm font-bold transition-colors cursor-pointer"
+                className="flex-1 h-10 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 font-bold"
               >
                 <IoCloseOutline className="w-4 h-4" />
                 <span>Rechazar</span>
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 onClick={handleAcceptCurrent}
                 disabled={isBusy}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white text-sm font-bold transition-colors cursor-pointer"
+                className="flex-1 h-10 rounded-xl font-bold"
               >
                 <IoCheckmarkOutline className="w-4 h-4" />
                 <span>{isBusy ? 'Aceptando...' : 'Aceptar pedido'}</span>
-              </button>
-            </div>
+              </Button>
+            </DialogFooter>
           </>
         ) : null}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

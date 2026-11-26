@@ -22,10 +22,24 @@ import {
   IoLayersOutline,
   IoArrowUpCircleOutline,
   IoArrowDownCircleOutline,
+  IoPeopleOutline,
+  IoAddOutline,
 } from '../../components/Icons';
+import { notifyAction } from '../../components/ActionToast';
 import { Skeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '../../components/ui/empty';
+import { Input } from '../../components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import { Textarea } from '../../components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '../../components/ui/toggle-group';
 import { DataTable, type LidiniColumnDef } from '../../components/ui/data-table';
 import {
   Sheet,
@@ -35,10 +49,21 @@ import {
 } from '../../components/ui/sheet';
 import {
   AdminStoreItem,
+  AdminStoreMemberItem,
+  AdminStoreMemberOwner,
+  ONBOARDING_ACQUISITION_LABELS,
+  ONBOARDING_AD_SPEND_LABELS,
+  ONBOARDING_CATALOG_LABELS,
+  ONBOARDING_CHANNEL_LABELS,
+  ONBOARDING_MODEL_LABELS,
+  ONBOARDING_ORDERS_LABELS,
   downloadCsv,
+  fetchAdminStoreMembers,
   fetchStoreFinancialHistory,
+  grantAdminStoreMemberAccess,
   isClientDisabledStore,
   isAdminSuspendedStore,
+  revokeAdminStoreMemberAccess,
 } from '../../services/adminService';
 import { useLiveSync } from '../../hooks/useLiveSync';
 
@@ -117,6 +142,14 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   const [notesDraft, setNotesDraft] = useState('');
   const [isSavingNotes, setIsSavingNotes] = useState(false);
 
+  const [storeOwnerInfo, setStoreOwnerInfo] = useState<AdminStoreMemberOwner | null>(null);
+  const [storeMembers, setStoreMembers] = useState<AdminStoreMemberItem[]>([]);
+  const [membersLoading, setMembersLoading] = useState(false);
+  const [newMemberEmail, setNewMemberEmail] = useState('');
+  const [newMemberRole, setNewMemberRole] = useState<'Admin' | 'Usuario'>('Admin');
+  const [isGrantingMember, setIsGrantingMember] = useState(false);
+  const [busyMemberId, setBusyMemberId] = useState<string | null>(null);
+
   useEffect(() => {
     if (initialSelectedStoreId) {
       setSelectedStoreId(initialSelectedStoreId);
@@ -129,6 +162,9 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
   useEffect(() => {
     if (!selectedStore) {
       setStoreHistory([]);
+      setStoreMembers([]);
+      setStoreOwnerInfo(null);
+      setNewMemberEmail('');
       setIsEditingNotes(false);
       return;
     }
@@ -136,10 +172,17 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
     setIsEditingNotes(false);
     let active = true;
     setHistoryLoading(true);
+    setMembersLoading(true);
     fetchStoreFinancialHistory(selectedStore.id).then((res) => {
       if (!active) return;
       setStoreHistory(res.transactions || []);
       setHistoryLoading(false);
+    });
+    fetchAdminStoreMembers(selectedStore.id).then((res) => {
+      if (!active) return;
+      setStoreOwnerInfo(res.owner || null);
+      setStoreMembers(res.members || []);
+      setMembersLoading(false);
     });
     return () => {
       active = false;
@@ -153,12 +196,20 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
       ? [
           { table: 'balance_transactions', filter: `storeId=eq.${selectedStore.id}` },
           { table: 'subscriptions', filter: `storeId=eq.${selectedStore.id}` },
+          { table: 'store_members', filter: `storeId=eq.${selectedStore.id}` },
         ]
       : [],
     onSync: async () => {
       if (!selectedStore?.id) return;
-      const res = await fetchStoreFinancialHistory(selectedStore.id);
-      setStoreHistory(res.transactions || []);
+      const [histRes, memRes] = await Promise.all([
+        fetchStoreFinancialHistory(selectedStore.id),
+        fetchAdminStoreMembers(selectedStore.id),
+      ]);
+      setStoreHistory(histRes.transactions || []);
+      if (memRes.success) {
+        setStoreOwnerInfo(memRes.owner || null);
+        setStoreMembers(memRes.members || []);
+      }
     },
     syncOnMount: false,
     pollMs: 8000,
@@ -294,28 +345,38 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
         'Productos',
         'Pedidos',
         'Estado',
+        'Origen (Adquisición)',
         'Fecha Registro',
       ],
-      displayedStores.map((s) => [
-        s.businessName,
-        `/${s.username}`,
-        s.category,
-        s.country,
-        s.email,
-        s.whatsappNumber,
-        getPlanLabel(s.planName),
-        s.billingCycle || '',
-        s.planExpiryDate ? new Date(s.planExpiryDate).toLocaleDateString('es-PE') : 'Permanente',
-        Number(s.balance || 0).toFixed(2),
-        s.productCount,
-        s.orderCount,
-        isAdminSuspendedStore(s)
-          ? 'Suspendida'
-          : isClientDisabledStore(s)
-          ? 'Deshabilitada por cliente'
-          : 'Activa',
-        s.createdAt,
-      ])
+      displayedStores.map((s) => {
+        const acqKey = s.onboardingProfile?.acquisitionSource || '';
+        const acqLabel = acqKey
+          ? acqKey === 'otro' && s.onboardingProfile?.acquisitionOtherDetail
+            ? `Otro: ${s.onboardingProfile.acquisitionOtherDetail}`
+            : ONBOARDING_ACQUISITION_LABELS[acqKey] || acqKey
+          : '';
+        return [
+          s.businessName,
+          `/${s.username}`,
+          s.category,
+          s.country,
+          s.email,
+          s.whatsappNumber,
+          getPlanLabel(s.planName),
+          s.billingCycle || '',
+          s.planExpiryDate ? new Date(s.planExpiryDate).toLocaleDateString('es-PE') : 'Permanente',
+          Number(s.balance || 0).toFixed(2),
+          s.productCount,
+          s.orderCount,
+          isAdminSuspendedStore(s)
+            ? 'Suspendida'
+            : isClientDisabledStore(s)
+            ? 'Deshabilitada por cliente'
+            : 'Activa',
+          acqLabel,
+          s.createdAt,
+        ];
+      })
     );
   };
 
@@ -329,75 +390,114 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
     }
   };
 
+  const handleGrantMemberAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStore || isGrantingMember) return;
+    const cleanEmail = newMemberEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      notifyAction('Ingresa un correo electrónico válido.', 'error');
+      return;
+    }
+    setIsGrantingMember(true);
+    const res = await grantAdminStoreMemberAccess(selectedStore.id, {
+      email: cleanEmail,
+      role: newMemberRole,
+      status: 'active',
+    });
+    setIsGrantingMember(false);
+    if (!res.success) {
+      notifyAction(res.error || 'No se pudo asignar el acceso', 'error');
+      return;
+    }
+    if (res.members) {
+      setStoreMembers(res.members);
+    } else {
+      const refreshed = await fetchAdminStoreMembers(selectedStore.id);
+      if (refreshed.success) setStoreMembers(refreshed.members);
+    }
+    setNewMemberEmail('');
+    notifyAction(`Acceso otorgado a ${cleanEmail}`, 'success');
+  };
+
+  const handleChangeMemberRole = async (member: AdminStoreMemberItem, nextRole: 'Admin' | 'Usuario') => {
+    if (!selectedStore || member.isOwner || busyMemberId || member.role === nextRole) return;
+    setBusyMemberId(member.id);
+    const res = await grantAdminStoreMemberAccess(selectedStore.id, {
+      email: member.email,
+      name: member.name,
+      phone: member.phone,
+      role: nextRole,
+      status: member.status === 'pending' ? 'pending' : 'active',
+    });
+    setBusyMemberId(null);
+    if (!res.success) {
+      notifyAction(res.error || 'No se pudo actualizar el rol', 'error');
+      return;
+    }
+    if (res.members) setStoreMembers(res.members);
+    notifyAction(`Rol de ${member.email} actualizado a ${nextRole}`, 'success');
+  };
+
+  const handleRevokeMemberAccess = async (member: AdminStoreMemberItem) => {
+    if (!selectedStore || member.isOwner || busyMemberId) return;
+    setBusyMemberId(member.id);
+    const res = await revokeAdminStoreMemberAccess(selectedStore.id, member.id);
+    setBusyMemberId(null);
+    if (!res.success) {
+      notifyAction(res.error || 'No se pudo revocar el acceso', 'error');
+      return;
+    }
+    if (res.members) {
+      setStoreMembers(res.members);
+    } else {
+      setStoreMembers((prev) => prev.filter((m) => m.id !== member.id));
+    }
+    notifyAction(`Acceso revocado a ${member.email}`, 'info');
+  };
+
   return (
     <div className="space-y-5">
       {/* Barra superior estilo ReportsView */}
-      <div className="bg-[#f8fafc] border border-slate-200/80 rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-2xs">
+      <div className="bg-white border border-slate-200/85 rounded-xl p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="relative w-full lg:w-80">
           <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
-          <input
+          <Input
             type="text"
             placeholder="Buscar por nombre, slug, email o teléfono..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 md:text-sm bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white text-slate-800 outline-none transition"
+            className="w-full h-auto pl-9 pr-3 py-2 md:text-sm bg-[#edf2f7] rounded-md border-transparent focus-visible:border-slate-300 focus-visible:bg-white focus-visible:ring-0 text-slate-800 shadow-none"
           />
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full lg:w-auto lg:justify-end">
           <div className="w-full lg:w-auto overflow-x-auto max-w-full pb-1 lg:pb-0">
-            <div className="inline-flex w-max rounded-md shadow-2xs bg-white">
-              <button
-                onClick={() => setStatusFilter('todas')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  statusFilter === 'todas'
-                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                Todas
-              </button>
-              <button
-                onClick={() => setStatusFilter('activas')}
-                className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  statusFilter === 'activas'
-                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                Activas
-              </button>
-              <button
-                onClick={() => setStatusFilter('deshabilitadas')}
-                className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  statusFilter === 'deshabilitadas'
-                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                Deshabilitadas
-              </button>
-              <button
-                onClick={() => setStatusFilter('inactivas')}
-                className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  statusFilter === 'inactivas'
-                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                Suspendidas
-              </button>
-              <button
-                onClick={() => setStatusFilter('por_vencer')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  statusFilter === 'por_vencer'
-                    ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                }`}
-              >
-                Por vencer
-              </button>
-            </div>
+            <ToggleGroup
+              type="single"
+              variant="outline"
+              size="sm"
+              value={statusFilter}
+              onValueChange={(v) => {
+                if (v) setStatusFilter(v);
+              }}
+              className="w-max rounded-md shadow-2xs bg-white"
+            >
+              {[
+                { value: 'todas', label: 'Todas' },
+                { value: 'activas', label: 'Activas' },
+                { value: 'deshabilitadas', label: 'Deshabilitadas' },
+                { value: 'inactivas', label: 'Suspendidas' },
+                { value: 'por_vencer', label: 'Por vencer' },
+              ].map((opt) => (
+                <ToggleGroupItem
+                  key={opt.value}
+                  value={opt.value}
+                  className="px-3 py-1.5 h-auto text-xs font-semibold whitespace-nowrap shrink-0 border-slate-300 text-slate-700 hover:bg-slate-50 data-[state=on]:bg-[#1b4d3e] data-[state=on]:text-white data-[state=on]:border-[#1b4d3e]"
+                >
+                  {opt.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
           </div>
 
           <div className="flex items-center justify-end gap-2 shrink-0">
@@ -444,10 +544,16 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             : ''
         }
         emptyState={
-          <div className="flex flex-col items-center">
-            <IoStorefrontOutline className="w-10 h-10 mb-2 text-slate-300" />
-            <span>No se encontraron tiendas que coincidan con la búsqueda.</span>
-          </div>
+          <Empty className="p-2 md:p-4 gap-2">
+            <EmptyHeader>
+              <EmptyMedia className="mb-0">
+                <IoStorefrontOutline className="w-10 h-10 text-slate-300" />
+              </EmptyMedia>
+              <EmptyTitle className="text-xs font-normal text-slate-500">
+                No se encontraron tiendas que coincidan con la búsqueda.
+              </EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         }
       />
 
@@ -496,14 +602,16 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 </div>
               </div>
 
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 onClick={() => setSelectedStoreId(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100 transition shrink-0"
+                className="text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 shrink-0"
                 title="Cerrar ventana"
               >
                 <IoCloseOutline className="w-6 h-6" />
-              </button>
+              </Button>
             </div>
 
             {/* Body */}
@@ -616,6 +724,228 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                 </div>
               </div>
 
+              {/* Perfil Comercial y Origen (Onboarding) */}
+              {selectedStore.onboardingProfile && (
+                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                      Perfil Comercial y Origen (Onboarding)
+                    </h4>
+                    <Badge
+                      variant={
+                        selectedStore.onboardingProfile.whatsappOnboardingOptIn
+                          ? 'success'
+                          : 'secondary'
+                      }
+                      appearance="light"
+                      size="xs"
+                    >
+                      {selectedStore.onboardingProfile.whatsappOnboardingOptIn
+                        ? 'Aceptó ayuda WA'
+                        : 'Sin ayuda WA'}
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5 pt-1 text-xs">
+                    <div>
+                      <span className="text-slate-400 block">¿Cómo llegó?</span>
+                      <span className="font-semibold text-slate-800">
+                        {selectedStore.onboardingProfile.acquisitionSource
+                          ? selectedStore.onboardingProfile.acquisitionSource === 'otro' &&
+                            selectedStore.onboardingProfile.acquisitionOtherDetail
+                            ? `Otro: ${selectedStore.onboardingProfile.acquisitionOtherDetail}`
+                            : ONBOARDING_ACQUISITION_LABELS[
+                                selectedStore.onboardingProfile.acquisitionSource
+                              ] || selectedStore.onboardingProfile.acquisitionSource
+                          : 'Sin registrar'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">Modelo</span>
+                      <span className="font-semibold text-slate-800">
+                        {selectedStore.onboardingProfile.businessModel
+                          ? ONBOARDING_MODEL_LABELS[
+                              selectedStore.onboardingProfile.businessModel
+                            ] || selectedStore.onboardingProfile.businessModel
+                          : '-'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">Pedidos/día</span>
+                      <span className="font-semibold text-slate-800">
+                        {selectedStore.onboardingProfile.dailyOrdersRange
+                          ? ONBOARDING_ORDERS_LABELS[
+                              selectedStore.onboardingProfile.dailyOrdersRange
+                            ] || selectedStore.onboardingProfile.dailyOrdersRange
+                          : '-'}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">Catálogo / Anuncios</span>
+                      <span className="font-semibold text-slate-800">
+                        {selectedStore.onboardingProfile.catalogSizeRange
+                          ? ONBOARDING_CATALOG_LABELS[
+                              selectedStore.onboardingProfile.catalogSizeRange
+                            ] || selectedStore.onboardingProfile.catalogSizeRange
+                          : '-'}
+                        {selectedStore.onboardingProfile.monthlyAdSpendRange
+                          ? ` · ${
+                              ONBOARDING_AD_SPEND_LABELS[
+                                selectedStore.onboardingProfile.monthlyAdSpendRange
+                              ] || selectedStore.onboardingProfile.monthlyAdSpendRange
+                            }`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+                  {selectedStore.onboardingProfile.salesChannels?.length > 0 && (
+                    <div className="pt-1 flex flex-wrap gap-1.5">
+                      {selectedStore.onboardingProfile.salesChannels.map((ch) => (
+                        <span
+                          key={ch}
+                          className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium"
+                        >
+                          {ONBOARDING_CHANNEL_LABELS[ch] || ch}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Equipo y Accesos de Usuario */}
+              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-800">
+                    <IoPeopleOutline className="w-4 h-4 text-[#164e43]" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Equipo y Accesos de Usuario
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    {storeMembers.length} / 15
+                  </span>
+                </div>
+
+                {storeOwnerInfo?.email && (
+                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-emerald-50/60 border border-emerald-200/70">
+                    <div className="min-w-0">
+                      <div className="font-semibold text-slate-900 truncate">
+                        {storeOwnerInfo.fullName || selectedStore.businessName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {storeOwnerInfo.email}
+                      </div>
+                    </div>
+                    <Badge variant="success" appearance="light" size="xs" className="shrink-0">
+                      Propietario
+                    </Badge>
+                  </div>
+                )}
+
+                {membersLoading ? (
+                  <div className="space-y-2 py-1">
+                    <Skeleton className="w-full h-9 rounded-lg" />
+                    <Skeleton className="w-full h-9 rounded-lg" />
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {storeMembers
+                      .filter((m) => !m.isOwner && m.email.toLowerCase() !== (storeOwnerInfo?.email || '').toLowerCase())
+                      .map((member) => {
+                        const isBusy = busyMemberId === member.id;
+                        return (
+                          <div key={member.id} className="py-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-semibold text-slate-800 truncate">
+                                  {member.name || member.email}
+                                </span>
+                                <Badge
+                                  variant={member.status === 'pending' ? 'warning' : 'secondary'}
+                                  appearance="light"
+                                  size="xs"
+                                >
+                                  {member.status === 'pending' ? 'Pendiente' : 'Activo'}
+                                </Badge>
+                              </div>
+                              <div className="text-[11px] text-slate-500 truncate">{member.email}</div>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              <Select
+                                value={member.role === 'Usuario' ? 'Usuario' : 'Admin'}
+                                disabled={isBusy}
+                                onValueChange={(v) =>
+                                  void handleChangeMemberRole(member, v as 'Admin' | 'Usuario')
+                                }
+                              >
+                                <SelectTrigger className="w-[92px] h-7 rounded-md border-slate-200 text-[11px] font-medium">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="Admin">Admin</SelectItem>
+                                  <SelectItem value="Usuario">Usuario</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                disabled={isBusy}
+                                onClick={() => void handleRevokeMemberAccess(member)}
+                                title="Revocar acceso"
+                                className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              >
+                                <IoTrashOutline className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    {storeMembers.filter(
+                      (m) => !m.isOwner && m.email.toLowerCase() !== (storeOwnerInfo?.email || '').toLowerCase()
+                    ).length === 0 && (
+                      <p className="text-[11.5px] text-slate-400 italic py-1">
+                        Sin usuarios adicionales con acceso a esta tienda.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <form onSubmit={handleGrantMemberAccess} className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
+                  <Input
+                    type="email"
+                    value={newMemberEmail}
+                    disabled={isGrantingMember || storeMembers.length >= 15}
+                    onChange={(e) => setNewMemberEmail(e.target.value)}
+                    placeholder="usuario@email.com"
+                    className="flex-1 h-8 rounded-lg bg-slate-50 border-slate-200 text-xs"
+                  />
+                  <Select
+                    value={newMemberRole}
+                    disabled={isGrantingMember || storeMembers.length >= 15}
+                    onValueChange={(v) => setNewMemberRole(v as 'Admin' | 'Usuario')}
+                  >
+                    <SelectTrigger className="w-full sm:w-[96px] h-8 rounded-lg border-slate-200 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Admin">Admin</SelectItem>
+                      <SelectItem value="Usuario">Usuario</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="submit"
+                    size="xs"
+                    disabled={isGrantingMember || storeMembers.length >= 15 || !newMemberEmail.trim()}
+                    className="h-8 px-3 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold gap-1 shrink-0"
+                  >
+                    <IoAddOutline className="w-3.5 h-3.5" />
+                    <span>{isGrantingMember ? 'Asignando...' : 'Dar acceso'}</span>
+                  </Button>
+                </form>
+              </div>
+
               {/* Notas internas editables */}
               <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -624,17 +954,19 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     <span>Observaciones y Notas Internas</span>
                   </div>
                   {!isEditingNotes && (
-                    <button
+                    <Button
                       type="button"
+                      variant="link"
+                      size="xs"
                       onClick={() => {
                         setNotesDraft(selectedStore.adminNotes || '');
                         setIsEditingNotes(true);
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-amber-900 hover:underline cursor-pointer"
+                      className="h-auto p-0 gap-1 text-xs font-bold text-amber-900"
                     >
                       <IoCreateOutline className="w-3.5 h-3.5" />
                       <span>{selectedStore.adminNotes ? 'Editar' : 'Agregar nota'}</span>
-                    </button>
+                    </Button>
                   )}
                 </div>
 
@@ -651,29 +983,32 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
 
                 {isEditingNotes ? (
                   <div className="space-y-2">
-                    <textarea
+                    <Textarea
                       rows={3}
                       value={notesDraft}
                       onChange={(e) => setNotesDraft(e.target.value)}
                       placeholder="Anota acuerdos comerciales, seguimiento de soporte o detalles de pago..."
-                      className="w-full px-3 py-2 md:text-xs bg-white border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#164e43]/30 text-slate-800"
+                      className="md:text-xs border-amber-300 rounded-lg focus-visible:ring-[#164e43]/30 text-slate-800"
                     />
                     <div className="flex items-center justify-end gap-2">
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => setIsEditingNotes(false)}
-                        className="px-3 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
+                        className="text-xs font-bold text-slate-600 rounded-lg"
                       >
                         Cancelar
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        size="sm"
                         disabled={isSavingNotes}
                         onClick={handleSaveNotes}
-                        className="px-3 py-1.5 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg disabled:opacity-50 cursor-pointer"
+                        className="text-xs font-bold bg-[#164e43] hover:bg-[#123e35] text-white rounded-lg"
                       >
                         {isSavingNotes ? 'Guardando...' : 'Guardar nota'}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : selectedStore.adminNotes ? (
@@ -768,32 +1103,34 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
             {/* Footer sticky de acciones */}
             <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 space-y-2">
               <div className="grid grid-cols-2 gap-2">
-                <button
+                <Button
                   type="button"
                   onClick={() => onAddBalance(selectedStore)}
-                  className="py-2.5 px-2.5 sm:px-3 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer min-w-0"
+                  className="h-auto py-2.5 px-2.5 sm:px-3 text-xs font-bold text-white bg-[#164e43] hover:bg-[#123e35] rounded-lg shadow-2xs min-w-0"
                 >
                   <IoWalletOutline className="w-4 h-4 shrink-0" />
                   <span className="sm:hidden">Saldo</span>
                   <span className="hidden sm:inline">Saldo (+/-)</span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => onManageSubscription(selectedStore)}
-                  className="py-2.5 px-2.5 sm:px-3 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer min-w-0"
+                  className="h-auto py-2.5 px-2.5 sm:px-3 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 border-emerald-200 rounded-lg min-w-0"
                 >
                   <IoLayersOutline className="w-4 h-4 shrink-0" />
                   <span className="sm:hidden">Plan</span>
                   <span className="hidden sm:inline">Gestionar Plan</span>
-                </button>
+                </Button>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => onToggleStatus(selectedStore)}
-                  className={`py-2 px-3 text-xs font-bold rounded-lg border transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`h-auto py-2 px-3 text-xs font-bold rounded-lg ${
                     isAdminSuspendedStore(selectedStore)
                       ? 'text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border-emerald-200'
                       : 'text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-200'
@@ -810,20 +1147,21 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                       <span>Suspender</span>
                     </>
                   )}
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => {
                     const target = selectedStore;
                     setSelectedStoreId(null);
                     onDeleteStore(target);
                   }}
-                  className="py-2 px-3 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="h-auto py-2 px-3 text-xs font-bold text-rose-700 bg-white hover:bg-rose-50 border-rose-200 rounded-lg"
                 >
                   <IoTrashOutline className="w-4 h-4" />
                   <span>Eliminar</span>
-                </button>
+                </Button>
               </div>
             </div>
           </SheetContent>

@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { IoSearchOutline } from '../../components/Icons';
+import { Input } from '@/src/components/ui/input';
+import { Button } from '@/src/components/ui/button';
 
 interface EmojiPickerPopoverProps {
   onSelectEmoji: (emoji: string) => void;
@@ -166,22 +168,24 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
         {EMOJI_CATEGORIES.map((cat) => {
           const isActive = !search && activeCatId === cat.id;
           return (
-            <button
+            <Button
               key={cat.id}
               type="button"
+              variant="ghost"
+              size="sm"
               title={cat.label}
               onClick={() => {
                 setSearch('');
                 setActiveCatId(cat.id);
               }}
-              className={`flex-1 pb-2 text-base flex items-center justify-center border-b-2 transition-colors cursor-pointer ${
+              className={`flex-1 h-8 rounded-none pb-2 text-base border-b-2 hover:bg-transparent ${
                 isActive
-                  ? 'border-[#10b981] text-white'
+                  ? 'border-[#10b981] text-white hover:text-white'
                   : 'border-transparent text-slate-400 hover:text-white'
               }`}
             >
               <span>{cat.icon}</span>
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -189,13 +193,13 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
       {/* Search */}
       <div className="p-2.5 pb-1.5">
         <div className="relative flex items-center">
-          <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
-          <input
+          <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none z-10" />
+          <Input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar emoji..."
-            className="w-full h-9 pl-9 pr-3 rounded-lg bg-white text-slate-900 text-xs placeholder-slate-400 outline-none border border-transparent focus:border-[#10b981]"
+            className="w-full h-9 pl-9 pr-3 rounded-lg bg-white text-slate-900 text-xs placeholder-slate-400 border-transparent focus-visible:border-[#10b981]"
           />
         </div>
       </div>
@@ -210,14 +214,15 @@ export const EmojiPickerPopover: React.FC<EmojiPickerPopoverProps> = ({
             ) : (
               <div className="grid grid-cols-7 gap-1">
                 {cat.items.map((item, idx) => (
-                  <button
+                  <Button
                     key={`${cat.id}-${item.char}-${idx}`}
                     type="button"
+                    variant="ghost"
                     onClick={() => onSelectEmoji(item.char)}
-                    className="h-9 rounded-lg hover:bg-white/10 active:scale-95 text-xl flex items-center justify-center transition-all cursor-pointer"
+                    className="h-9 p-0 rounded-lg hover:bg-white/10 text-xl"
                   >
                     {item.char}
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}

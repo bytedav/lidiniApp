@@ -68,7 +68,7 @@ export function SheetHeader({ className, ...props }: React.HTMLAttributes<HTMLDi
   return (
     <div
       data-slot="sheet-header"
-      className={cn('flex flex-col space-y-1.5 p-5 border-b border-slate-200', className)}
+      className={cn('flex flex-col space-y-1 py-3.5 px-5 border-b border-slate-200', className)}
       {...props}
     />
   );
@@ -78,7 +78,7 @@ export function SheetFooter({ className, ...props }: React.HTMLAttributes<HTMLDi
   return (
     <div
       data-slot="sheet-footer"
-      className={cn('flex items-center justify-end gap-2 p-5 border-t border-slate-200 mt-auto', className)}
+      className={cn('flex items-center justify-end gap-2 py-3.5 px-5 border-t border-slate-200 mt-auto', className)}
       {...props}
     />
   );

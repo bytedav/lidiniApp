@@ -1,7 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Order } from '../../types';
 import { getOrderDisplayNumber, REJECTION_REASONS } from './orderHelpers';
-import { IoCloseOutline } from '../../components/Icons';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Button } from '../../components/ui/button';
+import { Label } from '../../components/ui/label';
+import { RadioGroup, RadioGroupItem } from '../../components/ui/radio-group';
+import { Textarea } from '../../components/ui/textarea';
 
 interface RejectOrderModalProps {
   open: boolean;
@@ -41,97 +52,85 @@ export const RejectOrderModal: React.FC<RejectOrderModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] bg-black/45 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in">
-      <div
-        className="w-full md:max-w-md bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
-
-        <div className="px-5 pt-4 pb-3 flex items-start justify-between gap-3 border-b border-slate-100">
-          <div>
-            <h3 className="text-[17px] font-bold text-slate-900 leading-snug">{title}</h3>
-            <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              Por favor, indica el motivo del rechazo. Esta acción no se puede deshacer.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            aria-label="Cerrar"
-            className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
+    <Dialog
+      open={open && orders.length > 0}
+      onOpenChange={(next) => {
+        if (!next && !isSubmitting) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md p-0 gap-0 overflow-hidden max-h-[92dvh] flex flex-col">
+        <DialogHeader className="px-5 pt-5 pb-3 pr-10 border-b border-slate-100 text-left space-y-1 shrink-0">
+          <DialogTitle className="text-[17px] font-bold text-slate-900 leading-snug">
+            {title}
+          </DialogTitle>
+          <DialogDescription className="text-xs text-slate-500 leading-relaxed">
+            Por favor, indica el motivo del rechazo. Esta acción no se puede deshacer.
+          </DialogDescription>
+        </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 overflow-y-auto">
           <div className="px-5 py-4 space-y-2">
-            {REJECTION_REASONS.map((reason) => {
-              const active = selectedReason === reason;
-              return (
-                <label
-                  key={reason}
-                  className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-sm cursor-pointer transition-colors ${
-                    active
-                      ? 'border-[#164e43] bg-[#ecfdf5]/70 text-slate-900 font-semibold'
-                      : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
-                  }`}
-                >
-                  <span>{reason}</span>
-                  <input
-                    type="radio"
-                    name="rejection_reason"
-                    value={reason}
-                    checked={active}
-                    onChange={() => setSelectedReason(reason)}
-                    className="sr-only"
-                  />
-                  <span
-                    className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                      active ? 'border-[#164e43] bg-[#164e43]' : 'border-slate-300 bg-white'
+            <RadioGroup
+              value={selectedReason}
+              onValueChange={setSelectedReason}
+              className="gap-2"
+            >
+              {REJECTION_REASONS.map((reason, idx) => {
+                const active = selectedReason === reason;
+                const radioId = `reject-reason-${idx}`;
+                return (
+                  <Label
+                    key={reason}
+                    htmlFor={radioId}
+                    className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-sm cursor-pointer transition-colors font-normal ${
+                      active
+                        ? 'border-[#164e43] bg-[#ecfdf5]/70 text-slate-900 font-semibold'
+                        : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                     }`}
                   >
-                    {active && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </span>
-                </label>
-              );
-            })}
+                    <span>{reason}</span>
+                    <RadioGroupItem id={radioId} value={reason} />
+                  </Label>
+                );
+              })}
+            </RadioGroup>
 
-            <div className="pt-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <div className="pt-2 space-y-1.5">
+              <Label htmlFor="reject-order-comment" className="text-xs font-semibold text-slate-700">
                 Comentario (opcional)
-              </label>
-              <textarea
+              </Label>
+              <Textarea
+                id="reject-order-comment"
                 rows={3}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 placeholder="Agrega un comentario aquí"
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#164e43] resize-none"
+                className="rounded-xl border-slate-200 text-sm resize-none focus-visible:border-[#164e43]"
               />
             </div>
           </div>
 
-          <div className="px-5 py-3.5 border-t border-slate-100 bg-white flex items-center justify-end gap-2.5 shrink-0">
-            <button
+          <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2.5 shrink-0">
+            <Button
               type="button"
+              variant="outline"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 transition-colors cursor-pointer"
+              className="rounded-xl text-xs sm:text-sm font-semibold"
             >
               Volver
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
+              variant="destructive"
               disabled={isSubmitting}
-              className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none rounded-xl text-xs sm:text-sm font-bold"
             >
               {isSubmitting ? 'Rechazando...' : 'Confirmar rechazo'}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 };

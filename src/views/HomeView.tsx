@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import { 
   InicioSubTab, 
   StoreSettings,
@@ -20,42 +19,80 @@ import {
   atomicPayPlanWithBalance,
   cancelAndDowngradeToFreePlan
 } from '../services/storeService';
-import { formatOrderDate } from '../utils/orderPdfGenerator';
-import { PedidosModule } from './orders/PedidosModule';
-import { getEffectiveWorkflowStage, getOrderDisplayNumber, OrderBoardTab, OrderTableTab } from './orders/orderHelpers';
+import { formatOrderDate, getEffectiveWorkflowStage, getOrderDisplayNumber, OrderBoardTab, OrderTableTab } from './orders/orderHelpers';
+import { OrdersSplitSkeleton } from '../components/Skeleton';
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
+
+const PedidosModule = React.lazy(() =>
+  import('./orders/PedidosModule').then((m) => ({ default: m.PedidosModule }))
+);
 import { SubTabsNav } from '../components/SubTabsNav';
 import { notifyAction } from '../components/ActionToast';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '../components/ui/sheet';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog';
+import { Button } from '../components/ui/button';
+import { Badge } from '../components/ui/badge';
+import { Card } from '../components/ui/card';
+import { Textarea } from '../components/ui/textarea';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
+import { Label } from '../components/ui/label';
+import { Alert, AlertDescription } from '../components/ui/alert';
+import { Spinner } from '../components/ui/spinner';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '../components/ui/collapsible';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '../components/ui/hover-card';
+import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
+import { AnimatedNumber } from '../components/dashboardblocks/animated-number';
+import { BreakdownBar } from '../components/dashboardblocks/breakdown';
+import { Details } from '../components/dashboardblocks/details';
+import { KPI, KPITitle, KPIValue } from '../components/dashboardblocks/kpi';
+import { Confetti } from '../components/motion/confetti';
 import { 
   IoHelpCircleOutline, 
   IoAlertCircleOutline,
-  IoCheckmarkCircleOutline, 
-  IoColorPaletteOutline, 
-  IoCubeOutline, 
-  IoShareSocialOutline, 
-  IoCopyOutline, 
-  IoCheckmarkOutline, 
   IoCloseOutline, 
-  IoSendOutline,
-  IoChatbubbleOutline,
-  IoSparklesOutline,
+  IoCheckmarkOutline, 
   IoArrowBackOutline,
   IoArrowForwardOutline,
-  IoOpenOutline,
   IoChevronDownOutline,
-  IoCardOutline,
-  IoQrCodeOutline,
-  IoShieldCheckmarkOutline,
-  IoLockClosedOutline,
   IoHappyOutline,
   IoCheckmarkCircle,
   IoWalletOutline,
-  IoCloudUploadOutline,
-  IoBusinessOutline,
-  IoImageOutline,
-  IoTimeOutline,
 } from '../components/Icons';
 
 export type { OrderStatus, Order, OrderItem };
@@ -860,42 +897,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <div
       className={
         subTab === 'pedidos'
-          ? 'w-full pl-2 pr-3 sm:pl-4 sm:pr-5 pt-2 pb-0 md:pb-2 flex-1 flex flex-col min-h-0 overflow-hidden'
-          : 'w-full pl-3 pr-4 sm:pl-5 sm:pr-6 pt-2 pb-10'
+          ? 'w-full px-3 sm:px-5 pt-1.5 pb-0 md:pb-2 flex-1 flex flex-col min-h-0 overflow-hidden'
+          : 'w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-4'
       }
     >
       {/* Plan Upgrade & Payment Modal (Right-side attached drawer) */}
-      {showPlanModal && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex justify-end">
-          {/* Backdrop click to close */}
-          <div 
-            className="absolute inset-0"
-            onClick={() => {
-              discardPendingReceipt();
-              setShowPlanModal(false);
-              setCheckoutPlan(null);
-              setPaymentSuccess(false);
-            }}
-          />
+      <Sheet
+        open={showPlanModal}
+        onOpenChange={(next) => {
+          if (!next) {
+            discardPendingReceipt();
+            setShowPlanModal(false);
+            setCheckoutPlan(null);
+            setPaymentSuccess(false);
+          }
+        }}
+      >
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          className="w-full sm:max-w-[680px] md:max-w-[820px] lg:max-w-[960px] p-0 gap-0 overflow-hidden flex flex-col"
+        >
+          <SheetTitle className="sr-only">Planes y actualización de suscripción</SheetTitle>
+          <SheetDescription className="sr-only">
+            Selecciona un plan y realiza el pago con tu saldo
+          </SheetDescription>
 
-          <div className="bg-white w-full sm:w-[680px] md:w-[820px] lg:w-[960px] max-w-full h-full shadow-2xl border-l border-slate-200 relative flex flex-col z-10 overflow-hidden">
-            
-            {/* Top Close Button (for plan selection view) */}
-            {!checkoutPlan && (
-              <button
-                onClick={() => {
-                  setShowPlanModal(false);
-                  setCheckoutPlan(null);
-                  setPaymentSuccess(false);
-                }}
-                className="absolute top-3 right-3 z-30 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-slate-700 flex items-center justify-center transition-colors cursor-pointer shadow-xs"
-                title="Cerrar"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            )}
+          {/* Top Close Button (for plan selection view) */}
+          {!checkoutPlan && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon-sm"
+              onClick={() => {
+                setShowPlanModal(false);
+                setCheckoutPlan(null);
+                setPaymentSuccess(false);
+              }}
+              className="absolute top-3 right-3 z-30 rounded-full bg-white/90 hover:bg-white text-slate-700 shadow-xs"
+              title="Cerrar"
+            >
+              <IoCloseOutline className="w-5 h-5" />
+            </Button>
+          )}
 
-            {!checkoutPlan ? (
+          {!checkoutPlan ? (
               /* VIEW 1: PLAN SELECTION & PRICING */
               <div className="flex-1 overflow-y-auto">
                 {/* Header Banner */}
@@ -985,41 +1031,46 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     ========================================= */}
                 <div className="block md:hidden px-4 pt-5 pb-6">
                   {/* Top 3 Plan Pill Buttons */}
-                  <div className="grid grid-cols-3 gap-2 mb-3">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMobilePlan('inicial')}
-                      className={`py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
+                  <ToggleGroup
+                    type="single"
+                    value={selectedMobilePlan}
+                    onValueChange={(v) => {
+                      if (v) setSelectedMobilePlan(v as 'inicial' | 'comercial' | 'premium');
+                    }}
+                    spacing={2}
+                    className="grid grid-cols-3 w-full mb-3"
+                  >
+                    <ToggleGroupItem
+                      value="inicial"
+                      className={`h-auto py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
                         selectedMobilePlan === 'inicial'
-                          ? 'bg-[#86efac] text-[#064e3b] shadow-xs'
+                          ? 'bg-[#86efac] text-[#064e3b] shadow-xs hover:bg-[#86efac] hover:text-[#064e3b]'
                           : 'bg-white border-[1.5px] border-[#86efac] text-[#16a34a] hover:bg-emerald-50/50'
                       }`}
                     >
                       Inicial
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMobilePlan('comercial')}
-                      className={`py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      value="comercial"
+                      className={`h-auto py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
                         selectedMobilePlan === 'comercial'
-                          ? 'bg-[#ff7b72] text-white shadow-xs'
+                          ? 'bg-[#ff7b72] text-white shadow-xs hover:bg-[#ff7b72] hover:text-white'
                           : 'bg-white border-[1.5px] border-[#fca5a5] text-[#f87171] hover:bg-rose-50/50'
                       }`}
                     >
                       Comercial
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedMobilePlan('premium')}
-                      className={`py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      value="premium"
+                      className={`h-auto py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
                         selectedMobilePlan === 'premium'
-                          ? 'bg-[#a855f7] text-white shadow-xs'
+                          ? 'bg-[#a855f7] text-white shadow-xs hover:bg-[#a855f7] hover:text-white'
                           : 'bg-white border-[1.5px] border-[#d8b4fe] text-[#a855f7] hover:bg-purple-50/50'
                       }`}
                     >
                       Premium
-                    </button>
-                  </div>
+                    </ToggleGroupItem>
+                  </ToggleGroup>
 
                   {/* Active Plan Colored Bar */}
                   <div
@@ -1044,46 +1095,54 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div className="w-full border-t border-slate-200"></div>
                     </div>
                     <div className="relative flex justify-center">
-                      <div className="bg-white px-2 flex items-center gap-3.5 sm:gap-4 text-xs font-bold text-slate-700">
-                        <label className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900">
-                          <input
-                            type="radio"
-                            name="mobileBillingCycle"
-                            checked={planBillingCycle === 'mensual'}
-                            onChange={() => setPlanBillingCycle('mensual')}
-                            className="w-4 h-4 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                      <RadioGroup
+                        value={planBillingCycle}
+                        onValueChange={(v) => setPlanBillingCycle(v as 'mensual' | 'trimestral' | 'anual')}
+                        aria-label="Ciclo de facturación"
+                        className="bg-white px-2 flex items-center gap-3.5 sm:gap-4 text-xs font-bold text-slate-700"
+                      >
+                        <Label
+                          htmlFor="mobile-billing-mensual"
+                          className="flex items-center gap-1.5 cursor-pointer hover:text-slate-900 font-bold"
+                        >
+                          <RadioGroupItem
+                            id="mobile-billing-mensual"
+                            value="mensual"
+                            className="border-[#1b4d3e] text-[#1b4d3e] data-[state=checked]:border-[#1b4d3e]"
                           />
                           <span className="text-xs text-slate-600">MENSUAL</span>
-                        </label>
+                        </Label>
 
-                        <label className="relative flex items-center gap-1.5 cursor-pointer hover:text-slate-900">
+                        <Label
+                          htmlFor="mobile-billing-trimestral"
+                          className="relative flex items-center gap-1.5 cursor-pointer hover:text-slate-900 font-bold"
+                        >
                           <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#064e3b] text-xs font-bold px-1.5 py-0.2 rounded-full shadow-xs">
                             -15%
                           </span>
-                          <input
-                            type="radio"
-                            name="mobileBillingCycle"
-                            checked={planBillingCycle === 'trimestral'}
-                            onChange={() => setPlanBillingCycle('trimestral')}
-                            className="w-4 h-4 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          <RadioGroupItem
+                            id="mobile-billing-trimestral"
+                            value="trimestral"
+                            className="border-[#1b4d3e] text-[#1b4d3e] data-[state=checked]:border-[#1b4d3e]"
                           />
                           <span className="text-xs text-slate-700 font-bold">TRIMESTRAL</span>
-                        </label>
+                        </Label>
 
-                        <label className="relative flex items-center gap-1.5 cursor-pointer hover:text-slate-900">
+                        <Label
+                          htmlFor="mobile-billing-anual"
+                          className="relative flex items-center gap-1.5 cursor-pointer hover:text-slate-900 font-bold"
+                        >
                           <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#064e3b] text-xs font-bold px-1.5 py-0.2 rounded-full shadow-xs">
                             -25%
                           </span>
-                          <input
-                            type="radio"
-                            name="mobileBillingCycle"
-                            checked={planBillingCycle === 'anual'}
-                            onChange={() => setPlanBillingCycle('anual')}
-                            className="w-4 h-4 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          <RadioGroupItem
+                            id="mobile-billing-anual"
+                            value="anual"
+                            className="border-[#1b4d3e] text-[#1b4d3e] data-[state=checked]:border-[#1b4d3e]"
                           />
                           <span className="text-xs text-slate-600">ANUAL</span>
-                        </label>
-                      </div>
+                        </Label>
+                      </RadioGroup>
                     </div>
                   </div>
 
@@ -1103,37 +1162,37 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                     {/* Pagar Button */}
                     <div className="pt-2">
-                      <button
+                      <Button
                         type="button"
                         onClick={() => handleStartCheckout(selectedMobilePlan)}
-                        className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-base rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                        className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-base rounded-md shadow-xs"
                       >
                         Pagar
-                      </button>
+                      </Button>
                     </div>
 
                     {/* Ver funcionalidades Accordion */}
-                    <div className="pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setShowMobileFeatures(!showMobileFeatures)}
-                        className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200/80 rounded-md text-xs font-semibold text-slate-700 flex items-center justify-between cursor-pointer transition-colors"
-                      >
-                        <span>Ver beneficios y servicios</span>
-                        <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${showMobileFeatures ? 'rotate-180' : ''}`} />
-                      </button>
+                    <Collapsible open={showMobileFeatures} onOpenChange={setShowMobileFeatures} className="pt-1">
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="w-full py-2 px-3 h-auto bg-slate-100 hover:bg-slate-200/80 rounded-md text-xs font-semibold text-slate-700 flex items-center justify-between"
+                        >
+                          <span>Ver beneficios y servicios</span>
+                          <IoChevronDownOutline className={`w-3.5 h-3.5 text-slate-600 transition-transform ${showMobileFeatures ? 'rotate-180' : ''}`} />
+                        </Button>
+                      </CollapsibleTrigger>
 
-                      {showMobileFeatures && (
-                        <div className="mt-2 text-left bg-slate-50 border border-slate-200/80 rounded-md p-3 text-xs space-y-2 animate-fade-in">
-                          {getPlanBenefitsList(plansConfig[selectedMobilePlan]).map((feat, idx) => (
-                            <div key={idx} className="flex items-start gap-2 text-slate-700">
-                              <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                              <span className={idx === 0 ? 'font-bold text-slate-900' : ''}>{feat}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                      <CollapsibleContent className="mt-2 text-left bg-slate-50 border border-slate-200/80 rounded-md p-3 text-xs space-y-2 animate-fade-in">
+                        {getPlanBenefitsList(plansConfig[selectedMobilePlan]).map((feat, idx) => (
+                          <div key={idx} className="flex items-start gap-2 text-slate-700">
+                            <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                            <span className={idx === 0 ? 'font-bold text-slate-900' : ''}>{feat}</span>
+                          </div>
+                        ))}
+                      </CollapsibleContent>
+                    </Collapsible>
                   </div>
 
                   {/* Footer Disclaimer */}
@@ -1167,46 +1226,54 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <div className="w-full border-t border-slate-200"></div>
                     </div>
                     <div className="relative flex justify-center">
-                      <div className="bg-white px-3 sm:px-6 flex items-center gap-5 sm:gap-8">
-                        <label className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
-                          <input
-                            type="radio"
-                            name="desktopBillingCycle"
-                            checked={planBillingCycle === 'mensual'}
-                            onChange={() => setPlanBillingCycle('mensual')}
-                            className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                      <RadioGroup
+                        value={planBillingCycle}
+                        onValueChange={(v) => setPlanBillingCycle(v as 'mensual' | 'trimestral' | 'anual')}
+                        aria-label="Ciclo de facturación"
+                        className="bg-white px-3 sm:px-6 flex items-center gap-5 sm:gap-8"
+                      >
+                        <Label
+                          htmlFor="desktop-billing-mensual"
+                          className="flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900"
+                        >
+                          <RadioGroupItem
+                            id="desktop-billing-mensual"
+                            value="mensual"
+                            className="border-[#1b4d3e] text-[#1b4d3e] data-[state=checked]:border-[#1b4d3e]"
                           />
                           <span>MENSUAL</span>
-                        </label>
+                        </Label>
 
-                        <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
+                        <Label
+                          htmlFor="desktop-billing-trimestral"
+                          className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900"
+                        >
                           <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-xs font-bold px-1.5 py-0.2 rounded-full shadow-xs">
                             -15%
                           </span>
-                          <input
-                            type="radio"
-                            name="desktopBillingCycle"
-                            checked={planBillingCycle === 'trimestral'}
-                            onChange={() => setPlanBillingCycle('trimestral')}
-                            className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          <RadioGroupItem
+                            id="desktop-billing-trimestral"
+                            value="trimestral"
+                            className="border-[#1b4d3e] text-[#1b4d3e] data-[state=checked]:border-[#1b4d3e]"
                           />
                           <span>TRIMESTRAL</span>
-                        </label>
+                        </Label>
 
-                        <label className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900">
+                        <Label
+                          htmlFor="desktop-billing-anual"
+                          className="relative flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 hover:text-slate-900"
+                        >
                           <span className="absolute -top-3.5 right-0 bg-[#86efac] text-[#0f3b2e] text-xs font-bold px-1.5 py-0.2 rounded-full shadow-xs">
                             -25%
                           </span>
-                          <input
-                            type="radio"
-                            name="desktopBillingCycle"
-                            checked={planBillingCycle === 'anual'}
-                            onChange={() => setPlanBillingCycle('anual')}
-                            className="w-4 h-4 text-[#1b4d3e] focus:ring-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                          <RadioGroupItem
+                            id="desktop-billing-anual"
+                            value="anual"
+                            className="border-[#1b4d3e] text-[#1b4d3e] data-[state=checked]:border-[#1b4d3e]"
                           />
                           <span>ANUAL</span>
-                        </label>
-                      </div>
+                        </Label>
+                      </RadioGroup>
                     </div>
                   </div>
 
@@ -1233,12 +1300,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           ))}
                         </div>
                       </div>
-                      <button
+                      <Button
+                        type="button"
                         onClick={() => handleStartCheckout('inicial')}
-                        className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                        className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md shadow-xs"
                       >
                         Pagar
-                      </button>
+                      </Button>
                     </div>
 
                     {/* Plan Comercial */}
@@ -1262,12 +1330,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           ))}
                         </div>
                       </div>
-                      <button
+                      <Button
+                        type="button"
                         onClick={() => handleStartCheckout('comercial')}
-                        className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                        className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md shadow-xs"
                       >
                         Pagar
-                      </button>
+                      </Button>
                     </div>
 
                     {/* Plan Premium */}
@@ -1291,12 +1360,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           ))}
                         </div>
                       </div>
-                      <button
+                      <Button
+                        type="button"
                         onClick={() => handleStartCheckout('premium')}
-                        className="w-full py-2.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md transition-colors cursor-pointer shadow-xs active:scale-[0.99]"
+                        className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md shadow-xs"
                       >
                         Pagar
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -1313,30 +1383,35 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div className="flex flex-col h-full bg-white">
                 {/* Header with back button & close button */}
                 <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     onClick={() => {
                       discardPendingReceipt();
                       setCheckoutPlan(null);
                     }}
-                    className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                    className="h-auto px-2 py-1 text-xs font-bold text-slate-600 hover:text-slate-900"
                   >
                     <IoArrowBackOutline className="w-4 h-4" />
                     <span>Volver a los planes</span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={() => {
                       discardPendingReceipt();
                       setShowPlanModal(false);
                       setCheckoutPlan(null);
                       setPaymentSuccess(false);
                     }}
-                    className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+                    className="text-slate-400 hover:text-slate-700"
                     title="Cerrar"
+                    aria-label="Cerrar"
                   >
                     <IoCloseOutline className="w-5 h-5" />
-                  </button>
+                  </Button>
                 </div>
 
                 {/* Body scrollable */}
@@ -1379,9 +1454,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
                   {/* Payment with Saldo */}
                   <div className="space-y-3">
-                    <label className="block text-xs font-bold text-slate-800">
+                    <Label className="block text-xs font-bold text-slate-800">
                       Método de pago
-                    </label>
+                    </Label>
 
                     <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-3">
                       <div className="flex items-center justify-between">
@@ -1395,37 +1470,44 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       </div>
 
                       {userBalance >= checkoutPlan.totalPrice ? (
-                        <div className="p-2.5 bg-white border border-emerald-200 rounded-lg text-xs text-emerald-900 font-medium flex items-center gap-2">
-                          <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-                          <span>Saldo suficiente disponible para activación inmediata.</span>
-                        </div>
+                        <Alert className="p-2.5 bg-white border-emerald-200 text-xs text-emerald-900">
+                          <IoCheckmarkCircle className="w-4 h-4 text-emerald-600" />
+                          <AlertDescription className="text-xs text-emerald-900 font-medium">
+                            Saldo suficiente disponible para activación inmediata.
+                          </AlertDescription>
+                        </Alert>
                       ) : (
-                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 space-y-2">
-                          <p className="font-bold text-amber-950">
-                            Saldo insuficiente para esta compra
-                          </p>
-                          <p className="text-xs text-amber-800 leading-relaxed">
-                            Te faltan <strong>S/ {(checkoutPlan.totalPrice - userBalance).toFixed(2)} PEN</strong>. Puedes recargar saldo en tu cuenta para activar este plan.
-                          </p>
-                          {onOpenBalanceModal && (
-                            <button
-                              type="button"
-                              onClick={onOpenBalanceModal}
-                              className="px-3 py-1.5 bg-[#1b4d3e] text-white text-xs font-bold rounded-lg hover:bg-[#153e32] transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
-                            >
-                              <IoWalletOutline className="w-3.5 h-3.5" />
-                              <span>Recargar mi saldo ahora</span>
-                            </button>
-                          )}
-                        </div>
+                        <Alert className="p-3 bg-amber-50 border-amber-200 text-xs text-amber-900">
+                          <AlertDescription className="col-span-full text-xs text-amber-900 space-y-2 w-full">
+                            <p className="font-bold text-amber-950">
+                              Saldo insuficiente para esta compra
+                            </p>
+                            <p className="text-xs text-amber-800 leading-relaxed">
+                              Te faltan <strong>S/ {(checkoutPlan.totalPrice - userBalance).toFixed(2)} PEN</strong>. Puedes recargar saldo en tu cuenta para activar este plan.
+                            </p>
+                            {onOpenBalanceModal && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={onOpenBalanceModal}
+                                className="h-auto px-3 py-1.5 bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-bold rounded-lg shadow-xs"
+                              >
+                                <IoWalletOutline className="w-3.5 h-3.5" />
+                                <span>Recargar mi saldo ahora</span>
+                              </Button>
+                            )}
+                          </AlertDescription>
+                        </Alert>
                       )}
                     </div>
 
                     {receiptError && (
-                      <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-medium flex items-start gap-2">
-                        <IoCloseOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                        <span className="flex-1 leading-relaxed">{receiptError}</span>
-                      </div>
+                      <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
+                        <IoCloseOutline className="w-4 h-4 text-rose-600" />
+                        <AlertDescription className="text-xs text-rose-800 font-medium leading-relaxed">
+                          {receiptError}
+                        </AlertDescription>
+                      </Alert>
                     )}
                   </div>
                 </div>
@@ -1433,15 +1515,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {/* Footer action button */}
                 <div className="p-4 sm:p-5 border-t border-slate-200 bg-white shrink-0">
                   {userBalance >= checkoutPlan.totalPrice ? (
-                    <button
+                    <Button
                       type="button"
                       onClick={() => handleConfirmPayment({ preventDefault: () => {} } as any)}
                       disabled={isProcessingPayment}
-                      className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
+                      className="w-full py-3 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
                     >
                       {isProcessingPayment ? (
                         <>
-                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                          <Spinner />
                           <span>Debitando saldo y activando plan...</span>
                         </>
                       ) : (
@@ -1450,24 +1532,29 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           <span>Activar Plan</span>
                         </>
                       )}
-                    </button>
+                    </Button>
                   ) : (
-                    <button
+                    <Button
                       type="button"
                       onClick={() => {
                         if (onOpenBalanceModal) onOpenBalanceModal();
                       }}
-                      className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
+                      className="w-full py-3 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
                     >
                       <IoWalletOutline className="w-4 h-4" />
                       <span>Recargar Saldo para Activar</span>
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
             ) : (
               /* VIEW 3: PAYMENT CONFIRMED / SUCCESS SCREEN */
-              <div className="p-8 text-center max-w-md mx-auto space-y-4 py-12">
+              <div className="relative px-8 py-8 text-center max-w-md mx-auto space-y-3">
+                <Confetti
+                  fire={paymentSuccess}
+                  className="z-30"
+                  colors={['#164e43', '#10b981', '#86efac', '#f59e0b', '#a855f7']}
+                />
                 <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
                   <IoCheckmarkCircle className="w-10 h-10" />
                 </div>
@@ -1508,138 +1595,117 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
                 </div>
 
-                <button
+                <Button
+                  type="button"
                   onClick={handleFinishUpgrade}
-                  className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-lg transition-colors cursor-pointer shadow-md"
+                  className="w-full h-11 font-bold text-sm rounded-lg shadow-md"
                 >
                   Continuar a mi panel
-                </button>
+                </Button>
               </div>
             )}
-          </div>
-        </div>,
-        document.body
-      )}
+        </SheetContent>
+      </Sheet>
 
-      {/* Feedback Modal matching screenshot 10 */}
-      {showFeedbackModal && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 relative border border-slate-200">
-            <button
-              onClick={() => setShowFeedbackModal(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer"
-            >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-            <h3 className="text-base font-bold text-slate-900 mb-2">
-              Feedback
-            </h3>
-            <p className="text-xs text-slate-600 mb-4">
+      {/* Feedback Modal */}
+      <Dialog open={showFeedbackModal} onOpenChange={setShowFeedbackModal}>
+        <DialogContent className="sm:max-w-lg p-6 gap-4">
+          <DialogHeader className="text-left space-y-1.5 pr-8">
+            <DialogTitle className="text-base font-bold text-slate-900">Feedback</DialogTitle>
+            <DialogDescription className="text-xs text-slate-600">
               Comparte tus ideas para mejorar nuestra plataforma
-            </p>
+            </DialogDescription>
+          </DialogHeader>
 
-            <form onSubmit={handleSendFeedback}>
-              <textarea
-                value={feedbackText}
-                onChange={(e) => setFeedbackText(e.target.value)}
-                placeholder="Escribe tu comentario o sugerencia aquí..."
-                rows={4}
-                className="w-full p-3 md:text-xs bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none resize-y text-slate-900"
-                required
-              />
+          <form onSubmit={handleSendFeedback} className="space-y-4">
+            <Textarea
+              value={feedbackText}
+              onChange={(e) => setFeedbackText(e.target.value)}
+              placeholder="Escribe tu comentario o sugerencia aquí..."
+              rows={4}
+              className="md:text-xs border-slate-300 focus-visible:border-[#1b4d3e] resize-y"
+              required
+            />
 
-              <div className="flex justify-start gap-2.5 mt-4">
-                <button
-                  type="button"
-                  onClick={() => setShowFeedbackModal(false)}
-                  className="px-4 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={feedbackSent}
-                  className="px-4 py-1.5 text-xs font-semibold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded transition-colors cursor-pointer flex items-center gap-1.5"
-                >
-                  {feedbackSent ? (
-                    <>
-                      <IoCheckmarkOutline className="w-3.5 h-3.5" />
-                      <span>¡Enviado!</span>
-                    </>
-                  ) : (
-                    <span>Enviar</span>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* Modal de confirmación para eliminar pedido matching image_7fef2fd6.png */}
-      {orderToDelete && createPortal(
-        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
-            {/* Header: Title and Close button */}
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-900 tracking-tight">
-                ¿Eliminar este pedido?
-              </h3>
-              <button
+            <DialogFooter className="flex-row justify-start sm:justify-start gap-2.5">
+              <Button
                 type="button"
-                onClick={() => setOrderToDelete(null)}
-                className="w-8 h-8 rounded-lg border border-sky-300 text-slate-600 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors"
-                title="Cerrar"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Order details */}
-            <div className="space-y-1">
-              <p className="text-base font-bold text-slate-900">
-                Pedido #{getOrderDisplayNumber(orderToDelete)}
-              </p>
-              <p className="text-sm text-slate-500 font-normal">
-                {formatOrderDate(orderToDelete.dateStr || orderToDelete.createdAt)} · S/ {Number(orderToDelete.amount || 0).toFixed(2)} {orderToDelete.currency || 'PEN'}
-              </p>
-            </div>
-
-            {/* Warning description */}
-            <p className="text-sm text-slate-600 leading-relaxed">
-              El pedido se va a borrar de tu historial y no vas a poder recuperarlo.
-            </p>
-
-            {/* Action buttons matching screenshot */}
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setOrderToDelete(null)}
-                className="px-5 py-2.5 border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-xl text-sm font-semibold transition-colors cursor-pointer"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowFeedbackModal(false)}
+                className="text-xs font-semibold"
               >
                 Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const idToDelete = orderToDelete.id;
-                  setOrderToDelete(null);
-                  handleDeleteOrder(idToDelete);
-                }}
-                className="px-5 py-2.5 bg-[#e03131] hover:bg-[#c92a2a] text-white rounded-xl text-sm font-semibold transition-colors shadow-xs cursor-pointer"
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={feedbackSent}
+                className="text-xs font-semibold gap-1.5"
               >
-                Sí, eliminar
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+                {feedbackSent ? (
+                  <>
+                    <IoCheckmarkOutline className="w-3.5 h-3.5" />
+                    <span>¡Enviado!</span>
+                  </>
+                ) : (
+                  <span>Enviar</span>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal de confirmación para eliminar pedido */}
+      <AlertDialog
+        open={Boolean(orderToDelete)}
+        onOpenChange={(next) => {
+          if (!next) setOrderToDelete(null);
+        }}
+      >
+        <AlertDialogContent className="max-w-md p-6">
+          <AlertDialogHeader className="space-y-3">
+            <AlertDialogTitle className="text-lg font-bold text-slate-900 tracking-tight">
+              ¿Eliminar este pedido?
+            </AlertDialogTitle>
+            {orderToDelete && (
+              <div className="space-y-1">
+                <p className="text-base font-bold text-slate-900">
+                  Pedido #{getOrderDisplayNumber(orderToDelete)}
+                </p>
+                <p className="text-sm text-slate-500 font-normal">
+                  {formatOrderDate(orderToDelete.dateStr || orderToDelete.createdAt)} · S/ {Number(orderToDelete.amount || 0).toFixed(2)} {orderToDelete.currency || 'PEN'}
+                </p>
+              </div>
+            )}
+            <AlertDialogDescription className="text-sm text-slate-600 leading-relaxed">
+              El pedido se va a borrar de tu historial y no vas a poder recuperarlo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+
+          <AlertDialogFooter className="gap-2.5 pt-2">
+            <AlertDialogCancel className="rounded-xl text-sm font-semibold">
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (!orderToDelete) return;
+                const idToDelete = orderToDelete.id;
+                setOrderToDelete(null);
+                handleDeleteOrder(idToDelete);
+              }}
+              className="rounded-xl bg-[#e03131] hover:bg-[#c92a2a] text-white text-sm font-semibold"
+            >
+              Sí, eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {subTab !== 'pedidos' && (
         <SubTabsNav<InicioSubTab>
-          className="mb-6"
+          className="mb-3"
           tabs={[
             { id: 'general', label: 'General' },
             {
@@ -1647,9 +1713,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
               label: 'Pedidos',
               badge:
                 pendingCount > 0 ? (
-                  <span className="px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-amber-100 text-amber-800 border border-amber-200/80 leading-none tabular-nums">
+                  <Badge variant="warning" size="xs" className="rounded-full leading-none tabular-nums">
                     {pendingCount}
-                  </span>
+                  </Badge>
                 ) : undefined,
             },
           ]}
@@ -1662,180 +1728,256 @@ export const HomeView: React.FC<HomeViewProps> = ({
           SUBTAB 1: GENERAL (Reporte, Productos más vendidos, Tu plan, Feedback, Reportes)
           ========================================= */}
       {subTab === 'general' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-start">
           {/* Left Column: Reporte + Productos más vendidos */}
-          <div className="lg:col-span-7 space-y-5">
+          <div className="lg:col-span-7 space-y-3">
             {/* Reporte Card */}
-            <section className="bg-[#f2fbf5] border border-[#d6f5e1] rounded-2xl p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-3 mb-2">
+            <Card className="bg-white border-slate-200/85 rounded-2xl py-3.5 px-5 shadow-none gap-0">
+              <div className="flex items-center justify-between gap-3 mb-2.5">
                 <h2 className="text-[15px] sm:text-base font-bold text-slate-900">
                   Reporte
                 </h2>
 
-                <div className="relative inline-flex items-center">
-                  <select
-                    value={reportPeriod}
-                    onChange={(e) => setReportPeriod(e.target.value)}
+                <Select value={reportPeriod} onValueChange={setReportPeriod}>
+                  <SelectTrigger
                     aria-label="Período de reporte"
-                    className="bg-white border border-slate-200 rounded-full pl-3.5 pr-8 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer appearance-none hover:border-slate-300 shadow-2xs"
+                    className="w-auto h-8 rounded-lg bg-slate-50 border-slate-200 px-3 text-xs font-medium text-slate-700 shadow-none gap-1.5"
                   >
-                    <option value="Últimos 7 días">Últimos 7 días</option>
-                    <option value="Hoy">Hoy</option>
-                    <option value="Ayer">Ayer</option>
-                    <option value="Últimos 30 días">Últimos 30 días</option>
-                  </select>
-                  <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 absolute right-3 pointer-events-none" />
-                </div>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    <SelectItem value="Últimos 7 días">Últimos 7 días</SelectItem>
+                    <SelectItem value="Hoy">Hoy</SelectItem>
+                    <SelectItem value="Ayer">Ayer</SelectItem>
+                    <SelectItem value="Últimos 30 días">Últimos 30 días</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
-              <div className="divide-y divide-emerald-200/50">
-                <div className="flex items-center justify-between gap-4 py-3.5">
-                  <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-medium text-slate-700">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-1 border-t border-slate-100">
+                <KPI className="border-t-0 pt-2 sm:pr-4 sm:border-r sm:border-slate-100">
+                  <KPITitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                     <span>Visitas</span>
-                    <span
-                      title="Total de visitas recibidas en tu catálogo durante el período seleccionado"
-                      className="text-slate-400 cursor-help inline-flex"
-                    >
-                      <IoHelpCircleOutline className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm sm:text-[15px] font-bold text-slate-900 tabular-nums">
-                      {periodVisitsCount}
-                    </div>
-                    <div className={`text-[11.5px] tabular-nums ${homeVisitsDelta.tone}`}>
-                      {homeVisitsDelta.label}
-                    </div>
-                  </div>
-                </div>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Información sobre visitas"
+                          className="text-slate-400 hover:text-slate-600 cursor-help inline-flex"
+                        >
+                          <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-56 text-xs">
+                        Total de visitas recibidas en tu catálogo durante el período seleccionado
+                      </TooltipContent>
+                    </Tooltip>
+                  </KPITitle>
+                  <KPIValue
+                    animated
+                    value={periodVisitsCount}
+                    className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900"
+                  />
+                  <span className={`mt-0.5 text-[11.5px] tabular-nums ${homeVisitsDelta.tone}`}>
+                    {homeVisitsDelta.label} vs período anterior
+                  </span>
+                </KPI>
 
-                <div className="flex items-center justify-between gap-4 py-3.5">
-                  <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-medium text-slate-700">
+                <KPI className="border-t border-slate-100 sm:border-t-0 pt-2 sm:pr-4 sm:border-r sm:border-slate-100">
+                  <KPITitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                     <span>Cantidad de ventas</span>
-                    <span
-                      title="Pedidos válidos registrados en tu tienda durante el período seleccionado"
-                      className="text-slate-400 cursor-help inline-flex"
-                    >
-                      <IoHelpCircleOutline className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm sm:text-[15px] font-bold text-slate-900 tabular-nums">
-                      {reportSalesCount}
-                    </div>
-                    <div className={`text-[11.5px] tabular-nums ${homeSalesDelta.tone}`}>
-                      {homeSalesDelta.label}
-                    </div>
-                  </div>
-                </div>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Información sobre cantidad de ventas"
+                          className="text-slate-400 hover:text-slate-600 cursor-help inline-flex"
+                        >
+                          <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-56 text-xs">
+                        Pedidos válidos registrados en tu tienda durante el período seleccionado
+                      </TooltipContent>
+                    </Tooltip>
+                  </KPITitle>
+                  <KPIValue
+                    animated
+                    value={reportSalesCount}
+                    className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900"
+                  />
+                  <span className={`mt-0.5 text-[11.5px] tabular-nums ${homeSalesDelta.tone}`}>
+                    {homeSalesDelta.label} vs período anterior
+                  </span>
+                </KPI>
 
-                <div className="flex items-center justify-between gap-4 pt-3.5 pb-1">
-                  <div className="flex items-center gap-1.5 text-xs sm:text-[13px] font-medium text-slate-700">
+                <KPI className="border-t border-slate-100 sm:border-t-0 pt-2">
+                  <KPITitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                     <span>Ticket promedio</span>
-                    <span
-                      title="Monto promedio por pedido válido en el período seleccionado"
-                      className="text-slate-400 cursor-help inline-flex"
-                    >
-                      <IoHelpCircleOutline className="w-3.5 h-3.5" />
-                    </span>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-sm sm:text-[15px] font-bold text-slate-900 tabular-nums">
-                      S/ {reportAvgTicket}
-                    </div>
-                    <div className={`text-[11.5px] tabular-nums ${homeAvgDelta.tone}`}>
-                      {homeAvgDelta.label}
-                    </div>
-                  </div>
-                </div>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label="Información sobre ticket promedio"
+                          className="text-slate-400 hover:text-slate-600 cursor-help inline-flex"
+                        >
+                          <IoHelpCircleOutline className="w-3.5 h-3.5" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="top" className="max-w-56 text-xs">
+                        Monto promedio por pedido válido en el período seleccionado
+                      </TooltipContent>
+                    </Tooltip>
+                  </KPITitle>
+                  <KPIValue
+                    animated
+                    value={reportAvgTicketNum}
+                    format={(v) => `S/ ${v.toFixed(2)}`}
+                    className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900"
+                  />
+                  <span className={`mt-0.5 text-[11.5px] tabular-nums ${homeAvgDelta.tone}`}>
+                    {homeAvgDelta.label} vs período anterior
+                  </span>
+                </KPI>
               </div>
-            </section>
+            </Card>
 
             {/* Productos más vendidos Card */}
-            <section className="bg-[#f2fbf5] border border-[#d6f5e1] rounded-2xl p-5 sm:p-6">
-              <div className="flex items-center justify-between gap-3 mb-4">
+            <Card className="bg-white border-slate-200/85 rounded-2xl py-3.5 px-5 shadow-none gap-0">
+              <div className="flex items-center justify-between gap-3 mb-2.5">
                 <h2 className="text-[15px] sm:text-base font-bold text-slate-900">
                   Productos más vendidos
                 </h2>
 
-                <div className="relative inline-flex items-center">
-                  <select
-                    value={reportPeriod}
-                    onChange={(e) => setReportPeriod(e.target.value)}
+                <Select value={reportPeriod} onValueChange={setReportPeriod}>
+                  <SelectTrigger
                     aria-label="Período de productos más vendidos"
-                    className="bg-white border border-slate-200 rounded-full pl-3.5 pr-8 py-1.5 text-xs font-medium text-slate-700 outline-none cursor-pointer appearance-none hover:border-slate-300 shadow-2xs"
+                    className="w-auto h-8 rounded-lg bg-slate-50 border-slate-200 px-3 text-xs font-medium text-slate-700 shadow-none gap-1.5"
                   >
-                    <option value="Últimos 7 días">Últimos 7 días</option>
-                    <option value="Hoy">Hoy</option>
-                    <option value="Ayer">Ayer</option>
-                    <option value="Últimos 30 días">Últimos 30 días</option>
-                  </select>
-                  <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 absolute right-3 pointer-events-none" />
-                </div>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent align="end">
+                    <SelectItem value="Últimos 7 días">Últimos 7 días</SelectItem>
+                    <SelectItem value="Hoy">Hoy</SelectItem>
+                    <SelectItem value="Ayer">Ayer</SelectItem>
+                    <SelectItem value="Últimos 30 días">Últimos 30 días</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               {topSoldProducts.length > 0 ? (
-                <div className="space-y-2.5">
-                  {topSoldProducts.slice(0, 5).map((item) => (
-                    <div
-                      key={item.name}
-                      className="flex items-center justify-between gap-4 text-xs sm:text-[13px]"
-                    >
-                      <span className="font-bold text-slate-900 truncate">
-                        {item.name}
-                      </span>
-                      <span className="font-semibold text-slate-800 shrink-0 tabular-nums">
-                        {item.count} {item.count === 1 ? 'venta' : 'ventas'}
-                      </span>
-                    </div>
-                  ))}
+                <div className="space-y-3.5">
+                  <BreakdownBar
+                    segments={topSoldProducts.slice(0, 5).map((item, idx) => ({
+                      label: item.name,
+                      value: item.count,
+                      color: ['#164e43', '#10b981', '#0f766e', '#64748b', '#94a3b8'][idx % 5],
+                    }))}
+                  />
+                  <div className="divide-y divide-slate-100">
+                    {topSoldProducts.slice(0, 5).map((item, idx) => (
+                      <div
+                        key={item.name}
+                        className="flex items-center justify-between gap-4 py-2 text-xs sm:text-[13px]"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{
+                              backgroundColor: ['#164e43', '#10b981', '#0f766e', '#64748b', '#94a3b8'][idx % 5],
+                            }}
+                          />
+                          <span className="font-semibold text-slate-900 truncate">
+                            {item.name}
+                          </span>
+                        </div>
+                        <Details className="text-slate-600 shrink-0 tabular-nums">
+                          <span className="font-semibold text-slate-900">
+                            {item.count} {item.count === 1 ? 'venta' : 'ventas'}
+                          </span>
+                          <span>S/ {item.total.toFixed(2)}</span>
+                        </Details>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : (
                 <p className="text-xs text-slate-500">
                   Aún no tienes ventas registradas en este período.
                 </p>
               )}
-            </section>
+            </Card>
           </div>
 
           {/* Right Column: Tu plan + Feedback + Reportes Promo */}
-          <div className="lg:col-span-5 space-y-5">
+          <div className="lg:col-span-5 space-y-3">
             {/* Tu plan Card */}
-            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6">
+            <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 flex-wrap min-w-0">
                   <span className="text-[15px] font-bold text-slate-900">
                     Tu plan:
                   </span>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wide ${planBadgeClasses}`}
-                  >
-                    {currentPlan}
-                  </span>
+                  <HoverCard openDelay={150}>
+                    <HoverCardTrigger asChild>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wide cursor-default ${planBadgeClasses}`}
+                      >
+                        {currentPlan}
+                      </span>
+                    </HoverCardTrigger>
+                    <HoverCardContent align="start" className="w-64 p-3.5 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-900">{currentPlan}</span>
+                        <Badge
+                          variant={planIsActive ? 'success' : 'secondary'}
+                          appearance="light"
+                          size="xs"
+                        >
+                          {planIsActive ? 'Activo' : 'Inactivo'}
+                        </Badge>
+                      </div>
+                      <p className="text-slate-600">
+                        Límite del catálogo: <strong className="text-slate-900">{planMaxProducts}</strong> productos
+                      </p>
+                      <p className="text-slate-500">
+                        {currentPlan === 'PLAN GRATUITO'
+                          ? 'Plan permanente sin costo mensual.'
+                          : planExpiryDate
+                            ? `Próximo vencimiento: ${planExpiryDate}`
+                            : 'Suscripción activa en tu tienda.'}
+                      </p>
+                    </HoverCardContent>
+                  </HoverCard>
                 </div>
 
-                <a
-                  href={pathFromState({ tab: 'planes' })}
-                  onClick={(e) => {
-                    if (!isPlainLeftClick(e)) return;
-                    e.preventDefault();
-                    onNavigateToTab('planes');
-                  }}
-                  className="px-4 py-1.5 rounded-full bg-[#164e43] hover:bg-[#164034] text-white text-xs font-bold transition-colors cursor-pointer shrink-0 inline-flex items-center justify-center"
+                <Button
+                  asChild
+                  size="xs"
+                  className="rounded-full px-4 h-7 text-xs font-bold shrink-0"
                 >
-                  {currentPlan === 'PLAN GRATUITO' ? 'Mejorar' : 'Cambiar'}
-                </a>
+                  <a
+                    href={pathFromState({ tab: 'planes' })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
+                      onNavigateToTab('planes');
+                    }}
+                  >
+                    {currentPlan === 'PLAN GRATUITO' ? 'Mejorar' : 'Cambiar'}
+                  </a>
+                </Button>
               </div>
 
-              <div className="mt-3 text-xs sm:text-[13px] text-slate-700">
+              <div className="mt-2.5 text-xs sm:text-[13px] text-slate-700">
                 Cantidad máxima de productos:{' '}
                 <strong className="font-bold text-slate-900">{planMaxProducts}</strong>
               </div>
 
-              <div className="border-t border-slate-100 my-3.5" />
+              <div className="border-t border-slate-100 my-2.5" />
 
               {currentPlan === 'PLAN GRATUITO' ? (
-                <p className="text-xs text-slate-500 leading-relaxed">
+                <p className="text-xs text-slate-500 leading-normal">
                   Plan gratuito permanente. Los productos que superen este límite quedarán archivados.
                 </p>
               ) : (
@@ -1844,48 +1986,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {planIsActive ? 'Suscripción activa' : 'Plan inactivo'}
                     {planExpiryDate ? ` · Vence: ${planExpiryDate}` : ''}
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
+                    size="xs"
                     onClick={() => setShowCancelPlanModal(true)}
-                    className="text-slate-400 hover:text-rose-600 font-medium cursor-pointer transition-colors shrink-0"
+                    className="h-auto p-0 text-xs text-slate-400 hover:text-rose-600 font-medium shrink-0"
                   >
                     Dar de baja
-                  </button>
+                  </Button>
                 </div>
               )}
-            </section>
+            </Card>
 
             {/* Feedback Card */}
-            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6">
+            <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-[15px] font-bold text-slate-900">
                   Feedback
                 </h2>
-                <button
+                <Button
                   type="button"
+                  size="xs"
                   onClick={() => setShowFeedbackModal(true)}
-                  className="px-4 py-1.5 rounded-full bg-[#164e43] hover:bg-[#164034] text-white text-xs font-bold transition-colors cursor-pointer shrink-0"
+                  className="rounded-full px-4 h-7 text-xs font-bold shrink-0"
                 >
                   Comentar
-                </button>
+                </Button>
               </div>
-              <p className="text-xs sm:text-[13px] text-slate-500 mt-1.5 leading-relaxed">
+              <p className="text-xs sm:text-[13px] text-slate-500 mt-1 leading-normal">
                 Comparte tus ideas para mejorar nuestra plataforma
               </p>
-            </section>
+            </Card>
 
             {/* Reportes Promo Card */}
-            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6">
+            <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-2 py-0.5 rounded-md bg-[#d1fae5] text-[#164e43] text-[10.5px] font-extrabold uppercase tracking-wide shrink-0">
+                <Badge variant="success" size="xs" className="text-[10.5px] font-extrabold uppercase tracking-wide shrink-0">
                   NUEVO
-                </span>
+                </Badge>
                 <h2 className="text-sm font-bold text-slate-900">
                   Conocé la nueva sección de Reportes
                 </h2>
               </div>
 
-              <p className="text-xs sm:text-[13px] text-slate-500 leading-relaxed mt-2.5">
+              <p className="text-xs sm:text-[13px] text-slate-500 leading-normal mt-1.5">
                 Consultá las estadísticas de tu tienda en el tiempo que quieras con filtros de fecha y desglose de pedidos.
               </p>
 
@@ -1896,129 +2041,123 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   e.preventDefault();
                   onNavigateToTab('reportes');
                 }}
-                className="mt-4 w-full flex items-center justify-between text-xs sm:text-[13px] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
+                className="mt-2.5 w-full flex items-center justify-between text-xs sm:text-[13px] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
               >
                 <span>Ver estadísticas</span>
                 <IoArrowForwardOutline className="w-4 h-4" />
               </a>
-            </section>
+            </Card>
           </div>
         </div>
       )}
 
       {subTab === 'pedidos' && (
-        <PedidosModule
-          settings={settings}
-          products={products}
-          orders={orders}
-          onOpenCaja={onOpenCaja}
-          initialTableTab={ordersInitialTab}
-          viewMode={ordersView}
-          onViewModeChange={onOrdersViewChange}
-          tableTab={ordersTab}
-          onTableTabChange={onOrdersTabChange}
-          boardTab={ordersBoardTab}
-          onBoardTabChange={onOrdersBoardTabChange}
-          focusOrderId={focusOrderId}
-          onClearFocusOrder={onClearFocusOrder}
-          onCreateOrder={async (newOrder) => {
-            if (onCreateOrder) return onCreateOrder(newOrder);
-            return { success: false, error: 'Operación no disponible' };
-          }}
-          onUpdateOrderStatus={async (orderId, payload) => {
-            if (onUpdateOrderStatus) return onUpdateOrderStatus(orderId, payload);
-            return { success: false };
-          }}
-          onPatchOrder={async (orderId, payload) => {
-            if (onPatchOrder) return onPatchOrder(orderId, payload);
-            return { success: false };
-          }}
-          onBulkUpdateOrderStatus={async (orderIds, payload) => {
-            if (onBulkUpdateOrderStatus) return onBulkUpdateOrderStatus(orderIds, payload);
-            return { success: false };
-          }}
-          onRequestDeleteOrder={(ord) => {
-            if (getEffectiveWorkflowStage(ord) === 'finalizado') {
-              notifyAction('Un pedido finalizado es de solo vista y no se puede eliminar.', 'error');
-              return;
-            }
-            setOrderToDelete(ord);
-          }}
-          onOrderSynced={(updated) => {
-            setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-            onRefreshStore?.();
-          }}
-          onOnlinePaymentGenerated={onOnlinePaymentGenerated}
-        />
+        <Suspense fallback={<OrdersSplitSkeleton />}>
+          <PedidosModule
+            settings={settings}
+            products={products}
+            orders={orders}
+            onOpenCaja={onOpenCaja}
+            initialTableTab={ordersInitialTab}
+            viewMode={ordersView}
+            onViewModeChange={onOrdersViewChange}
+            tableTab={ordersTab}
+            onTableTabChange={onOrdersTabChange}
+            boardTab={ordersBoardTab}
+            onBoardTabChange={onOrdersBoardTabChange}
+            focusOrderId={focusOrderId}
+            onClearFocusOrder={onClearFocusOrder}
+            onCreateOrder={async (newOrder) => {
+              if (onCreateOrder) return onCreateOrder(newOrder);
+              return { success: false, error: 'Operación no disponible' };
+            }}
+            onUpdateOrderStatus={async (orderId, payload) => {
+              if (onUpdateOrderStatus) return onUpdateOrderStatus(orderId, payload);
+              return { success: false };
+            }}
+            onPatchOrder={async (orderId, payload) => {
+              if (onPatchOrder) return onPatchOrder(orderId, payload);
+              return { success: false };
+            }}
+            onBulkUpdateOrderStatus={async (orderIds, payload) => {
+              if (onBulkUpdateOrderStatus) return onBulkUpdateOrderStatus(orderIds, payload);
+              return { success: false };
+            }}
+            onRequestDeleteOrder={(ord) => {
+              if (getEffectiveWorkflowStage(ord) === 'finalizado') {
+                notifyAction('Un pedido finalizado es de solo vista y no se puede eliminar.', 'error');
+                return;
+              }
+              setOrderToDelete(ord);
+            }}
+            onOrderSynced={(updated) => {
+              setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+              onRefreshStore?.();
+            }}
+            onOnlinePaymentGenerated={onOnlinePaymentGenerated}
+          />
+        </Suspense>
       )}
 
       {/* Modal: Confirmación Dar de baja de plan */}
-      {showCancelPlanModal && createPortal(
-        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
-            <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
-                <IoAlertCircleOutline className="w-7 h-7" />
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isCancellingPlan) setShowCancelPlanModal(false);
-                }}
-                disabled={isCancellingPlan}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors"
-                title="Cerrar"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
+      <AlertDialog
+        open={showCancelPlanModal}
+        onOpenChange={(next) => {
+          if (!next && !isCancellingPlan) setShowCancelPlanModal(false);
+        }}
+      >
+        <AlertDialogContent className="max-w-md p-6">
+          <AlertDialogHeader className="space-y-3">
+            <div className="w-12 h-12 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+              <IoAlertCircleOutline className="w-7 h-7" />
             </div>
+            <AlertDialogTitle className="text-lg font-bold text-slate-900">
+              ¿Dar de baja tu plan actual?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs text-slate-600 leading-relaxed">
+              Al dar de baja tu plan, tu comercio volverá de forma inmediata al <strong className="text-slate-900 font-semibold">{freePlanName || 'Plan Gratuito'}</strong> con un límite máximo de <strong className="text-slate-900 font-semibold">{freePlanLimit !== null && freePlanLimit !== undefined ? `${freePlanLimit} productos` : 'productos ilimitados'}</strong>.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
 
-            <div className="space-y-2">
-              <h3 className="text-lg font-bold text-slate-900">
-                ¿Dar de baja tu plan actual?
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Al dar de baja tu plan, tu comercio volverá de forma inmediata al <strong className="text-slate-900 font-semibold">{freePlanName || 'Plan Gratuito'}</strong> con un límite máximo de <strong className="text-slate-900 font-semibold">{freePlanLimit !== null && freePlanLimit !== undefined ? `${freePlanLimit} productos` : 'productos ilimitados'}</strong>.
-              </p>
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 leading-relaxed">
+          <div className="space-y-2">
+            <Alert className="p-3 bg-amber-50 border-amber-200 rounded-xl text-amber-900">
+              <AlertDescription className="col-span-full text-xs text-amber-900 leading-relaxed">
                 <strong>Saldo no Rembolsable:</strong>
-              </div>
-              {cancelPlanError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-medium">
+              </AlertDescription>
+            </Alert>
+            {cancelPlanError && (
+              <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
+                <AlertDescription className="col-span-full text-xs text-rose-800 font-medium">
                   {cancelPlanError}
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setShowCancelPlanModal(false)}
-                disabled={isCancellingPlan}
-                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                Mantener mi plan
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmCancelPlan}
-                disabled={isCancellingPlan}
-                className="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer flex items-center gap-2"
-              >
-                {isCancellingPlan ? (
-                  <>
-                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Dando de baja...</span>
-                  </>
-                ) : (
-                  <span>Sí, dar de baja</span>
-                )}
-              </button>
-            </div>
+                </AlertDescription>
+              </Alert>
+            )}
           </div>
-        </div>,
-        document.body
-      )}
+
+          <AlertDialogFooter className="gap-3 pt-2 border-t border-slate-100">
+            <AlertDialogCancel disabled={isCancellingPlan} className="text-xs font-semibold">
+              Mantener mi plan
+            </AlertDialogCancel>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={handleConfirmCancelPlan}
+              disabled={isCancellingPlan}
+              className="text-xs font-bold gap-2"
+            >
+              {isCancellingPlan ? (
+                <>
+                  <Spinner className="size-3.5" />
+                  <span>Dando de baja...</span>
+                </>
+              ) : (
+                <span>Sí, dar de baja</span>
+              )}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
     </div>
   );

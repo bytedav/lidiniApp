@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { MainTab, Product, StoreSettings } from '../types';
 import {
   IoAddOutline,
@@ -16,6 +15,7 @@ import {
   IoSparklesOutline,
   IoStarOutline,
   IoTimeOutline,
+  MenuVendedorIcon,
 } from './Icons';
 import { notifyAction } from './ActionToast';
 import { TypingDotsBubble } from './TypingDotsBubble';
@@ -36,6 +36,13 @@ import {
   confirmPlatformAgentApi,
   simulateChatbotApi,
 } from '../services/chatbotService';
+import { Avatar, AvatarFallback } from './ui/avatar';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Input } from './ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import { AudioPlayerBox, VideoPlayerBox } from './MediaPlayers';
 
 interface TestSellerMayaWidgetProps {
   settings: StoreSettings;
@@ -105,6 +112,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     origY: number;
   }>({ dragging: false, moved: false, startX: 0, startY: 0, origX: 0, origY: 0 });
   const launcherRef = useRef<HTMLDivElement>(null);
+  const mayaHistoryBtnRef = useRef<HTMLButtonElement>(null);
   const testScrollRef = useRef<HTMLDivElement>(null);
   const mayaScrollRef = useRef<HTMLDivElement>(null);
 
@@ -506,9 +514,9 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     );
   };
 
-  return createPortal(
+  return (
     <>
-      {/* Draggable Floating Launcher (AI icon collapsed on mobile, full pill on desktop) */}
+      {/* Draggable Floating Launcher (AI icon collapsed on mobile, dual-action dock on desktop) */}
       {!isOpen && (
         <div
           ref={launcherRef}
@@ -541,47 +549,67 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               ? { left: `${launcherPos.x}px`, top: `${launcherPos.y}px` }
               : undefined
           }
-          className={`${hideMobileLauncher ? 'hidden md:flex' : 'flex'} fixed z-[85] items-center justify-center md:justify-start md:gap-2.5 w-12 h-12 md:w-auto md:h-auto p-1.5 md:pl-2 md:pr-1.5 md:py-1.5 rounded-full bg-slate-800/85 hover:bg-slate-900/95 backdrop-blur-md text-white shadow-xl border border-white/15 cursor-pointer select-none touch-none transition-colors ${
+          className={`${hideMobileLauncher ? 'hidden md:flex' : 'flex'} fixed z-[85] items-center justify-center md:justify-start md:gap-1.5 w-12 h-12 md:w-auto md:h-auto p-1 md:p-1.5 rounded-full bg-gradient-to-r from-[#0d2b25]/95 via-[#113730]/95 to-[#164e43]/95 hover:from-[#0b2520] hover:to-[#14473d] backdrop-blur-xl text-white shadow-[0_12px_30px_-8px_rgba(12,39,34,0.6),0_2px_8px_rgba(0,0,0,0.22)] border border-emerald-400/25 hover:border-emerald-300/45 cursor-grab active:cursor-grabbing select-none touch-none transition-all duration-200 ${
             launcherPos ? '' : 'right-4 bottom-[86px] md:right-5 md:bottom-5'
           }`}
         >
-          <span className="md:hidden w-9 h-9 rounded-full bg-gradient-to-br from-[#164e43] to-[#0f362e] border border-emerald-400/40 text-emerald-100 flex items-center justify-center shrink-0">
-            <IoSparklesOutline className="w-[18px] h-[18px]" />
-          </span>
-          <span className="hidden md:inline-flex">
-            <MayaAvatarBadge size="md" />
-          </span>
+          {/* Mobile compact launcher */}
           <span
+            title={sellerActive ? 'Vendedor IA activo' : 'Vendedor IA pausado'}
+            className="md:hidden relative w-9 h-9 rounded-full bg-gradient-to-br from-[#1a6153] to-[#0f362e] border border-emerald-300/35 text-emerald-100 flex items-center justify-center shrink-0 shadow-inner"
+          >
+            <IoSparklesOutline className="w-[18px] h-[18px]" />
+            <span
+              className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#0e2d27] ${
+                sellerActive ? 'bg-[#34d399]' : 'bg-amber-400'
+              }`}
+            />
+          </span>
+
+          {/* Desktop left action: Test Seller */}
+          <button
+            type="button"
+            title={
+              sellerActive
+                ? 'Probar vendedor IA (Activo)'
+                : 'Probar vendedor IA (Pausado)'
+            }
             onClick={(e) => {
               e.stopPropagation();
               if (dragStateRef.current.moved) return;
               setActiveTab('test');
               setIsOpen(true);
             }}
-            className="hidden md:inline-block text-[13px] font-semibold tracking-tight px-1"
+            className="hidden md:inline-flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full hover:bg-white/10 active:scale-[0.98] transition-all cursor-pointer"
           >
-            Prueba tu vendedor
-          </span>
+            <span className="relative w-7 h-7 rounded-full bg-gradient-to-br from-[#1b6355] to-[#103830] border border-emerald-300/35 text-emerald-100 flex items-center justify-center shrink-0">
+              <MenuVendedorIcon className="w-3.5 h-3.5" />
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#0f302a] ${
+                  sellerActive ? 'bg-[#34d399]' : 'bg-amber-400'
+                }`}
+              />
+            </span>
+            <span className="text-[12.5px] font-semibold tracking-tight text-white/95 whitespace-nowrap">
+              Prueba tu vendedor
+            </span>
+          </button>
+
+          {/* Desktop right action: Maya AI Copilot */}
           <button
             type="button"
+            title="Abrir asistente Maya"
             onClick={(e) => {
               e.stopPropagation();
               if (dragStateRef.current.moved) return;
               setActiveTab('maya');
               setIsOpen(true);
             }}
-            className="hidden md:inline-flex px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-[12.5px] font-semibold cursor-pointer transition-colors"
+            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#10b981] to-[#059669] hover:from-[#34d399] hover:to-[#10b981] active:scale-[0.97] text-[#052e24] text-[12px] font-bold tracking-tight shadow-sm shadow-black/25 cursor-pointer transition-all"
           >
-            Maya
+            <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
+            <span>Maya</span>
           </button>
-
-          {/* Active/Paused status dot */}
-          <span
-            title={sellerActive ? 'Vendedor IA activo' : 'Vendedor IA pausado'}
-            className={`absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-slate-900 ${
-              sellerActive ? 'bg-[#10b981]' : 'bg-amber-400'
-            }`}
-          />
         </div>
       )}
 
@@ -591,84 +619,86 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
           {/* Top Switcher Bar */}
           <div className="px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:py-2.5 bg-white border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
             {activeTab === 'maya' ? (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon-sm"
                 onClick={() => setActiveTab('test')}
                 aria-label="Volver"
-                className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full border-slate-200 text-slate-600 hover:bg-slate-50 shrink-0"
               >
                 <IoChevronBackOutline className="w-4 h-4" />
-              </button>
+              </Button>
             ) : (
               <div className="w-1 shrink-0" />
             )}
 
-            <div className="inline-flex items-center p-1 rounded-full bg-slate-100 border border-slate-200/70">
-              <button
-                type="button"
-                onClick={() => setActiveTab('test')}
-                className={`px-3 py-1 rounded-full text-[12.5px] font-semibold transition-all cursor-pointer ${
-                  activeTab === 'test'
-                    ? 'bg-white text-[#164e43] shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Prueba tu vendedor
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('maya')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12.5px] font-semibold transition-all cursor-pointer ${
-                  activeTab === 'maya'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <MayaAvatarBadge size="sm" />
-                <span>Maya</span>
-              </button>
-            </div>
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) => setActiveTab(v as 'test' | 'maya')}
+            >
+              <TabsList className="inline-flex h-auto items-center p-1 rounded-full bg-slate-100 border border-slate-200/70">
+                <TabsTrigger
+                  value="test"
+                  className="px-3 py-1 rounded-full text-[12.5px] font-semibold data-[state=active]:bg-white data-[state=active]:text-[#164e43]"
+                >
+                  Prueba tu vendedor
+                </TabsTrigger>
+                <TabsTrigger
+                  value="maya"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12.5px] font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
+                >
+                  <MayaAvatarBadge size="sm" />
+                  <span>Maya</span>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
 
             {activeTab === 'maya' ? (
               <div className="flex items-center gap-1 relative">
-                <button
-                  type="button"
-                  onClick={() => setShowMayaMenu((v) => !v)}
-                  aria-label="Opciones de Maya"
-                  className="w-8 h-8 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
-                >
-                  <IoEllipsisHorizontal className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsOpen(false)}
-                  aria-label="Cerrar simulador"
-                  className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-4.5 h-4.5" />
-                </button>
-
-                {showMayaMenu && (
-                  <div className="absolute right-0 top-full mt-2 w-64 bg-white rounded-2xl border border-slate-200 shadow-2xl p-2 z-50 text-[13px] animate-scale-in">
-                    <button
+                <Popover open={showMayaMenu} onOpenChange={setShowMayaMenu}>
+                  <PopoverTrigger asChild>
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="icon-sm"
+                      aria-label="Opciones de Maya"
+                      className="w-8 h-8 rounded-full border-slate-200 text-slate-600 hover:bg-slate-50"
+                    >
+                      <IoEllipsisHorizontal className="w-4 h-4" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="end"
+                    sideOffset={8}
+                    onPointerDownOutside={(e) => {
+                      if (mayaHistoryBtnRef.current?.contains(e.target as Node)) {
+                        e.preventDefault();
+                      }
+                    }}
+                    className="z-[110] w-64 rounded-2xl border-slate-200 shadow-2xl p-2 text-[13px]"
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
                       onClick={startNewMayaSession}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-800 font-medium cursor-pointer text-left"
+                      className="w-full h-auto justify-start gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-800 font-medium text-left"
                     >
                       <IoAddOutline className="w-4 h-4 text-slate-500" />
                       <span>Nueva conversación</span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="ghost"
                       onClick={() => {
                         setShowMayaMenu(false);
                         openGlobalFeedbackModal();
                       }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-800 font-medium cursor-pointer text-left"
+                      className="w-full h-auto justify-start gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-slate-800 font-medium text-left"
                     >
                       <IoStarOutline className="w-4 h-4 text-slate-500" />
                       <span>Dar mi opinión</span>
-                    </button>
+                    </Button>
 
                     <div className="my-1.5 border-t border-slate-100" />
                     <div className="px-3 py-1 text-[11px] font-semibold text-slate-400">
@@ -679,14 +709,15 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                       {simulator.mayaSessions.map((sess) => {
                         const isActive = sess.id === activeMayaSession.id;
                         return (
-                          <button
+                          <Button
                             key={sess.id}
                             type="button"
+                            variant="ghost"
                             onClick={() => {
                               updateSimulator({ ...simulator, activeMayaSessionId: sess.id });
                               setShowMayaMenu(false);
                             }}
-                            className="w-full flex items-start gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 text-left cursor-pointer"
+                            className="w-full h-auto items-start justify-start gap-2 px-3 py-2 rounded-xl hover:bg-slate-50 text-left font-normal"
                           >
                             <span
                               className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
@@ -699,22 +730,34 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                               </div>
                               <div className="text-[11px] text-slate-400">{sess.dateLabel}</div>
                             </div>
-                          </button>
+                          </Button>
                         );
                       })}
                     </div>
-                  </div>
-                )}
+                  </PopoverContent>
+                </Popover>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={() => setIsOpen(false)}
+                  aria-label="Cerrar simulador"
+                  className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500"
+                >
+                  <IoCloseOutline className="w-4.5 h-4.5" />
+                </Button>
               </div>
             ) : (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 onClick={() => setIsOpen(false)}
                 aria-label="Cerrar simulador"
-                className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center text-slate-500 cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 shrink-0"
               >
                 <IoCloseOutline className="w-4.5 h-4.5" />
-              </button>
+              </Button>
             )}
           </div>
 
@@ -727,65 +770,111 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               <div className="bg-[#164e43] text-white px-3.5 py-2.5 space-y-2 shrink-0 relative">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-white/15 border border-white/20 flex items-center justify-center text-xs font-bold uppercase shrink-0">
-                      {(slug?.[0] || settings.businessName?.[0] || 'L').toUpperCase()}
-                    </div>
+                    <Avatar className="size-8 border border-white/20">
+                      <AvatarFallback className="bg-white/15 text-white text-xs font-bold uppercase">
+                        {(slug?.[0] || settings.businessName?.[0] || 'L').toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
                     <span className="text-[14px] font-bold truncate">
                       {slug || settings.businessName || 'Mi tienda'}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button
+                    <Popover open={showTestHistory} onOpenChange={setShowTestHistory}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          className="px-2.5 py-1 h-auto rounded-full bg-white/10 hover:bg-white/20 hover:text-white border border-white/20 text-white text-[11.5px] font-semibold"
+                        >
+                          Historial
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="end"
+                        sideOffset={8}
+                        className="z-[110] w-72 bg-white text-slate-800 rounded-2xl border-slate-200 shadow-2xl py-1.5 px-0 max-h-64 overflow-y-auto"
+                      >
+                        {simulator.testSessions.map((sess) => (
+                          <Button
+                            key={sess.id}
+                            type="button"
+                            variant="ghost"
+                            onClick={() => {
+                              updateSimulator({ ...simulator, activeTestSessionId: sess.id });
+                              setShowTestHistory(false);
+                            }}
+                            className={`w-full h-auto flex-col items-start gap-0.5 px-4 py-2.5 rounded-none text-left hover:bg-slate-50 font-normal ${
+                              sess.id === activeTestSession.id ? 'bg-[#ecfdf5]/70' : ''
+                            }`}
+                          >
+                            <div className="text-[13px] font-semibold text-slate-900 truncate w-full">
+                              {sess.title}
+                            </div>
+                            <div className="text-[11px] text-slate-400">
+                              {sess.updatedAt} · {sess.messages.length}{' '}
+                              {sess.messages.length === 1 ? 'msg' : 'msgs'}
+                            </div>
+                          </Button>
+                        ))}
+                      </PopoverContent>
+                    </Popover>
+                    <Button
                       type="button"
-                      onClick={() => setShowTestHistory((v) => !v)}
-                      className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11.5px] font-semibold cursor-pointer transition-colors"
-                    >
-                      Historial
-                    </button>
-                    <button
-                      type="button"
+                      size="xs"
+                      variant="ghost"
                       onClick={startNewTestSession}
-                      className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-[11.5px] font-semibold cursor-pointer transition-colors"
+                      className="px-2.5 py-1 h-auto rounded-full bg-white/10 hover:bg-white/20 hover:text-white border border-white/20 text-white text-[11.5px] font-semibold"
                     >
                       Nueva prueba
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
                 {/* Publicado | Borrador Switcher + Info */}
                 <div className="flex items-center gap-2 relative">
-                  <div className="inline-flex items-center p-0.5 rounded-full bg-black/20">
-                    {(['publicado', 'borrador'] as const).map((mode) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        onClick={() => {
-                          setAgentConvState({ currentNodeId: 'saludo', turnCount: 0, collectedData: {} });
-                          updateSimulator({ ...simulator, testMode: mode });
-                        }}
-                        className={`px-3 py-0.5 rounded-full text-[11.5px] font-semibold capitalize transition-colors cursor-pointer ${
-                          simulator.testMode === mode
-                            ? 'bg-white text-[#164e43]'
-                            : 'text-white/80 hover:text-white'
-                        }`}
-                      >
-                        {mode === 'publicado' ? 'Publicado' : 'Borrador'}
-                      </button>
-                    ))}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowModeInfo((v) => !v)}
-                    aria-label="Explicación Publicado y Borrador"
-                    className="text-white/80 hover:text-white cursor-pointer"
+                  <Tabs
+                    value={simulator.testMode}
+                    onValueChange={(mode) => {
+                      setAgentConvState({ currentNodeId: 'saludo', turnCount: 0, collectedData: {} });
+                      updateSimulator({ ...simulator, testMode: mode as 'publicado' | 'borrador' });
+                    }}
                   >
-                    <IoInformationCircleOutline className="w-4 h-4" />
-                  </button>
+                    <TabsList className="inline-flex h-auto items-center p-0.5 rounded-full bg-black/20">
+                      <TabsTrigger
+                        value="publicado"
+                        className="px-3 py-0.5 rounded-full text-[11.5px] font-semibold text-white/80 hover:text-white data-[state=active]:bg-white data-[state=active]:text-[#164e43]"
+                      >
+                        Publicado
+                      </TabsTrigger>
+                      <TabsTrigger
+                        value="borrador"
+                        className="px-3 py-0.5 rounded-full text-[11.5px] font-semibold text-white/80 hover:text-white data-[state=active]:bg-white data-[state=active]:text-[#164e43]"
+                      >
+                        Borrador
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
 
-                  {showModeInfo && (
-                    <div className="absolute left-0 top-full mt-2 w-72 bg-white text-slate-700 rounded-2xl border border-slate-200 shadow-2xl p-4 z-50 space-y-2.5 text-[12px] animate-scale-in">
+                  <Popover open={showModeInfo} onOpenChange={setShowModeInfo}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Explicación Publicado y Borrador"
+                        className="size-6 rounded-full text-white/80 hover:text-white hover:bg-white/10"
+                      >
+                        <IoInformationCircleOutline className="w-4 h-4" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="start"
+                      sideOffset={8}
+                      className="z-[110] w-72 text-slate-700 rounded-2xl border-slate-200 shadow-2xl p-4 space-y-2.5 text-[12px]"
+                    >
                       <div>
                         <p className="font-bold text-slate-900">Publicado</p>
                         <p className="text-slate-500 mt-0.5">
@@ -798,36 +887,9 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                           Responde con los cambios que todavía no publicas, para que los pruebes antes de activarlos.
                         </p>
                       </div>
-                    </div>
-                  )}
+                    </PopoverContent>
+                  </Popover>
                 </div>
-
-                {/* Test History Popover */}
-                {showTestHistory && (
-                  <div className="absolute left-3 right-3 top-14 bg-white text-slate-800 rounded-2xl border border-slate-200 shadow-2xl py-1.5 z-50 max-h-64 overflow-y-auto animate-scale-in">
-                    {simulator.testSessions.map((sess) => (
-                      <button
-                        key={sess.id}
-                        type="button"
-                        onClick={() => {
-                          updateSimulator({ ...simulator, activeTestSessionId: sess.id });
-                          setShowTestHistory(false);
-                        }}
-                        className={`w-full px-4 py-2.5 text-left hover:bg-slate-50 transition-colors cursor-pointer ${
-                          sess.id === activeTestSession.id ? 'bg-[#ecfdf5]/70' : ''
-                        }`}
-                      >
-                        <div className="text-[13px] font-semibold text-slate-900 truncate">
-                          {sess.title}
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          {sess.updatedAt} · {sess.messages.length}{' '}
-                          {sess.messages.length === 1 ? 'msg' : 'msgs'}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
 
               {!sellerActive && (
@@ -836,13 +898,14 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                     Vendedor IA pausado · No responde en vivo
                   </span>
                   {onToggleSellerActive && (
-                    <button
+                    <Button
                       type="button"
+                      size="xs"
                       onClick={() => onToggleSellerActive(true)}
-                      className="px-2.5 py-1 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[11px] font-semibold shrink-0 cursor-pointer transition-colors"
+                      className="px-2.5 py-1 h-auto rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[11px] font-semibold shrink-0"
                     >
                       Activar
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
@@ -850,10 +913,6 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               {/* Chat Canvas */}
               <div
                 ref={testScrollRef}
-                onClick={() => {
-                  setShowModeInfo(false);
-                  setShowTestHistory(false);
-                }}
                 className="flex-1 overflow-y-auto p-3.5 space-y-2.5 bg-[#f2f6f3]"
                 style={{
                   backgroundImage:
@@ -864,14 +923,15 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                 {activeTestSession.messages.length === 0 ? (
                   <div className="pt-4 flex flex-col items-center gap-2.5">
                     {QUICK_TEST_PROMPTS.map((prompt) => (
-                      <button
+                      <Button
                         key={prompt}
                         type="button"
+                        variant="outline"
                         onClick={() => sendTestMessage(prompt)}
-                        className="px-4 py-2.5 rounded-2xl bg-white hover:bg-[#ecfdf5] border border-slate-200/80 text-[13px] font-medium text-slate-800 shadow-2xs transition-colors cursor-pointer text-center"
+                        className="h-auto px-4 py-2.5 rounded-2xl bg-white hover:bg-[#ecfdf5] border-slate-200/80 text-[13px] font-medium text-slate-800 shadow-2xs text-center whitespace-normal"
                       >
                         {prompt}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 ) : (
@@ -929,7 +989,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                                       <div className="text-[11px] font-semibold text-[#164e43] truncate">
                                         {media.title || 'Audio'}
                                       </div>
-                                      <audio controls src={media.url} className="w-full h-8" />
+                                      <AudioPlayerBox src={media.url} />
                                     </div>
                                   );
                                 }
@@ -939,10 +999,11 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                                       key={`${media.url}-${mIdx}`}
                                       className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50"
                                     >
-                                      <video
-                                        controls
+                                      <VideoPlayerBox
                                         src={media.url}
-                                        className="w-full max-h-44 bg-black"
+                                        title={media.title || 'Video'}
+                                        className="rounded-none"
+                                        mediaClassName="max-h-44"
                                       />
                                       <div className="px-2.5 py-1 text-[11px] font-medium text-slate-700 truncate">
                                         {media.title || 'Video'}
@@ -1000,15 +1061,17 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               >
                 <div className="flex-1 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 focus-within:border-[#164e43] focus-within:bg-white">
                   <IoHappyOutline className="w-4.5 h-4.5 text-slate-400 shrink-0" />
-                  <input
+                  <Input
                     type="text"
                     value={testInput}
                     onChange={(e) => setTestInput(e.target.value)}
                     placeholder="Mensaje"
-                    className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-slate-900 placeholder:text-slate-400"
+                    className="flex-1 min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-[13px] text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
                   />
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     title="Simular ubicación"
                     onClick={() =>
                       sendTestMessage(
@@ -1016,29 +1079,32 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                         'Lima, Miraflores (simulada)'
                       )
                     }
-                    className="p-1 rounded-full text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer shrink-0"
+                    className="size-6 p-1 rounded-full text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43] shrink-0"
                   >
                     <IoLocationOutline className="w-4 h-4" />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     title="Adjuntar imagen de prueba"
                     onClick={() =>
                       sendTestMessage('Te envío una captura de referencia del producto que busco')
                     }
-                    className="p-1 rounded-full text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                    className="size-6 p-1 rounded-full text-slate-400 hover:text-slate-700 shrink-0"
                   >
                     <IoAttachOutline className="w-4 h-4" />
-                  </button>
+                  </Button>
                 </div>
 
-                <button
+                <Button
                   type="submit"
+                  size="icon"
                   aria-label="Enviar mensaje de prueba"
-                  className="w-9 h-9 rounded-full bg-[#10b981] hover:bg-[#059669] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors shadow-2xs"
+                  className="w-9 h-9 rounded-full bg-[#10b981] hover:bg-[#059669] text-white shrink-0 shadow-2xs"
                 >
                   <IoSend className="w-4 h-4" />
-                </button>
+                </Button>
               </form>
             </>
           )}
@@ -1059,6 +1125,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                   <span>Nueva conversación</span>
                 </button>
                 <button
+                  ref={mayaHistoryBtnRef}
                   type="button"
                   onClick={() => setShowMayaMenu((v) => !v)}
                   className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
@@ -1082,13 +1149,15 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                   <span className="text-[11.5px] font-medium text-amber-900 leading-tight">
                     Cambios en borrador · tu vendedor aún no los usa
                   </span>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="xs"
                     onClick={() => void handlePublishFromDrawer()}
-                    className="px-3 py-1 rounded-full bg-white border border-amber-300 hover:bg-amber-100/70 text-[11.5px] font-semibold text-amber-950 cursor-pointer shrink-0"
+                    className="px-3 py-1 h-auto rounded-full bg-white border-amber-300 hover:bg-amber-100/70 text-[11.5px] font-semibold text-amber-950 shrink-0"
                   >
                     Publicar
-                  </button>
+                  </Button>
                 </div>
               )}
 
@@ -1138,13 +1207,14 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                       >
                         <div className="whitespace-pre-line">{msg.text}</div>
                         {msg.pendingConfirmation && !msg.confirmationStatus && (
-                          <div className="mt-2.5 p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
+                          <Card className="mt-2.5 p-2.5 rounded-xl bg-amber-50 border-amber-200 space-y-2 shadow-none">
                             <p className="text-[11.5px] font-semibold text-amber-950">
                               {msg.pendingConfirmation.previewSummary}
                             </p>
                             <div className="flex items-center gap-2">
-                              <button
+                              <Button
                                 type="button"
+                                size="xs"
                                 disabled={isMayaTyping}
                                 onClick={() =>
                                   void handleConfirmMayaAction(
@@ -1153,12 +1223,14 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                                     true
                                   )
                                 }
-                                className="px-2.5 py-1 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                                className="px-2.5 py-1 h-auto rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11px] font-semibold"
                               >
                                 Confirmar acción
-                              </button>
-                              <button
+                              </Button>
+                              <Button
                                 type="button"
+                                size="xs"
+                                variant="outline"
                                 disabled={isMayaTyping}
                                 onClick={() =>
                                   void handleConfirmMayaAction(
@@ -1167,12 +1239,12 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                                     false
                                   )
                                 }
-                                className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                                className="px-2.5 py-1 h-auto rounded-lg bg-white border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold"
                               >
                                 Cancelar
-                              </button>
+                              </Button>
                             </div>
-                          </div>
+                          </Card>
                         )}
                         {msg.confirmationStatus && (
                           <p className="mt-1.5 text-[11px] font-semibold text-[#164e43]">
@@ -1226,32 +1298,32 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
 
                 <div className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 border border-slate-200 focus-within:border-[#164e43] focus-within:bg-white">
                   <IoSparklesOutline className="w-4 h-4 text-[#164e43] shrink-0" />
-                  <input
+                  <Input
                     type="text"
                     value={mayaInput}
                     onChange={(e) => setMayaInput(e.target.value)}
                     placeholder="¡Pregúntale algo a Maya!"
-                    className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-slate-900 placeholder:text-slate-400"
+                    className="flex-1 min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-[13px] text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
                   />
                 </div>
 
-                <button
+                <Button
                   type="submit"
+                  size="icon"
                   aria-label={mayaInput.trim() ? 'Enviar pregunta a Maya' : 'Hablar con Maya'}
-                  className="w-9 h-9 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  className="w-9 h-9 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shrink-0"
                 >
                   {mayaInput.trim() ? (
                     <IoSend className="w-4 h-4" />
                   ) : (
                     <IoMicOutline className="w-4 h-4" />
                   )}
-                </button>
+                </Button>
               </form>
             </>
           )}
         </div>
       )}
-    </>,
-    document.body
+    </>
   );
 };

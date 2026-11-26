@@ -4,6 +4,8 @@ import {
   IoMailOutline,
   IoWarningOutline,
 } from '../components/Icons';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
 
 export type AuthResultKind = 'confirmed' | 'email_changed' | 'link_error';
 
@@ -50,8 +52,8 @@ export const AuthResultView: React.FC<AuthResultViewProps> = ({ kind, message, o
   const isError = tone === 'error';
 
   return (
-    <main className="min-h-screen flex-1 bg-[#eff5f2] flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
-      <div className="w-full max-w-[390px] bg-white rounded-2xl shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
+    <main className="min-h-screen flex-1 bg-background flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
+      <Card className="w-full max-w-[390px] bg-white rounded-2xl border-slate-100 shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
         <div
           className={`w-24 h-24 rounded-full text-white flex items-center justify-center absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm ${
             isError ? 'bg-amber-600' : 'bg-[#1e5144]'
@@ -75,14 +77,14 @@ export const AuthResultView: React.FC<AuthResultViewProps> = ({ kind, message, o
           {notice}
         </div>
 
-        <button
+        <Button
           type="button"
           onClick={onContinue}
-          className="w-full py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] transition-colors cursor-pointer shadow-sm"
+          className="w-full h-auto py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] shadow-sm"
         >
           {cta}
-        </button>
-      </div>
+        </Button>
+      </Card>
     </main>
   );
 };

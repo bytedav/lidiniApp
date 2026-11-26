@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { ChatbotConversationDTO } from '../../services/chatbotService';
 import {
   Order,
@@ -17,12 +16,29 @@ import {
 import {
   IoAddOutline,
   IoChevronDownOutline,
-  IoCloseOutline,
   IoCubeOutline,
   IoSearchOutline,
   IoTrashOutline,
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/src/components/ui/sheet';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/src/components/ui/dialog';
+import { Button } from '@/src/components/ui/button';
+import { Input } from '@/src/components/ui/input';
+import { Label } from '@/src/components/ui/label';
+import { Card } from '@/src/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/src/components/ui/select';
 
 interface ConversationOrderDrawerProps {
   isOpen: boolean;
@@ -116,18 +132,6 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
     setSubmitting(false);
   }, [isOpen, conversation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (variantPickerProduct) setVariantPickerProduct(null);
-        else onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose, variantPickerProduct]);
-
   const catalogProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
     return products
@@ -144,7 +148,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
   const shippingCost = Math.max(0, Number(shippingCostStr) || 0);
   const finalTotal = Math.max(0, +(itemsSubtotal + shippingCost).toFixed(2));
 
-  if (!isOpen || !conversation || typeof document === 'undefined') return null;
+  if (!conversation) return null;
 
   const addCatalogProduct = (
     product: Product,
@@ -296,513 +300,501 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
     }
   };
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="conv-order-drawer-title"
-      onClick={onClose}
-      className="fixed inset-0 z-[115] bg-black/40 backdrop-blur-[1px] flex items-end md:items-stretch md:justify-end animate-fade-in"
-    >
-      <form
-        onSubmit={handleSubmit}
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-[445px] bg-white rounded-t-3xl md:rounded-none md:rounded-l-2xl shadow-2xl flex flex-col max-h-[92dvh] md:max-h-none md:h-full overflow-hidden relative"
-      >
-        <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
+  return (
+    <>
+      <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+        <SheetContent
+          side="right"
+          className="w-full sm:max-w-[445px] p-0 gap-0 flex flex-col overflow-hidden"
+        >
+          <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            <SheetHeader className="px-5 py-3.5 pr-12 border-b border-slate-100 shrink-0">
+              <SheetTitle className="text-base sm:text-lg">Nuevo pedido</SheetTitle>
+            </SheetHeader>
 
-        {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3 shrink-0">
-          <h2 id="conv-order-drawer-title" className="text-base sm:text-lg font-bold text-slate-900">
-            Nuevo pedido
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="p-1.5 -mr-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Scrollable Form */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5">
-          {/* Cliente */}
-          <div>
-            <p className="text-xs sm:text-sm font-bold text-slate-900 mb-2.5">Cliente</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {/* Scrollable Form */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5">
+              {/* Cliente */}
               <div>
-                <label className="block text-xs text-slate-500 mb-1">Cliente</label>
-                <input
-                  type="text"
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Nombre del cliente"
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Teléfono</label>
-                <input
-                  type="tel"
-                  value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="51999999999"
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 tabular-nums outline-none"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Envío y dirección opcional */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setShippingOpen((v) => !v)}
-              className="w-full flex items-center justify-between text-left py-1 cursor-pointer group"
-            >
-              <span className="text-sm font-bold text-slate-900">
-                Envío y dirección <span className="font-normal text-xs text-slate-400">opcional</span>
-              </span>
-              <IoChevronDownOutline
-                className={`w-4 h-4 text-slate-500 transition-transform ${shippingOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {shippingOpen && (
-              <div className="mt-2.5 space-y-3">
-                <select
-                  value={shippingCarrier}
-                  onChange={(e) => {
-                    const nextCarrier = e.target.value;
-                    const prevDefault = getShippingOptionDefaultCost(settings, shippingCarrier);
-                    const nextDefault = getShippingOptionDefaultCost(settings, nextCarrier);
-                    setShippingCarrier(nextCarrier);
-                    if (
-                      nextDefault !== undefined &&
-                      (shippingCostStr === '' ||
-                        (prevDefault !== undefined && Number(shippingCostStr) === prevDefault))
-                    ) {
-                      setShippingCostStr(String(nextDefault));
-                    }
-                  }}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-700 bg-white outline-none"
-                >
-                  <option value="">
-                    {shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Tipo de envío'}
-                  </option>
-                  {shippingOptions.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Documento</label>
-                  <div className="flex items-center gap-2">
-                    <select
-                      value={docType}
-                      onChange={(e) => setDocType(e.target.value as 'DNI' | 'CE' | 'RUC')}
-                      className="w-24 h-10 px-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-800 bg-white outline-none"
-                    >
-                      <option value="DNI">DNI</option>
-                      <option value="CE">CE</option>
-                      <option value="RUC">RUC</option>
-                    </select>
-                    <input
+                <p className="text-xs sm:text-sm font-bold text-slate-900 mb-2.5">Cliente</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <Label className="text-xs text-slate-500 font-normal">Cliente</Label>
+                    <Input
                       type="text"
-                      value={docNumber}
-                      onChange={(e) => setDocNumber(e.target.value)}
-                      placeholder="Número"
-                      className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder-slate-400 outline-none"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Nombre del cliente"
+                      className="h-10"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs text-slate-500 font-normal">Teléfono</Label>
+                    <Input
+                      type="tel"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="51999999999"
+                      className="h-10 tabular-nums"
                     />
                   </div>
                 </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Dirección o agencia destino
-                  </label>
-                  <input
-                    type="text"
-                    value={shippingAddress}
-                    onChange={(e) => setShippingAddress(e.target.value)}
-                    placeholder="Dirección de entrega o agencia"
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder-slate-400 outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Costo de envío
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={shippingCostStr}
-                    onChange={(e) => setShippingCostStr(e.target.value)}
-                    placeholder="0.00"
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder-slate-400 outline-none tabular-nums"
-                  />
-                </div>
               </div>
-            )}
-          </div>
 
-          {/* Productos */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-bold text-slate-900">Productos</p>
-              <button
-                type="button"
-                onClick={() => setShowCustomItem((v) => !v)}
-                className="text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
-              >
-                + Producto libre
-              </button>
-            </div>
-
-            {showCustomItem && (
-              <div className="rounded-xl border border-emerald-200 bg-[#f0fdf4]/70 p-2.5 space-y-2">
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    value={customItemName}
-                    onChange={(e) => setCustomItemName(e.target.value)}
-                    placeholder="Nombre producto"
-                    className="col-span-2 h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 outline-none"
-                  />
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={customItemPrice}
-                    onChange={(e) => setCustomItemPrice(e.target.value)}
-                    placeholder="Precio"
-                    className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 outline-none"
-                  />
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowCustomItem(false)}
-                    className="px-2.5 py-1 text-xs text-slate-600 cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddCustomItem}
-                    className="px-3 py-1 rounded-lg bg-[#164e43] text-white text-xs font-semibold cursor-pointer"
-                  >
-                    Agregar
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="relative flex items-center">
-              <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
-              <input
-                type="text"
-                value={productSearch}
-                onChange={(e) => setProductSearch(e.target.value)}
-                placeholder="Buscar producto..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder-slate-400 outline-none"
-              />
-            </div>
-
-            <div className="rounded-2xl border border-slate-200/80 p-2.5 max-h-[210px] overflow-y-auto space-y-2 bg-white">
-              {settings.businessName && (
-                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide px-1">
-                  {settings.businessName}
-                </p>
-              )}
-              {catalogProducts.length === 0 ? (
-                <div className="py-5 text-center text-xs text-slate-400">
-                  No se encontraron productos disponibles.
-                </div>
-              ) : (
-                catalogProducts.map((prod) => {
-                  const thumb = prod.imageUrl || prod.images?.[0];
-                  return (
-                    <div
-                      key={prod.id}
-                      className="flex items-center justify-between gap-2.5 px-1.5 py-1.5 rounded-xl hover:bg-slate-50 transition-colors"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        {thumb ? (
-                          <img
-                            src={thumb}
-                            alt={prod.name}
-                            className="w-10 h-10 rounded-lg object-cover border border-slate-100 shrink-0"
-                          />
-                        ) : (
-                          <span className="w-10 h-10 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
-                            <IoCubeOutline className="w-5 h-5" />
-                          </span>
-                        )}
-                        <div className="min-w-0">
-                          <p className="text-xs sm:text-sm font-medium text-slate-800 truncate">
-                            {prod.name}
-                          </p>
-                          <p className="text-xs text-slate-500 tabular-nums">
-                            {formatMoney(prod.price, 'PEN')}
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleProductAddClick(prod)}
-                        className="h-8 px-3 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
-                      >
-                        <IoAddOutline className="w-3.5 h-3.5" />
-                        <span>Agregar</span>
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {cartItems.length > 0 && (
-              <div className="rounded-2xl border border-emerald-200/80 bg-[#f0fdf4]/60 p-3 space-y-2">
-                {cartItems.map((it) => (
-                  <div key={it.key} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-slate-800 truncate flex-1">{it.name}</span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCartItems((prev) =>
-                            prev
-                              .map((x) =>
-                                x.key === it.key ? { ...x, quantity: x.quantity - 1 } : x
-                              )
-                              .filter((x) => x.quantity > 0)
-                          )
-                        }
-                        className="w-6 h-6 rounded-md border border-slate-200 bg-white font-bold cursor-pointer"
-                      >
-                        -
-                      </button>
-                      <span className="w-5 text-center font-bold tabular-nums">{it.quantity}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCartItems((prev) =>
-                            prev.map((x) =>
-                              x.key === it.key ? { ...x, quantity: x.quantity + 1 } : x
-                            )
-                          )
-                        }
-                        className="w-6 h-6 rounded-md border border-slate-200 bg-white font-bold cursor-pointer"
-                      >
-                        +
-                      </button>
-                      <span className="w-16 text-right font-bold text-slate-900 tabular-nums">
-                        {formatMoney(it.price * it.quantity, 'PEN')}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCartItems((prev) => prev.filter((x) => x.key !== it.key))
-                        }
-                        aria-label="Quitar producto"
-                        className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
-                      >
-                        <IoTrashOutline className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* Pago */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-900 mb-1.5">
-                Método de pago
-              </label>
-              <select
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-700 bg-white outline-none"
-              >
-                <option value="">
-                  {paymentOptions.length === 0 ? 'Sin métodos configurados' : 'Selecciona método'}
-                </option>
-                {paymentOptions.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-900 mb-1.5">
-                Condición de pago
-              </label>
-              <select
-                value={paymentCondition}
-                onChange={(e) => setPaymentCondition(e.target.value as OrderPaymentCondition)}
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-800 bg-white outline-none"
-              >
-                <option value="pendiente">Pendiente</option>
-                <option value="completo">Completo</option>
-                <option value="parcial">Parcial</option>
-                <option value="contra_entrega">Contra entrega</option>
-              </select>
-            </div>
-          </div>
-
-          {paymentCondition === 'parcial' && (
-            <div>
-              <label className="block text-xs text-slate-500 mb-1">Monto adelantado</label>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={paidAmountStr}
-                onChange={(e) => setPaidAmountStr(e.target.value)}
-                placeholder="0.00"
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 outline-none"
-              />
-            </div>
-          )}
-
-          {/* Facturación */}
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <span className="text-sm font-bold text-slate-900">Facturación</span>
-            <button
-              type="button"
-              onClick={() => setShowBilling((v) => !v)}
-              className={`px-3.5 py-2 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
-                showBilling
-                  ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43]'
-                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-              }`}
-            >
-              {showBilling ? 'Ocultar facturación' : 'Agregar datos de facturación'}
-            </button>
-          </div>
-
-          {showBilling && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-xl border border-slate-200 p-3 bg-slate-50/50">
-              <select
-                value={billingType}
-                onChange={(e) => setBillingType(e.target.value as 'Boleta' | 'Factura')}
-                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 outline-none"
-              >
-                <option value="Boleta">Boleta</option>
-                <option value="Factura">Factura</option>
-              </select>
-              <input
-                type="text"
-                value={billingDocNumber}
-                onChange={(e) => setBillingDocNumber(e.target.value)}
-                placeholder="DNI / RUC"
-                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 outline-none"
-              />
-              <input
-                type="text"
-                value={billingName}
-                onChange={(e) => setBillingName(e.target.value)}
-                placeholder="Razón social / Nombre"
-                className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 outline-none"
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Sticky Footer */}
-        <div className="px-5 py-3.5 border-t border-slate-100 bg-white flex items-center justify-between gap-3 shrink-0">
-          <div>
-            <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
-              TOTAL
-            </p>
-            <p className="text-lg font-extrabold text-slate-950 tabular-nums">
-              <span className="text-xs font-bold text-[#164e43] mr-1">S/</span>
-              {finalTotal.toFixed(2)}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 cursor-pointer transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={cartItems.length === 0 || submitting}
-              className="px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold cursor-pointer transition-colors shadow-2xs"
-            >
-              {submitting ? 'Creando...' : 'Crear pedido'}
-            </button>
-          </div>
-        </div>
-
-        {/* Variant Picker Submodal */}
-        {variantPickerProduct && (
-          <div
-            onClick={() => setVariantPickerProduct(null)}
-            className="absolute inset-0 bg-black/40 z-30 flex items-center justify-center p-4"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm max-h-[85dvh] flex flex-col overflow-hidden bg-white rounded-2xl border border-slate-200 p-4 shadow-2xl space-y-3"
-            >
-              <div className="flex items-center justify-between shrink-0">
-                <p className="text-sm font-bold text-slate-900 truncate pr-2">
-                  {variantPickerProduct.name}
-                </p>
+              {/* Envío y dirección opcional */}
+              <div>
                 <button
                   type="button"
-                  onClick={() => setVariantPickerProduct(null)}
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer shrink-0"
+                  onClick={() => setShippingOpen((v) => !v)}
+                  className="w-full flex items-center justify-between text-left py-1 cursor-pointer group"
                 >
-                  <IoCloseOutline className="w-5 h-5" />
+                  <span className="text-sm font-bold text-slate-900">
+                    Envío y dirección <span className="font-normal text-xs text-slate-400">opcional</span>
+                  </span>
+                  <IoChevronDownOutline
+                    className={`w-4 h-4 text-slate-500 transition-transform ${shippingOpen ? 'rotate-180' : ''}`}
+                  />
                 </button>
+
+                {shippingOpen && (
+                  <div className="mt-2.5 space-y-3">
+                    <Select
+                      value={shippingCarrier || undefined}
+                      onValueChange={(nextCarrier) => {
+                        const prevDefault = getShippingOptionDefaultCost(settings, shippingCarrier);
+                        const nextDefault = getShippingOptionDefaultCost(settings, nextCarrier);
+                        setShippingCarrier(nextCarrier);
+                        if (
+                          nextDefault !== undefined &&
+                          (shippingCostStr === '' ||
+                            (prevDefault !== undefined && Number(shippingCostStr) === prevDefault))
+                        ) {
+                          setShippingCostStr(String(nextDefault));
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-10 font-normal text-slate-700">
+                        <SelectValue
+                          placeholder={
+                            shippingOptions.length === 0 ? 'Sin envíos configurados' : 'Tipo de envío'
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent className="z-[160]">
+                        {shippingOptions.map((opt) => (
+                          <SelectItem key={opt} value={opt}>
+                            {opt}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    <div className="space-y-1">
+                      <Label className="text-xs font-semibold text-slate-700">Documento</Label>
+                      <div className="flex items-center gap-2">
+                        <Select
+                          value={docType}
+                          onValueChange={(val) => setDocType(val as 'DNI' | 'CE' | 'RUC')}
+                        >
+                          <SelectTrigger className="w-24 h-10 shrink-0">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="z-[160]">
+                            <SelectItem value="DNI">DNI</SelectItem>
+                            <SelectItem value="CE">CE</SelectItem>
+                            <SelectItem value="RUC">RUC</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Input
+                          type="text"
+                          value={docNumber}
+                          onChange={(e) => setDocNumber(e.target.value)}
+                          placeholder="Número"
+                          className="flex-1 min-w-0 h-10"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-xs font-semibold text-slate-700">
+                        Dirección o agencia destino
+                      </Label>
+                      <Input
+                        type="text"
+                        value={shippingAddress}
+                        onChange={(e) => setShippingAddress(e.target.value)}
+                        placeholder="Dirección de entrega o agencia"
+                        className="h-10"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-xs font-semibold text-slate-700">Costo de envío</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={shippingCostStr}
+                        onChange={(e) => setShippingCostStr(e.target.value)}
+                        placeholder="0.00"
+                        className="h-10 tabular-nums"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
-              <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto">
-                {(variantPickerProduct.variants[0]?.options || []).map((opt) => (
-                  <button
-                    key={opt.id}
+
+              {/* Productos */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-slate-900">Productos</p>
+                  <Button
                     type="button"
-                    onClick={() => {
-                      addCatalogProduct(
-                        variantPickerProduct,
-                        [opt.id],
-                        [opt.name],
-                        Number(opt.price || 0)
-                      );
-                      setVariantPickerProduct(null);
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 hover:border-emerald-300 hover:bg-[#f0fdf4] flex items-center justify-between text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
+                    variant="link"
+                    size="xs"
+                    onClick={() => setShowCustomItem((v) => !v)}
+                    className="px-0 h-auto text-[#164e43]"
                   >
-                    <span>{opt.name}</span>
-                    <span className="text-[#164e43] tabular-nums">
-                      {formatMoney(
-                        Number(variantPickerProduct.price || 0) + Number(opt.price || 0),
-                        'PEN'
-                      )}
-                    </span>
-                  </button>
-                ))}
+                    + Producto libre
+                  </Button>
+                </div>
+
+                {showCustomItem && (
+                  <Card className="rounded-xl border-emerald-200 bg-[#f0fdf4]/70 p-2.5 space-y-2 shadow-none">
+                    <div className="grid grid-cols-3 gap-2">
+                      <Input
+                        type="text"
+                        value={customItemName}
+                        onChange={(e) => setCustomItemName(e.target.value)}
+                        placeholder="Nombre producto"
+                        className="col-span-2 h-9 text-xs"
+                      />
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={customItemPrice}
+                        onChange={(e) => setCustomItemPrice(e.target.value)}
+                        placeholder="Precio"
+                        className="h-9 text-xs"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setShowCustomItem(false)}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button type="button" size="xs" onClick={handleAddCustomItem}>
+                        Agregar
+                      </Button>
+                    </div>
+                  </Card>
+                )}
+
+                <div className="relative flex items-center">
+                  <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none z-10" />
+                  <Input
+                    type="text"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder="Buscar producto..."
+                    className="h-10 pl-9"
+                  />
+                </div>
+
+                <Card className="p-2.5 max-h-[210px] overflow-y-auto space-y-2 shadow-none">
+                  {settings.businessName && (
+                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wide px-1">
+                      {settings.businessName}
+                    </p>
+                  )}
+                  {catalogProducts.length === 0 ? (
+                    <div className="py-5 text-center text-xs text-slate-400">
+                      No se encontraron productos disponibles.
+                    </div>
+                  ) : (
+                    catalogProducts.map((prod) => {
+                      const thumb = prod.imageUrl || prod.images?.[0];
+                      return (
+                        <div
+                          key={prod.id}
+                          className="flex items-center justify-between gap-2.5 px-1.5 py-1.5 rounded-xl hover:bg-slate-50 transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            {thumb ? (
+                              <img
+                                src={thumb}
+                                alt={prod.name}
+                                className="w-10 h-10 rounded-lg object-cover border border-slate-100 shrink-0"
+                              />
+                            ) : (
+                              <span className="w-10 h-10 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center shrink-0">
+                                <IoCubeOutline className="w-5 h-5" />
+                              </span>
+                            )}
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-medium text-slate-800 truncate">
+                                {prod.name}
+                              </p>
+                              <p className="text-xs text-slate-500 tabular-nums">
+                                {formatMoney(prod.price, 'PEN')}
+                              </p>
+                            </div>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() => handleProductAddClick(prod)}
+                            className="rounded-full bg-slate-900 hover:bg-[#164e43] shrink-0"
+                          >
+                            <IoAddOutline className="w-3.5 h-3.5" />
+                            <span>Agregar</span>
+                          </Button>
+                        </div>
+                      );
+                    })
+                  )}
+                </Card>
+
+                {cartItems.length > 0 && (
+                  <Card className="border-emerald-200/80 bg-[#f0fdf4]/60 p-3 space-y-2 shadow-none">
+                    {cartItems.map((it) => (
+                      <div key={it.key} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-slate-800 truncate flex-1">{it.name}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-xs"
+                            className="w-6 h-6 font-bold"
+                            onClick={() =>
+                              setCartItems((prev) =>
+                                prev
+                                  .map((x) =>
+                                    x.key === it.key ? { ...x, quantity: x.quantity - 1 } : x
+                                  )
+                                  .filter((x) => x.quantity > 0)
+                              )
+                            }
+                          >
+                            -
+                          </Button>
+                          <span className="w-5 text-center font-bold tabular-nums">{it.quantity}</span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-xs"
+                            className="w-6 h-6 font-bold"
+                            onClick={() =>
+                              setCartItems((prev) =>
+                                prev.map((x) =>
+                                  x.key === it.key ? { ...x, quantity: x.quantity + 1 } : x
+                                )
+                              )
+                            }
+                          >
+                            +
+                          </Button>
+                          <span className="w-16 text-right font-bold text-slate-900 tabular-nums">
+                            {formatMoney(it.price * it.quantity, 'PEN')}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() =>
+                              setCartItems((prev) => prev.filter((x) => x.key !== it.key))
+                            }
+                            aria-label="Quitar producto"
+                            className="text-slate-400 hover:text-rose-600"
+                          >
+                            <IoTrashOutline className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </Card>
+                )}
+              </div>
+
+              {/* Pago */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold text-slate-900">Método de pago</Label>
+                  <Select
+                    value={paymentMethod || undefined}
+                    onValueChange={(val) => setPaymentMethod(val)}
+                  >
+                    <SelectTrigger className="h-10 font-normal text-slate-700">
+                      <SelectValue
+                        placeholder={
+                          paymentOptions.length === 0
+                            ? 'Sin métodos configurados'
+                            : 'Selecciona método'
+                        }
+                      />
+                    </SelectTrigger>
+                    <SelectContent className="z-[160]">
+                      {paymentOptions.map((m) => (
+                        <SelectItem key={m} value={m}>
+                          {m}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold text-slate-900">Condición de pago</Label>
+                  <Select
+                    value={paymentCondition}
+                    onValueChange={(val) => setPaymentCondition(val as OrderPaymentCondition)}
+                  >
+                    <SelectTrigger className="h-10 font-normal text-slate-800">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="z-[160]">
+                      <SelectItem value="pendiente">Pendiente</SelectItem>
+                      <SelectItem value="completo">Completo</SelectItem>
+                      <SelectItem value="parcial">Parcial</SelectItem>
+                      <SelectItem value="contra_entrega">Contra entrega</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {paymentCondition === 'parcial' && (
+                <div className="space-y-1">
+                  <Label className="text-xs text-slate-500 font-normal">Monto adelantado</Label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={paidAmountStr}
+                    onChange={(e) => setPaidAmountStr(e.target.value)}
+                    placeholder="0.00"
+                    className="h-10"
+                  />
+                </div>
+              )}
+
+              {/* Facturación */}
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-sm font-bold text-slate-900">Facturación</span>
+                <Button
+                  type="button"
+                  variant={showBilling ? 'soft' : 'outline'}
+                  size="sm"
+                  onClick={() => setShowBilling((v) => !v)}
+                  className="rounded-full"
+                >
+                  {showBilling ? 'Ocultar facturación' : 'Agregar datos de facturación'}
+                </Button>
+              </div>
+
+              {showBilling && (
+                <Card className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 rounded-xl p-3 bg-slate-50/50 shadow-none">
+                  <Select
+                    value={billingType}
+                    onValueChange={(val) => setBillingType(val as 'Boleta' | 'Factura')}
+                  >
+                    <SelectTrigger className="h-9 text-xs font-normal">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="z-[160]">
+                      <SelectItem value="Boleta">Boleta</SelectItem>
+                      <SelectItem value="Factura">Factura</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    type="text"
+                    value={billingDocNumber}
+                    onChange={(e) => setBillingDocNumber(e.target.value)}
+                    placeholder="DNI / RUC"
+                    className="h-9 text-xs"
+                  />
+                  <Input
+                    type="text"
+                    value={billingName}
+                    onChange={(e) => setBillingName(e.target.value)}
+                    placeholder="Razón social / Nombre"
+                    className="h-9 text-xs"
+                  />
+                </Card>
+              )}
+            </div>
+
+            {/* Sticky Footer */}
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-white flex items-center justify-between gap-3 shrink-0">
+              <div>
+                <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                  TOTAL
+                </p>
+                <p className="text-lg font-extrabold text-slate-950 tabular-nums">
+                  <span className="text-xs font-bold text-[#164e43] mr-1">S/</span>
+                  {finalTotal.toFixed(2)}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="outline" onClick={onClose}>
+                  Cancelar
+                </Button>
+                <Button type="submit" disabled={cartItems.length === 0 || submitting}>
+                  {submitting ? 'Creando...' : 'Crear pedido'}
+                </Button>
               </div>
             </div>
+          </form>
+        </SheetContent>
+      </Sheet>
+
+      {/* Variant Picker Submodal */}
+      <Dialog
+        open={Boolean(variantPickerProduct)}
+        onOpenChange={(open) => {
+          if (!open) setVariantPickerProduct(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm max-h-[85dvh] flex flex-col overflow-hidden p-4 gap-3 z-[165]">
+          <DialogHeader className="pr-8">
+            <DialogTitle className="text-sm truncate">
+              {variantPickerProduct?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5 flex-1 min-h-0 overflow-y-auto">
+            {(variantPickerProduct?.variants?.[0]?.options || []).map((opt) => (
+              <Button
+                key={opt.id}
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  if (!variantPickerProduct) return;
+                  addCatalogProduct(
+                    variantPickerProduct,
+                    [opt.id],
+                    [opt.name],
+                    Number(opt.price || 0)
+                  );
+                  setVariantPickerProduct(null);
+                }}
+                className="w-full justify-between hover:border-emerald-300 hover:bg-[#f0fdf4] text-xs"
+              >
+                <span>{opt.name}</span>
+                <span className="text-[#164e43] tabular-nums">
+                  {formatMoney(
+                    Number(variantPickerProduct?.price || 0) + Number(opt.price || 0),
+                    'PEN'
+                  )}
+                </span>
+              </Button>
+            ))}
           </div>
-        )}
-      </form>
-    </div>,
-    document.body
+        </DialogContent>
+      </Dialog>
+    </>
   );
 };

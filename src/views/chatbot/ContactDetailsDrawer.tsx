@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   ChatbotConversationDTO,
   ChatbotLeadTemperatureType,
@@ -15,10 +14,21 @@ import {
   IoAddOutline,
   IoChevronDownOutline,
   IoChevronForwardOutline,
-  IoCloseOutline,
   IoEllipsisVerticalOutline,
 } from '../../components/Icons';
 import { InboxTagItem, resolveTagBadgeClass } from './InboxFiltersBar';
+import { Sheet, SheetContent, SheetTitle } from '@/src/components/ui/sheet';
+import { Button } from '@/src/components/ui/button';
+import { Badge } from '@/src/components/ui/badge';
+import { Card } from '@/src/components/ui/card';
+import { Input } from '@/src/components/ui/input';
+import { Label } from '@/src/components/ui/label';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/src/components/ui/dropdown-menu';
 
 interface ContactDetailsDrawerProps {
   isOpen: boolean;
@@ -82,7 +92,6 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
   const [openDataSection, setOpenDataSection] = useState(false);
   const [openOrdersSection, setOpenOrdersSection] = useState(false);
   const [openHistorySection, setOpenHistorySection] = useState(false);
-  const [showActionsSheet, setShowActionsSheet] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const convPhoneDigits = useMemo(() => {
@@ -118,22 +127,9 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
     setLanguageInput(conversation.contactLanguage || '');
     setNewTagInput('');
     setShowMobileTagInput(false);
-    setShowActionsSheet(false);
   }, [conversation?.id, isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (showActionsSheet) setShowActionsSheet(false);
-        else onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose, showActionsSheet]);
-
-  if (!isOpen || !conversation || typeof document === 'undefined') return null;
+  if (!conversation) return null;
 
   const displayTitle =
     conversation.customerName ||
@@ -178,45 +174,45 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
 
   const handleToggleUnsubscribe = async () => {
     const nextUnsub = !isUnsubscribed;
-    setShowActionsSheet(false);
     await onSaveContactFields(conversation.id, {
       unsubscribed: nextUnsub,
       contactPermission: !nextUnsub,
     });
   };
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="contact-drawer-title"
-      onClick={onClose}
-      className="fixed inset-0 z-[115] bg-black/40 backdrop-blur-[1px] flex items-end md:items-stretch md:justify-end animate-fade-in"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-[440px] bg-white rounded-t-3xl md:rounded-none md:rounded-l-2xl shadow-2xl flex flex-col max-h-[90dvh] md:max-h-none md:h-full overflow-hidden relative"
+  return (
+    <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <SheetContent
+        side="right"
+        className="w-full sm:max-w-[440px] p-0 gap-0 flex flex-col overflow-hidden"
       >
-        <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
-
         {/* Top Bar Actions */}
-        <div className="px-5 pt-3.5 pb-1 flex items-center justify-end gap-1 shrink-0 relative">
-          <button
-            type="button"
-            onClick={() => setShowActionsSheet((v) => !v)}
-            aria-label="Acciones del contacto"
-            className="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <IoEllipsisVerticalOutline className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar ficha del contacto"
-            className="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
+        <div className="px-5 pt-3.5 pb-1 pr-12 flex items-center justify-end gap-1 shrink-0">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Acciones del contacto"
+                className="text-slate-500 hover:text-slate-800"
+              >
+                <IoEllipsisVerticalOutline className="w-4 h-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="z-[160] w-48">
+              <DropdownMenuItem
+                className={
+                  isUnsubscribed
+                    ? 'text-[#164e43] focus:text-[#164e43] focus:bg-[#ecfdf5] font-semibold'
+                    : 'text-rose-600 focus:text-rose-600 focus:bg-rose-50 font-semibold'
+                }
+                onSelect={() => void handleToggleUnsubscribe()}
+              >
+                {isUnsubscribed ? 'Reactivar contacto' : 'Dar de baja'}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         {/* Scrollable Content */}
@@ -227,29 +223,24 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
               {initialChar}
             </div>
             <div className="min-w-0 flex-1">
-              <h2
-                id="contact-drawer-title"
-                className="text-lg font-bold text-slate-950 truncate leading-tight"
-              >
+              <SheetTitle className="text-lg font-bold text-slate-950 truncate leading-tight">
                 {displayTitle}
-              </h2>
+              </SheetTitle>
               <p className="text-xs text-slate-500 mt-0.5 tabular-nums truncate">
                 {convPhoneDigits ? `+${convPhoneDigits}` : 'Sin número'} · {channelLabel}
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span
-                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                    hasPurchased
-                      ? 'bg-[#164e43] text-white'
-                      : 'bg-[#ecfdf5] text-[#164e43] border border-emerald-200/80'
-                  }`}
+                <Badge
+                  variant="primary"
+                  appearance={hasPurchased ? 'solid' : 'light'}
+                  size="sm"
                 >
                   {hasPurchased ? 'Cliente con compra' : 'Aún no compra'}
-                </span>
+                </Badge>
                 {isUnsubscribed && (
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                  <Badge variant="destructive" appearance="light" size="sm">
                     Dado de baja
-                  </span>
+                  </Badge>
                 )}
               </div>
             </div>
@@ -289,14 +280,16 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
             {/* Mobile "+ Etiqueta" pill trigger vs inline input */}
             {!showMobileTagInput && (
               <div className="md:hidden">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setShowMobileTagInput(true)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-slate-200 bg-white hover:bg-[#f0fdf4] text-xs font-semibold text-slate-800 cursor-pointer transition-colors"
+                  className="rounded-full hover:bg-[#f0fdf4]"
                 >
                   <IoAddOutline className="w-3.5 h-3.5" />
                   <span>Etiqueta</span>
-                </button>
+                </Button>
               </div>
             )}
 
@@ -304,21 +297,22 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
               onSubmit={handleAddTag}
               className={`${showMobileTagInput ? 'flex' : 'hidden md:flex'} items-center gap-2`}
             >
-              <input
+              <Input
                 type="text"
                 value={newTagInput}
                 onChange={(e) => setNewTagInput(e.target.value)}
                 placeholder="Nueva etiqueta"
                 maxLength={40}
-                className="flex-1 min-w-0 h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-xs sm:text-sm text-slate-900 placeholder-slate-400 outline-none transition-colors"
+                className="flex-1 min-w-0 h-10 text-xs sm:text-sm"
               />
-              <button
+              <Button
                 type="submit"
+                variant="outline"
                 disabled={!newTagInput.trim()}
-                className="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-300 disabled:opacity-50 text-xs sm:text-sm font-semibold text-slate-800 hover:text-[#164e43] cursor-pointer transition-colors shrink-0"
+                className="h-10 px-4 hover:bg-[#f0fdf4] hover:border-emerald-300 hover:text-[#164e43] shrink-0"
               >
                 Agregar
-              </button>
+              </Button>
             </form>
 
             {allTags.length > 0 && (
@@ -341,7 +335,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
           </div>
 
           {/* Collapsible Card 1: Datos del contacto */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+          <Card className="rounded-2xl border-slate-200/90 overflow-hidden shadow-none">
             <button
               type="button"
               onClick={() => setOpenDataSection((v) => !v)}
@@ -361,49 +355,49 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
             </button>
 
             {openDataSection && (
-              <div className="px-4 pb-4 pt-1 space-y-3 border-t border-slate-100">
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Nombre</label>
-                  <input
+              <div className="px-4 pb-4 pt-2 space-y-3 border-t border-slate-100">
+                <div className="space-y-1">
+                  <Label className="text-xs text-slate-500 font-normal">Nombre</Label>
+                  <Input
                     type="text"
                     value={nameInput}
                     onChange={(e) => setNameInput(e.target.value)}
                     onBlur={() => void persistContactFields()}
                     placeholder="Nombre del cliente"
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                    className="h-10"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Correo</label>
-                  <input
+                <div className="space-y-1">
+                  <Label className="text-xs text-slate-500 font-normal">Correo</Label>
+                  <Input
                     type="email"
                     value={emailInput}
                     onChange={(e) => setEmailInput(e.target.value)}
                     onBlur={() => void persistContactFields()}
                     placeholder="correo@ejemplo.com"
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                    className="h-10"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">País</label>
-                  <input
+                <div className="space-y-1">
+                  <Label className="text-xs text-slate-500 font-normal">País</Label>
+                  <Input
                     type="text"
                     value={countryInput}
                     onChange={(e) => setCountryInput(e.target.value)}
                     onBlur={() => void persistContactFields()}
                     placeholder="Perú"
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                    className="h-10"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs text-slate-500 mb-1">Idioma</label>
-                  <input
+                <div className="space-y-1">
+                  <Label className="text-xs text-slate-500 font-normal">Idioma</Label>
+                  <Input
                     type="text"
                     value={languageInput}
                     onChange={(e) => setLanguageInput(e.target.value)}
                     onBlur={() => void persistContactFields()}
                     placeholder="Español"
-                    className="w-full h-10 px-3 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                    className="h-10"
                   />
                 </div>
                 <div className="pt-1 flex items-center justify-between gap-2">
@@ -413,21 +407,22 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
                       {hasPermission ? '✓ conversación' : '✕ dado de baja'}
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="soft"
+                    size="sm"
                     disabled={saving}
                     onClick={() => void persistContactFields()}
-                    className="px-3 py-1.5 rounded-lg bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43] text-xs font-semibold cursor-pointer transition-colors"
                   >
                     {saving ? 'Guardando...' : 'Guardar cambios'}
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
-          </div>
+          </Card>
 
           {/* Collapsible Card 2: Pedidos */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+          <Card className="rounded-2xl border-slate-200/90 overflow-hidden shadow-none">
             <button
               type="button"
               onClick={() => setOpenOrdersSection((v) => !v)}
@@ -486,10 +481,10 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
                 )}
               </div>
             )}
-          </div>
+          </Card>
 
           {/* Collapsible Card 3: Historial */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+          <Card className="rounded-2xl border-slate-200/90 overflow-hidden shadow-none">
             <button
               type="button"
               onClick={() => setOpenHistorySection((v) => !v)}
@@ -547,45 +542,9 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
                 </div>
               </div>
             )}
-          </div>
+          </Card>
         </div>
-
-        {/* Acciones Sub-Sheet ("Dar de baja") matching image_44e48116.png */}
-        {showActionsSheet && (
-          <div
-            onClick={() => setShowActionsSheet(false)}
-            className="absolute inset-0 bg-black/35 z-30 flex items-end animate-fade-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full bg-white rounded-t-3xl p-4 pb-6 shadow-2xl border-t border-slate-100"
-            >
-              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-3" />
-              <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setShowActionsSheet(false)}
-                  aria-label="Cerrar acciones"
-                  className="w-9 h-9 rounded-full border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
-                <span className="text-base font-bold text-slate-900">Acciones</span>
-              </div>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => void handleToggleUnsubscribe()}
-                  className="w-full text-left px-3 py-3 rounded-xl text-sm font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
-                >
-                  {isUnsubscribed ? 'Reactivar contacto' : 'Dar de baja'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body
+      </SheetContent>
+    </Sheet>
   );
 };

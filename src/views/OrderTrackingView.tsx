@@ -9,6 +9,9 @@ import {
   IoStorefrontOutline,
 } from '../components/Icons';
 import { Skeleton } from '../components/Skeleton';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
 
 interface TrackedOrderItem {
   id: string;
@@ -146,16 +149,18 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
     order?.onlinePayments?.find((p) => p.status === 'pending' && Boolean(p.checkoutUrl))
       ?.checkoutUrl ||
     null;
-  const isMercadoPagoOrder = /mercado\s*pago/i.test(String(order?.paymentMethod || ''));
+  const isMercadoPagoOrder = /mercado\s*pago|mercadopago|mercado_pago/i.test(
+    String(order?.paymentMethod || '')
+  );
   const showPendingMpPayBox = Boolean(
     order &&
       !order.isCancelled &&
       order.paymentCondition !== 'completo' &&
-      (activeMpCheckoutUrl || isMercadoPagoOrder)
+      isMercadoPagoOrder
   );
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-background text-slate-900 flex flex-col">
       <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between">
         <div className="flex items-center gap-2.5 min-w-0">
           {order?.store?.logoUrl ? (
@@ -180,20 +185,22 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
           </div>
         </div>
 
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="xs"
           onClick={() => void loadOrder(false)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer transition whitespace-nowrap"
+          className="whitespace-nowrap"
         >
           <IoRefreshOutline className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           <span>Actualizar</span>
-        </button>
+        </Button>
       </header>
 
       <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8 space-y-5">
         {loading && !order ? (
           <div className="space-y-4">
-            <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+            <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="space-y-2">
                   <Skeleton className="w-28 h-3 rounded" />
@@ -217,10 +224,10 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                   </div>
                 ))}
               </div>
-            </div>
+            </Card>
           </div>
         ) : error ? (
-          <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-4">
+          <Card className="rounded-2xl p-8 text-center space-y-4">
             <div className="w-12 h-12 mx-auto rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center">
               <IoCloseCircleOutline className="w-6 h-6" />
             </div>
@@ -228,18 +235,18 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
               <h1 className="text-base font-bold text-slate-900">Pedido no encontrado</h1>
               <p className="text-xs text-slate-500 mt-1">{error}</p>
             </div>
-            <button
+            <Button
               type="button"
+              size="sm"
               onClick={onGoToApp}
-              className="px-4 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg cursor-pointer transition"
             >
               Ir al inicio
-            </button>
-          </div>
+            </Button>
+          </Card>
         ) : order ? (
           <>
             {/* Status summary */}
-            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+            <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
@@ -256,8 +263,9 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-3 py-1 rounded-lg text-xs font-bold border ${
+                  <Badge
+                    variant="outline"
+                    className={`px-3 py-1 rounded-lg text-xs font-bold ${
                       order.isCancelled
                         ? 'bg-rose-50 text-rose-800 border-rose-200'
                         : order.step >= 5
@@ -266,11 +274,11 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                     }`}
                   >
                     {order.stageLabel || order.status}
-                  </span>
+                  </Badge>
                   {order.paymentCondition && (
-                    <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                    <Badge variant="outline" className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 border-slate-200">
                       {PAYMENT_CONDITION_LABELS[order.paymentCondition] || order.paymentCondition}
-                    </span>
+                    </Badge>
                   )}
                 </div>
               </div>
@@ -324,10 +332,10 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                   </div>
                 </div>
               )}
-            </section>
+            </Card>
 
             {/* Items & Totals */}
-            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
+            <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
               <h2 className="text-sm font-bold text-slate-900">Detalle del pedido</h2>
               <div className="divide-y divide-slate-100">
                 {order.items.map((it) => (
@@ -349,11 +357,11 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                   {formatMoney(order.amount, order.currency)}
                 </span>
               </div>
-            </section>
+            </Card>
 
             {/* Pago en línea (Mercado Pago) */}
             {showPendingMpPayBox && (
-              <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3">
+              <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
@@ -387,25 +395,26 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                     <p className="text-xs text-slate-600">
                       Completa tu pago de forma segura con tarjeta, Yape o PagoEfectivo a través de Mercado Pago.
                     </p>
-                    <a
-                      href={activeMpCheckoutUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#009ee3] hover:bg-[#008ed0] text-white text-xs font-bold rounded-xl transition-colors"
-                    >
-                      <span>Pagar con Mercado Pago</span>
-                    </a>
+                    <Button asChild className="w-full sm:w-auto px-5 py-2.5 h-auto bg-[#009ee3] hover:bg-[#008ed0] text-white text-xs font-bold rounded-xl">
+                      <a
+                        href={activeMpCheckoutUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <span>Pagar con Mercado Pago</span>
+                      </a>
+                    </Button>
                   </div>
                 ) : (
                   <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600">
                     El enlace de cobro con Mercado Pago aún no está disponible. Escribe a la tienda por WhatsApp para solicitarlo.
                   </div>
                 )}
-              </section>
+              </Card>
             )}
 
             {/* Customer & Delivery Details */}
-            <section className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3 text-xs">
+            <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3 text-xs">
               <h2 className="text-sm font-bold text-slate-900">Datos de entrega y pago</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-600">
                 {order.customerName && (
@@ -442,20 +451,21 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
 
               {cleanWa && (
                 <div className="pt-3 border-t border-slate-100">
-                  <a
-                    href={`https://wa.me/${cleanWa}?text=${encodeURIComponent(
-                      `Hola ${order.store?.businessName || ''}, consulto por mi pedido #${order.id}.`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg transition-colors"
-                  >
-                    <IoLogoWhatsapp className="w-4 h-4" />
-                    <span>Escribir a la tienda por WhatsApp</span>
-                  </a>
+                  <Button asChild className="w-full sm:w-auto px-4 py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white text-xs font-bold rounded-lg">
+                    <a
+                      href={`https://wa.me/${cleanWa}?text=${encodeURIComponent(
+                        `Hola ${order.store?.businessName || ''}, consulto por mi pedido #${order.id}.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <IoLogoWhatsapp className="w-4 h-4" />
+                      <span>Escribir a la tienda por WhatsApp</span>
+                    </a>
+                  </Button>
                 </div>
               )}
-            </section>
+            </Card>
           </>
         ) : null}
       </main>

@@ -842,27 +842,45 @@ export async function migrateLegacyPublicPrivateAssets(prisma: PrismaClient): Pr
 export async function isAssetOwnedByOtherUser(
   prisma: PrismaClient,
   userId: string,
-  urlOrKey: string
+  urlOrKey: string,
+  options?: { dbUserId?: string | null; userEmail?: string | null }
 ): Promise<boolean> {
   const key = extractStorageKey(urlOrKey);
   if (!key) return false;
+  const dbUserId = options?.dbUserId || '';
   const pending =
     pendingPrivateUploadOwners.get(key) || (await pendingPrivateUploadDistributedCache.get(key));
-  if (pending && pending.expiresAt > Date.now() && pending.userId !== userId) {
+  if (
+    pending &&
+    pending.expiresAt > Date.now() &&
+    pending.userId !== userId &&
+    (!dbUserId || pending.userId !== dbUserId)
+  ) {
     return true;
   }
-  return checkAssetOwnedByOtherUserInDb(prisma, userId, key);
+  return checkAssetOwnedByOtherUserInDb(
+    prisma,
+    userId,
+    key,
+    dbUserId,
+    options?.userEmail || ''
+  );
 }
 
 export async function canUserAccessPrivateMedia(
   prisma: PrismaClient,
-  auth: { isAdmin?: boolean; user?: { id?: string } | null; dbUser?: { id?: string } | null },
+  auth: {
+    isAdmin?: boolean;
+    user?: { id?: string; email?: string } | null;
+    dbUser?: { id?: string; email?: string } | null;
+  },
   key: string,
   meta: PrivateMediaMeta
 ): Promise<boolean> {
   if (auth.isAdmin) return true;
   const uid1 = auth.user?.id || '';
   const uid2 = auth.dbUser?.id || uid1;
+  const userEmail = auth.dbUser?.email || auth.user?.email || '';
   if (!uid1 && !uid2) return false;
 
   if (meta.ownerUserId && (meta.ownerUserId === uid1 || meta.ownerUserId === uid2)) {
@@ -880,5 +898,5 @@ export async function canUserAccessPrivateMedia(
   }
 
   if (!process.env.DATABASE_URL) return false;
-  return checkUserAccessPrivateMediaInDb(prisma, uid1, uid2, key);
+  return checkUserAccessPrivateMediaInDb(prisma, uid1, uid2, key, userEmail);
 }

@@ -24,6 +24,7 @@ import {
   createNewsItemRecord,
   deleteBusinessCategoryById,
   deleteNewsItemById,
+  deleteStoreMemberByAdmin,
   findAdminAuditLogs,
   findAdminFeedbacks,
   findAdminMetricsSnapshot,
@@ -45,6 +46,8 @@ import {
   findStoreForDelete,
   findStoreForSubscription,
   findStoreHistorySnapshot,
+  findStoreOwnerAndMembers,
+  findUserByEmailInsensitive,
   findUserRoleRecord,
   hardDeleteStoreGraphInTransaction,
   insertAdminAuditLog,
@@ -57,6 +60,7 @@ import {
   updateUserRoleRecord,
   upsertBusinessCategory,
   upsertSaasSettingDefault,
+  upsertStoreMemberByAdmin,
   upsertStoreSubscription,
 } from './adminSaasRepo';
 
@@ -446,6 +450,52 @@ export async function getAdminSaasMetrics(
 
     const snapshot = await findAdminMetricsSnapshot(prisma);
 
+    const buildOnboardingMetrics = (profiles: any[] = []) => {
+      const acqMap = new Map<string, number>();
+      const modelMap = new Map<string, number>();
+      const ordersMap = new Map<string, number>();
+      const otherDetails: Array<{ detail: string; storeName: string; createdAt: string }> = [];
+      let completedProfiles = 0;
+      let whatsappOptInCount = 0;
+
+      for (const p of profiles) {
+        if (p.completedAt) completedProfiles++;
+        if (p.whatsappOnboardingOptIn) whatsappOptInCount++;
+        const src = String(p.acquisitionSource || '').trim();
+        if (src) acqMap.set(src, (acqMap.get(src) || 0) + 1);
+        const mod = String(p.businessModel || '').trim();
+        if (mod) modelMap.set(mod, (modelMap.get(mod) || 0) + 1);
+        const ord = String(p.dailyOrdersRange || '').trim();
+        if (ord) ordersMap.set(ord, (ordersMap.get(ord) || 0) + 1);
+        const detail = String(p.acquisitionOtherDetail || '').trim();
+        if (src === 'otro' && detail && otherDetails.length < 15) {
+          otherDetails.push({
+            detail,
+            storeName: p.store?.businessName || p.store?.username || '',
+            createdAt: p.createdAt ? new Date(p.createdAt).toLocaleDateString('es-PE') : '',
+          });
+        }
+      }
+
+      return {
+        totalProfiles: profiles.length,
+        completedProfiles,
+        whatsappOptInCount,
+        acquisitionBreakdown: Array.from(acqMap.entries())
+          .map(([source, count]) => ({ source, count }))
+          .sort((a, b) => b.count - a.count),
+        otherAcquisitionDetails: otherDetails,
+        businessModels: Array.from(modelMap.entries())
+          .map(([model, count]) => ({ model, count }))
+          .sort((a, b) => b.count - a.count),
+        dailyOrdersBreakdown: Array.from(ordersMap.entries())
+          .map(([range, count]) => ({ range, count }))
+          .sort((a, b) => b.count - a.count),
+      };
+    };
+
+    const onboardingMetrics = buildOnboardingMetrics((snapshot as any).onboardingProfiles);
+
     if (snapshot.aggregated) {
       const { storeAgg, disabledStoreRows, expiringRows, txAgg, newsCount } = snapshot.aggregated;
       const totalStores = Number(storeAgg.totalStores) || 0;
@@ -516,6 +566,7 @@ export async function getAdminSaasMetrics(
         storesWithoutProducts,
         expiringSoonSubs,
         expiredSubs,
+        onboardingMetrics,
       };
       adminMetricsCache.set('default', result);
       return result;
@@ -667,6 +718,7 @@ export async function getAdminSaasMetrics(
       storesWithoutProducts,
       expiringSoonSubs,
       expiredSubs,
+      onboardingMetrics,
     };
     adminMetricsCache.set('default', fallbackResult);
     return fallbackResult;
@@ -752,6 +804,24 @@ export async function listAdminStores(
       productCount: st._count?.products ?? 0,
       orderCount: st._count?.orders ?? 0,
       createdAt: st.createdAt ? new Date(st.createdAt).toLocaleDateString('es-PE') : '',
+      onboardingProfile: (st as any).user?.onboardingProfile
+        ? {
+            salesChannels: (st as any).user.onboardingProfile.salesChannels || [],
+            dailyOrdersRange: (st as any).user.onboardingProfile.dailyOrdersRange || '',
+            businessModel: (st as any).user.onboardingProfile.businessModel || '',
+            catalogSizeRange: (st as any).user.onboardingProfile.catalogSizeRange || '',
+            monthlyAdSpendRange: (st as any).user.onboardingProfile.monthlyAdSpendRange || '',
+            acquisitionSource: (st as any).user.onboardingProfile.acquisitionSource || '',
+            acquisitionOtherDetail:
+              (st as any).user.onboardingProfile.acquisitionOtherDetail || '',
+            whatsappOnboardingOptIn: Boolean(
+              (st as any).user.onboardingProfile.whatsappOnboardingOptIn
+            ),
+            completedAt: (st as any).user.onboardingProfile.completedAt
+              ? new Date((st as any).user.onboardingProfile.completedAt).toISOString()
+              : null,
+          }
+        : null,
     };
   });
 
@@ -1291,6 +1361,7 @@ export async function listAdminPlans(prisma: PrismaClient) {
       name: p.name,
       maxProducts: p.productLimit ? `Hasta ${p.productLimit} productos.` : 'Sin límite.',
       productLimit: p.productLimit ?? null,
+      storeLimit: p.storeLimit ?? null,
       badgeBg: p.badgeBg || 'bg-[#86efac]',
       badgeText: p.badgeText || 'text-slate-800',
       monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
@@ -1321,6 +1392,12 @@ export async function updateAdminPlan(
       planData.productLimit === null || planData.productLimit === ''
         ? null
         : Math.max(1, Number(planData.productLimit));
+  }
+  if ('storeLimit' in planData) {
+    updatePayload.storeLimit =
+      planData.storeLimit === null || planData.storeLimit === ''
+        ? null
+        : Math.max(1, Number(planData.storeLimit));
   }
   if (planData.monthlyRatePEN !== undefined)
     updatePayload.monthlyRatePEN = Number(planData.monthlyRatePEN) || 0;
@@ -1522,3 +1599,218 @@ export async function updateAdminUserRole(
 
   return { ok: true, user: updated };
 }
+
+export async function listAdminStoreMembers(
+  prisma: PrismaClient,
+  storeId: string
+): Promise<
+  | {
+      ok: true;
+      owner: { userId: string; email: string; fullName: string };
+      members: any[];
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const store = await findStoreOwnerAndMembers(prisma, storeId);
+  if (!store) {
+    return { ok: false, status: 404, error: 'Tienda no encontrada' };
+  }
+
+  return {
+    ok: true,
+    owner: {
+      userId: store.userId,
+      email: store.user?.email || store.email || '',
+      fullName: store.user?.fullName || store.businessName || store.username,
+    },
+    members: store.members || [],
+  };
+}
+
+export async function grantOrUpdateAdminStoreMember(
+  prisma: PrismaClient,
+  deps: {
+    invalidateStoreLookupCache: (keyOrId?: string) => void;
+    invalidateUserCache: (userId: string) => void;
+    invalidateUserCacheForUsersOrEmails?: (targets: {
+      userIds?: string[];
+      emails?: string[];
+    }) => Promise<any>;
+  },
+  params: {
+    storeId: string;
+    email: string;
+    name?: string | null;
+    phone?: string | null;
+    role: 'Admin' | 'Usuario';
+    status: 'active' | 'pending';
+    audit?: AdminAuditContext;
+  }
+): Promise<
+  | { ok: true; member: any; members: any[] }
+  | { ok: false; status: number; error: string }
+> {
+  const store = await findStoreOwnerAndMembers(prisma, params.storeId);
+  if (!store) {
+    return { ok: false, status: 404, error: 'Tienda no encontrada' };
+  }
+
+  const cleanEmail = params.email.trim().toLowerCase();
+  const ownerEmail = String(store.user?.email || store.email || '')
+    .trim()
+    .toLowerCase();
+
+  const existingOwnerMember = (store.members || []).find(
+    (m) => m.isOwner || m.email.trim().toLowerCase() === ownerEmail
+  );
+
+  if (
+    (ownerEmail && cleanEmail === ownerEmail) ||
+    (existingOwnerMember && existingOwnerMember.email.trim().toLowerCase() === cleanEmail && existingOwnerMember.isOwner)
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'El propietario de la tienda ya tiene acceso total y no puede modificarse como miembro.',
+    };
+  }
+
+  const alreadyExists = (store.members || []).some(
+    (m) => m.email.trim().toLowerCase() === cleanEmail
+  );
+  if (!alreadyExists && (store.members || []).length >= 15) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Esta tienda alcanzó el límite máximo de 15 miembros permitidos.',
+    };
+  }
+
+  const matchedUser = await findUserByEmailInsensitive(prisma, cleanEmail);
+  if (matchedUser && matchedUser.id === store.userId) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Este usuario ya es el propietario de la tienda.',
+    };
+  }
+
+  const resolvedName =
+    (params.name && params.name.trim()) ||
+    matchedUser?.fullName?.trim() ||
+    cleanEmail.split('@')[0] ||
+    'Usuario';
+  const resolvedPhone = (params.phone && params.phone.trim()) || matchedUser?.phone?.trim() || '';
+
+  const member = await upsertStoreMemberByAdmin(prisma, {
+    storeId: store.id,
+    email: cleanEmail,
+    userId: matchedUser?.id || null,
+    grantedByUserId: params.audit?.adminUserId,
+    name: resolvedName,
+    phone: resolvedPhone,
+    role: params.role,
+    status: params.status,
+  });
+
+  deps.invalidateStoreLookupCache(store.id);
+  deps.invalidateStoreLookupCache(store.username);
+  if (deps.invalidateUserCacheForUsersOrEmails) {
+    await deps
+      .invalidateUserCacheForUsersOrEmails({
+        userIds: matchedUser?.id ? [matchedUser.id] : [],
+        emails: [cleanEmail],
+      })
+      .catch(() => {});
+  } else if (matchedUser?.id) {
+    deps.invalidateUserCache(matchedUser.id);
+  }
+  publishStoreInvalidate(store.id, ['workspace', 'settings', 'core']);
+
+  recordAdminAuditLog(prisma, {
+    audit: params.audit,
+    action: 'GESTIONAR_MIEMBRO_TIENDA',
+    targetEntity: 'Store',
+    targetId: store.id,
+    targetName: store.username,
+    details: {
+      operation: alreadyExists ? 'update' : 'grant',
+      memberEmail: cleanEmail,
+      memberUserId: matchedUser?.id || null,
+      role: params.role,
+      status: params.status,
+    },
+  });
+
+  const refreshed = await findStoreOwnerAndMembers(prisma, store.id);
+  return {
+    ok: true,
+    member,
+    members: refreshed?.members || [],
+  };
+}
+
+export async function revokeAdminStoreMember(
+  prisma: PrismaClient,
+  deps: {
+    invalidateStoreLookupCache: (keyOrId?: string) => void;
+    invalidateUserCache: (userId: string) => void;
+    invalidateUserCacheForUsersOrEmails?: (targets: {
+      userIds?: string[];
+      emails?: string[];
+    }) => Promise<any>;
+  },
+  params: {
+    storeId: string;
+    memberId: string;
+    audit?: AdminAuditContext;
+  }
+): Promise<{ ok: true; members: any[] } | { ok: false; status: number; error: string }> {
+  const store = await findStoreOwnerAndMembers(prisma, params.storeId);
+  if (!store) {
+    return { ok: false, status: 404, error: 'Tienda no encontrada' };
+  }
+
+  const deleted = await deleteStoreMemberByAdmin(prisma, store.id, params.memberId);
+  if (!deleted.found) {
+    return { ok: false, status: 404, error: 'Miembro no encontrado en esta tienda' };
+  }
+  if (deleted.isOwner) {
+    return { ok: false, status: 400, error: 'No se puede revocar el acceso del propietario.' };
+  }
+
+  deps.invalidateStoreLookupCache(store.id);
+  deps.invalidateStoreLookupCache(store.username);
+  if (deps.invalidateUserCacheForUsersOrEmails) {
+    await deps
+      .invalidateUserCacheForUsersOrEmails({
+        userIds: deleted.existing.userId ? [deleted.existing.userId] : [],
+        emails: [deleted.existing.email],
+      })
+      .catch(() => {});
+  } else if (deleted.existing.userId) {
+    deps.invalidateUserCache(deleted.existing.userId);
+  }
+  publishStoreInvalidate(store.id, ['workspace', 'settings', 'core']);
+
+  recordAdminAuditLog(prisma, {
+    audit: params.audit,
+    action: 'GESTIONAR_MIEMBRO_TIENDA',
+    targetEntity: 'Store',
+    targetId: store.id,
+    targetName: store.username,
+    details: {
+      operation: 'revoke',
+      memberId: deleted.existing.id,
+      memberEmail: deleted.existing.email,
+      previousRole: deleted.existing.role,
+    },
+  });
+
+  const refreshed = await findStoreOwnerAndMembers(prisma, store.id);
+  return {
+    ok: true,
+    members: refreshed?.members || [],
+  };
+}
+

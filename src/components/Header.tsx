@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { playNotificationSound } from '../utils/notificationSound';
 import {
   PUSH_STATE_CHANGED_EVENT,
@@ -66,7 +65,6 @@ import {
 import { MainTabsNav, MainTabItem, defaultMainTabs } from './MainTabsNav';
 import { MobileTopHeader } from './MobileTopHeader';
 import { MobileNavigationDrawer } from './MobileNavigationDrawer';
-import { AnchoredPopover } from './AnchoredPopover';
 import { PWAInstallButton } from './PWAInstallButton';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import { notifyAction } from './ActionToast';
@@ -79,6 +77,33 @@ import {
 import { loadWorkspaceConfig, saveWorkspaceConfigSection } from '../services/workspaceConfigService';
 import { useStoreAnnouncements } from '../hooks/useStoreAnnouncements';
 import { NEWS_BADGE_CONFIG } from '../services/saasPublicService';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
+import { Avatar, AvatarFallback } from './ui/avatar';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from './ui/command';
+import { Input } from './ui/input';
+import { Kbd, KbdGroup } from './ui/kbd';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from './ui/popover';
+import { Switch } from './ui/switch';
+import { Spinner } from './ui/spinner';
 
 export interface HeaderProps {
   activeTab: any;
@@ -117,6 +142,7 @@ export interface DashboardLayoutProps extends HeaderProps {
   hideMobileBottomNav?: boolean;
   onOpenPlans?: () => void;
   onOpenFeedback?: () => void;
+  onSwitchBusiness?: () => void;
   teamModules?: TeamModulesConfig;
   onUpdateTeamModules?: (patch: Partial<TeamModulesConfig>) => Promise<void> | void;
 }
@@ -220,51 +246,69 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   void balance;
   return (
-    <header className={`bg-white border-b border-slate-200 sticky top-0 z-30 ${className}`}>
+    <header className={`bg-background border-b border-slate-200/80 sticky top-0 z-30 ${className}`}>
       {/* Top utility row (< md mobile) */}
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
+      <div className="max-w-[1480px] mx-auto px-3.5 sm:px-5 h-14 sm:h-16 flex items-center justify-between">
         <div className="flex items-center gap-2 sm:gap-4">
           <LidiniLogo size={24} />
 
           {isAdminMode ? (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-md text-xs font-bold uppercase tracking-wider">
-              <span>{adminRole ? adminRole.toUpperCase() : 'ADMIN'}</span>
-            </div>
-          ) : (
-            <a
-              href={storeSlug ? `https://lidini.com/${encodeURIComponent(storeSlug)}` : 'https://lidini.com'}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors border border-slate-200/80 cursor-pointer whitespace-nowrap shrink-0"
+            <Badge
+              variant="primary"
+              appearance="light"
+              className="px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider"
             >
-              <span>VER TIENDA</span>
-              <IoOpenOutline className="w-4 h-4 text-slate-500 shrink-0" />
-            </a>
+              {adminRole ? adminRole.toUpperCase() : 'ADMIN'}
+            </Badge>
+          ) : (
+            <Button
+              asChild
+              variant="secondary"
+              size="sm"
+              className="h-auto px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md border border-slate-200/80 whitespace-nowrap shrink-0"
+            >
+              <a
+                href={storeSlug ? `https://lidini.com/${encodeURIComponent(storeSlug)}` : 'https://lidini.com'}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>VER TIENDA</span>
+                <IoOpenOutline className="w-4 h-4 text-slate-500 shrink-0" />
+              </a>
+            </Button>
           )}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 text-base font-medium text-slate-700">
           {isAdminMode && onNavigateToCatalog && (
-            <a
-              href={pathFromState({ tab: 'inicio', subtab: 'general' })}
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                onNavigateToCatalog();
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm transition-all cursor-pointer border border-slate-200"
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="h-auto px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm border-slate-200"
             >
-              <IoStorefrontOutline className="w-4 h-4 text-[#164e43]" />
-              <span className="hidden sm:inline">Mi Catálogo</span>
-            </a>
+              <a
+                href={pathFromState({ tab: 'inicio', subtab: 'general' })}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onNavigateToCatalog();
+                }}
+              >
+                <IoStorefrontOutline className="w-4 h-4 text-[#164e43]" />
+                <span className="hidden sm:inline">Mi Catálogo</span>
+              </a>
+            </Button>
           )}
 
           {!isAdminMode && (
-            <button
+            <Button
               type="button"
+              variant="soft"
+              size="sm"
               onClick={onOpenBalance}
               aria-label="Saldo"
-              className="flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-2xs group relative"
+              className="h-auto px-2 sm:px-3 py-1.5 rounded-lg font-bold text-xs sm:text-sm shadow-2xs group relative"
               title={
                 pendingCount > 0
                   ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
@@ -274,49 +318,65 @@ export const Header: React.FC<HeaderProps> = ({
               <IoWalletOutline className="w-5 h-5 sm:w-4 sm:h-4 text-emerald-700 group-hover:scale-110 transition-transform shrink-0" />
               <span className="hidden sm:inline font-bold tracking-wider text-xs text-emerald-800">SALDO</span>
               {pendingCount > 0 && (
-                <span className="inline-flex items-center justify-center bg-amber-500 text-white text-xs font-bold min-w-4.5 h-4.5 px-1 rounded-full animate-pulse shadow-xs">
+                <Badge
+                  variant="warning"
+                  appearance="solid"
+                  size="xs"
+                  className="min-w-4.5 h-4.5 px-1 rounded-full animate-pulse shadow-xs"
+                >
                   {pendingCount}
-                </span>
+                </Badge>
               )}
-            </button>
+            </Button>
           )}
 
           {!isAdminMode && onNavigateToAdmin && (
-            <a
-              href={adminPathFromTab('resumen')}
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                onNavigateToAdmin();
-              }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs sm:text-sm transition-all cursor-pointer shadow-xs"
-              title="Panel Administrativo Central (/admin)"
+            <Button
+              asChild
+              size="sm"
+              className="h-auto px-2.5 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs sm:text-sm shadow-xs"
             >
-              <span className="font-bold text-xs tracking-wider">ADMIN</span>
-            </a>
+              <a
+                href={adminPathFromTab('resumen')}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  onNavigateToAdmin();
+                }}
+                title="Panel Administrativo Central (/admin)"
+              >
+                <span className="font-bold text-xs tracking-wider">ADMIN</span>
+              </a>
+            </Button>
           )}
 
           <PWAInstallButton variant="header" />
 
           {!isAdminMode && onOpenHelp && (
-            <button
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
               onClick={onOpenHelp}
-              className="flex items-center gap-1.5 hover:text-slate-900 transition-colors cursor-pointer p-1"
+              className="h-auto p-1 text-slate-700 hover:text-slate-900"
               title="Ayuda"
             >
               <IoHelpCircleOutline className="w-5 h-5 text-slate-700" />
               <span className="hidden md:inline">Ayuda</span>
-            </button>
+            </Button>
           )}
 
-          <button
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
             onClick={onLogout}
-            className="flex items-center gap-1.5 hover:text-slate-900 transition-colors cursor-pointer p-1"
+            className="h-auto p-1 text-slate-700 hover:text-slate-900"
             title="Salir"
           >
             <IoLogOutOutline className="w-5 h-5 text-slate-700" />
             <span className="hidden md:inline">Salir</span>
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -343,6 +403,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   hideMobileBottomNav = false,
   onOpenPlans,
   onOpenFeedback,
+  onSwitchBusiness,
   teamModules,
   onUpdateTeamModules,
   storeSlug,
@@ -463,14 +524,10 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
-  const [activeCommandIndex, setActiveCommandIndex] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
-  const collapsedSearchPopoverRef = useRef<HTMLDivElement>(null);
-  const commandListRef = useRef<HTMLDivElement>(null);
 
-  const [teamPopover, setTeamPopover] = useState<{ top: number; left: number } | null>(null);
-  const teamPopoverRef = useRef<HTMLDivElement>(null);
+  const [isTeamPopoverOpen, setIsTeamPopoverOpen] = useState(false);
   const teamTriggerRef = useRef<HTMLButtonElement>(null);
 
   const [isMobileSheetOpen, setIsMobileSheetOpen] = useState(false);
@@ -519,7 +576,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setMorePopover(null);
     setIsAccountMenuOpen(false);
     setIsNotificationsOpen(false);
-    setTeamPopover(null);
+    setIsTeamPopoverOpen(false);
     setIsMobileSheetOpen(false);
     if (activeTab === 'configuracion') {
       if (
@@ -560,28 +617,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   useEffect(() => {
     if (isSearchOpen) {
-      setActiveCommandIndex(0);
       const id = window.setTimeout(() => {
         searchInputRef.current?.focus();
       }, 20);
       return () => window.clearTimeout(id);
     } else {
       setMenuSearchQuery('');
-      setActiveCommandIndex(0);
     }
   }, [isSearchOpen]);
-
-  useEffect(() => {
-    setActiveCommandIndex(0);
-  }, [menuSearchQuery]);
-
-  useEffect(() => {
-    if (!sidebarCollapsed || !isSearchOpen || !commandListRef.current) return;
-    const activeEl = commandListRef.current.querySelector<HTMLElement>(
-      `[data-cmd-index="${activeCommandIndex}"]`
-    );
-    activeEl?.scrollIntoView({ block: 'nearest' });
-  }, [activeCommandIndex, sidebarCollapsed, isSearchOpen]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -598,28 +641,12 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         setMorePopover(null);
       }
       if (
-        teamPopoverRef.current &&
-        !teamPopoverRef.current.contains(target) &&
-        teamTriggerRef.current &&
-        !teamTriggerRef.current.contains(target)
-      ) {
-        setTeamPopover(null);
-      }
-      if (
         notificationsPopoverRef.current &&
         !notificationsPopoverRef.current.contains(target) &&
         !(notificationsTriggerRef.current && notificationsTriggerRef.current.contains(target)) &&
         !(topNotificationsTriggerRef.current && topNotificationsTriggerRef.current.contains(target))
       ) {
         setIsNotificationsOpen(false);
-      }
-      if (
-        collapsedSearchPopoverRef.current &&
-        !collapsedSearchPopoverRef.current.contains(target) &&
-        searchTriggerRef.current &&
-        !searchTriggerRef.current.contains(target)
-      ) {
-        setIsSearchOpen(false);
       }
       if (
         collapsedFlyoutRef.current &&
@@ -635,7 +662,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         e.preventDefault();
         setCollapsedFlyout(null);
         setMorePopover(null);
-        setTeamPopover(null);
+        setIsTeamPopoverOpen(false);
         setIsNotificationsOpen(false);
         setIsAccountMenuOpen(false);
         setIsSearchOpen(true);
@@ -645,7 +672,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         setCollapsedFlyout(null);
         setCollapsedTooltip(null);
         setMorePopover(null);
-        setTeamPopover(null);
+        setIsTeamPopoverOpen(false);
         setIsAccountMenuOpen(false);
         setIsNotificationsOpen(false);
         setIsSearchOpen(false);
@@ -682,25 +709,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   }, [morePopover]);
 
   useLayoutEffect(() => {
-    if (!teamPopover || !teamPopoverRef.current) return;
-    const clampPosition = () => {
-      if (!teamPopoverRef.current) return;
-      const rect = teamPopoverRef.current.getBoundingClientRect();
-      const margin = 12;
-      const maxTop = Math.max(margin, window.innerHeight - rect.height - margin);
-      const triggerRect = teamTriggerRef.current?.getBoundingClientRect();
-      const desiredTop = triggerRect ? triggerRect.top : teamPopover.top;
-      const clampedTop = Math.min(Math.max(margin, desiredTop), maxTop);
-      if (Math.abs(clampedTop - teamPopover.top) > 1) {
-        setTeamPopover((prev) => (prev ? { ...prev, top: clampedTop } : null));
-      }
-    };
-    clampPosition();
-    window.addEventListener('resize', clampPosition);
-    return () => window.removeEventListener('resize', clampPosition);
-  }, [teamPopover]);
-
-  useLayoutEffect(() => {
     if (sidebarCollapsed && navRef.current) {
       navRef.current.scrollTop = 0;
     }
@@ -710,7 +718,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setCollapsedFlyout(null);
     setCollapsedTooltip(null);
     setMorePopover(null);
-    setTeamPopover(null);
+    setIsTeamPopoverOpen(false);
     setIsAccountMenuOpen(false);
     setIsNotificationsOpen(false);
     setIsSearchOpen(false);
@@ -729,7 +737,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     setCollapsedFlyout(null);
     setCollapsedTooltip(null);
     setMorePopover(null);
-    setTeamPopover(null);
+    setIsTeamPopoverOpen(false);
     setIsNotificationsOpen(false);
     if (subTab && onSubTabChange) {
       onSubTabChange(tab, subTab);
@@ -992,9 +1000,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         icon: <MenuVendedorIcon className="w-[21px] h-[21px]" />,
         isActive: activeTab === 'configuracion' && isSellerConfigSubTab,
         rightIcon: !effectiveTeamModules.sellerActive ? (
-          <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200/80 rounded-full leading-none">
+          <Badge variant="warning" appearance="light" size="xs" className="rounded-full leading-none">
             Pausado
-          </span>
+          </Badge>
         ) : undefined,
         onClick: () => navigateTo('configuracion', 'vendedor-resumen'),
         subItems: [
@@ -1574,30 +1582,6 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     : quickActionsAll;
 
   const commandNavItems = normalizedQuery ? filteredSearchResults : topCommandNavItems;
-  const visibleCommandItems = [...commandQuickActions, ...commandNavItems];
-
-  const handleCommandInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (visibleCommandItems.length === 0) return;
-      setActiveCommandIndex((prev) => (prev + 1) % visibleCommandItems.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (visibleCommandItems.length === 0) return;
-      setActiveCommandIndex(
-        (prev) => (prev - 1 + visibleCommandItems.length) % visibleCommandItems.length
-      );
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const targetItem = visibleCommandItems[activeCommandIndex];
-      if (targetItem) {
-        targetItem.onSelect();
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      setIsSearchOpen(false);
-    }
-  };
 
   const effectiveValidationNotifCount = notifyNewReceiptsEnabled ? pendingValidationCount : 0;
   const totalNotifCount =
@@ -1654,9 +1638,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   };
 
   const renderProntoBadge = (text = 'Pronto') => (
-    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none shrink-0">
+    <Badge
+      variant="primary"
+      appearance="light"
+      size="xs"
+      className="px-2 py-0.5 rounded-full text-[10px] leading-none shrink-0"
+    >
       {text}
-    </span>
+    </Badge>
   );
 
   const renderSidebarEntry = (entry: SidebarEntry) => {
@@ -1982,7 +1971,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {/* Laptop / Desktop Left Sidebar (>= md) */}
       <aside
         ref={asideRef}
-        className={`hidden md:flex flex-col shrink-0 self-start bg-[#f8fafc] sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
+        className={`hidden md:flex flex-col shrink-0 self-start bg-background sticky top-0 h-[100dvh] z-30 transition-all duration-200 ${
           sidebarCollapsed ? 'w-[68px]' : 'w-[248px]'
         }`}
       >
@@ -2138,17 +2127,17 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div className="px-3 pb-2.5 shrink-0">
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white border-2 border-[#10b981] shadow-2xs">
               <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
-              <input
+              <Input
                 ref={searchInputRef}
                 type="text"
                 value={menuSearchQuery}
                 onChange={(e) => setMenuSearchQuery(e.target.value)}
                 placeholder="Buscar en el menú..."
-                className="flex-1 min-w-0 bg-transparent text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                className="flex-1 min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-[13px] text-slate-800 placeholder:text-slate-400 focus-visible:ring-0"
               />
-              <kbd className="px-1.5 py-0.5 text-[10px] font-medium text-slate-400 bg-slate-50 border border-slate-200 rounded-md shrink-0">
+              <Kbd className="bg-slate-50 border border-slate-200 text-slate-400 text-[10px] shrink-0">
                 Ctrl+K
-              </kbd>
+              </Kbd>
             </div>
           </div>
         )}
@@ -2228,33 +2217,115 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       MI EQUIPO
                     </span>
-                    <button
-                      ref={teamTriggerRef}
-                      type="button"
-                      onClick={(e) => {
-                        setMorePopover(null);
-                        setCollapsedFlyout(null);
-                        setIsNotificationsOpen(false);
-                        setIsAccountMenuOpen(false);
-                        if (teamPopover) {
-                          setTeamPopover(null);
-                          return;
-                        }
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        const top = Math.max(12, Math.min(rect.top - 10, window.innerHeight - 200));
-                        const left = Math.max(12, Math.min(rect.right + 12, window.innerWidth - 316));
-                        setTeamPopover({ top, left });
-                      }}
-                      title="Tu equipo"
-                      aria-label="Tu equipo"
-                      className={`w-5 h-5 rounded-md flex items-center justify-center cursor-pointer transition-colors ${
-                        teamPopover
-                          ? 'bg-[#164e43] text-white'
-                          : 'bg-[#f0fdf4] hover:bg-emerald-100 text-[#164e43]'
-                      }`}
-                    >
-                      <IoAddOutline className="w-3.5 h-3.5" />
-                    </button>
+                    <Popover open={isTeamPopoverOpen} onOpenChange={setIsTeamPopoverOpen}>
+                      <PopoverTrigger asChild>
+                        <button
+                          ref={teamTriggerRef}
+                          type="button"
+                          onClick={() => {
+                            setMorePopover(null);
+                            setCollapsedFlyout(null);
+                            setIsNotificationsOpen(false);
+                            setIsAccountMenuOpen(false);
+                          }}
+                          title="Tu equipo"
+                          aria-label="Tu equipo"
+                          className={`w-5 h-5 rounded-md flex items-center justify-center cursor-pointer transition-colors ${
+                            isTeamPopoverOpen
+                              ? 'bg-[#164e43] text-white'
+                              : 'bg-[#f0fdf4] hover:bg-emerald-100 text-[#164e43]'
+                          }`}
+                        >
+                          <IoAddOutline className="w-3.5 h-3.5" />
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        side="right"
+                        align="start"
+                        sideOffset={12}
+                        className="hidden md:block z-[60] w-80 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-4"
+                      >
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3.5">
+                          TU EQUIPO
+                        </div>
+
+                        <div className="space-y-3.5">
+                          {/* Row 1: Vendedor (IA) */}
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <Avatar className="size-9">
+                                <AvatarFallback
+                                  className={`text-white text-xs font-bold transition-colors ${
+                                    effectiveTeamModules.sellerActive ? 'bg-[#164e43]' : 'bg-amber-600'
+                                  }`}
+                                >
+                                  IA
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="min-w-0">
+                                <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
+                                  Vendedor
+                                </div>
+                                <div
+                                  className={`text-[12px] truncate mt-0.5 ${
+                                    effectiveTeamModules.sellerActive
+                                      ? 'text-slate-500'
+                                      : 'text-amber-700 font-semibold'
+                                  }`}
+                                >
+                                  {effectiveTeamModules.sellerActive ? 'Activo' : 'Pausado'}
+                                </div>
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant={effectiveTeamModules.sellerActive ? 'outline' : 'default'}
+                              onClick={() => handleToggleTeamModule('sellerActive', !effectiveTeamModules.sellerActive)}
+                              className={`px-3.5 py-1.5 h-auto rounded-full text-[12px] font-semibold shrink-0 ${
+                                effectiveTeamModules.sellerActive
+                                  ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                  : 'bg-[#164e43] hover:bg-[#123e35] text-white'
+                              }`}
+                            >
+                              {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
+                            </Button>
+                          </div>
+
+                          {/* Row 2: Mi web (W) */}
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                              <Avatar className="size-9 border border-emerald-200/70">
+                                <AvatarFallback className="bg-[#ecfdf5] text-[#164e43] text-xs font-bold">
+                                  W
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="min-w-0">
+                                <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
+                                  Mi web
+                                </div>
+                                <div className="text-[12px] text-slate-500 truncate mt-0.5">
+                                  Tu catálogo en un link
+                                </div>
+                              </div>
+                            </div>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant={effectiveTeamModules.showMiWebModule ? 'soft' : 'default'}
+                              onClick={() => handleToggleTeamModule('showMiWebModule', !effectiveTeamModules.showMiWebModule, 'Mi web')}
+                              className={`px-3.5 py-1.5 h-auto rounded-full text-[12px] font-semibold shrink-0 ${
+                                effectiveTeamModules.showMiWebModule
+                                  ? 'bg-[#f0fdf4] border-emerald-200/80 text-[#164e43] hover:bg-[#ecfdf5]'
+                                  : 'bg-[#164e43] hover:bg-[#123e35] text-white'
+                              }`}
+                            >
+                              {effectiveTeamModules.showMiWebModule ? 'Quitar' : 'Sumar'}
+                            </Button>
+                          </div>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                   </div>
                 )}
                 {storeMenuGroups.equipo.map(renderSidebarEntry)}
@@ -2340,342 +2411,258 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             </a>
           )}
 
-          {!isAdminMode && onNavigateToAdmin && (
-            <a
-              href={adminPathFromTab('resumen')}
-              onMouseEnter={(e) => showCollapsedTooltip('ADMIN', e.currentTarget)}
-              onMouseLeave={hideCollapsedTooltip}
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                hideCollapsedTooltip();
-                onNavigateToAdmin();
-              }}
-              aria-label="Panel Administrativo Central"
-              className={`flex items-center justify-center gap-1.5 rounded-xl bg-[#164e43] hover:bg-[#164034] text-white font-bold text-xs tracking-wider transition-colors cursor-pointer ${
-                sidebarCollapsed ? 'w-8 h-8 mx-auto' : 'w-full px-3 py-1.5'
-              }`}
-            >
-              {sidebarCollapsed ? <IoShieldCheckmarkOutline className="w-4 h-4" /> : <span>ADMIN</span>}
-            </a>
-          )}
-
           {/* Account + Saldo split footer (or compact avatar circle when collapsed) */}
-          <div ref={accountMenuRef} className={`relative ${sidebarCollapsed ? 'pt-0.5' : 'pt-1 border-t border-slate-200/70'}`}>
-            {sidebarCollapsed ? (
-              <div className="flex flex-col items-center">
-                <button
-                  type="button"
-                  onMouseEnter={(e) =>
-                    showCollapsedTooltip(
-                      storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi cuenta'),
-                      e.currentTarget
-                    )
-                  }
-                  onMouseLeave={hideCollapsedTooltip}
-                  onClick={() => {
-                    hideCollapsedTooltip();
-                    setCollapsedFlyout(null);
-                    setMorePopover(null);
-                    setIsAccountMenuOpen((v) => !v);
-                  }}
-                  aria-label="Cuenta y saldo"
-                  className="relative w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-800 text-xs font-extrabold flex items-center justify-center cursor-pointer transition-colors shadow-2xs uppercase"
-                >
-                  {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
-                  {!isAdminMode && (
-                    <span
-                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
-                        pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
-                      }`}
-                    />
-                  )}
-                </button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between gap-2 pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => setIsAccountMenuOpen((v) => !v)}
-                  className="flex items-center gap-2 min-w-0 flex-1 px-1.5 py-1 rounded-xl hover:bg-white/85 transition-colors cursor-pointer text-left"
-                >
-                  <div className="w-7 h-7 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 uppercase">
-                    {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
+          <Popover open={isAccountMenuOpen} onOpenChange={setIsAccountMenuOpen}>
+            <PopoverAnchor asChild>
+              <div ref={accountMenuRef} className={`relative ${sidebarCollapsed ? 'pt-0.5' : 'pt-1 border-t border-slate-200/70'}`}>
+                {sidebarCollapsed ? (
+                  <div className="flex flex-col items-center">
+                    <button
+                      type="button"
+                      onMouseEnter={(e) =>
+                        showCollapsedTooltip(
+                          storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi cuenta'),
+                          e.currentTarget
+                        )
+                      }
+                      onMouseLeave={hideCollapsedTooltip}
+                      onClick={() => {
+                        hideCollapsedTooltip();
+                        setCollapsedFlyout(null);
+                        setMorePopover(null);
+                        setIsAccountMenuOpen((v) => !v);
+                      }}
+                      aria-label="Cuenta y saldo"
+                      className="relative w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-800 text-xs font-extrabold flex items-center justify-center cursor-pointer transition-colors shadow-2xs uppercase"
+                    >
+                      {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
+                      {!isAdminMode && (
+                        <span
+                          className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
+                            pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
+                          }`}
+                        />
+                      )}
+                    </button>
                   </div>
-                  <span className="text-[13px] font-semibold text-slate-800 truncate flex-1">
-                    {storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi tienda')}
-                  </span>
-                  <IoChevronDownOutline
-                    className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
-                      isAccountMenuOpen ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-
-                {!isAdminMode ? (
-                  <button
-                    type="button"
-                    onClick={onOpenBalance}
-                    title={
-                      pendingCount > 0
-                        ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
-                        : 'Ver saldo y realizar recargas'
-                    }
-                    className="pl-2.5 pr-1 py-1 border-l border-slate-200/90 text-left hover:bg-white/85 rounded-r-xl transition-colors cursor-pointer shrink-0"
-                  >
-                    <span className="block text-[10px] font-medium text-slate-400 leading-tight">
-                      Saldo
-                    </span>
-                    <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 tabular-nums leading-tight mt-0.5">
-                      <span>S/ {balance.toFixed(2)}</span>
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
+                ) : (
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsAccountMenuOpen((v) => !v)}
+                      className="flex items-center gap-2 min-w-0 flex-1 px-1.5 py-1 rounded-xl hover:bg-white/85 transition-colors cursor-pointer text-left"
+                    >
+                      <div className="w-7 h-7 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 uppercase">
+                        {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
+                      </div>
+                      <span className="text-[13px] font-semibold text-slate-800 truncate flex-1">
+                        {storeSlug || (isAdminMode ? adminRole || 'Admin' : 'Mi tienda')}
+                      </span>
+                      <IoChevronDownOutline
+                        className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform ${
+                          isAccountMenuOpen ? 'rotate-180' : ''
                         }`}
                       />
-                    </span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onLogout}
-                    title="Salir"
-                    className="px-2 py-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
-                  >
-                    <IoLogOutOutline className="w-4 h-4" />
-                    <span>Salir</span>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* Account Dropdown Menu (portaled & viewport-clamped above sidebar stacking context) */}
-            {(() => {
-              const displayTitle =
-                storeName?.trim() ||
-                storeSlug?.trim() ||
-                (isAdminMode ? adminRole || 'Admin' : 'Mi tienda');
-              const cleanAccId = accountId
-                ? accountId.replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase()
-                : '';
-
-              return (
-                <AnchoredPopover
-                  open={isAccountMenuOpen}
-                  anchorRef={accountMenuRef}
-                  onClose={() => setIsAccountMenuOpen(false)}
-                  placement="top-start"
-                  offset={8}
-                  zIndex={70}
-                  className="hidden md:block w-72 bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in"
-                >
-                  {/* Header: Account Name + ID + Email */}
-                  <div className="px-4 py-3.5 border-b border-slate-100">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-[15px] font-bold text-slate-900 truncate">
-                        {displayTitle}
-                      </span>
-                      {cleanAccId && (
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[11px] font-medium tabular-nums shrink-0">
-                          ID:{cleanAccId}
-                        </span>
-                      )}
-                    </div>
-                    {userEmail && (
-                      <div className="text-[13px] text-slate-500 truncate mt-0.5">
-                        {userEmail}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Appearance & Language (Pronto) */}
-                  <div className="py-1.5 px-2 border-b border-slate-100 space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => triggerComingSoon('Cambiar tema')}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-                    >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <span className="truncate">Cambiar tema</span>
-                        {renderProntoBadge()}
-                      </span>
-                      <span className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 border border-slate-200/80 shrink-0">
-                        <span className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400">
-                          <IoMoonOutline className="w-3.5 h-3.5" />
-                        </span>
-                        <span className="w-6 h-6 rounded-full bg-white shadow-2xs flex items-center justify-center text-slate-700">
-                          <IoSunnyOutline className="w-3.5 h-3.5" />
-                        </span>
-                      </span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => triggerComingSoon('Idioma')}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <IoGlobeOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span className="truncate">Idioma</span>
-                        {renderProntoBadge()}
-                      </span>
-                      <span className="flex items-center gap-1 text-[12.5px] font-semibold text-slate-500 shrink-0">
-                        <span>ES</span>
-                        <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* Organization & Cookies (Pronto) */}
-                  <div className="py-1.5 px-2 border-b border-slate-100 space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => triggerComingSoon('Cambiar organización')}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <IoSwapHorizontalOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span className="truncate">Cambiar organización</span>
-                      </span>
-                      {renderProntoBadge()}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => triggerComingSoon('Preferencias de cookies')}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <IoCookieOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span className="truncate">Preferencias de cookies</span>
-                      </span>
-                      {renderProntoBadge()}
-                    </button>
-                  </div>
-
-                  {/* Collapsed balance shortcut when sidebar is collapsed */}
-                  {sidebarCollapsed && !isAdminMode && onOpenBalance && (
-                    <div className="py-1.5 px-2 border-b border-slate-100">
+                    {!isAdminMode ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setIsAccountMenuOpen(false);
-                          onOpenBalance();
-                        }}
-                        className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                        onClick={onOpenBalance}
+                        title={
+                          pendingCount > 0
+                            ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
+                            : 'Ver saldo y realizar recargas'
+                        }
+                        className="pl-2.5 pr-1 py-1 border-l border-slate-200/90 text-left hover:bg-white/85 rounded-r-xl transition-colors cursor-pointer shrink-0"
                       >
-                        <span className="flex items-center gap-2.5">
-                          <IoWalletOutline className="w-4 h-4 text-[#164e43] shrink-0" />
-                          <span>Saldo</span>
+                        <span className="block text-[10px] font-medium text-slate-400 leading-tight">
+                          Saldo
                         </span>
-                        <span className="text-xs font-bold text-[#164e43] tabular-nums">
-                          S/ {balance.toFixed(2)}
+                        <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 tabular-nums leading-tight mt-0.5">
+                          <span>S/ {balance.toFixed(2)}</span>
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
+                            }`}
+                          />
                         </span>
                       </button>
-                    </div>
-                  )}
-
-                  {/* Logout */}
-                  <div className="py-1.5 px-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsAccountMenuOpen(false);
-                        onLogout();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-rose-600 hover:bg-rose-50 cursor-pointer text-left transition-colors"
-                    >
-                      <IoLogOutOutline className="w-4 h-4 shrink-0" />
-                      <span>Cerrar sesión</span>
-                    </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onLogout}
+                        title="Salir"
+                        className="px-2 py-1 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-white/85 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <IoLogOutOutline className="w-4 h-4" />
+                        <span>Salir</span>
+                      </button>
+                    )}
                   </div>
-                </AnchoredPopover>
-              );
-            })()}
-          </div>
+                )}
+
+                {/* Account Dropdown Menu (shadcn Popover) */}
+                {(() => {
+                  const displayTitle =
+                    storeName?.trim() ||
+                    storeSlug?.trim() ||
+                    (isAdminMode ? adminRole || 'Admin' : 'Mi tienda');
+                  const cleanAccId = accountId
+                    ? accountId.replace(/[^a-zA-Z0-9]/g, '').slice(-5).toUpperCase()
+                    : '';
+
+                  return (
+                    <PopoverContent
+                      side="top"
+                      align="start"
+                      sideOffset={8}
+                      onPointerDownOutside={(e) => {
+                        if (accountMenuRef.current?.contains(e.target as Node)) {
+                          e.preventDefault();
+                        }
+                      }}
+                      className="hidden md:block z-[70] w-72 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-0"
+                    >
+                      {/* Header: Account Name + ID + Email */}
+                      <div className="px-4 py-3.5 border-b border-slate-100">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[15px] font-bold text-slate-900 truncate">
+                            {displayTitle}
+                          </span>
+                          {cleanAccId && (
+                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[11px] font-medium tabular-nums shrink-0">
+                              ID:{cleanAccId}
+                            </span>
+                          )}
+                        </div>
+                        {userEmail && (
+                          <div className="text-[13px] text-slate-500 truncate mt-0.5">
+                            {userEmail}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Appearance & Language (Pronto) */}
+                      <div className="py-1.5 px-2 border-b border-slate-100 space-y-0.5">
+                        <button
+                          type="button"
+                          onClick={() => triggerComingSoon('Cambiar tema')}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="truncate">Cambiar tema</span>
+                            {renderProntoBadge()}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-slate-100 border border-slate-200/80 shrink-0">
+                            <span className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400">
+                              <IoMoonOutline className="w-3.5 h-3.5" />
+                            </span>
+                            <span className="w-6 h-6 rounded-full bg-white shadow-2xs flex items-center justify-center text-slate-700">
+                              <IoSunnyOutline className="w-3.5 h-3.5" />
+                            </span>
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => triggerComingSoon('Idioma')}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <IoGlobeOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span className="truncate">Idioma</span>
+                            {renderProntoBadge()}
+                          </span>
+                          <span className="flex items-center gap-1 text-[12.5px] font-semibold text-slate-500 shrink-0">
+                            <span>ES</span>
+                            <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* Organization & Cookies (Pronto) */}
+                      <div className="py-1.5 px-2 border-b border-slate-100 space-y-0.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (onSwitchBusiness) {
+                              setIsAccountMenuOpen(false);
+                              onSwitchBusiness();
+                            } else {
+                              triggerComingSoon('Cambiar organización');
+                            }
+                          }}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <IoSwapHorizontalOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span className="truncate">Cambiar organización</span>
+                          </span>
+                          {!onSwitchBusiness ? (
+                            renderProntoBadge()
+                          ) : (
+                            <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => triggerComingSoon('Preferencias de cookies')}
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                        >
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <IoCookieOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span className="truncate">Preferencias de cookies</span>
+                          </span>
+                          {renderProntoBadge()}
+                        </button>
+                      </div>
+
+                      {/* Collapsed balance shortcut when sidebar is collapsed */}
+                      {sidebarCollapsed && !isAdminMode && onOpenBalance && (
+                        <div className="py-1.5 px-2 border-b border-slate-100">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsAccountMenuOpen(false);
+                              onOpenBalance();
+                            }}
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <IoWalletOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                              <span>Saldo</span>
+                            </span>
+                            <span className="text-xs font-bold text-[#164e43] tabular-nums">
+                              S/ {balance.toFixed(2)}
+                            </span>
+                          </button>
+                        </div>
+                      )}
+
+                      {/* Logout */}
+                      <div className="py-1.5 px-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsAccountMenuOpen(false);
+                            onLogout();
+                          }}
+                          className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-rose-600 hover:bg-rose-50 cursor-pointer text-left transition-colors"
+                        >
+                          <IoLogOutOutline className="w-4 h-4 shrink-0" />
+                          <span>Cerrar sesión</span>
+                        </button>
+                      </div>
+                    </PopoverContent>
+                  );
+                })()}
+              </div>
+            </PopoverAnchor>
+          </Popover>
         </div>
       </aside>
-
-      {/* "TU EQUIPO" Popover triggered from "+" next to MI EQUIPO */}
-      {teamPopover && (
-        <div
-          ref={teamPopoverRef}
-          style={{ top: `${teamPopover.top}px`, left: `${teamPopover.left}px` }}
-          className="hidden md:block fixed z-[60] w-80 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-4 animate-scale-in"
-        >
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3.5">
-            TU EQUIPO
-          </div>
-
-          <div className="space-y-3.5">
-            {/* Row 1: Vendedor (IA) */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className={`w-9 h-9 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0 transition-colors ${
-                    effectiveTeamModules.sellerActive ? 'bg-[#164e43]' : 'bg-amber-600'
-                  }`}
-                >
-                  IA
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
-                    Vendedor
-                  </div>
-                  <div
-                    className={`text-[12px] truncate mt-0.5 ${
-                      effectiveTeamModules.sellerActive
-                        ? 'text-slate-500'
-                        : 'text-amber-700 font-semibold'
-                    }`}
-                  >
-                    {effectiveTeamModules.sellerActive ? 'Activo' : 'Pausado'}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleToggleTeamModule('sellerActive', !effectiveTeamModules.sellerActive)}
-                className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-colors ${
-                  effectiveTeamModules.sellerActive
-                    ? 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-                    : 'bg-[#164e43] hover:bg-[#123e35] text-white'
-                }`}
-              >
-                {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
-              </button>
-            </div>
-
-            {/* Row 2: Mi web (W) */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-full bg-[#ecfdf5] border border-emerald-200/70 text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0">
-                  W
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
-                    Mi web
-                  </div>
-                  <div className="text-[12px] text-slate-500 truncate mt-0.5">
-                    Tu catálogo en un link
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleToggleTeamModule('showMiWebModule', !effectiveTeamModules.showMiWebModule, 'Mi web')}
-                className={`px-3.5 py-1.5 rounded-full text-[12px] font-semibold shrink-0 cursor-pointer transition-colors ${
-                  effectiveTeamModules.showMiWebModule
-                    ? 'bg-[#f0fdf4] border border-emerald-200/80 text-[#164e43] hover:bg-[#ecfdf5]'
-                    : 'bg-[#164e43] hover:bg-[#123e35] text-white'
-                }`}
-              >
-                {effectiveTeamModules.showMiWebModule ? 'Quitar' : 'Sumar'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Notifications Popover (responsive: anchored to sidebar on md+ sidebar click, or under topbar on mobile/desktop topbar click) */}
       {isNotificationsOpen && (
@@ -2699,24 +2686,26 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               : 'flex flex-col fixed top-[calc(env(safe-area-inset-top)+60px)] md:top-[54px] inset-x-3 sm:inset-x-auto sm:right-5 sm:w-[390px] z-[75] max-h-[calc(100dvh-84px)] overflow-hidden bg-white rounded-2xl border border-slate-200/90 shadow-2xl animate-scale-in'
           }
         >
-          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+          <div className="px-4 py-3 border-t border-slate-100 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2">
               <span className="text-[14px] font-bold text-slate-900">Notificaciones</span>
               {totalNotifCount > 0 && (
-                <span className="px-2 py-0.5 text-[11px] font-bold rounded-full bg-red-50 text-red-700 border border-red-200/80">
+                <Badge variant="destructive" appearance="light" size="sm">
                   {totalNotifCount}
-                </span>
+                </Badge>
               )}
             </div>
             <div className="flex items-center gap-1.5">
               {!isAdminMode && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-sm"
                   onClick={() => {
                     void loadAnnouncements(announcements.length > 0, true);
                   }}
                   disabled={isLoadingAnnouncements || isRefreshingAnnouncements}
-                  className="w-8 h-8 rounded-lg border border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
+                  className="w-8 h-8 rounded-lg border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50"
                   title="Actualizar notificaciones"
                   aria-label="Actualizar notificaciones"
                 >
@@ -2725,16 +2714,18 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       isRefreshingAnnouncements ? 'animate-spin text-[#164e43]' : ''
                     }`}
                   />
-                </button>
+                </Button>
               )}
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 onClick={() => setIsNotificationsOpen(false)}
-                className="md:hidden w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors"
+                className="md:hidden w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
                 aria-label="Cerrar notificaciones"
               >
                 <IoCloseOutline className="w-4 h-4" />
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -2856,7 +2847,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               </div>
             ) : isLoadingAnnouncements ? (
               <div className="py-6 flex flex-col items-center justify-center text-slate-400 gap-2 m-auto">
-                <div className="w-5 h-5 border-2 border-[#164e43] border-t-transparent rounded-full animate-spin" />
+                <Spinner className="size-5 text-[#164e43]" />
                 <span className="text-[12.5px]">Cargando notificaciones...</span>
               </div>
             ) : (
@@ -2872,21 +2863,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 <IoVolumeHighOutline className="w-4 h-4 text-slate-500 shrink-0" />
                 <span>Sonido de aviso</span>
               </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={notificationSoundEnabled}
-                onClick={toggleNotificationSound}
-                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                  notificationSoundEnabled ? 'bg-[#164e43]' : 'bg-slate-300'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                    notificationSoundEnabled ? 'translate-x-[18px]' : 'translate-x-[2px]'
-                  }`}
-                />
-              </button>
+              <Switch
+                checked={notificationSoundEnabled}
+                onCheckedChange={() => toggleNotificationSound()}
+                aria-label="Sonido de aviso"
+              />
             </div>
 
             <div className="flex items-center justify-between gap-3">
@@ -2905,35 +2886,35 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               ) : browserNotifPermission === 'granted' && (pushSubscribed || !accountId) ? (
                 <div className="flex items-center gap-2 shrink-0">
                   {accountId && (
-                    <button
+                    <Button
                       type="button"
+                      variant="link"
+                      size="xs"
                       disabled={pushTestBusy}
                       onClick={handleSendTestPush}
-                      className="text-[11.5px] font-semibold text-[#164e43] hover:text-[#10b981] disabled:opacity-50 cursor-pointer transition-colors"
+                      className="h-auto p-0 text-[11.5px] font-semibold text-[#164e43] hover:text-[#10b981]"
                     >
                       {pushTestBusy ? 'Enviando...' : 'Probar'}
-                    </button>
+                    </Button>
                   )}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={true}
+                  <Switch
+                    checked={true}
                     disabled={pushBusy}
-                    onClick={handleToggleBrowserPush}
-                    className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-[#164e43] transition-colors cursor-pointer disabled:opacity-60"
-                  >
-                    <span className="inline-block h-4 w-4 translate-x-[18px] transform rounded-full bg-white shadow-xs transition-transform" />
-                  </button>
+                    onCheckedChange={() => void handleToggleBrowserPush()}
+                    aria-label="Notificaciones push"
+                  />
                 </div>
               ) : (
-                <button
+                <Button
                   type="button"
+                  variant="link"
+                  size="xs"
                   disabled={pushBusy}
                   onClick={handleToggleBrowserPush}
-                  className="text-[12.5px] font-semibold text-[#164e43] hover:text-[#10b981] disabled:opacity-50 cursor-pointer transition-colors"
+                  className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43] hover:text-[#10b981]"
                 >
                   {pushBusy ? 'Activando...' : 'Activar'}
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -2941,196 +2922,106 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       )}
 
       {/* Centered Command Palette Search Modal when Sidebar is Collapsed */}
-      {sidebarCollapsed && isSearchOpen && (
-        <div
-          onClick={() => setIsSearchOpen(false)}
-          className="hidden md:flex fixed inset-0 z-[80] bg-slate-950/45 items-start justify-center pt-16 sm:pt-20 px-4 animate-fade-in"
-        >
-          <div
-            ref={collapsedSearchPopoverRef}
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Buscar en el menú"
-            className="w-full max-w-[540px] bg-white rounded-2xl border border-slate-200/90 shadow-2xl overflow-hidden flex flex-col animate-scale-in"
-          >
-            {/* Top Search Input Bar */}
-            <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-100">
-              <IoSearchOutline className="w-[18px] h-[18px] text-slate-400 shrink-0" />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={menuSearchQuery}
-                onChange={(e) => setMenuSearchQuery(e.target.value)}
-                onKeyDown={handleCommandInputKeyDown}
-                placeholder="Buscar en el menú..."
-                className="flex-1 min-w-0 bg-transparent text-[15px] text-slate-800 placeholder:text-slate-400 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setIsSearchOpen(false)}
-                aria-label="Cerrar buscador"
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-              >
-                <IoCloseOutline className="w-4 h-4" />
-              </button>
-            </div>
+      <CommandDialog
+        shouldFilter={false}
+        open={sidebarCollapsed && isSearchOpen}
+        onOpenChange={(open) => {
+          if (!open) setIsSearchOpen(false);
+        }}
+        title="Buscar en el menú"
+        description="Navegación y acciones rápidas"
+        showCloseButton={false}
+        className="hidden md:flex flex-col max-w-[540px] bg-white rounded-2xl border border-slate-200/90 shadow-2xl top-[20%] translate-y-0 z-[80]"
+      >
+        <CommandInput
+          value={menuSearchQuery}
+          onValueChange={setMenuSearchQuery}
+          placeholder="Buscar en el menú..."
+          className="text-[15px] text-slate-800 placeholder:text-slate-400"
+        />
 
-            {/* Scrollable Sections */}
-            <div
-              ref={commandListRef}
-              className="max-h-[360px] overflow-y-auto px-2.5 py-2.5"
+        <CommandList className="max-h-[360px] px-1.5 py-2">
+          <CommandEmpty className="py-10 text-center text-[13px] text-slate-400">
+            Sin resultados en el menú
+          </CommandEmpty>
+
+          {commandQuickActions.length > 0 && (
+            <CommandGroup
+              heading="Acciones rápidas"
+              className="[&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-slate-400"
             >
-              {visibleCommandItems.length === 0 ? (
-                <div className="py-10 text-center text-[13px] text-slate-400">
-                  Sin resultados en el menú
-                </div>
-              ) : (
-                <>
-                  {commandQuickActions.length > 0 && (
-                    <div>
-                      <div className="px-3 pb-1.5 text-[12px] font-semibold text-slate-400">
-                        Acciones rápidas
-                      </div>
-                      <div className="space-y-0.5">
-                        {commandQuickActions.map((item, idx) => {
-                          const isSelected = activeCommandIndex === idx;
-                          const qaClass = `w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] transition-colors cursor-pointer text-left ${
-                            isSelected
-                              ? 'bg-[#f0fdf4] text-[#164e43] font-medium'
-                              : 'text-slate-700 hover:bg-slate-50 font-medium'
-                          }`;
-                          const qaInner = (
-                            <>
-                              <span className="truncate">{item.label}</span>
-                              {item.badgeText && renderProntoBadge(item.badgeText)}
-                            </>
-                          );
-                          return item.href && !item.comingSoon ? (
-                            <a
-                              key={item.id}
-                              href={item.href}
-                              data-cmd-index={idx}
-                              onMouseEnter={() => setActiveCommandIndex(idx)}
-                              onClick={(e) => {
-                                if (!isPlainLeftClick(e)) return;
-                                e.preventDefault();
-                                item.onSelect();
-                              }}
-                              className={qaClass}
-                            >
-                              {qaInner}
-                            </a>
-                          ) : (
-                            <button
-                              key={item.id}
-                              type="button"
-                              data-cmd-index={idx}
-                              onMouseEnter={() => setActiveCommandIndex(idx)}
-                              onClick={item.onSelect}
-                              className={qaClass}
-                            >
-                              {qaInner}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
+              {commandQuickActions.map((item) => (
+                <CommandItem
+                  key={item.id}
+                  value={item.id}
+                  onSelect={() => item.onSelect()}
+                  className="justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium text-slate-700 cursor-pointer data-[selected=true]:bg-[#f0fdf4] data-[selected=true]:text-[#164e43]"
+                >
+                  <span className="truncate">{item.label}</span>
+                  {item.badgeText && renderProntoBadge(item.badgeText)}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
 
-                  {commandNavItems.length > 0 && (
-                    <div
-                      className={
-                        commandQuickActions.length > 0
-                          ? 'mt-2 pt-2.5 border-t border-slate-100'
-                          : ''
-                      }
-                    >
-                      <div className="px-3 pb-1.5 text-[12px] font-semibold text-slate-400">
-                        Navegación
-                      </div>
-                      <div className="space-y-0.5">
-                        {commandNavItems.map((item, idx) => {
-                          const globalIdx = commandQuickActions.length + idx;
-                          const isSelected = activeCommandIndex === globalIdx;
-                          const navItemClass = `w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] transition-colors cursor-pointer text-left ${
-                            isSelected
-                              ? 'bg-[#f0fdf4] text-[#164e43] font-medium'
-                              : item.comingSoon
-                                ? 'text-slate-400 hover:bg-slate-50 font-medium'
-                                : 'text-slate-700 hover:bg-slate-50 font-medium'
-                          }`;
-                          const navItemInner = (
-                            <>
-                              <span className="flex items-center gap-3 min-w-0">
-                                {item.icon && (
-                                  <span
-                                    className={`shrink-0 ${
-                                      isSelected
-                                        ? 'text-[#164e43]'
-                                        : item.comingSoon
-                                          ? 'text-slate-400'
-                                          : 'text-slate-600'
-                                    }`}
-                                  >
-                                    {item.icon}
-                                  </span>
-                                )}
-                                <span className="min-w-0 truncate">
-                                  {item.label}
-                                  {normalizedQuery && item.group && (
-                                    <span className="ml-2 text-[12px] text-slate-400 font-normal">
-                                      · {item.group}
-                                    </span>
-                                  )}
-                                </span>
-                              </span>
-                              {item.badgeText && renderProntoBadge(item.badgeText)}
-                            </>
-                          );
-                          return item.href && !item.comingSoon ? (
-                            <a
-                              key={item.id}
-                              href={item.href}
-                              data-cmd-index={globalIdx}
-                              onMouseEnter={() => setActiveCommandIndex(globalIdx)}
-                              onClick={(e) => {
-                                if (!isPlainLeftClick(e)) return;
-                                e.preventDefault();
-                                item.onSelect();
-                              }}
-                              className={navItemClass}
-                            >
-                              {navItemInner}
-                            </a>
-                          ) : (
-                            <button
-                              key={item.id}
-                              type="button"
-                              data-cmd-index={globalIdx}
-                              onMouseEnter={() => setActiveCommandIndex(globalIdx)}
-                              onClick={item.onSelect}
-                              className={navItemClass}
-                            >
-                              {navItemInner}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+          {commandQuickActions.length > 0 && commandNavItems.length > 0 && (
+            <CommandSeparator className="my-1.5 bg-slate-100" />
+          )}
 
-            {/* Bottom Keyboard Hints Footer */}
-            <div className="px-4 py-2.5 border-t border-slate-100 bg-white flex items-center gap-4 text-[12px] text-slate-400">
-              <span>↑↓ navegar</span>
-              <span>↵ abrir</span>
-            </div>
-          </div>
+          {commandNavItems.length > 0 && (
+            <CommandGroup
+              heading="Navegación"
+              className="[&_[cmdk-group-heading]]:text-[12px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:text-slate-400"
+            >
+              {commandNavItems.map((item) => (
+                <CommandItem
+                  key={item.id}
+                  value={item.id}
+                  onSelect={() => item.onSelect()}
+                  className={`justify-between gap-2 px-3 py-2.5 rounded-xl text-[14px] font-medium cursor-pointer data-[selected=true]:bg-[#f0fdf4] data-[selected=true]:text-[#164e43] ${
+                    item.comingSoon ? 'text-slate-400' : 'text-slate-700'
+                  }`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    {item.icon && (
+                      <span
+                        className={`shrink-0 ${
+                          item.comingSoon ? 'text-slate-400' : 'text-slate-600'
+                        }`}
+                      >
+                        {item.icon}
+                      </span>
+                    )}
+                    <span className="min-w-0 truncate">
+                      {item.label}
+                      {normalizedQuery && item.group && (
+                        <span className="ml-2 text-[12px] text-slate-400 font-normal">
+                          · {item.group}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  {item.badgeText && renderProntoBadge(item.badgeText)}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          )}
+        </CommandList>
+
+        <div className="px-4 py-2.5 border-t border-slate-100 bg-white flex items-center gap-4 text-[12px] text-slate-400">
+          <span className="inline-flex items-center gap-1.5">
+            <KbdGroup>
+              <Kbd>↑</Kbd>
+              <Kbd>↓</Kbd>
+            </KbdGroup>
+            <span>navegar</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Kbd>↵</Kbd>
+            <span>abrir</span>
+          </span>
         </div>
-      )}
+      </CommandDialog>
 
       {/* Collapsed Rail Hover Tooltip Pill (only on hover, like screenshot) */}
       {sidebarCollapsed && collapsedTooltip && (
@@ -3459,41 +3350,29 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         </div>
       )}
 
-      {/* Dedicated vertical rail for sidebar toggle ONLY (no top bar) on Conversaciones, Pedidos, Productos, Contactos, Mi web studio, or Admin */}
-      {(!isDefaultStoreNav || activeTab === 'mi-web' || hideUnifiedHeader) && (
-        <div
-          className={`hidden md:flex flex-col items-center w-10 shrink-0 self-start sticky top-0 h-[100dvh] pt-3.5 z-20 ${
-            isWhiteSellerCanvas || activeTab === 'contactos'
-              ? 'bg-white'
-              : 'bg-[#f8fafc]'
-          }`}
+      {/* Dedicated vertical rail for sidebar toggle ONLY across all desktop interfaces */}
+      <div className="hidden md:flex flex-col items-center w-10 shrink-0 self-start sticky top-0 h-[100dvh] pt-3.5 z-20 bg-background">
+        <button
+          type="button"
+          onClick={toggleSidebar}
+          title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
+          aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
+          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-200/60 transition-colors cursor-pointer"
         >
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            title={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-            aria-label={sidebarCollapsed ? 'Expandir menú' : 'Contraer menú'}
-            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100/80 transition-colors cursor-pointer"
-          >
-            <SidebarToggleIcon className="w-[18px] h-[18px]" />
-          </button>
-        </div>
-      )}
+          <SidebarToggleIcon className="w-[18px] h-[18px]" />
+        </button>
+      </div>
 
       {/* Right Main Area */}
       <div
-        className={`flex-1 flex flex-col min-w-0 min-h-0 ${
-          isWhiteSellerCanvas || activeTab === 'contactos'
-            ? 'bg-white'
-            : 'bg-[#f8fafc]'
-        } ${
+        className={`flex-1 flex flex-col min-w-0 min-h-0 bg-background ${
           isDefaultStoreNav
             ? (activeTab === 'inicio' && activeSubTab === 'pedidos') ||
               activeTab === 'chatbot' ||
               hideMobileBottomNav ||
               isWhiteSellerCanvas
               ? 'pb-0'
-              : 'pb-24 md:pb-0'
+              : 'pb-20 md:pb-0'
             : ''
         }`}
       >
@@ -3529,18 +3408,14 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         )}
 
         <div
-          className={`flex-1 flex flex-col min-w-0 min-h-0 ${
-            hideUnifiedHeader ? 'pt-0' : 'md:pt-1.5'
-          } ${
-            isWhiteSellerCanvas || activeTab === 'contactos'
-              ? 'bg-white'
-              : 'bg-[#f8fafc]'
+          className={`flex-1 flex flex-col min-w-0 min-h-0 bg-background ${
+            hideUnifiedHeader ? 'pt-0' : 'md:pt-0.5'
           } ${
             (activeTab === 'chatbot' && !isExtraChannelSubTab) ||
             (activeTab === 'inicio' && activeSubTab === 'pedidos') ||
             (activeTab === 'configuracion' && activeSubTab === 'agente-flujos')
               ? 'overflow-hidden'
-              : activeTab === 'productos' && !isCatalogoVisualSubTab
+              : (activeTab === 'productos' && !isCatalogoVisualSubTab) || activeTab === 'contactos'
                 ? 'md:overflow-hidden'
                 : 'md:overflow-x-clip'
           }`}
@@ -3555,7 +3430,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       {isDefaultStoreNav && activeTab !== 'mi-web' && !hideMobileBottomNav && (!isWhiteSellerCanvas || isAgentFlowsSubTab) && (
         <nav
           aria-label="Navegación móvil"
-          className="md:hidden fixed bottom-3 inset-x-3 z-40 bg-white/95 backdrop-blur-md border border-slate-200/85 rounded-full shadow-[0_8px_30px_rgba(15,23,42,0.13)] px-2 py-1.5 grid grid-cols-5 items-center gap-1"
+          className="md:hidden fixed bottom-3 inset-x-3 z-40 bg-white border border-slate-200/85 rounded-full shadow-[0_8px_30px_rgba(15,23,42,0.13)] px-2 py-1.5 grid grid-cols-5 items-center gap-1"
         >
           <a
             href={pathFromState({ tab: 'inicio', subtab: 'general' })}
@@ -3675,55 +3550,38 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       )}
 
       {/* Confirmation Modal: "¿Quitar [Módulo] de tu equipo?" */}
-      {pendingRemoveModule &&
-        createPortal(
-          <div
-            onClick={() => setPendingRemoveModule(null)}
-            className="fixed inset-0 z-[150] bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="remove-team-module-title"
-              className="w-full max-w-[440px] bg-white rounded-3xl shadow-2xl border border-slate-200/80 p-6 sm:p-7 space-y-5 animate-scale-in"
+      <AlertDialog
+        open={Boolean(pendingRemoveModule)}
+        onOpenChange={(open) => {
+          if (!open) setPendingRemoveModule(null);
+        }}
+      >
+        <AlertDialogContent className="max-w-[440px] rounded-3xl p-6 sm:p-7">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[18px] font-bold text-slate-900 leading-snug">
+              ¿Quitar {pendingRemoveModule?.label} de tu equipo?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-[13.5px] text-slate-500 leading-relaxed">
+              Sale de tu menú. Lo que configuraste queda guardado.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="pt-2">
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-[#b44c3f] hover:bg-[#9c3e32] text-white"
+              onClick={() => {
+                if (!pendingRemoveModule) return;
+                const mod = pendingRemoveModule;
+                setPendingRemoveModule(null);
+                setIsTeamPopoverOpen(false);
+                applyTeamModuleToggle(mod.key, false);
+              }}
             >
-              <div className="space-y-1.5">
-                <h3
-                  id="remove-team-module-title"
-                  className="text-[18px] font-bold text-slate-900 leading-snug"
-                >
-                  ¿Quitar {pendingRemoveModule.label} de tu equipo?
-                </h3>
-                <p className="text-[13.5px] text-slate-500 leading-relaxed">
-                  Sale de tu menú. Lo que configuraste queda guardado.
-                </p>
-              </div>
-              <div className="flex items-center justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setPendingRemoveModule(null)}
-                  className="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[13.5px] font-semibold text-slate-800 transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const mod = pendingRemoveModule;
-                    setPendingRemoveModule(null);
-                    setTeamPopover(null);
-                    applyTeamModuleToggle(mod.key, false);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-[#b44c3f] hover:bg-[#9c3e32] text-white text-[13.5px] font-semibold transition-colors cursor-pointer shadow-2xs"
-                >
-                  Quitar
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+              Quitar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

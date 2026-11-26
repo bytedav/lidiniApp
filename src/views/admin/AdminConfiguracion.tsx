@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   IoAddOutline,
   IoTrashOutline,
-  IoRefreshOutline,
+  IoCloseOutline,
   IoShieldCheckmarkOutline,
   IoCreateOutline,
   IoSearchOutline,
@@ -26,7 +26,32 @@ import {
   updateAdminUserRole,
 } from '../../services/adminService';
 import { useLiveSync } from '../../hooks/useLiveSync';
-import { Skeleton, TableRowsSkeleton } from '../../components/Skeleton';
+import { Skeleton } from '../../components/Skeleton';
+import { Alert, AlertDescription } from '../../components/ui/alert';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Checkbox } from '../../components/ui/checkbox';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../components/ui/collapsible';
+import { DataTable, type LidiniColumnDef } from '../../components/ui/data-table';
+import { Empty, EmptyDescription, EmptyHeader } from '../../components/ui/empty';
+import { Input } from '../../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+} from '../../components/ui/input-group';
+import { Label } from '../../components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import { ToggleGroup, ToggleGroupItem } from '../../components/ui/toggle-group';
 
 interface AdminConfiguracionProps {
   adminRole: string;
@@ -339,13 +364,14 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 Configura las cuentas receptoras, bono de bienvenida y paquetes visibles para los comercios.
               </p>
             </div>
-            <button
+            <Button
               type="submit"
+              size="sm"
               disabled={savingConfig || loadingConfig}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer disabled:opacity-75 shrink-0 self-start sm:self-auto"
+              className="shrink-0 self-start sm:self-auto"
             >
               {savingConfig ? 'Guardando...' : 'Guardar'}
-            </button>
+            </Button>
           </div>
 
           {loadingConfig ? (
@@ -374,212 +400,226 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               {/* Columna izquierda: Cuentas de Cobro (estilo Medios de Pago) */}
               <div className="lg:col-span-6 space-y-4">
                 {/* Tarjeta 1: Yape / Plin */}
-                <div
-                  className={`rounded-lg bg-white shadow-2xs transition-colors border ${
+                <Card
+                  className={`rounded-xl transition-colors border overflow-hidden ${
                     config.yapeEnabled ? 'border-emerald-300' : 'border-slate-200'
                   }`}
                 >
-                  <div className="p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setOpenSection(openSection === 'yape' ? 'bonos' : 'yape')}
-                      className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
-                    >
-                      <h3 className="font-bold text-base text-slate-900">Yape / Plin</h3>
-                      {openSection === 'yape' ? (
-                        <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      ) : (
-                        <IoChevronDownOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      )}
-                    </button>
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={config.yapeEnabled}
-                        onChange={(e) =>
-                          handleTogglePaymentMethod('yapeEnabled', 'Yape / Plin', e.target.checked)
-                        }
-                        className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                      />
-                      <span className="text-xs font-medium text-slate-800">Activar</span>
-                    </label>
-                  </div>
+                  <Collapsible
+                    open={openSection === 'yape'}
+                    onOpenChange={(isOpen) => setOpenSection(isOpen ? 'yape' : 'bonos')}
+                  >
+                    <div className="p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-auto p-0 hover:bg-transparent flex items-center justify-start gap-2 text-left min-w-0 flex-1"
+                        >
+                          <h3 className="font-bold text-base text-slate-900">Yape / Plin</h3>
+                          {openSection === 'yape' ? (
+                            <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          ) : (
+                            <IoChevronDownOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          )}
+                        </Button>
+                      </CollapsibleTrigger>
+                      <Label className="flex items-center gap-2 cursor-pointer select-none font-normal">
+                        <Checkbox
+                          checked={config.yapeEnabled}
+                          onCheckedChange={(checked) =>
+                            handleTogglePaymentMethod('yapeEnabled', 'Yape / Plin', Boolean(checked))
+                          }
+                        />
+                        <span className="text-xs font-medium text-slate-800">Activar</span>
+                      </Label>
+                    </div>
 
-                  {openSection === 'yape' && (
-                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <CollapsibleContent className="px-4 pb-4 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block font-bold mb-1.5 text-slate-700">Titular:</label>
-                        <input
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">Titular:</Label>
+                        <Input
                           type="text"
                           value={config.yapeHolderName}
                           onChange={(e) => setConfig({ ...config, yapeHolderName: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white"
                         />
                       </div>
                       <div>
-                        <label className="block font-bold mb-1.5 text-slate-700">Número celular:</label>
-                        <input
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">Número celular:</Label>
+                        <Input
                           type="text"
                           value={config.yapePhone}
                           onChange={(e) => setConfig({ ...config, yapePhone: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm font-mono outline-none"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono"
                         />
                       </div>
-                    </div>
-                  )}
-                </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                </Card>
 
                 {/* Tarjeta 2: Transferencia Bancaria */}
-                <div
-                  className={`rounded-lg bg-white shadow-2xs transition-colors border ${
+                <Card
+                  className={`rounded-xl transition-colors border overflow-hidden ${
                     config.transferEnabled ? 'border-emerald-300' : 'border-slate-200'
                   }`}
                 >
-                  <div className="p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenSection(openSection === 'transfer' ? 'yape' : 'transfer')
-                      }
-                      className="flex items-center gap-2 text-left cursor-pointer min-w-0 flex-1"
-                    >
-                      <h3 className="font-bold text-base text-slate-900">Transferencia Bancaria</h3>
-                      {openSection === 'transfer' ? (
-                        <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      ) : (
-                        <IoChevronDownOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      )}
-                    </button>
-                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={config.transferEnabled}
-                        onChange={(e) =>
-                          handleTogglePaymentMethod(
-                            'transferEnabled',
-                            'Transferencia Bancaria',
-                            e.target.checked
-                          )
-                        }
-                        className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
-                      />
-                      <span className="text-xs font-medium text-slate-800">Activar</span>
-                    </label>
-                  </div>
+                  <Collapsible
+                    open={openSection === 'transfer'}
+                    onOpenChange={(isOpen) => setOpenSection(isOpen ? 'transfer' : 'yape')}
+                  >
+                    <div className="p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                      <CollapsibleTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-auto p-0 hover:bg-transparent flex items-center justify-start gap-2 text-left min-w-0 flex-1"
+                        >
+                          <h3 className="font-bold text-base text-slate-900">Transferencia Bancaria</h3>
+                          {openSection === 'transfer' ? (
+                            <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          ) : (
+                            <IoChevronDownOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          )}
+                        </Button>
+                      </CollapsibleTrigger>
+                      <Label className="flex items-center gap-2 cursor-pointer select-none font-normal">
+                        <Checkbox
+                          checked={config.transferEnabled}
+                          onCheckedChange={(checked) =>
+                            handleTogglePaymentMethod(
+                              'transferEnabled',
+                              'Transferencia Bancaria',
+                              Boolean(checked)
+                            )
+                          }
+                        />
+                        <span className="text-xs font-medium text-slate-800">Activar</span>
+                      </Label>
+                    </div>
 
-                  {openSection === 'transfer' && (
-                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <CollapsibleContent className="px-4 pb-4 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block font-bold mb-1.5 text-slate-700">Banco:</label>
-                        <input
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">Banco:</Label>
+                        <Input
                           type="text"
                           value={config.bankName}
                           onChange={(e) => setConfig({ ...config, bankName: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white"
                         />
                       </div>
                       <div>
-                        <label className="block font-bold mb-1.5 text-slate-700">Moneda:</label>
-                        <input
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">Moneda:</Label>
+                        <Input
                           type="text"
                           value={config.bankCurrencyLabel}
                           onChange={(e) =>
                             setConfig({ ...config, bankCurrencyLabel: e.target.value })
                           }
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white"
                         />
                       </div>
                       <div className="sm:col-span-2">
-                        <label className="block font-bold mb-1.5 text-slate-700">
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">
                           Titular / Razón Social:
-                        </label>
-                        <input
+                        </Label>
+                        <Input
                           type="text"
                           value={config.bankAccountTitle}
                           onChange={(e) =>
                             setConfig({ ...config, bankAccountTitle: e.target.value })
                           }
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm outline-none"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white"
                         />
                       </div>
                       <div>
-                        <label className="block font-bold mb-1.5 text-slate-700">N° Cuenta:</label>
-                        <input
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">N° Cuenta:</Label>
+                        <Input
                           type="text"
                           value={config.bankAccountNumber}
                           onChange={(e) =>
                             setConfig({ ...config, bankAccountNumber: e.target.value })
                           }
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-xs font-mono outline-none"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-xs"
                         />
                       </div>
                       <div>
-                        <label className="block font-bold mb-1.5 text-slate-700">CCI:</label>
-                        <input
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">CCI:</Label>
+                        <Input
                           type="text"
                           value={config.bankCci}
                           onChange={(e) => setConfig({ ...config, bankCci: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-xs font-mono outline-none"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-xs"
                         />
                       </div>
-                    </div>
-                  )}
-                </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                </Card>
 
                 {/* Tarjeta 3: Bono de Bienvenida y Soporte */}
-                <div className="border border-emerald-300 rounded-lg bg-white shadow-2xs">
-                  <button
-                    type="button"
-                    onClick={() => setOpenSection(openSection === 'bonos' ? 'yape' : 'bonos')}
-                    className="w-full p-4 flex items-center justify-between text-left cursor-pointer"
+                <Card className="border-emerald-300 rounded-xl overflow-hidden">
+                  <Collapsible
+                    open={openSection === 'bonos'}
+                    onOpenChange={(isOpen) => setOpenSection(isOpen ? 'bonos' : 'yape')}
                   >
-                    <h3 className="font-bold text-base text-slate-900">
-                      Bono de Bienvenida y Soporte
-                    </h3>
-                    {openSection === 'bonos' ? (
-                      <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
-                    ) : (
-                      <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
-                    )}
-                  </button>
+                    <CollapsibleTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="w-full h-auto rounded-none p-4 hover:bg-transparent flex items-center justify-between text-left"
+                      >
+                        <h3 className="font-bold text-base text-slate-900">
+                          Bono de Bienvenida y Soporte
+                        </h3>
+                        {openSection === 'bonos' ? (
+                          <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                        ) : (
+                          <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
+                        )}
+                      </Button>
+                    </CollapsibleTrigger>
 
-                  {openSection === 'bonos' && (
-                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <CollapsibleContent className="px-4 pb-4 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block font-bold mb-1.5 text-slate-700">
-                          Bono al registrar tienda (S/):
-                        </label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.50"
-                          value={config.welcomeBonusPEN}
-                          onChange={(e) =>
-                            setConfig({ ...config, welcomeBonusPEN: Number(e.target.value) || 0 })
-                          }
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm font-mono outline-none"
-                        />
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">
+                          Bono al registrar tienda:
+                        </Label>
+                        <InputGroup className="bg-[#edf2f7] border-transparent focus-within:bg-white">
+                          <InputGroupAddon align="inline-start">
+                            <InputGroupText className="font-mono text-xs">S/</InputGroupText>
+                          </InputGroupAddon>
+                          <InputGroupInput
+                            type="number"
+                            min="0"
+                            step="0.50"
+                            value={config.welcomeBonusPEN}
+                            onChange={(e) =>
+                              setConfig({ ...config, welcomeBonusPEN: Number(e.target.value) || 0 })
+                            }
+                            className="font-mono"
+                          />
+                        </InputGroup>
                       </div>
                       <div>
-                        <label className="block font-bold mb-1.5 text-slate-700">
+                        <Label className="block text-xs font-bold mb-1.5 text-slate-700">
                           WhatsApp Soporte SaaS:
-                        </label>
-                        <input
+                        </Label>
+                        <Input
                           type="text"
                           placeholder="Ej: 51999999999"
                           value={config.supportWhatsapp}
                           onChange={(e) => setConfig({ ...config, supportWhatsapp: e.target.value })}
-                          className="w-full px-3 py-2 bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white md:text-sm font-mono outline-none"
+                          className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono"
                         />
                       </div>
-                    </div>
-                  )}
-                </div>
+                    </CollapsibleContent>
+                  </Collapsible>
+                </Card>
               </div>
 
               {/* Columna derecha: Paquetes de Recarga */}
               <div className="lg:col-span-6">
-                <div className="border border-emerald-300 rounded-lg p-4 bg-white shadow-2xs space-y-3">
+                <Card className="border-emerald-300 rounded-xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="min-w-0 flex-1">
                       <h3 className="font-bold text-base text-slate-900">Paquetes de Recarga</h3>
@@ -587,25 +627,27 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         Montos rápidos y bonos visibles al recargar saldo
                       </p>
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="soft"
+                      size="xs"
                       onClick={handleAddTier}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#1b4d3e] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-md transition cursor-pointer shrink-0"
+                      className="shrink-0"
                     >
                       <IoAddOutline className="w-4 h-4 shrink-0" />
                       <span>Agregar</span>
-                    </button>
+                    </Button>
                   </div>
 
                   <div className="space-y-2">
                     {config.rechargeTiers.map((tier, idx) => (
                       <div
                         key={idx}
-                        className="grid grid-cols-12 gap-2 items-end bg-[#f8fafc] border border-slate-200/80 rounded-md p-2.5 sm:p-2"
+                        className="grid grid-cols-12 gap-2 items-end bg-slate-50/75 border border-slate-200/80 rounded-xl p-2.5 sm:p-2"
                       >
                         <div className="col-span-6 sm:col-span-3">
-                          <label className="text-xs font-bold text-slate-500 block">S/</label>
-                          <input
+                          <Label className="text-xs font-bold text-slate-500 block mb-1">S/</Label>
+                          <Input
                             type="number"
                             min="1"
                             step="1"
@@ -613,14 +655,14 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             onChange={(e) =>
                               handleTierChange(idx, { amount: Number(e.target.value) || 0 })
                             }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-slate-800 md:text-xs"
+                            className="h-8 px-2 font-mono font-bold text-xs"
                           />
                         </div>
                         <div className="col-span-6 sm:col-span-3">
-                          <label className="text-xs font-bold text-slate-500 block">
+                          <Label className="text-xs font-bold text-slate-500 block mb-1">
                             Bono (S/)
-                          </label>
-                          <input
+                          </Label>
+                          <Input
                             type="number"
                             min="0"
                             step="0.5"
@@ -628,29 +670,31 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             onChange={(e) =>
                               handleTierChange(idx, { bonus: Number(e.target.value) || 0 })
                             }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded font-mono font-bold text-emerald-700 md:text-xs"
+                            className="h-8 px-2 font-mono font-bold text-emerald-700 text-xs"
                           />
                         </div>
                         <div className="col-span-8 sm:col-span-4">
-                          <label className="text-xs font-bold text-slate-500 block">
+                          <Label className="text-xs font-bold text-slate-500 block mb-1">
                             Etiqueta
-                          </label>
-                          <input
+                          </Label>
+                          <Input
                             type="text"
                             value={tier.label}
                             onChange={(e) => handleTierChange(idx, { label: e.target.value })}
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-slate-800 md:text-xs"
+                            className="h-8 px-2 text-xs"
                           />
                         </div>
                         <div className="col-span-4 sm:col-span-2 flex items-center justify-end gap-1 pb-0.5 sm:pb-0 sm:pt-3">
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="icon-sm"
                             onClick={() => handleTierChange(idx, { isPopular: !tier.isPopular })}
                             title="Destacar como Popular"
-                            className={`p-1.5 rounded border transition cursor-pointer ${
+                            className={`size-8 ${
                               tier.isPopular
-                                ? 'bg-amber-100 text-amber-700 border-amber-300'
-                                : 'bg-white text-slate-400 border-slate-200 hover:text-amber-600'
+                                ? 'bg-amber-100 text-amber-700 border-amber-300 hover:bg-amber-100'
+                                : 'text-slate-400 hover:text-amber-600'
                             }`}
                           >
                             {tier.isPopular ? (
@@ -658,16 +702,18 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                             ) : (
                               <IoStarOutline className="w-3.5 h-3.5" />
                             )}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="icon-sm"
                             onClick={() => handleRemoveTier(idx)}
                             disabled={config.rechargeTiers.length <= 1}
                             title="Eliminar paquete"
-                            className="p-1.5 rounded bg-white text-rose-500 border border-slate-200 hover:bg-rose-50 disabled:opacity-40 cursor-pointer"
+                            className="size-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50"
                           >
                             <IoTrashOutline className="w-3.5 h-3.5" />
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ))}
@@ -675,10 +721,10 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
                     <div>
-                      <label className="block font-bold mb-1 text-slate-700">
+                      <Label className="block text-xs font-bold mb-1 text-slate-700">
                         Bono libre S/50-99 (S/):
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         type="number"
                         min="0"
                         step="0.50"
@@ -686,14 +732,14 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         onChange={(e) =>
                           setConfig({ ...config, customTier50Bonus: Number(e.target.value) || 0 })
                         }
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-xs font-mono outline-none"
+                        className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-xs"
                       />
                     </div>
                     <div>
-                      <label className="block font-bold mb-1 text-slate-700">
+                      <Label className="block text-xs font-bold mb-1 text-slate-700">
                         Bono libre ≥S/100 (%):
-                      </label>
-                      <input
+                      </Label>
+                      <Input
                         type="number"
                         min="0"
                         max="100"
@@ -702,11 +748,11 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         onChange={(e) =>
                           setConfig({ ...config, customTier100Pct: Number(e.target.value) || 0 })
                         }
-                        className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-xs font-mono outline-none"
+                        className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono text-xs"
                       />
                     </div>
                   </div>
-                </div>
+                </Card>
               </div>
             </div>
           )}
@@ -727,68 +773,72 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 Categorías disponibles para los comercios al registrarse o configurar su tienda.
               </p>
             </div>
-            <button
+            <Button
               type="button"
+              size="sm"
               onClick={() => {
                 setEditingRubro(null);
                 setRubroName('');
                 setRubroSortOrder(rubros.length + 1);
                 setShowRubroForm((v) => !v);
               }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition-colors shadow-2xs cursor-pointer shrink-0 self-start sm:self-auto"
+              className="shrink-0 self-start sm:self-auto"
             >
               <IoAddOutline className="w-4 h-4 shrink-0" />
               <span>Agregar rubro</span>
-            </button>
+            </Button>
           </div>
 
           {showRubroForm && (
-            <form
-              onSubmit={handleSaveRubro}
-              className="bg-white rounded-lg border border-emerald-300 p-4 shadow-2xs flex flex-col sm:flex-row items-end gap-3 text-xs"
-            >
-              <div className="flex-1 w-full">
-                <label className="block font-bold mb-1 text-slate-700">
-                  {editingRubro ? 'Editar nombre del rubro:' : 'Nombre del nuevo rubro:'}
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej: Restaurante / Comida rápida"
-                  value={rubroName}
-                  onChange={(e) => setRubroName(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md md:text-sm outline-none focus:bg-white focus:border focus:border-slate-300"
-                />
-              </div>
-              <div className="w-full sm:w-28">
-                <label className="block font-bold mb-1 text-slate-700">Orden:</label>
-                <input
-                  type="number"
-                  value={rubroSortOrder}
-                  onChange={(e) => setRubroSortOrder(Number(e.target.value) || 0)}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-md font-mono md:text-sm outline-none"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowRubroForm(false);
-                    setEditingRubro(null);
-                  }}
-                  className="px-3 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 rounded-md cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingRubro || !rubroName.trim()}
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition cursor-pointer disabled:opacity-50"
-                >
-                  {savingRubro ? 'Guardando...' : editingRubro ? 'Actualizar' : 'Guardar'}
-                </button>
-              </div>
-            </form>
+            <Card className="rounded-xl border-emerald-300 p-4">
+              <form
+                onSubmit={handleSaveRubro}
+                className="flex flex-col sm:flex-row items-end gap-3 text-xs"
+              >
+                <div className="flex-1 w-full">
+                  <Label className="block text-xs font-bold mb-1 text-slate-700">
+                    {editingRubro ? 'Editar nombre del rubro:' : 'Nombre del nuevo rubro:'}
+                  </Label>
+                  <Input
+                    type="text"
+                    required
+                    placeholder="Ej: Restaurante / Comida rápida"
+                    value={rubroName}
+                    onChange={(e) => setRubroName(e.target.value)}
+                    className="bg-[#edf2f7] border-transparent focus-visible:bg-white"
+                  />
+                </div>
+                <div className="w-full sm:w-28">
+                  <Label className="block text-xs font-bold mb-1 text-slate-700">Orden:</Label>
+                  <Input
+                    type="number"
+                    value={rubroSortOrder}
+                    onChange={(e) => setRubroSortOrder(Number(e.target.value) || 0)}
+                    className="bg-[#edf2f7] border-transparent focus-visible:bg-white font-mono"
+                  />
+                </div>
+                <div className="flex items-center justify-end gap-2 shrink-0 w-full sm:w-auto">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setShowRubroForm(false);
+                      setEditingRubro(null);
+                    }}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={savingRubro || !rubroName.trim()}
+                  >
+                    {savingRubro ? 'Guardando...' : editingRubro ? 'Actualizar' : 'Guardar'}
+                  </Button>
+                </div>
+              </form>
+            </Card>
           )}
 
           {/* Lista estilo Campos adicionales */}
@@ -796,9 +846,9 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
             {loadingRubros ? (
               <div className="space-y-2.5">
                 {[0, 1, 2, 3, 4].map((i) => (
-                  <div
+                  <Card
                     key={i}
-                    className="bg-white rounded-lg p-3.5 px-4 flex items-center justify-between gap-3 border border-slate-200"
+                    className="rounded-xl p-3.5 px-4 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 flex-1">
                       <Skeleton className="w-7 h-7 rounded-md shrink-0" />
@@ -811,18 +861,24 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       <Skeleton className="w-16 h-6 rounded-md" />
                       <Skeleton className="w-7 h-7 rounded-md" />
                     </div>
-                  </div>
+                  </Card>
                 ))}
               </div>
             ) : rubros.length === 0 ? (
-              <div className="py-10 text-center text-xs text-slate-400 bg-white rounded-lg border border-slate-200">
-                No hay rubros registrados.
-              </div>
+              <Card className="rounded-xl p-0">
+                <Empty className="py-10 md:py-10 p-4 gap-2">
+                  <EmptyHeader>
+                    <EmptyDescription className="text-xs text-slate-400">
+                      No hay rubros registrados.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              </Card>
             ) : (
               rubros.map((r) => (
-                <div
+                <Card
                   key={r.id}
-                  className={`bg-white rounded-lg p-3.5 px-4 flex items-center justify-between gap-2 sm:gap-3 border shadow-2xs transition ${
+                  className={`rounded-xl p-3.5 px-4 flex items-center justify-between gap-2 sm:gap-3 transition ${
                     r.isActive ? 'border-emerald-300' : 'border-slate-200 opacity-75'
                   }`}
                 >
@@ -837,18 +893,18 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <label className="flex items-center gap-2 cursor-pointer select-none text-xs">
-                      <input
-                        type="checkbox"
+                    <Label className="flex items-center gap-2 cursor-pointer select-none text-xs font-normal">
+                      <Checkbox
                         checked={r.isActive}
-                        onChange={() => handleToggleRubroActive(r)}
-                        className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] cursor-pointer"
+                        onCheckedChange={() => handleToggleRubroActive(r)}
                       />
                       <span className="font-medium text-slate-700 hidden sm:inline">Activar</span>
-                    </label>
+                    </Label>
 
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       onClick={() => {
                         setEditingRubro(r);
                         setRubroName(r.name);
@@ -856,22 +912,24 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                         setShowRubroForm(true);
                       }}
                       title="Editar rubro"
-                      className="p-1.5 text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50 rounded-md transition cursor-pointer"
+                      className="text-slate-500 hover:text-[#1b4d3e] hover:bg-emerald-50"
                     >
                       <IoCreateOutline className="w-4 h-4" />
-                    </button>
+                    </Button>
 
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       disabled={deletingRubroId === r.id}
                       onClick={() => handleDeleteRubro(r)}
                       title="Eliminar rubro"
-                      className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-md transition cursor-pointer disabled:opacity-50"
+                      className="text-rose-500 hover:text-rose-700 hover:bg-rose-50"
                     >
                       <IoTrashOutline className="w-4 h-4" />
-                    </button>
+                    </Button>
                   </div>
-                </div>
+                </Card>
               ))
             )}
           </div>
@@ -893,52 +951,48 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           </div>
 
           {!isSuperAdmin && (
-            <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center gap-2">
-              <IoShieldCheckmarkOutline className="w-4 h-4 text-amber-700 shrink-0" />
-              <span>
+            <Alert className="p-3.5 bg-amber-50 border-amber-200 rounded-xl text-amber-900">
+              <IoShieldCheckmarkOutline className="size-4 text-amber-700" />
+              <AlertDescription className="text-xs text-amber-900">
                 Solo los usuarios con rol <b>SUPERADMIN</b> pueden modificar roles administrativos.
-              </span>
-            </div>
+              </AlertDescription>
+            </Alert>
           )}
 
           {/* Barra de filtro estilo ReportsView */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div className="w-full md:w-auto overflow-x-auto max-w-full pb-1 md:pb-0">
-              <div className="inline-flex w-max rounded-md shadow-2xs bg-white">
-                <button
-                  type="button"
-                  onClick={() => setUserRoleFilter('admins')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-l-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    userRoleFilter === 'admins'
-                      ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
+              <ToggleGroup
+                type="single"
+                value={userRoleFilter}
+                onValueChange={(val) => {
+                  if (val) setUserRoleFilter(val as 'admins' | 'users' | 'all');
+                }}
+                spacing={2}
+                className="inline-flex w-max rounded-xl shadow-2xs bg-white border border-slate-200 p-0.5 gap-0.5"
+              >
+                <ToggleGroupItem
+                  value="admins"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs font-semibold rounded-lg data-[state=on]:bg-[#164e43] data-[state=on]:text-white text-slate-700"
                 >
                   Administradores
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUserRoleFilter('users')}
-                  className={`px-3 py-1.5 text-xs font-semibold border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    userRoleFilter === 'users'
-                      ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="users"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs font-semibold rounded-lg data-[state=on]:bg-[#164e43] data-[state=on]:text-white text-slate-700"
                 >
                   Comercios
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUserRoleFilter('all')}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-r-md border-t border-b border-r transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    userRoleFilter === 'all'
-                      ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                      : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
-                  }`}
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="all"
+                  size="sm"
+                  className="h-7 px-2.5 text-xs font-semibold rounded-lg data-[state=on]:bg-[#164e43] data-[state=on]:text-white text-slate-700"
                 >
                   Todos
-                </button>
-              </div>
+                </ToggleGroupItem>
+              </ToggleGroup>
             </div>
 
             <form
@@ -948,115 +1002,183 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               }}
               className="flex items-center gap-2 w-full md:w-auto"
             >
-              <div className="relative flex-1 min-w-0 md:w-64">
-                <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
+              <InputGroup className="flex-1 min-w-0 md:w-64 bg-[#edf2f7] border-transparent focus-within:bg-white">
+                <InputGroupAddon align="inline-start">
+                  <IoSearchOutline className="w-4 h-4 text-slate-400" />
+                </InputGroupAddon>
+                <InputGroupInput
                   type="text"
                   placeholder="Buscar por correo o tienda..."
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 md:text-xs bg-[#edf2f7] rounded-md border border-transparent focus:border-slate-300 focus:bg-white outline-none"
+                  className="text-xs"
                 />
-              </div>
-              <button
-                type="submit"
-                className="px-4 py-2 text-xs font-bold text-white bg-[#1b4d3e] hover:bg-[#164034] rounded-md transition cursor-pointer shrink-0"
-              >
+                {userSearch && (
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      size="icon-xs"
+                      aria-label="Limpiar búsqueda"
+                      onClick={() => setUserSearch('')}
+                    >
+                      <IoCloseOutline className="w-3.5 h-3.5" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                )}
+              </InputGroup>
+              <Button type="submit" size="sm" className="shrink-0">
                 Buscar
-              </button>
+              </Button>
             </form>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs md:text-sm border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 px-4">Usuario / Correo</th>
-                    <th className="py-3 px-4">Tienda asociada</th>
-                    <th className="py-3 px-4">Rol</th>
-                    <th className="py-3 px-4 text-center">Estado</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {loadingUsers ? (
-                    <TableRowsSkeleton rows={5} cols={4} />
-                  ) : users.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="py-10 text-center text-slate-400 text-xs">
-                        No se encontraron usuarios bajo este criterio.
-                      </td>
-                    </tr>
-                  ) : (
-                    users.map((u) => {
-                      const isSelf = Boolean(currentUserId && u.id === currentUserId);
-                      const disabledControls = !isSuperAdmin || isSelf || updatingUserId === u.id;
-                      return (
-                        <tr key={u.id} className="hover:bg-slate-50/60 transition-colors">
-                          <td className="py-3 px-4">
-                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
-                              <span>{u.email}</span>
-                              {isSelf && (
-                                <span className="px-1.5 py-0.5 text-xs font-bold bg-emerald-100 text-emerald-800 rounded">
-                                  TÚ
-                                </span>
-                              )}
-                            </div>
-                          </td>
-
-                          <td className="py-3 px-4 text-xs">
-                            {u.stores && u.stores.length > 0 ? (
-                              u.stores.map((st) => (
-                                <div key={st.id} className="text-slate-700">
-                                  <span className="font-semibold">{st.businessName}</span>
-                                </div>
-                              ))
-                            ) : (
-                              <span className="text-slate-400 italic">Sin tienda</span>
-                            )}
-                          </td>
-
-                          <td className="py-3 px-4">
-                            <select
-                              disabled={disabledControls}
-                              value={u.role}
-                              onChange={(e) =>
-                                handleRoleChange(u, {
-                                  role: e.target.value as 'user' | 'admin' | 'superadmin',
-                                })
-                              }
-                              className="px-2.5 py-1.5 md:text-xs font-bold bg-[#edf2f7] border border-transparent focus:border-slate-300 rounded-md text-slate-800 outline-none disabled:opacity-60"
-                            >
-                              <option value="user">Usuario (Comercio)</option>
-                              <option value="admin">Admin (Operador)</option>
-                              <option value="superadmin">SuperAdmin (Total)</option>
-                            </select>
-                          </td>
-
-                          <td className="py-3 px-4 text-center">
-                            <button
-                              type="button"
-                              disabled={disabledControls}
-                              onClick={() => handleRoleChange(u, { isActive: !u.isActive })}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold transition disabled:opacity-50 cursor-pointer ${
-                                u.isActive
-                                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                                  : 'bg-rose-100 text-rose-800 hover:bg-rose-200'
-                              }`}
-                            >
-                              {u.isActive ? 'Activo' : 'Desactivado'}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <AdminUsersDataTable
+            users={users}
+            loadingUsers={loadingUsers}
+            currentUserId={currentUserId}
+            isSuperAdmin={isSuperAdmin}
+            updatingUserId={updatingUserId}
+            onRoleChange={handleRoleChange}
+          />
         </div>
       )}
     </div>
+  );
+};
+
+interface AdminUsersDataTableProps {
+  users: AdminUserItem[];
+  loadingUsers: boolean;
+  currentUserId?: string;
+  isSuperAdmin: boolean;
+  updatingUserId: string | null;
+  onRoleChange: (
+    targetUser: AdminUserItem,
+    patch: { role?: 'user' | 'admin' | 'superadmin'; isActive?: boolean }
+  ) => void;
+}
+
+const AdminUsersDataTable: React.FC<AdminUsersDataTableProps> = ({
+  users,
+  loadingUsers,
+  currentUserId,
+  isSuperAdmin,
+  updatingUserId,
+  onRoleChange,
+}) => {
+  const columns = useMemo<LidiniColumnDef<AdminUserItem>[]>(
+    () => [
+      {
+        accessorKey: 'email',
+        header: 'Usuario / Correo',
+        cell: ({ row }) => {
+          const u = row.original;
+          const isSelf = Boolean(currentUserId && u.id === currentUserId);
+          return (
+            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+              <span>{u.email}</span>
+              {isSelf && (
+                <Badge variant="success" size="xs" className="rounded">
+                  TÚ
+                </Badge>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        id: 'stores',
+        accessorFn: (row) => (row.stores || []).map((s) => s.businessName).join(', '),
+        header: 'Tienda asociada',
+        meta: { cellClassName: 'text-xs' },
+        cell: ({ row }) => {
+          const u = row.original;
+          return u.stores && u.stores.length > 0 ? (
+            u.stores.map((st) => (
+              <div key={st.id} className="text-slate-700">
+                <span className="font-semibold">{st.businessName}</span>
+              </div>
+            ))
+          ) : (
+            <span className="text-slate-400 italic">Sin tienda</span>
+          );
+        },
+      },
+      {
+        accessorKey: 'role',
+        header: 'Rol',
+        cell: ({ row }) => {
+          const u = row.original;
+          const isSelf = Boolean(currentUserId && u.id === currentUserId);
+          const disabledControls = !isSuperAdmin || isSelf || updatingUserId === u.id;
+          return (
+            <Select
+              disabled={disabledControls}
+              value={u.role}
+              onValueChange={(val) =>
+                onRoleChange(u, {
+                  role: val as 'user' | 'admin' | 'superadmin',
+                })
+              }
+            >
+              <SelectTrigger className="w-44 h-8 bg-[#edf2f7] border-transparent font-bold">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="user">Usuario (Comercio)</SelectItem>
+                <SelectItem value="admin">Admin (Operador)</SelectItem>
+                <SelectItem value="superadmin">SuperAdmin (Total)</SelectItem>
+              </SelectContent>
+            </Select>
+          );
+        },
+      },
+      {
+        accessorKey: 'isActive',
+        header: () => <span className="block text-center">Estado</span>,
+        meta: { headerClassName: 'text-center', cellClassName: 'text-center' },
+        cell: ({ row }) => {
+          const u = row.original;
+          const isSelf = Boolean(currentUserId && u.id === currentUserId);
+          const disabledControls = !isSuperAdmin || isSelf || updatingUserId === u.id;
+          return (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={disabledControls}
+              onClick={() => onRoleChange(u, { isActive: !u.isActive })}
+              className={`rounded-full font-bold ${
+                u.isActive
+                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 hover:text-emerald-900'
+                  : 'bg-rose-100 text-rose-800 hover:bg-rose-200 hover:text-rose-900'
+              }`}
+            >
+              {u.isActive ? 'Activo' : 'Desactivado'}
+            </Button>
+          );
+        },
+      },
+    ],
+    [currentUserId, isSuperAdmin, onRoleChange, updatingUserId]
+  );
+
+  return (
+    <DataTable
+      columns={columns}
+      data={users}
+      isLoading={loadingUsers}
+      loadingRows={5}
+      pageSize={25}
+      getRowId={(row) => row.id}
+      emptyState={
+        <Empty className="py-10 md:py-10 p-4 gap-2">
+          <EmptyHeader>
+            <EmptyDescription className="text-slate-400 text-xs">
+              No se encontraron usuarios bajo este criterio.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      }
+    />
   );
 };

@@ -1,5 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Button } from '../../components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Textarea } from '../../components/ui/textarea';
 import { notifyAction } from '../../components/ActionToast';
 import type { ConfiguracionSubTab } from '../../types';
 import type { FlowDiagnosticItem } from './flowHelpers';
@@ -169,79 +178,75 @@ export const TextRulesModal: React.FC<TextRulesModalProps> = ({
     }
   }, [open, rulesText]);
 
-  if (!open) return null;
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[84dvh] animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+  return (
+    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
+      <DialogContent className="sm:max-w-2xl rounded-2xl p-0 overflow-hidden gap-0 flex flex-col max-h-[84dvh]">
+        <DialogHeader className="px-5 py-4 border-b border-slate-100 flex-row items-center justify-between gap-3 flex-wrap space-y-0 pr-10 text-left">
           <div className="flex items-center gap-2 min-w-0">
             <IoDocumentTextOutline className="w-5 h-5 text-[#164e43] shrink-0" />
-            <h3 className="text-[16px] font-bold text-slate-900 truncate">Tus reglas en texto</h3>
+            <DialogTitle className="text-[16px] font-bold text-slate-900 truncate">
+              Tus reglas en texto
+            </DialogTitle>
             {Boolean(customRulesOverride?.trim()) && (
               <span className="text-[11px] font-semibold text-[#164e43] whitespace-nowrap">
                 · Editado manualmente
               </span>
             )}
+            <DialogDescription className="sr-only">
+              Visualiza, copia o edita en texto plano las reglas generadas por tu flujo.
+            </DialogDescription>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
             {Boolean(customRulesOverride?.trim()) && onResetOverride && !isEditing && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => {
                   onResetOverride();
                   notifyAction('Reglas restauradas desde el flujo visual', 'info');
                 }}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-600 hover:text-[#164e43] cursor-pointer"
+                className="rounded-xl border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-600 hover:text-[#164e43]"
               >
                 Restaurar automático
-              </button>
+              </Button>
             )}
             {onSaveOverride && !isEditing && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => {
                   setDraft(rulesText);
                   setIsEditing(true);
                 }}
-                className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+                className="rounded-xl border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43]"
               >
                 Editar
-              </button>
+              </Button>
             )}
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => {
                 navigator.clipboard?.writeText(isEditing ? draft : rulesText).catch(() => {});
                 notifyAction('Reglas copiadas al portapapeles', 'success');
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43] cursor-pointer"
+              className="rounded-xl border-slate-200 hover:border-[#164e43] text-[12px] font-semibold text-slate-700 hover:text-[#164e43]"
             >
               <IoCopyOutline className="w-3.5 h-3.5" />
               <span>Copiar</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-            >
-              <IoCloseOutline className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
-        </div>
+        </DialogHeader>
         <div className="flex-1 overflow-y-auto p-5 bg-slate-50/70">
           {isEditing ? (
-            <textarea
+            <Textarea
               rows={18}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              className="w-full h-full min-h-[340px] px-3.5 py-3 rounded-xl border border-slate-200 bg-white font-sans text-[13px] text-slate-800 leading-relaxed outline-none focus:border-[#164e43] resize-y"
+              className="w-full h-full min-h-[340px] px-3.5 py-3 rounded-xl border-slate-200 bg-white font-sans text-[13px] text-slate-800 leading-relaxed shadow-none focus-visible:border-[#164e43] resize-y"
             />
           ) : (
             <pre className="whitespace-pre-wrap font-sans text-[13px] text-slate-800 leading-relaxed">
@@ -250,33 +255,35 @@ export const TextRulesModal: React.FC<TextRulesModalProps> = ({
           )}
         </div>
         {isEditing && onSaveOverride && (
-          <div className="px-5 py-3 border-t border-slate-100 bg-white flex items-center justify-end gap-2">
-            <button
+          <DialogFooter className="px-5 py-3 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2">
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => {
                 setDraft(rulesText);
                 setIsEditing(false);
               }}
-              className="px-4 py-1.5 rounded-xl border border-slate-200 text-[12.5px] font-semibold text-slate-700 cursor-pointer"
+              className="rounded-xl border-slate-200 text-[12.5px] font-semibold text-slate-700"
             >
               Cancelar
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              size="sm"
               onClick={() => {
                 onSaveOverride(draft);
                 setIsEditing(false);
                 notifyAction('Reglas en texto guardadas en borrador', 'success');
               }}
-              className="px-4 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold cursor-pointer"
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold"
             >
               Guardar
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         )}
-      </div>
-    </div>,
-    document.body
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -301,8 +308,6 @@ export const OrderSummaryEditModal: React.FC<OrderSummaryEditModalProps> = ({
     }
   }, [open, template]);
 
-  if (!open) return null;
-
   const vars = [
     '{{productos}}',
     '{{modalidad}}',
@@ -316,29 +321,17 @@ export const OrderSummaryEditModal: React.FC<OrderSummaryEditModalProps> = ({
     '{{validez}}',
   ];
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 space-y-4 animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-[16px] font-bold text-slate-900">Editar resumen del pedido</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-          >
-            <IoCloseOutline className="w-4 h-4" />
-          </button>
-        </div>
-
-        <p className="text-[12.5px] text-slate-600">
-          Personaliza cómo se presenta el resumen de la orden en WhatsApp. Puedes insertar variables dinámicas:
-        </p>
+  return (
+    <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
+      <DialogContent className="sm:max-w-lg rounded-2xl p-5 space-y-4 gap-0">
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-[16px] font-bold text-slate-900">
+            Editar resumen del pedido
+          </DialogTitle>
+          <DialogDescription className="text-[12.5px] text-slate-600">
+            Personaliza cómo se presenta el resumen de la orden en WhatsApp. Puedes insertar variables dinámicas:
+          </DialogDescription>
+        </DialogHeader>
 
         <div className="flex flex-wrap gap-1.5">
           {vars.map((v) => (
@@ -353,11 +346,11 @@ export const OrderSummaryEditModal: React.FC<OrderSummaryEditModalProps> = ({
           ))}
         </div>
 
-        <textarea
+        <Textarea
           rows={8}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-[13px] text-slate-900 outline-none focus:border-[#164e43] leading-relaxed"
+          className="px-3.5 py-2.5 rounded-xl border-slate-200 text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] leading-relaxed"
         />
 
         <div className="flex items-center justify-between gap-2 pt-1">
@@ -369,28 +362,28 @@ export const OrderSummaryEditModal: React.FC<OrderSummaryEditModalProps> = ({
             Restaurar plantilla original
           </button>
           <div className="flex gap-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-[13px] font-semibold text-slate-700 cursor-pointer"
+              className="rounded-xl border-slate-200 text-[13px] font-semibold text-slate-700"
             >
               Cancelar
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               onClick={() => {
                 onSave(draft);
                 onClose();
               }}
-              className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold cursor-pointer"
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
             >
               Guardar plantilla
-            </button>
+            </Button>
           </div>
         </div>
-      </div>
-    </div>,
-    document.body
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -409,101 +402,75 @@ export const GuideAndTutorialsModals: React.FC<GuideAndTutorialsModalsProps> = (
 }) => {
   return (
     <>
-      {guideOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4"
-            onClick={onCloseGuide}
-          >
-            <div
-              className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4 animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
+      <Dialog open={guideOpen} onOpenChange={(isOpen) => { if (!isOpen) onCloseGuide(); }}>
+        <DialogContent className="sm:max-w-lg rounded-2xl p-6 space-y-4 gap-0">
+          <DialogHeader className="text-left">
+            <DialogTitle className="text-[16px] font-bold text-slate-900">
+              Cómo diseñar tus Flujos y Reglas
+            </DialogTitle>
+            <DialogDescription className="sr-only">
+              Guía de referencia rápida para editar el lienzo visual de flujos y rutas.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="space-y-2.5 text-[13px] text-slate-600 list-disc pl-5 leading-relaxed">
+            <li>
+              Cada tarjeta representa una etapa de atención (Saludo, Catálogo, Carrito y Checkout, Entrega/flete, Confirmación o un flujo propio).
+            </li>
+            <li>
+              Haz clic en el botón <strong>+</strong> inferior de cualquier tarjeta para añadir un paso prearmado o crear un flujo custom conectado automáticamente.
+            </li>
+            <li>
+              Haz clic en cualquier etiqueta de ruta para definir cuándo avanza el vendedor o activar reglas de salto automático.
+            </li>
+            <li>
+              Usa <strong>Analizar</strong> para detectar rutas sin condición, datos obligatorios faltantes o métodos de pago sin configurar.
+            </li>
+          </ul>
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={onCloseGuide}
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
             >
-              <div className="flex items-center justify-between">
-                <h3 className="text-[16px] font-bold text-slate-900">
-                  Cómo diseñar tus Flujos y Reglas
-                </h3>
-                <button
-                  type="button"
-                  onClick={onCloseGuide}
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
-              </div>
-              <ul className="space-y-2.5 text-[13px] text-slate-600 list-disc pl-5 leading-relaxed">
-                <li>
-                  Cada tarjeta representa una etapa de atención (Saludo, Catálogo, Carrito y Checkout, Entrega/flete, Confirmación o un flujo propio).
-                </li>
-                <li>
-                  Haz clic en el botón <strong>+</strong> inferior de cualquier tarjeta para añadir un paso prearmado o crear un flujo custom conectado automáticamente.
-                </li>
-                <li>
-                  Haz clic en cualquier etiqueta de ruta para definir cuándo avanza el vendedor o activar reglas de salto automático.
-                </li>
-                <li>
-                  Usa <strong>Analizar</strong> para detectar rutas sin condición, datos obligatorios faltantes o métodos de pago sin configurar.
-                </li>
-              </ul>
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={onCloseGuide}
-                  className="px-4 py-2 rounded-xl bg-[#164e43] text-white text-[13px] font-semibold cursor-pointer"
-                >
-                  Entendido
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {tutorialsOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4"
-            onClick={onCloseTutorials}
-          >
-            <div
-              className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4 animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <IoSchoolOutline className="w-5 h-5 text-[#164e43]" />
-                  <h3 className="text-[16px] font-bold text-slate-900">Tutoriales rápidos</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={onCloseTutorials}
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="rounded-xl border border-slate-200 p-4 space-y-1.5 bg-slate-50/70">
-                <p className="text-[13.5px] font-bold text-slate-900 flex items-center gap-1.5">
-                  <IoSparklesOutline className="w-4 h-4 text-[#164e43]" />
-                  1. Cómo armar tu flujo de ventas con Maya
-                </p>
-                <p className="text-[12.5px] text-slate-600 leading-relaxed">
-                  Configura tu saludo de bienvenida, conecta Catálogo y Carrito y Checkout, prueba la conversación en la pestaña Chat y publica cuando esté listo.
-                </p>
-              </div>
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={onCloseTutorials}
-                  className="px-4 py-2 rounded-xl bg-[#164e43] text-white text-[13px] font-semibold cursor-pointer"
-                >
-                  Cerrar
-                </button>
-              </div>
+      <Dialog open={tutorialsOpen} onOpenChange={(isOpen) => { if (!isOpen) onCloseTutorials(); }}>
+        <DialogContent className="sm:max-w-md rounded-2xl p-6 space-y-4 gap-0">
+          <DialogHeader className="text-left">
+            <div className="flex items-center gap-2">
+              <IoSchoolOutline className="w-5 h-5 text-[#164e43]" />
+              <DialogTitle className="text-[16px] font-bold text-slate-900">
+                Tutoriales rápidos
+              </DialogTitle>
             </div>
-          </div>,
-          document.body
-        )}
+            <DialogDescription className="sr-only">
+              Tutoriales breves para configurar y publicar tu vendedor IA.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-xl border border-slate-200 p-4 space-y-1.5 bg-slate-50/70">
+            <p className="text-[13.5px] font-bold text-slate-900 flex items-center gap-1.5">
+              <IoSparklesOutline className="w-4 h-4 text-[#164e43]" />
+              1. Cómo armar tu flujo de ventas con Maya
+            </p>
+            <p className="text-[12.5px] text-slate-600 leading-relaxed">
+              Configura tu saludo de bienvenida, conecta Catálogo y Carrito y Checkout, prueba la conversación en la pestaña Chat y publica cuando esté listo.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              onClick={onCloseTutorials}
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
+            >
+              Cerrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 };

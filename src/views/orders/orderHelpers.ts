@@ -211,8 +211,8 @@ const DELIVERY_TEMPLATE_LABELS: Record<ShippingDeliveryTemplate, string> = {
   motorizado: 'Motorizado',
   olva: 'Olva Courier',
   shalom: 'Shalom',
-  recojo_tienda: 'Retiro en tienda',
-  personalizado: 'Personalizado',
+  recojo_tienda: 'Recojo en tienda',
+  personalizado: 'Personalizado / Otro',
 };
 
 export interface ConfiguredShippingOption {
@@ -230,7 +230,9 @@ export function getConfiguredShippingOptions(settings?: StoreSettings): Configur
     if (!z || z.isActive === false) continue;
     for (const dt of z.deliveryTypes || []) {
       if (!dt || dt.isReady === false) continue;
-      const rawLabel = (dt.customName || '').trim() || DELIVERY_TEMPLATE_LABELS[dt.template] || 'Envío';
+      const rawLabel = ((dt.customName || '').trim() || DELIVERY_TEMPLATE_LABELS[dt.template] || 'Envío')
+        .replace(/\s+/g, ' ')
+        .trim();
       const key = rawLabel.toLowerCase();
       if (!rawLabel || seen.has(key)) continue;
       seen.add(key);
@@ -246,6 +248,22 @@ export function getConfiguredShippingOptions(settings?: StoreSettings): Configur
     }
   }
   return out;
+}
+
+export function getConfiguredPickupLabel(settings?: StoreSettings): string {
+  const zones = settings?.shippingZones;
+  if (Array.isArray(zones)) {
+    for (const z of zones) {
+      if (!z || z.isActive === false) continue;
+      for (const dt of z.deliveryTypes || []) {
+        if (!dt || dt.isReady === false) continue;
+        if (dt.template === 'recojo_tienda') {
+          return (dt.customName || '').trim() || DELIVERY_TEMPLATE_LABELS.recojo_tienda;
+        }
+      }
+    }
+  }
+  return DELIVERY_TEMPLATE_LABELS.recojo_tienda;
 }
 
 export function getMergedShippingOptions(settings?: StoreSettings): string[] {
@@ -301,6 +319,12 @@ export function getMergedPaymentOptions(settings?: StoreSettings): string[] {
     result.push(clean);
   }
   return result;
+}
+
+export function isMercadoPagoPaymentMethod(method?: string | null): boolean {
+  const clean = String(method || '').trim();
+  if (!clean) return false;
+  return /mercado\s*pago|mercadopago|mercado_pago/i.test(clean);
 }
 
 export const REJECTION_REASONS = [
@@ -571,3 +595,31 @@ export function matchesOrderSearchQuery(order: Order, query: string): boolean {
     .toLowerCase();
   return hay.includes(q);
 }
+
+function formatNativeOrderDate(d: Date): string {
+  const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'];
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = months[d.getMonth()] || 'Nov';
+  const hours = String(d.getHours()).padStart(2, '0');
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+  return `${day} ${month} - ${hours}:${minutes}hs`;
+}
+
+export function formatOrderDate(dateInput: string | Date | undefined): string {
+  if (!dateInput) {
+    return formatNativeOrderDate(new Date());
+  }
+
+  const str = String(dateInput).trim();
+  if (/^\d{2}\s+[A-Za-z]{3}\s+-\s+\d{2}:\d{2}hs$/i.test(str)) {
+    return str;
+  }
+
+  const d = new Date(dateInput);
+  if (!isNaN(d.getTime())) {
+    return formatNativeOrderDate(d);
+  }
+
+  return str;
+}
+

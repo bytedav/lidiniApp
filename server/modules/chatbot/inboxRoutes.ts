@@ -490,12 +490,14 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
       const agentBundle = await getAgentConfigForStore(
         prisma,
         authCtx.store.id,
-        authCtx.store.businessName || 'la tienda'
+        authCtx.store.businessName || 'la tienda',
+        authCtx.store.username
       ).catch(() => null);
       const agentSnapshot = getEffectivePublishedAgentSnapshot(
         agentBundle,
         authCtx.store.businessName || 'la tienda',
-        'publicado'
+        'publicado',
+        authCtx.store.username
       );
       const sellerName = String(agentSnapshot.personality.sellerName || '').trim();
       const storeDisplayName = String(authCtx.store.businessName || 'la tienda').trim();

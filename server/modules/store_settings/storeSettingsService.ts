@@ -28,6 +28,8 @@ import type { StoreSettingsUpdateProfileToolArgs } from './storeSettingsSchemas'
 import {
   ALL_STORE_SECTION_KEYS,
   REMOVED_INTEGRATION_PROVIDER_SET,
+  createStoreInvitationInRepo,
+  deleteStoreInvitationInRepo,
   findActiveBusinessCategories,
   findBusinessCategoryIdByName,
   findFullStoreByOwnerRaw,
@@ -45,6 +47,7 @@ import {
   updateStoreSettingsRecord,
   type StoreSectionKey,
 } from './storeSettingsRepo';
+import { createStoreInviteToken } from '../auth/inviteToken';
 
 export type CachedStoreSummary = {
   id: string;
@@ -422,6 +425,127 @@ function filterActiveStoreIntegrations(integrations: any): any[] {
   });
 }
 
+const PLACEHOLDER_OWNER_EMAIL = 'contacto@lidini.com';
+const GENERIC_OWNER_NAMES = new Set(['mi tienda', 'administrador', 'propietario', '']);
+
+function normalizeWorkspaceMembersForRead(
+  rawMembers: any[] | undefined | null,
+  storeInfo: {
+    id?: string | null;
+    userId?: string | null;
+    businessName?: string | null;
+    email?: string | null;
+    personalPhone?: string | null;
+    whatsappNumber?: string | null;
+  },
+  ownerUser?: {
+    id?: string | null;
+    email?: string | null;
+    fullName?: string | null;
+    phone?: string | null;
+  } | null
+): any[] {
+  const realOwnerEmail = String(ownerUser?.email || storeInfo.email || '')
+    .trim()
+    .toLowerCase();
+  const ownerFullName = String(ownerUser?.fullName || '').trim();
+  const storeBusinessName = String(storeInfo.businessName || '').trim();
+  const resolvedOwnerName =
+    ownerFullName ||
+    storeBusinessName ||
+    (realOwnerEmail ? realOwnerEmail.split('@')[0] : 'Propietario');
+  const resolvedOwnerPhone = String(
+    ownerUser?.phone || storeInfo.personalPhone || storeInfo.whatsappNumber || ''
+  ).trim();
+
+  const membersList = Array.isArray(rawMembers) ? rawMembers : [];
+  const normalized: any[] = [];
+  const seenEmails = new Set<string>();
+
+  for (const raw of membersList) {
+    if (!raw || typeof raw !== 'object') continue;
+    const cleanEmail = String(raw.email || '').trim().toLowerCase();
+    if (!cleanEmail) continue;
+
+    if (
+      cleanEmail === PLACEHOLDER_OWNER_EMAIL &&
+      realOwnerEmail &&
+      realOwnerEmail !== PLACEHOLDER_OWNER_EMAIL
+    ) {
+      continue;
+    }
+
+    const isOwnerByEmail = Boolean(realOwnerEmail && cleanEmail === realOwnerEmail);
+    const isOwnerRow = isOwnerByEmail || (Boolean(raw.isOwner) && !realOwnerEmail);
+    if (seenEmails.has(cleanEmail)) continue;
+    seenEmails.add(cleanEmail);
+
+    const userFullName = String(raw.userFullName || raw.user?.fullName || '').trim();
+    const userPhone = String(raw.userPhone || raw.user?.phone || '').trim();
+    const rawName = String(raw.name || '').trim();
+    const cleanName = isOwnerRow
+      ? ownerFullName ||
+        (rawName && !GENERIC_OWNER_NAMES.has(rawName.toLowerCase()) ? rawName : resolvedOwnerName)
+      : userFullName || rawName || cleanEmail.split('@')[0];
+    const cleanPhone = String(
+      raw.phone || userPhone || (isOwnerRow ? resolvedOwnerPhone : '') || ''
+    ).trim();
+
+    const { userFullName: _ufn, userPhone: _up, user: _u, ...rest } = raw;
+    const resolvedRole: 'Admin' | 'Usuario' = isOwnerRow
+      ? 'Admin'
+      : raw.role === 'Admin'
+        ? 'Admin'
+        : 'Usuario';
+    const resolvedStatus: 'active' | 'pending' = isOwnerRow
+      ? 'active'
+      : raw.status === 'pending'
+        ? 'pending'
+        : 'active';
+    const resolvedInviteToken =
+      resolvedStatus === 'pending' && storeInfo.id && raw.id
+        ? createStoreInviteToken({
+            memberId: String(raw.id),
+            storeId: String(storeInfo.id),
+            email: cleanEmail,
+            role: resolvedRole,
+            invitedAt: raw.invitedAt || null,
+          })
+        : undefined;
+    normalized.push({
+      ...rest,
+      userId: raw.userId || (isOwnerRow ? ownerUser?.id || storeInfo.userId || null : null),
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      role: resolvedRole,
+      status: resolvedStatus,
+      isOwner: isOwnerRow,
+      ...(resolvedInviteToken ? { inviteToken: resolvedInviteToken } : {}),
+    });
+  }
+
+  if (realOwnerEmail && !seenEmails.has(realOwnerEmail)) {
+    normalized.unshift({
+      id: `owner-${ownerUser?.id || storeInfo.userId || realOwnerEmail}`,
+      userId: ownerUser?.id || storeInfo.userId || null,
+      grantedByUserId: null,
+      name: resolvedOwnerName,
+      email: realOwnerEmail,
+      phone: resolvedOwnerPhone,
+      role: 'Admin',
+      status: 'active',
+      isOwner: true,
+      invitedAt: null,
+      acceptedAt: null,
+      createdAt: null,
+    });
+  }
+
+  normalized.sort((a, b) => Number(Boolean(b.isOwner)) - Number(Boolean(a.isOwner)));
+  return normalized;
+}
+
 export function mapSqlRowToPublicStorefront(r: any) {
   if (!r || !r.store) return null;
   const isStoreUnavailable = Boolean(r.store.isDisabled);
@@ -430,7 +554,6 @@ export function mapSqlRowToPublicStorefront(r: any) {
     ? {
         onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
         mercadoPagoConnected: Boolean(rawPaymentConfig.mercadoPagoConnected),
-        paymentTiming: rawPaymentConfig.paymentTiming || 'al_confirmar',
         qrAttachmentEnabled: Boolean(rawPaymentConfig.qrAttachmentEnabled),
         qrImages: Array.isArray(rawPaymentConfig.qrImages) ? rawPaymentConfig.qrImages : [],
         manualMethods: Array.isArray(rawPaymentConfig.manualMethods)
@@ -550,7 +673,7 @@ export function mapSqlRowToFullStore(r: any) {
     customers: r.customers || [],
     shippingZones: normalizeShippingZonesForRead(r.shippingZones || []),
     paymentConfig: r.paymentConfig || null,
-    members: Array.isArray(r.members) ? r.members : [],
+    members: normalizeWorkspaceMembersForRead(r.members, r.store, r.ownerUser),
     mayaNumbers: Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [],
     billingCards: Array.isArray(r.billingCards) ? r.billingCards : [],
     apiKeys: Array.isArray(r.apiKeys) ? r.apiKeys : [],
@@ -580,6 +703,7 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
     const {
       adminNotes: _omitAdminNotes,
       mercadoPagoCredential: mpCred,
+      user: ownerUser,
       ...safeFallbackStore
     } = fallbackStore as any;
     const hasActiveMpCred = Boolean(mpCred && mpCred.status === 'active');
@@ -632,6 +756,7 @@ export async function fetchFullStoreBySlug(prisma: PrismaClient, cleanSlug: stri
             planKey: fallbackStore.subscription.planConfig?.planKey,
           }
         : null,
+      members: normalizeWorkspaceMembersForRead((fallbackStore as any).members, fallbackStore, ownerUser),
       integrations: filterActiveStoreIntegrations((fallbackStore as any).integrations),
     };
     primeFullStoreCache(result, key);
@@ -733,7 +858,19 @@ export async function fetchStoreSectionsBySlug(
         partial.paymentConfig = r.paymentConfig || null;
       }
       if (sectionSet.has('workspace')) {
-        partial.members = Array.isArray(r.members) ? r.members : [];
+        const storeInfoForMembers = r.store || {
+          id: r._store_id,
+          userId: r._store_user_id,
+          businessName: r._store_business_name,
+          email: r._store_email,
+          personalPhone: r._store_personal_phone,
+          whatsappNumber: r._store_whatsapp_number,
+        };
+        partial.members = normalizeWorkspaceMembersForRead(
+          r.members,
+          storeInfoForMembers,
+          r.ownerUser
+        );
         partial.mayaNumbers = Array.isArray(r.mayaNumbers) ? r.mayaNumbers : [];
         partial.billingCards = Array.isArray(r.billingCards) ? r.billingCards : [];
         partial.apiKeys = Array.isArray(r.apiKeys) ? r.apiKeys : [];
@@ -750,7 +887,12 @@ export async function fetchStoreSectionsBySlug(
       console.warn('SQL partitioned store lookup failed, using Prisma fallback:', err);
       const fb = await findStoreSectionsBySlugPrismaFallback(prisma, key, normalizedSections);
       if (!fb) return null;
-      const { adminNotes: _omitNotes, mercadoPagoCredential: mpCred, ...safeFb } = fb as any;
+      const {
+        adminNotes: _omitNotes,
+        mercadoPagoCredential: mpCred,
+        user: ownerUser,
+        ...safeFb
+      } = fb as any;
       const partial: Record<string, any> =
         sectionSet.has('core') || sectionSet.has('settings')
           ? { ...safeFb }
@@ -831,7 +973,7 @@ export async function fetchStoreSectionsBySlug(
           : null;
       }
       if (sectionSet.has('workspace')) {
-        partial.members = Array.isArray(safeFb.members) ? safeFb.members : [];
+        partial.members = normalizeWorkspaceMembersForRead(safeFb.members, safeFb, ownerUser);
         partial.mayaNumbers = Array.isArray(safeFb.mayaNumbers) ? safeFb.mayaNumbers : [];
         partial.billingCards = Array.isArray(safeFb.billingCards) ? safeFb.billingCards : [];
         partial.apiKeys = Array.isArray(safeFb.apiKeys) ? safeFb.apiKeys : [];
@@ -872,13 +1014,14 @@ export async function fetchFullStoreByOwner(
 export function buildStorefrontGetResponse(
   store: any | null,
   auth: { authenticated: boolean; user?: any; isAdmin?: boolean },
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean
 ): { status: number; body: Record<string, any> } {
   if (!store) {
     return { status: 404, body: { error: 'Tienda no encontrada' } };
   }
 
-  const canViewPrivateData = auth.authenticated && isStoreOwnerOrAdmin(auth, store.userId);
+  const canViewPrivateData =
+    auth.authenticated && isStoreOwnerOrAdmin(auth, store.userId, store.id);
   if (!canViewPrivateData) {
     return {
       status: 200,
@@ -899,7 +1042,8 @@ export interface UpdateStoreSettingsParams {
   auth: { authenticated: boolean; user?: any; isAdmin?: boolean };
   updatedSettings: Record<string, any>;
   originClientId?: string | null;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   selfPauseReason: string;
   deleteUnreferencedMediaUrls: (urls: string[]) => Promise<any>;
@@ -916,6 +1060,7 @@ export async function updateStoreSettings(
     updatedSettings,
     originClientId,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     deleteUnreferencedMediaUrls,
   } = params;
@@ -931,12 +1076,17 @@ export async function updateStoreSettings(
       return { status: 401, body: { success: false, error: 'No autenticado o sesión expirada' } };
     }
 
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+    const canManageStore = (isStoreManagerOrAdmin || isStoreOwnerOrAdmin)(
+      auth,
+      store.userId,
+      store.id
+    );
+    if (!canManageStore) {
       return {
         status: 403,
         body: {
           success: false,
-          error: 'Acceso denegado: No tienes permisos para modificar esta tienda',
+          error: 'Acceso denegado: Solo propietarios o administradores pueden modificar esta configuración',
         },
       };
     }
@@ -1339,21 +1489,38 @@ export async function saveStoreWorkspaceSettings(params: {
   prisma: PrismaClient;
   cleanSlug: string;
   store: StoreSummaryInfo | null;
-  auth: { authenticated: boolean; user?: any; isAdmin?: boolean };
+  auth: { authenticated: boolean; user?: any; dbUser?: { id?: string } | null; isAdmin?: boolean };
   payload: Record<string, any>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
+  invalidateMemberUserCaches?: (targets: { userIds?: string[]; emails?: string[] }) => Promise<any>;
 }): Promise<{ status: number; body: Record<string, any> }> {
-  const { prisma, cleanSlug, store, auth, payload, isStoreOwnerOrAdmin, isStoreAdminSuspended } =
-    params;
+  const {
+    prisma,
+    cleanSlug,
+    store,
+    auth,
+    payload,
+    isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
+    isStoreAdminSuspended,
+    invalidateMemberUserCaches,
+  } = params;
   if (!store) {
     return { status: 404, body: { success: false, error: 'Tienda no encontrada' } };
   }
   if (!auth.authenticated || !auth.user) {
     return { status: 401, body: { success: false, error: 'No autenticado o sesión expirada' } };
   }
-  if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-    return { status: 403, body: { success: false, error: 'Acceso denegado' } };
+  if (!(isStoreManagerOrAdmin || isStoreOwnerOrAdmin)(auth, store.userId, store.id)) {
+    return {
+      status: 403,
+      body: {
+        success: false,
+        error: 'Acceso denegado: Solo propietarios o administradores pueden modificar el workspace',
+      },
+    };
   }
   if (!auth.isAdmin && isStoreAdminSuspended(store)) {
     return {
@@ -1519,8 +1686,9 @@ export async function saveStoreWorkspaceSettings(params: {
         .filter((si: any) => Boolean(si.providerKey) && !REMOVED_INTEGRATION_PROVIDER_SET.has(si.providerKey))
     : undefined;
 
-  await saveWorkspaceSettingsInRepo(prisma, {
+  const syncRes = await saveWorkspaceSettingsInRepo(prisma, {
     storeId: store.id,
+    actorUserId: auth.dbUser?.id || auth.user?.id || null,
     storePatch,
     members,
     mayaNumbers,
@@ -1528,6 +1696,169 @@ export async function saveStoreWorkspaceSettings(params: {
     apiKeys,
     integrations,
   });
+
+  if (
+    invalidateMemberUserCaches &&
+    (syncRes.affectedUserIds.length > 0 || syncRes.affectedEmails.length > 0)
+  ) {
+    await invalidateMemberUserCaches({
+      userIds: syncRes.affectedUserIds,
+      emails: syncRes.affectedEmails,
+    }).catch(() => {});
+  }
+
+  invalidateStoreLookupCache(cleanSlug);
+  invalidateStoreLookupCache(store.id);
+  publishStoreInvalidate(store.id, ['workspace', 'settings', 'core']);
+
+  return { status: 200, body: { success: true } };
+}
+
+export async function createStoreInvitationForStore(params: {
+  prisma: PrismaClient;
+  cleanSlug: string;
+  store: StoreSummaryInfo | null;
+  auth: {
+    authenticated: boolean;
+    user?: any;
+    dbUser?: { id?: string } | null;
+    isAdmin?: boolean;
+  };
+  email: string;
+  role: 'Admin' | 'Usuario';
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreAdminSuspended: (store: any) => boolean;
+  invalidateMemberUserCaches?: (targets: { userIds?: string[]; emails?: string[] }) => Promise<any>;
+}): Promise<{ status: number; body: Record<string, any> }> {
+  const {
+    prisma,
+    cleanSlug,
+    store,
+    auth,
+    email,
+    role,
+    isStoreOwnerOrAdmin,
+    isStoreAdminSuspended,
+    invalidateMemberUserCaches,
+  } = params;
+
+  if (!store) {
+    return { status: 404, body: { success: false, error: 'Tienda no encontrada' } };
+  }
+  if (!auth.authenticated || !auth.user) {
+    return { status: 401, body: { success: false, error: 'No autenticado o sesión expirada' } };
+  }
+  if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
+    return {
+      status: 403,
+      body: { success: false, error: 'Solo propietarios o administradores pueden invitar miembros.' },
+    };
+  }
+  if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+    return { status: 403, body: { success: false, error: 'Cuenta suspendida por el administrador.' } };
+  }
+
+  const repoRes = await createStoreInvitationInRepo(prisma, {
+    storeId: store.id,
+    actorUserId: auth.dbUser?.id || auth.user?.id || null,
+    email,
+    role,
+  });
+  if (!repoRes.ok) {
+    return { status: repoRes.status, body: { success: false, error: repoRes.error } };
+  }
+
+  if (invalidateMemberUserCaches) {
+    await invalidateMemberUserCaches({
+      userIds: repoRes.member.userId ? [repoRes.member.userId] : [],
+      emails: [repoRes.member.email],
+    }).catch(() => {});
+  }
+
+  invalidateStoreLookupCache(cleanSlug);
+  invalidateStoreLookupCache(store.id);
+  publishStoreInvalidate(store.id, ['workspace', 'settings', 'core']);
+
+  const inviteToken = createStoreInviteToken({
+    memberId: repoRes.member.id,
+    storeId: store.id,
+    email: repoRes.member.email,
+    role: repoRes.member.role,
+    invitedAt: repoRes.member.invitedAt,
+  });
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      invite: {
+        id: repoRes.member.id,
+        email: repoRes.member.email,
+        role: repoRes.member.role,
+        sentAt: repoRes.member.invitedAt.toLocaleDateString('es-PE'),
+        invitedAt: repoRes.member.invitedAt.toISOString(),
+        inviteToken,
+      },
+    },
+  };
+}
+
+export async function revokeStoreInvitationForStore(params: {
+  prisma: PrismaClient;
+  cleanSlug: string;
+  store: StoreSummaryInfo | null;
+  auth: {
+    authenticated: boolean;
+    user?: any;
+    dbUser?: { id?: string } | null;
+    isAdmin?: boolean;
+  };
+  memberId: string;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreAdminSuspended: (store: any) => boolean;
+  invalidateMemberUserCaches?: (targets: { userIds?: string[]; emails?: string[] }) => Promise<any>;
+}): Promise<{ status: number; body: Record<string, any> }> {
+  const {
+    prisma,
+    cleanSlug,
+    store,
+    auth,
+    memberId,
+    isStoreOwnerOrAdmin,
+    isStoreAdminSuspended,
+    invalidateMemberUserCaches,
+  } = params;
+
+  if (!store) {
+    return { status: 404, body: { success: false, error: 'Tienda no encontrada' } };
+  }
+  if (!auth.authenticated || !auth.user) {
+    return { status: 401, body: { success: false, error: 'No autenticado o sesión expirada' } };
+  }
+  if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
+    return {
+      status: 403,
+      body: { success: false, error: 'Solo propietarios o administradores pueden revocar invitaciones.' },
+    };
+  }
+  if (!auth.isAdmin && isStoreAdminSuspended(store)) {
+    return { status: 403, body: { success: false, error: 'Cuenta suspendida por el administrador.' } };
+  }
+
+  const repoRes = await deleteStoreInvitationInRepo(prisma, {
+    storeId: store.id,
+    memberId,
+  });
+  if (!repoRes.ok) {
+    return { status: repoRes.status, body: { success: false, error: repoRes.error } };
+  }
+
+  if (invalidateMemberUserCaches) {
+    await invalidateMemberUserCaches({
+      userIds: repoRes.userId ? [repoRes.userId] : [],
+      emails: [repoRes.email],
+    }).catch(() => {});
+  }
 
   invalidateStoreLookupCache(cleanSlug);
   invalidateStoreLookupCache(store.id);
@@ -1542,7 +1873,7 @@ export async function markStoreNewsSeen(params: {
   store: StoreSummaryInfo | null;
   auth: { authenticated: boolean; user?: any; isAdmin?: boolean };
   seenAt?: string | null;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
 }): Promise<{ status: number; body: Record<string, any> }> {
   const { prisma, cleanSlug, store, auth, seenAt, isStoreOwnerOrAdmin } = params;
   if (!store) {
@@ -1551,7 +1882,7 @@ export async function markStoreNewsSeen(params: {
   if (!auth.authenticated || !auth.user) {
     return { status: 401, body: { success: false, error: 'No autenticado' } };
   }
-  if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+  if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
     return { status: 403, body: { success: false, error: 'Acceso denegado' } };
   }
 

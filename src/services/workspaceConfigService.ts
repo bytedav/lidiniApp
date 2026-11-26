@@ -310,6 +310,7 @@ export interface BusinessPendingInvite {
   email: string;
   role: 'Admin' | 'Usuario';
   sentAt: string;
+  inviteToken?: string;
 }
 
 export interface BusinessBillingCard {
@@ -425,7 +426,21 @@ export interface VisualCatalogItem {
 export interface VisualCatalogConfig {
   draftItems: VisualCatalogItem[];
   publishedItems: VisualCatalogItem[];
+  customized?: boolean;
   lastPublishedAt?: string;
+}
+
+export function buildDefaultStoreVisualCatalogItem(slug?: string): VisualCatalogItem | null {
+  const cleanSlug = String(slug || '').trim();
+  if (!cleanSlug || cleanSlug.toLowerCase() === 'default') return null;
+  const publicUrl = `https://lidini.com/${encodeURIComponent(cleanSlug)}`;
+  return {
+    id: 'vc-default-store-link',
+    type: 'link',
+    title: publicUrl,
+    url: publicUrl,
+    description: 'Míralo aquí',
+  };
 }
 
 export interface SellerChecklistSteps {
@@ -921,13 +936,42 @@ export const DEFAULT_WIDGET_IDS = [
   'top_productos',
 ];
 
+const PLACEHOLDER_MEMBER_EMAIL = 'contacto@lidini.com';
+
+function isPlaceholderDemoMemberEmail(
+  email?: string | null,
+  expectedOwnerEmail?: string | null
+): boolean {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return true;
+  const cleanOwner = String(expectedOwnerEmail || '').trim().toLowerCase();
+  return clean === PLACEHOLDER_MEMBER_EMAIL && cleanOwner !== PLACEHOLDER_MEMBER_EMAIL;
+}
+
+function sanitizeMembersList(
+  members: BusinessMemberItem[] | undefined,
+  expectedOwnerEmail?: string | null
+): BusinessMemberItem[] {
+  if (!Array.isArray(members)) return [];
+  return members.filter(
+    (m) => m && typeof m === 'object' && !isPlaceholderDemoMemberEmail(m.email, expectedOwnerEmail)
+  );
+}
+
 export function buildDefaultWorkspaceConfig(
-  storeName: string = 'Mi Tienda',
+  storeName: string = '',
   ownerEmail: string = '',
   ownerPhone: string = '',
-  country: string = 'Perú'
+  country: string = 'Perú',
+  ownerName: string = '',
+  slug: string = ''
 ): WorkspaceConfigBundle {
-  const safeEmail = ownerEmail || 'contacto@lidini.com';
+  const safeEmail = (ownerEmail || '').trim().toLowerCase();
+  const cleanStoreName = (storeName || '').trim();
+  const resolvedOwnerName =
+    (ownerName || '').trim() ||
+    (cleanStoreName && cleanStoreName.toLowerCase() !== 'mi tienda' ? cleanStoreName : '') ||
+    (safeEmail ? safeEmail.split('@')[0] : '');
   return {
     personality: {
       sellerName: 'Asistente',
@@ -1042,16 +1086,18 @@ export function buildDefaultWorkspaceConfig(
     business: {
       country: country || 'Perú',
       currency: 'PEN - Sol Peruano',
-      members: [
-        {
-          id: 'owner-1',
-          name: storeName || 'Administrador',
-          email: safeEmail,
-          phone: ownerPhone || '',
-          role: 'Admin',
-          isOwner: true,
-        },
-      ],
+      members: safeEmail
+        ? [
+            {
+              id: `owner-${safeEmail}`,
+              name: resolvedOwnerName || safeEmail.split('@')[0],
+              email: safeEmail,
+              phone: ownerPhone || '',
+              role: 'Admin',
+              isOwner: true,
+            },
+          ]
+        : [],
       pendingInvites: [],
       modules: {
         mayoristas: false,
@@ -1097,11 +1143,15 @@ export function buildDefaultWorkspaceConfig(
       comparePrevious: false,
       heatmapMetric: 'actividad',
     },
-    visualCatalog: {
-      draftItems: [],
-      publishedItems: [],
-      lastPublishedAt: undefined,
-    },
+    visualCatalog: (() => {
+      const defaultCatalogItem = buildDefaultStoreVisualCatalogItem(slug);
+      return {
+        draftItems: defaultCatalogItem ? [{ ...defaultCatalogItem }] : [],
+        publishedItems: defaultCatalogItem ? [{ ...defaultCatalogItem }] : [],
+        customized: false,
+        lastPublishedAt: undefined,
+      };
+    })(),
     sellerOverview: {
       checklist: {
         vendedorCreado: true,
@@ -1151,19 +1201,35 @@ function storageKey(slug?: string): string {
 
 export function loadWorkspaceConfig(
   slug?: string,
-  seed?: { storeName?: string; email?: string; phone?: string; country?: string }
+  seed?: {
+    storeName?: string;
+    email?: string;
+    phone?: string;
+    country?: string;
+    ownerName?: string;
+  }
 ): WorkspaceConfigBundle {
   const defaults = buildDefaultWorkspaceConfig(
     seed?.storeName,
     seed?.email,
     seed?.phone,
-    seed?.country
+    seed?.country,
+    seed?.ownerName,
+    slug
   );
   if (typeof window === 'undefined') return defaults;
   try {
     const raw = window.localStorage.getItem(storageKey(slug));
     if (!raw) return defaults;
     const parsed = JSON.parse(raw) as Partial<WorkspaceConfigBundle>;
+    const sanitizedParsedMembers = sanitizeMembersList(parsed.business?.members, seed?.email);
+    const resolvedMembers =
+      sanitizedParsedMembers.length > 0 ? sanitizedParsedMembers : defaults.business.members;
+    const sanitizedRecipients = Array.isArray(parsed.business?.notifications?.recipientEmails)
+      ? parsed.business!.notifications!.recipientEmails.filter(
+          (em) => !isPlaceholderDemoMemberEmail(em, seed?.email)
+        )
+      : defaults.business.notifications.recipientEmails;
     return {
       personality: { ...defaults.personality, ...(parsed.personality || {}) },
       messages: { ...defaults.messages, ...(parsed.messages || {}) },
@@ -1222,6 +1288,7 @@ export function loadWorkspaceConfig(
       business: {
         ...defaults.business,
         ...(parsed.business || {}),
+        members: resolvedMembers,
         modules: {
           ...defaults.business.modules,
           ...(parsed.business?.modules || {}),
@@ -1229,6 +1296,7 @@ export function loadWorkspaceConfig(
         notifications: {
           ...defaults.business.notifications,
           ...(parsed.business?.notifications || {}),
+          recipientEmails: sanitizedRecipients,
         },
       },
       integrations: {
@@ -1249,16 +1317,39 @@ export function loadWorkspaceConfig(
         ...(parsed.metrics || {}),
         panels: parsed.metrics?.panels?.length ? parsed.metrics.panels : defaults.metrics.panels,
       },
-      visualCatalog: {
-        ...defaults.visualCatalog,
-        ...(parsed.visualCatalog || {}),
-        draftItems: Array.isArray(parsed.visualCatalog?.draftItems)
+      visualCatalog: (() => {
+        const parsedDraft = Array.isArray(parsed.visualCatalog?.draftItems)
           ? parsed.visualCatalog!.draftItems
-          : defaults.visualCatalog.draftItems,
-        publishedItems: Array.isArray(parsed.visualCatalog?.publishedItems)
+          : [];
+        const parsedPublished = Array.isArray(parsed.visualCatalog?.publishedItems)
           ? parsed.visualCatalog!.publishedItems
-          : defaults.visualCatalog.publishedItems,
-      },
+          : [];
+        const explicitCustomized =
+          typeof parsed.visualCatalog?.customized === 'boolean'
+            ? parsed.visualCatalog!.customized
+            : undefined;
+        const hasParsedItems = parsedDraft.length > 0 || parsedPublished.length > 0;
+        const isCustomized = explicitCustomized ?? hasParsedItems;
+
+        if (!isCustomized && !hasParsedItems && defaults.visualCatalog.draftItems.length > 0) {
+          return {
+            ...defaults.visualCatalog,
+            lastPublishedAt: parsed.visualCatalog?.lastPublishedAt ?? defaults.visualCatalog.lastPublishedAt,
+          };
+        }
+
+        return {
+          ...defaults.visualCatalog,
+          ...(parsed.visualCatalog || {}),
+          draftItems: Array.isArray(parsed.visualCatalog?.draftItems)
+            ? parsed.visualCatalog!.draftItems
+            : defaults.visualCatalog.draftItems,
+          publishedItems: Array.isArray(parsed.visualCatalog?.publishedItems)
+            ? parsed.visualCatalog!.publishedItems
+            : defaults.visualCatalog.publishedItems,
+          customized: isCustomized,
+        };
+      })(),
       sellerOverview: {
         ...defaults.sellerOverview,
         ...(parsed.sellerOverview || {}),
@@ -1399,6 +1490,27 @@ function executeWorkspaceBackendSync(cleanSlug: string): void {
   ).filter((id) => filterActiveIntegrationIds([id]).length > 0);
   const activeSet = new Set(activeIntegrationIds);
 
+  const cleanMembersPayload = [
+    ...sanitizeMembersList(latest.business.members).map((m) => ({
+      id: m.id,
+      name: m.name,
+      email: m.email,
+      phone: m.phone || '',
+      role: m.role,
+      status: 'active',
+      isOwner: Boolean(m.isOwner),
+    })),
+    ...(latest.business.pendingInvites || []).map((inv) => ({
+      id: inv.id,
+      name: inv.email.split('@')[0] || 'Invitado',
+      email: inv.email,
+      phone: '',
+      role: inv.role,
+      status: 'pending',
+      isOwner: false,
+    })),
+  ];
+
   inFlightWorkspaceWritesBySlug.add(cleanSlug);
   void saveWorkspaceSettingsToBackend(cleanSlug, {
     moduleMayoristas: latest.business.modules.mayoristas,
@@ -1407,28 +1519,11 @@ function executeWorkspaceBackendSync(cleanSlug: string): void {
     notifyEmailNewOrder: latest.business.notifications.emailNewOrder,
     notifyEmailLowStock: latest.business.notifications.emailLowStock,
     notifyEmailDailySummary: latest.business.notifications.emailDailySummary,
-    notifyRecipientEmails: latest.business.notifications.recipientEmails,
+    notifyRecipientEmails: latest.business.notifications.recipientEmails.filter(
+      (em) => !isPlaceholderDemoMemberEmail(em)
+    ),
     metricsConfigJson: latest.metrics,
-    members: [
-      ...(latest.business.members || []).map((m) => ({
-        id: m.id,
-        name: m.name,
-        email: m.email,
-        phone: m.phone || '',
-        role: m.role,
-        status: 'active',
-        isOwner: Boolean(m.isOwner),
-      })),
-      ...(latest.business.pendingInvites || []).map((inv) => ({
-        id: inv.id,
-        name: inv.email.split('@')[0] || 'Invitado',
-        email: inv.email,
-        phone: '',
-        role: inv.role,
-        status: 'pending',
-        isOwner: false,
-      })),
-    ],
+    ...(cleanMembersPayload.length > 0 ? { members: cleanMembersPayload } : {}),
     mayaNumbers: (latest.business.mayaNumbers || []).map((mn) => ({
       id: mn.id,
       label: mn.label,
@@ -1751,6 +1846,9 @@ export function serializeAgentBundleForBackend(ws: WorkspaceConfigBundle): Recor
         category: (it as any).category || 'Catálogo',
         sizeLabel: it.fileSizeLabel,
       })),
+      ...(typeof ws.visualCatalog.customized === 'boolean'
+        ? { customized: ws.visualCatalog.customized }
+        : {}),
       lastPublishedAt: ws.visualCatalog.lastPublishedAt,
     },
     sellerOverview: {
@@ -2074,29 +2172,47 @@ export function hydrateWorkspaceConfigFromServer(
     : current.reminders;
 
   const bVis = backendBundle.visualCatalog || {};
-  const nextVisualCatalog: VisualCatalogConfig = {
-    draftItems: Array.isArray(bVis.draftItems)
-      ? bVis.draftItems.map((it: any) => ({
-          id: String(it.id),
-          type: (it.type === 'pdf' || it.type === 'image' || it.type === 'link' ? it.type : 'link') as VisualCatalogItemType,
-          title: String(it.title || 'Archivo'),
-          url: String(it.url || ''),
-          description: String(it.description || ''),
-          fileSizeLabel: it.fileSizeLabel || it.sizeLabel,
-        }))
-      : current.visualCatalog.draftItems,
-    publishedItems: Array.isArray(bVis.publishedItems)
-      ? bVis.publishedItems.map((it: any) => ({
-          id: String(it.id),
-          type: (it.type === 'pdf' || it.type === 'image' || it.type === 'link' ? it.type : 'link') as VisualCatalogItemType,
-          title: String(it.title || 'Archivo'),
-          url: String(it.url || ''),
-          description: String(it.description || ''),
-          fileSizeLabel: it.fileSizeLabel || it.sizeLabel,
-        }))
-      : current.visualCatalog.publishedItems,
-    lastPublishedAt: bVis.lastPublishedAt || current.visualCatalog.lastPublishedAt,
-  };
+  const mappedDraftVis: VisualCatalogItem[] = Array.isArray(bVis.draftItems)
+    ? bVis.draftItems.map((it: any) => ({
+        id: String(it.id),
+        type: (it.type === 'pdf' || it.type === 'image' || it.type === 'link' ? it.type : 'link') as VisualCatalogItemType,
+        title: String(it.title || 'Archivo'),
+        url: String(it.url || ''),
+        description: String(it.description || ''),
+        fileSizeLabel: it.fileSizeLabel || it.sizeLabel,
+      }))
+    : current.visualCatalog.draftItems;
+  const mappedPublishedVis: VisualCatalogItem[] = Array.isArray(bVis.publishedItems)
+    ? bVis.publishedItems.map((it: any) => ({
+        id: String(it.id),
+        type: (it.type === 'pdf' || it.type === 'image' || it.type === 'link' ? it.type : 'link') as VisualCatalogItemType,
+        title: String(it.title || 'Archivo'),
+        url: String(it.url || ''),
+        description: String(it.description || ''),
+        fileSizeLabel: it.fileSizeLabel || it.sizeLabel,
+      }))
+    : current.visualCatalog.publishedItems;
+  const serverVisCustomized =
+    typeof bVis.customized === 'boolean'
+      ? bVis.customized
+      : current.visualCatalog.customized;
+  const hasMappedVisItems = mappedDraftVis.length > 0 || mappedPublishedVis.length > 0;
+  const defaultStoreVisItem = buildDefaultStoreVisualCatalogItem(slug);
+
+  const nextVisualCatalog: VisualCatalogConfig =
+    !serverVisCustomized && !hasMappedVisItems && defaultStoreVisItem
+      ? {
+          draftItems: [{ ...defaultStoreVisItem }],
+          publishedItems: [{ ...defaultStoreVisItem }],
+          customized: false,
+          lastPublishedAt: bVis.lastPublishedAt || current.visualCatalog.lastPublishedAt,
+        }
+      : {
+          draftItems: mappedDraftVis,
+          publishedItems: mappedPublishedVis,
+          customized: Boolean(serverVisCustomized || hasMappedVisItems),
+          lastPublishedAt: bVis.lastPublishedAt || current.visualCatalog.lastPublishedAt,
+        };
 
   const bOverview = backendBundle.sellerOverview || {};
   const nextOverview: SellerOverviewConfig = {
@@ -2164,22 +2280,49 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
   });
   if (!slug || hasPendingWorkspaceWrites(slug)) return current;
 
-  const hasMembersInDb = Array.isArray(settings.members) && settings.members.length > 0;
-  const activeMembers: BusinessMemberItem[] = hasMembersInDb
-    ? settings.members!
-        .filter((m) => m.status !== 'pending')
-        .map((m) => ({
-          id: m.id,
-          name: m.name,
-          email: m.email,
-          phone: m.phone || undefined,
-          role: m.role === 'Admin' ? 'Admin' : 'Usuario',
-          isOwner: Boolean(m.isOwner),
-        }))
-    : current.business.members;
+  const ownerEmail = (settings.email || '').trim().toLowerCase();
+  const membersFromDbProvided = Array.isArray(settings.members);
+  const sanitizedDbMembers = membersFromDbProvided
+    ? settings.members!.filter((m) => !isPlaceholderDemoMemberEmail(m.email, ownerEmail))
+    : [];
+  const activeMembersFromDb: BusinessMemberItem[] = sanitizedDbMembers
+    .filter((m) => m.status !== 'pending')
+    .map((m) => ({
+      id: m.id,
+      name: m.name,
+      email: m.email,
+      phone: m.phone || undefined,
+      role: m.role === 'Admin' ? 'Admin' : 'Usuario',
+      isOwner: Boolean(m.isOwner),
+    }));
 
-  const pendingInvites: BusinessPendingInvite[] = hasMembersInDb
-    ? settings.members!
+  const fallbackOwnerMembers: BusinessMemberItem[] = ownerEmail
+    ? [
+        {
+          id: `owner-${ownerEmail}`,
+          name:
+            (settings.businessName || '').trim() ||
+            ownerEmail.split('@')[0] ||
+            'Propietario',
+          email: ownerEmail,
+          phone: (settings.whatsappNumber || settings.personalPhone || '').trim() || undefined,
+          role: 'Admin',
+          isOwner: true,
+        },
+      ]
+    : [];
+
+  const activeMembers: BusinessMemberItem[] =
+    activeMembersFromDb.length > 0
+      ? activeMembersFromDb
+      : membersFromDbProvided
+        ? fallbackOwnerMembers
+        : sanitizeMembersList(current.business.members, ownerEmail).length > 0
+          ? sanitizeMembersList(current.business.members, ownerEmail)
+          : fallbackOwnerMembers;
+
+  const pendingInvites: BusinessPendingInvite[] = membersFromDbProvided
+    ? sanitizedDbMembers
         .filter((m) => m.status === 'pending')
         .map((m) => ({
           id: m.id,
@@ -2188,6 +2331,7 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
           sentAt: m.invitedAt
             ? new Date(m.invitedAt).toLocaleDateString('es-PE')
             : new Date().toLocaleDateString('es-PE'),
+          ...(m.inviteToken ? { inviteToken: m.inviteToken } : {}),
         }))
     : current.business.pendingInvites;
 
@@ -2231,7 +2375,7 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
   const nextBusiness: BusinessWorkspaceConfig = {
     country: settings.country || current.business.country,
     currency: settings.currency || current.business.currency,
-    members: activeMembers.length > 0 ? activeMembers : current.business.members,
+    members: activeMembers,
     pendingInvites,
     modules: {
       mayoristas:
@@ -2262,8 +2406,12 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
           ? Boolean(settings.notifyEmailDailySummary)
           : current.business.notifications.emailDailySummary,
       recipientEmails: Array.isArray(settings.notifyRecipientEmails)
-        ? settings.notifyRecipientEmails
-        : current.business.notifications.recipientEmails,
+        ? settings.notifyRecipientEmails.filter(
+            (em) => !isPlaceholderDemoMemberEmail(em, ownerEmail)
+          )
+        : current.business.notifications.recipientEmails.filter(
+            (em) => !isPlaceholderDemoMemberEmail(em, ownerEmail)
+          ),
     },
     billingCards,
     apiKeys,
@@ -2407,6 +2555,31 @@ export function saveWorkspaceConfigSection<K extends keyof WorkspaceConfigBundle
   }
 }
 
+export function setPendingInvitesLocally(
+  slug: string | undefined,
+  pendingInvites: BusinessPendingInvite[]
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = loadWorkspaceConfig(slug);
+    const next: WorkspaceConfigBundle = {
+      ...existing,
+      business: {
+        ...existing.business,
+        pendingInvites,
+      },
+    };
+    window.localStorage.setItem(storageKey(slug), JSON.stringify(next));
+    window.dispatchEvent(
+      new CustomEvent('lidini:workspace-cfg-changed', {
+        detail: { section: 'workspaceHydration' },
+      })
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
 export function publishAgentSnapshot(
   slug: string | undefined,
   publishedAt: string,
@@ -2440,6 +2613,7 @@ export function publishAgentSnapshot(
       visualCatalog: {
         ...existing.visualCatalog,
         publishedItems: existing.visualCatalog.draftItems,
+        customized: true,
         lastPublishedAt: publishedAt,
       },
       sellerOverview: {

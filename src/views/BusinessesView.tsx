@@ -1,0 +1,407 @@
+import React, { useMemo, useState } from 'react';
+import {
+  IoAddOutline,
+  IoCheckmarkOutline,
+  IoChevronForwardOutline,
+  IoCloseOutline,
+  IoLogOutOutline,
+  IoSearchOutline,
+  IoShieldCheckmarkOutline,
+} from '../components/Icons';
+import { AuthFramedStage } from '../components/AuthFramedStage';
+import { Alert, AlertDescription } from '../components/ui/alert';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Input } from '../components/ui/input';
+import { Spinner } from '../components/ui/spinner';
+import type { AccessibleBusinessSummary, StoreCreationQuota } from '../types';
+
+interface BusinessesViewProps {
+  businesses: AccessibleBusinessSummary[];
+  userEmail?: string;
+  isAdmin?: boolean;
+  storeCreationQuota?: StoreCreationQuota | null;
+  onSelectBusiness: (slug: string) => Promise<boolean> | boolean | void;
+  onRespondInvitation?: (memberId: string, action: 'accept' | 'reject') => Promise<boolean | void> | void;
+  onCreateBusiness: () => void;
+  onOpenAdmin?: () => void;
+  onLogout: () => Promise<void> | void;
+}
+
+const getAccessRoleBadge = (biz: AccessibleBusinessSummary) => {
+  const role = biz.accessRole || (biz.accessType === 'member' ? 'Usuario' : 'Propietario');
+  if (role === 'Propietario') {
+    return (
+      <Badge
+        variant="primary"
+        appearance="light"
+        size="xs"
+        className="rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200/80 font-semibold"
+      >
+        Propietario
+      </Badge>
+    );
+  }
+  if (role === 'Admin') {
+    return (
+      <Badge
+        variant="secondary"
+        size="xs"
+        className="rounded-full bg-slate-100 text-slate-700 border border-slate-200/80 font-semibold"
+      >
+        Admin
+      </Badge>
+    );
+  }
+  return (
+    <Badge
+      variant="secondary"
+      size="xs"
+      className="rounded-full bg-slate-100 text-slate-600 border border-slate-200/80 font-medium"
+    >
+      Usuario
+    </Badge>
+  );
+};
+
+export const BusinessesView: React.FC<BusinessesViewProps> = ({
+  businesses,
+  userEmail = '',
+  isAdmin = false,
+  storeCreationQuota = null,
+  onSelectBusiness,
+  onRespondInvitation,
+  onCreateBusiness,
+  onOpenAdmin,
+  onLogout,
+}) => {
+  const [selectingSlug, setSelectingSlug] = useState<string | null>(null);
+  const [respondingMemberId, setRespondingMemberId] = useState<string | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const pendingInvites = useMemo(
+    () => businesses.filter((b) => b.membershipStatus === 'pending' && Boolean(b.memberId)),
+    [businesses]
+  );
+
+  const activeBusinesses = useMemo(
+    () => businesses.filter((b) => b.membershipStatus !== 'pending'),
+    [businesses]
+  );
+
+  const filteredBusinesses = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return activeBusinesses;
+    return activeBusinesses.filter(
+      (b) =>
+        b.businessName.toLowerCase().includes(q) ||
+        b.username.toLowerCase().includes(q) ||
+        (b.category || '').toLowerCase().includes(q)
+    );
+  }, [activeBusinesses, searchQuery]);
+
+  const hasOwnedBusiness = useMemo(
+    () =>
+      businesses.some(
+        (b) => b.accessType === 'owner' || b.accessRole === 'Propietario'
+      ) || Boolean(storeCreationQuota && storeCreationQuota.ownedStoreCount > 0),
+    [businesses, storeCreationQuota]
+  );
+  const canCreateOwnBusiness = !hasOwnedBusiness;
+
+  const handleSelect = async (slug: string) => {
+    if (selectingSlug || isLoggingOut || respondingMemberId) return;
+    setErrorMessage(null);
+    setSelectingSlug(slug);
+    try {
+      const ok = await onSelectBusiness(slug);
+      if (ok === false) {
+        setErrorMessage('No se pudo cargar este negocio. Inténtalo nuevamente.');
+        setSelectingSlug(null);
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Error al abrir el negocio.');
+      setSelectingSlug(null);
+    }
+  };
+
+  const handleInvitationAction = async (memberId: string, action: 'accept' | 'reject') => {
+    if (!onRespondInvitation || selectingSlug || isLoggingOut || respondingMemberId) return;
+    setErrorMessage(null);
+    setRespondingMemberId(memberId);
+    try {
+      const ok = await onRespondInvitation(memberId, action);
+      if (ok === false) {
+        setErrorMessage('No se pudo responder a la invitación. Inténtalo nuevamente.');
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Error al responder a la invitación.');
+    } finally {
+      setRespondingMemberId(null);
+    }
+  };
+
+  const handleLogoutClick = async () => {
+    if (isLoggingOut || selectingSlug || respondingMemberId) return;
+    setIsLoggingOut(true);
+    try {
+      await onLogout();
+    } finally {
+      setIsLoggingOut(false);
+    }
+  };
+
+  const topRightLogout = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={isLoggingOut || Boolean(selectingSlug) || Boolean(respondingMemberId)}
+      onClick={handleLogoutClick}
+      className="h-8 px-3 rounded-lg border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-none gap-1.5"
+    >
+      <IoLogOutOutline className="w-3.5 h-3.5 text-slate-500" />
+      <span>{isLoggingOut ? 'Saliendo...' : 'Cerrar sesión'}</span>
+    </Button>
+  );
+
+  return (
+    <AuthFramedStage topRightAction={topRightLogout}>
+      <Card className="w-full max-w-[440px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-8 gap-0">
+        <div>
+          <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">
+            Selecciona una cuenta
+          </h1>
+          <p className="text-[13.5px] text-slate-500 mt-1">
+            Elige el negocio al que deseas acceder.
+          </p>
+        </div>
+
+        {errorMessage && (
+          <Alert
+            variant="destructive"
+            className="mt-4 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
+          >
+            <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
+              {errorMessage}
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {pendingInvites.length > 0 && onRespondInvitation && (
+          <div className="mt-4 space-y-2">
+            <div className="text-[11.5px] font-bold uppercase tracking-wider text-slate-400">
+              Invitaciones pendientes ({pendingInvites.length})
+            </div>
+            <div className="space-y-2">
+              {pendingInvites.map((inv) => {
+                const displayName = inv.businessName?.trim() || inv.username;
+                const initial = displayName.charAt(0).toUpperCase() || 'N';
+                const isBusy = respondingMemberId === inv.memberId;
+                return (
+                  <div
+                    key={inv.memberId || inv.id || inv.username}
+                    className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className="w-8 h-8 rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-[#164e43] text-white font-bold text-xs">
+                        {inv.logoUrl ? (
+                          <img
+                            src={inv.logoUrl}
+                            alt={displayName}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span>{initial}</span>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-[13px] font-semibold text-slate-900 truncate">
+                            {displayName}
+                          </span>
+                          {getAccessRoleBadge(inv)}
+                        </div>
+                        <div className="text-[11.5px] text-slate-500 truncate">
+                          /{inv.username}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        size="xs"
+                        disabled={Boolean(respondingMemberId) || Boolean(selectingSlug) || isLoggingOut}
+                        onClick={() => inv.memberId && void handleInvitationAction(inv.memberId, 'accept')}
+                        className="h-7 px-2.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold gap-1"
+                      >
+                        {isBusy ? (
+                          <Spinner className="w-3 h-3" />
+                        ) : (
+                          <IoCheckmarkOutline className="w-3.5 h-3.5" />
+                        )}
+                        <span>Aceptar</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        disabled={Boolean(respondingMemberId) || Boolean(selectingSlug) || isLoggingOut}
+                        onClick={() => inv.memberId && void handleInvitationAction(inv.memberId, 'reject')}
+                        className="h-7 px-2 rounded-lg border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-600 text-[11.5px]"
+                        title="Rechazar invitación"
+                      >
+                        <IoCloseOutline className="w-3.5 h-3.5" />
+                        <span className="sr-only sm:not-sr-only">Rechazar</span>
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {activeBusinesses.length > 5 && (
+          <div className="relative mt-4">
+            <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar negocio..."
+              className="h-9 pl-9 pr-3 rounded-xl border-slate-200 bg-slate-50/70 focus-visible:bg-white focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 text-sm shadow-none"
+            />
+          </div>
+        )}
+
+        {filteredBusinesses.length > 0 ? (
+          <div className="mt-5 space-y-2.5 max-h-[340px] overflow-y-auto pr-0.5">
+            {filteredBusinesses.map((biz) => {
+              const displayName = biz.businessName?.trim() || biz.username;
+              const initial = displayName.charAt(0).toUpperCase() || 'N';
+              const isSelected = selectingSlug === biz.username;
+
+              return (
+                <button
+                  key={biz.id || biz.username}
+                  type="button"
+                  disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
+                  onClick={() => handleSelect(biz.username)}
+                  className="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl border border-slate-200/90 bg-white hover:border-[#164e43]/45 hover:bg-slate-50/80 transition-all text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 cursor-pointer disabled:opacity-65 disabled:cursor-wait"
+                >
+                  <div className="w-9 h-9 rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-[#ecfdf5] text-[#164e43] font-bold text-sm border border-[#164e43]/15">
+                    {biz.logoUrl ? (
+                      <img
+                        src={biz.logoUrl}
+                        alt={displayName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span>{initial}</span>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[14px] font-semibold text-slate-900 truncate">
+                        {displayName}
+                      </span>
+                      {getAccessRoleBadge(biz)}
+                    </div>
+                    <div className="text-[12px] text-slate-500 truncate mt-0.5">
+                      <span>/{biz.username}</span>
+                      {biz.category ? (
+                        <>
+                          <span aria-hidden="true"> · </span>
+                          <span>{biz.category}</span>
+                        </>
+                      ) : null}
+                      {biz.isDisabled ? (
+                        <>
+                          <span aria-hidden="true"> · </span>
+                          <span className="text-amber-700 font-medium">Pausada</span>
+                        </>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <span className="shrink-0 text-slate-400 group-hover:text-[#164e43] transition-colors">
+                    {isSelected ? (
+                      <Spinner className="w-4 h-4 text-[#164e43]" />
+                    ) : (
+                      <IoChevronForwardOutline className="w-4 h-4" />
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="mt-5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-6 text-center space-y-3">
+            <p className="text-[13.5px] font-medium text-slate-700">
+              {activeBusinesses.length === 0
+                ? 'Aún no tienes un negocio activo en esta cuenta.'
+                : 'No encontramos negocios que coincidan con tu búsqueda.'}
+            </p>
+            {activeBusinesses.length === 0 && canCreateOwnBusiness && (
+              <Button
+                type="button"
+                onClick={onCreateBusiness}
+                className="h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-none"
+              >
+                Crear mi primer negocio
+              </Button>
+            )}
+          </div>
+        )}
+
+        {isAdmin && onOpenAdmin && (
+          <button
+            type="button"
+            disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
+            onClick={onOpenAdmin}
+            className="mt-3 w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 hover:border-[#164e43]/40 hover:bg-slate-50 transition-all text-left group cursor-pointer disabled:opacity-60"
+          >
+            <div className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center bg-slate-900 text-white">
+              <IoShieldCheckmarkOutline className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-semibold text-slate-900 truncate">
+                Panel de Administración
+              </div>
+              <div className="text-[12px] text-slate-500 truncate">
+                Gestión global de la plataforma
+              </div>
+            </div>
+            <IoChevronForwardOutline className="w-4 h-4 text-slate-400 group-hover:text-[#164e43] shrink-0" />
+          </button>
+        )}
+
+        <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+          <span className="text-[12px] text-slate-400 truncate">
+            {userEmail || 'Sesión activa'}
+          </span>
+          {canCreateOwnBusiness && (
+            <Button
+              type="button"
+              variant="link"
+              disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
+              onClick={onCreateBusiness}
+              title="Crear mi negocio"
+              className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43] hover:text-[#123e35] shrink-0 gap-1"
+            >
+              <IoAddOutline className="w-3.5 h-3.5" />
+              <span>Crear negocio</span>
+            </Button>
+          )}
+        </div>
+      </Card>
+    </AuthFramedStage>
+  );
+};
+

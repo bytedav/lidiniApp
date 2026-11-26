@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { isPlainLeftClick } from '../routing/dashboardRoutes';
+import { Button } from './ui/button';
 
 export interface SubTabItem<T extends string = string> {
   id: T;
@@ -38,7 +39,11 @@ export function SubTabsNav<T extends string = string>({
     <div
       className={`flex items-center justify-between border-b border-slate-200/90 ${className}`}
     >
-      <nav className="flex space-x-5 sm:space-x-7 min-w-0 flex-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]">
+      <nav
+        role="tablist"
+        aria-label="Subsecciones"
+        className="flex space-x-5 sm:space-x-7 min-w-0 flex-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+      >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const href = tab.href ?? getTabHref?.(tab.id);
@@ -64,6 +69,8 @@ export function SubTabsNav<T extends string = string>({
             return (
               <a
                 key={tab.id}
+                role="tab"
+                aria-selected={isActive}
                 href={href}
                 onClick={(e) => {
                   if (!isPlainLeftClick(e)) return;
@@ -77,14 +84,17 @@ export function SubTabsNav<T extends string = string>({
             );
           }
           return (
-            <button
+            <Button
               key={tab.id}
               type="button"
+              role="tab"
+              aria-selected={isActive}
+              variant="ghost"
               onClick={() => onChange(tab.id)}
-              className={itemClassName}
+              className={`${itemClassName} h-auto px-0 hover:bg-transparent`}
             >
               {content}
-            </button>
+            </Button>
           );
         })}
       </nav>

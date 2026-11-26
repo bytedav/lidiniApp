@@ -342,7 +342,7 @@ async function main() {
       name: 'Parlante Mini Bass v1 (Archivado)',
       price: 59.0,
       previousPrice: null,
-      description: 'Modelo descontinuado archivado para conservar historial de pedidos.',
+      description: 'Modelo archivado.',
       productType: 'Disponible:',
       isAvailable: false,
       hasStock: false,

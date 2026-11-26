@@ -376,10 +376,6 @@ export async function saveStorePaymentConfig(
   paymentConfig: Record<string, any>
 ): Promise<{ removedPaymentQrUrls: string[]; paymentConfig: Record<string, any> }> {
   const pc = paymentConfig as any;
-  const validTimings = new Set(['al_confirmar', 'antes_enviar', 'contraentrega']);
-  const paymentTiming = validTimings.has(String(pc.paymentTiming || ''))
-    ? String(pc.paymentTiming)
-    : 'al_confirmar';
   const sanitizeQrList = (rawList: unknown): string[] =>
     Array.isArray(rawList)
       ? rawList
@@ -398,7 +394,6 @@ export async function saveStorePaymentConfig(
     storeId,
     configData: {
       requestedOnlinePaymentEnabled: Boolean(pc.onlinePaymentEnabled),
-      paymentTiming,
       qrAttachmentEnabled: Boolean(pc.qrAttachmentEnabled),
       qrImages: nextGlobalQrImages,
       notifyNewReceipts: Boolean(pc.notifyNewReceipts),
@@ -503,7 +498,6 @@ export async function getShippingAndPaymentsSummaryForAgent(
     payments: {
       onlinePaymentEnabled: hasActiveMpCred && Boolean(paymentConfig?.onlinePaymentEnabled),
       mercadoPagoConnected: hasActiveMpCred,
-      paymentTiming: paymentConfig?.paymentTiming || 'al_confirmar',
       qrAttachmentEnabled: Boolean(paymentConfig?.qrAttachmentEnabled),
       manualMethods: (paymentConfig?.manualMethods || []).map((m) => ({
         id: m.id,

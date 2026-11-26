@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   CajaOrderFieldsConfig,
   ContactTagDTO,
@@ -11,8 +12,56 @@ import {
 } from '../types';
 import { createContactApi, fetchContactsData } from '../services/contactService';
 import { printOrderPdf } from '../utils/orderPdfGenerator';
-import { getMergedPaymentOptions, getOrderDisplayNumber } from './orders/orderHelpers';
+import {
+  getConfiguredPickupLabel,
+  getMergedPaymentOptions,
+  getOrderDisplayNumber,
+} from './orders/orderHelpers';
 import { notifyAction } from '../components/ActionToast';
+import { Button } from '../components/ui/button';
+import { Badge } from '../components/ui/badge';
+import { Card } from '../components/ui/card';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Textarea } from '../components/ui/textarea';
+import { Switch } from '../components/ui/switch';
+import { Spinner } from '../components/ui/spinner';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from '../components/ui/sheet';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '../components/ui/popover';
 import { useStoreAnnouncements } from '../hooks/useStoreAnnouncements';
 import { NEWS_BADGE_CONFIG } from '../services/saasPublicService';
 import {
@@ -597,6 +646,48 @@ export const CajaView: React.FC<CajaViewProps> = ({
       });
   }, [products, searchQuery]);
 
+  const cajaGridScrollRef = useRef<HTMLDivElement | null>(null);
+  const [cajaViewport, setCajaViewport] = useState<{ cols: number; isDesktop: boolean }>(() => {
+    if (typeof window === 'undefined') return { cols: 4, isDesktop: true };
+    const w = window.innerWidth;
+    return {
+      cols: w >= 1280 ? 5 : w >= 768 ? 4 : w >= 640 ? 3 : 2,
+      isDesktop: w >= 1024,
+    };
+  });
+  useEffect(() => {
+    const updateViewport = () => {
+      const w = window.innerWidth;
+      const cols = w >= 1280 ? 5 : w >= 768 ? 4 : w >= 640 ? 3 : 2;
+      const isDesktop = w >= 1024;
+      setCajaViewport((prev) =>
+        prev.cols === cols && prev.isDesktop === isDesktop ? prev : { cols, isDesktop }
+      );
+    };
+    window.addEventListener('resize', updateViewport, { passive: true });
+    return () => window.removeEventListener('resize', updateViewport);
+  }, []);
+
+  const cajaProductRows = useMemo(() => {
+    const rows: Product[][] = [];
+    for (let i = 0; i < visibleProducts.length; i += cajaViewport.cols) {
+      rows.push(visibleProducts.slice(i, i + cajaViewport.cols));
+    }
+    return rows;
+  }, [visibleProducts, cajaViewport.cols]);
+
+  const shouldVirtualizeCajaDesktopGrid =
+    cajaViewport.isDesktop && visibleProducts.length > 40;
+  const cajaGridVirtualizer = useVirtualizer({
+    count: shouldVirtualizeCajaDesktopGrid ? cajaProductRows.length : 0,
+    getScrollElement: () => cajaGridScrollRef.current,
+    estimateSize: () => 232,
+    overscan: 4,
+  });
+  const cajaVirtualRows = shouldVirtualizeCajaDesktopGrid
+    ? cajaGridVirtualizer.getVirtualItems()
+    : [];
+
   // Count total units per productId in current cart
   const cartQtyByProductId = useMemo(() => {
     const map = new Map<string, number>();
@@ -1062,8 +1153,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
       customerPhone: finalPhone || undefined,
       customerEmail: finalEmail || undefined,
       paymentMethod: selectedPaymentMethod,
-      deliveryMethod: 'Retiro en tienda',
-      shippingCarrier: 'Retiro en tienda',
+      deliveryMethod: getConfiguredPickupLabel(settings),
+      shippingCarrier: getConfiguredPickupLabel(settings),
       notes: finalNotes || undefined,
       items: orderItems,
     };
@@ -1334,42 +1425,46 @@ export const CajaView: React.FC<CajaViewProps> = ({
   const canCharge = Boolean(selectedPaymentMethod) && cartItems.length > 0 && !isSubmittingSale;
 
   return (
-    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full max-w-full overflow-x-clip flex flex-col lg:flex-row bg-[#fcfcfd] text-slate-900 select-none">
+    <div className="min-h-[100dvh] lg:h-[100dvh] lg:overflow-hidden w-full max-w-full overflow-x-clip flex flex-col lg:flex-row bg-background text-slate-900 select-none">
       {/* LEFT MAIN PANE: Header + Search/Scan + Product Grid (hidden on mobile when step === 'checkout') */}
       <div
         className={`${
           mobileStep === 'checkout' ? 'hidden lg:flex' : 'flex'
-        } flex-1 flex-col min-w-0 min-h-0 w-full bg-white lg:bg-[#fcfcfd]`}
+        } flex-1 flex-col min-w-0 min-h-0 w-full bg-background`}
       >
         {/* Pinned Top Header + Search/Scan Bar on mobile */}
-        <div className="sticky top-0 z-30 lg:static bg-white/95 backdrop-blur-xs lg:bg-transparent lg:backdrop-blur-none border-b border-slate-200/70 lg:border-b-0 shrink-0">
+        <div className="sticky top-0 z-30 lg:static bg-background lg:bg-transparent border-b border-slate-200/70 lg:border-b-0 shrink-0">
         {/* Top Bar */}
-        <header className="px-3.5 sm:px-7 pt-3.5 sm:pt-5 pb-3 sm:pb-3.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0 relative min-w-0 w-full">
+        <header className="px-3.5 sm:px-7 pt-2.5 sm:pt-3.5 pb-2 sm:pb-2.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0 relative min-w-0 w-full">
           <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={handleCloseClick}
               aria-label="Cerrar Caja"
               title="Volver al panel"
-              className="lg:hidden w-8 h-8 rounded-lg text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              className="lg:hidden shrink-0"
             >
               <IoChevronBackOutline className="w-5 h-5" />
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="icon"
               onClick={handleCloseClick}
               aria-label="Cerrar Caja"
               title="Volver al panel"
-              className="hidden lg:flex w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 items-center justify-center transition-colors cursor-pointer shadow-2xs shrink-0"
+              className="hidden lg:flex shrink-0"
             >
               <IoCloseOutline className="w-5 h-5" />
-            </button>
+            </Button>
             <h1 className="text-[19px] sm:text-[22px] font-bold tracking-tight text-slate-950 whitespace-nowrap">
               Caja
             </h1>
-            <span className="px-2 py-0.5 rounded-md bg-[#f1f2f3] text-[10.5px] font-semibold tracking-wide text-slate-500 uppercase shrink-0">
+            <Badge variant="secondary" className="text-[10.5px] tracking-wide uppercase shrink-0">
               BETA
-            </span>
+            </Badge>
           </div>
 
           {/* Mobile Top-Right Actions: Bell, conditional Trash, and More (...) */}
@@ -1528,44 +1623,48 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
           {/* Desktop Top-Right Actions: ? and Gear */}
           <div className="hidden lg:flex items-center gap-1.5 shrink-0">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setShowHelpModal(true)}
               aria-label="Cómo funciona Caja"
               title="Así vendes en el mostrador"
-              className="w-9 h-9 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+              className="text-slate-500 hover:text-slate-900"
             >
               <IoHelpCircleOutline className="w-[21px] h-[21px]" />
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="icon"
               onClick={() => setShowFieldsModal(true)}
               aria-label="Campos del pedido"
               title="Campos del pedido"
-              className="w-9 h-9 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+              className="text-slate-500 hover:text-slate-900"
             >
               <IoSettingsOutline className="w-[20px] h-[20px]" />
-            </button>
+            </Button>
           </div>
         </header>
 
         {/* Search + Scan Bar */}
-        <div className="px-3.5 sm:px-7 pb-3 lg:pb-4 flex items-center gap-2 sm:gap-3 shrink-0 min-w-0 w-full">
+        <div className="px-3.5 sm:px-7 pb-2.5 lg:pb-3 flex items-center gap-2 sm:gap-3 shrink-0 min-w-0 w-full">
           <div className="flex-1 min-w-0 flex items-center gap-2 px-3 sm:px-3.5 py-2.5 bg-white border border-slate-200/95 rounded-xl focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 transition-all">
             <IoSearchOutline className="w-[18px] h-[18px] text-slate-400 shrink-0" />
-            <input
+            <Input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar"
-              className="lg:hidden flex-1 w-full min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+              className="lg:hidden flex-1 w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
             />
-            <input
+            <Input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar modelo"
-              className="hidden lg:block flex-1 w-full min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+              className="hidden lg:block flex-1 w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
             />
             {searchQuery && (
               <button
@@ -1579,19 +1678,23 @@ export const CajaView: React.FC<CajaViewProps> = ({
             )}
           </div>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={() => setShowScanModal(true)}
-            className="px-3 sm:px-4 py-2.5 rounded-xl bg-[#ecfdf5] hover:bg-[#d1fae5] border border-[#a7f3d0] text-[#164e43] font-semibold text-[13.5px] sm:text-sm flex items-center gap-1.5 sm:gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="h-auto px-3 sm:px-4 py-2.5 bg-[#ecfdf5] hover:bg-[#d1fae5] border-[#a7f3d0] text-[#164e43] hover:text-[#164e43] font-semibold text-[13.5px] sm:text-sm whitespace-nowrap shrink-0"
           >
             <BarcodeScanIcon className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px] shrink-0" />
             <span>Escanear</span>
-          </button>
+          </Button>
         </div>
         </div>
 
         {/* Product Grid */}
-        <div className="flex-1 lg:overflow-y-auto px-4 sm:px-7 pt-3 lg:pt-0 pb-28 lg:pb-6">
+        <div
+          ref={cajaGridScrollRef}
+          className="flex-1 lg:overflow-y-auto px-4 sm:px-7 pt-3 lg:pt-0 pb-28 lg:pb-6"
+        >
           {visibleProducts.length === 0 ? (
             searchQuery.trim() ? (
               <>
@@ -1608,13 +1711,15 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   <p className="text-xs text-slate-500 mt-1 max-w-xs">
                     Prueba con otro nombre o limpia la búsqueda.
                   </p>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setSearchQuery('')}
-                    className="mt-4 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    className="mt-4"
                   >
                     Limpiar búsqueda
-                  </button>
+                  </Button>
                 </div>
               </>
             ) : (
@@ -1630,92 +1735,137 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 </p>
               </div>
             )
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
-              {visibleProducts.map((product) => {
-                const countInSale = cartQtyByProductId.get(product.id) || 0;
-                const imgSrc = product.imageUrl || product.images?.[0] || '';
-                const dbTotalAvailable = getProductTotalAvailableStock(product, []);
-                const remainingAvailable = getProductTotalAvailableStock(product, cartItems);
-                const isOutOfStock = dbTotalAvailable <= 0;
-                const isPromo =
-                  product.productType === 'Promocional:' &&
-                  product.previousPrice != null &&
-                  product.previousPrice > product.price;
+          ) : (() => {
+            const renderCajaProductCard = (product: Product) => {
+              const countInSale = cartQtyByProductId.get(product.id) || 0;
+              const imgSrc = product.imageUrl || product.images?.[0] || '';
+              const dbTotalAvailable = getProductTotalAvailableStock(product, []);
+              const remainingAvailable = getProductTotalAvailableStock(product, cartItems);
+              const isOutOfStock = dbTotalAvailable <= 0;
+              const isPromo =
+                product.productType === 'Promocional:' &&
+                product.previousPrice != null &&
+                product.previousPrice > product.price;
 
-                return (
-                  <button
-                    key={product.id}
-                    type="button"
-                    onClick={() => {
-                      if (isOutOfStock && countInSale === 0) {
-                        notifyAction(`"${product.name}" no tiene stock disponible`, 'error');
+              return (
+                <button
+                  key={product.id}
+                  type="button"
+                  onClick={() => {
+                    if (isOutOfStock && countInSale === 0) {
+                      notifyAction(`"${product.name}" no tiene stock disponible`, 'error');
+                      return;
+                    }
+                    if (remainingAvailable <= 0 && countInSale > 0) {
+                      const existingLines = cartItems.filter((it) => it.productId === product.id);
+                      if (existingLines.length === 1) {
+                        openProductQuantityModal(product, existingLines[0]);
                         return;
                       }
-                      if (remainingAvailable <= 0 && countInSale > 0) {
-                        const existingLines = cartItems.filter((it) => it.productId === product.id);
-                        if (existingLines.length === 1) {
-                          openProductQuantityModal(product, existingLines[0]);
-                          return;
-                        }
-                        notifyAction(`Ya agregaste todo el stock disponible de "${product.name}"`, 'error');
-                        return;
-                      }
-                      openProductQuantityModal(product);
-                    }}
-                    className={`group text-left bg-white rounded-2xl border transition-all overflow-hidden cursor-pointer flex flex-col min-w-0 w-full focus-visible:outline-2 focus-visible:outline-[#164e43] ${
-                      countInSale > 0
-                        ? 'border-[#164e43]/55 ring-1 ring-[#164e43]/20'
-                        : isOutOfStock
-                          ? 'border-slate-200/70 opacity-75'
-                          : 'border-slate-200/90 hover:border-slate-300 hover:shadow-xs'
-                    }`}
-                  >
-                    <div className="aspect-[4/3] w-full bg-[#f1f2f3] relative flex items-center justify-center overflow-hidden">
-                      {imgSrc ? (
-                        <img
-                          src={imgSrc}
-                          alt={product.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
-                        />
-                      ) : (
-                        <HangerIcon className="w-8 h-8 text-slate-400" />
-                      )}
+                      notifyAction(`Ya agregaste todo el stock disponible de "${product.name}"`, 'error');
+                      return;
+                    }
+                    openProductQuantityModal(product);
+                  }}
+                  className={`group text-left bg-white rounded-2xl border transition-[border-color,box-shadow] overflow-hidden cursor-pointer flex flex-col min-w-0 w-full focus-visible:outline-2 focus-visible:outline-[#164e43] ${
+                    countInSale > 0
+                      ? 'border-[#164e43]/55 ring-1 ring-[#164e43]/20'
+                      : isOutOfStock
+                        ? 'border-slate-200/70 opacity-75'
+                        : 'border-slate-200/90 hover:border-slate-300 hover:shadow-xs'
+                  }`}
+                >
+                  <div className="aspect-[4/3] w-full bg-[#f1f2f3] relative flex items-center justify-center overflow-hidden">
+                    {imgSrc ? (
+                      <img
+                        src={imgSrc}
+                        alt={product.name}
+                        loading="lazy"
+                        decoding="async"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                      />
+                    ) : (
+                      <HangerIcon className="w-8 h-8 text-slate-400" />
+                    )}
 
-                      {countInSale > 0 && (
-                        <span className="absolute top-2 right-2 max-w-[calc(100%-1rem)] truncate px-2 py-0.5 rounded-full bg-[#164e43] text-white text-[11px] font-semibold shadow-xs tabular-nums">
-                          {countInSale} en la venta
-                        </span>
-                      )}
+                    {countInSale > 0 && (
+                      <Badge className="absolute top-2 right-2 max-w-[calc(100%-1rem)] truncate shadow-xs tabular-nums">
+                        {countInSale} en la venta
+                      </Badge>
+                    )}
 
-                      {isOutOfStock && countInSale === 0 && (
-                        <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-white/90 text-[10px] font-semibold text-rose-600 border border-rose-200">
-                          Sin stock
+                    {isOutOfStock && countInSale === 0 && (
+                      <Badge
+                        variant="outline"
+                        className="absolute bottom-2 left-2 bg-white/90 text-[10px] font-semibold text-rose-600 border-rose-200 rounded-md px-2 py-0.5"
+                      >
+                        Sin stock
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div className="px-3 sm:px-3.5 py-2.5 bg-white min-w-0 w-full">
+                    <div className="text-[13.5px] font-semibold text-slate-900 truncate leading-snug">
+                      {product.name}
+                    </div>
+                    <div className="flex items-center gap-1.5 mt-0.5 tabular-nums">
+                      <span className="text-[12.5px] text-slate-500">
+                        S/ {formatCajaMoney(product.price)}
+                      </span>
+                      {isPromo && (
+                        <span className="text-[11px] text-slate-400 line-through">
+                          S/ {formatCajaMoney(product.previousPrice || 0)}
                         </span>
                       )}
                     </div>
+                  </div>
+                </button>
+              );
+            };
 
-                    <div className="px-3 sm:px-3.5 py-2.5 bg-white min-w-0 w-full">
-                      <div className="text-[13.5px] font-semibold text-slate-900 truncate leading-snug">
-                        {product.name}
+            if (shouldVirtualizeCajaDesktopGrid && cajaVirtualRows.length > 0) {
+              return (
+                <div
+                  style={{
+                    height: `${cajaGridVirtualizer.getTotalSize()}px`,
+                    position: 'relative',
+                    width: '100%',
+                  }}
+                >
+                  {cajaVirtualRows.map((vi) => {
+                    const rowProducts = cajaProductRows[vi.index];
+                    if (!rowProducts) return null;
+                    return (
+                      <div
+                        key={vi.key}
+                        data-index={vi.index}
+                        ref={cajaGridVirtualizer.measureElement}
+                        style={{
+                          position: 'absolute',
+                          top: 0,
+                          left: 0,
+                          width: '100%',
+                          transform: `translateY(${vi.start}px)`,
+                        }}
+                        className="pb-3 sm:pb-3.5"
+                      >
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
+                          {rowProducts.map(renderCajaProductCard)}
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 mt-0.5 tabular-nums">
-                        <span className="text-[12.5px] text-slate-500">
-                          S/ {formatCajaMoney(product.price)}
-                        </span>
-                        {isPromo && (
-                          <span className="text-[11px] text-slate-400 line-through">
-                            S/ {formatCajaMoney(product.previousPrice || 0)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
+                {visibleProducts.map(renderCajaProductCard)}
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -1752,21 +1902,17 @@ export const CajaView: React.FC<CajaViewProps> = ({
             </div>
           </div>
 
-          <button
+          <Button
             type="button"
             disabled={totalUnits === 0}
             onClick={() => {
               setActivePopover(null);
               setMobileStep('checkout');
             }}
-            className={`px-5 sm:px-6 py-3 rounded-xl text-[13.5px] sm:text-[14px] font-semibold transition-colors shrink-0 whitespace-nowrap ${
-              totalUnits > 0
-                ? 'bg-[#164e43] hover:bg-[#123e35] text-white cursor-pointer shadow-xs'
-                : 'bg-[#9ebdb6] text-white cursor-not-allowed'
-            }`}
+            className="h-auto px-5 sm:px-6 py-3 text-[13.5px] sm:text-[14px] shrink-0 whitespace-nowrap"
           >
             Cerrar venta
-          </button>
+          </Button>
         </div>
       )}
 
@@ -1794,7 +1940,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
         </div>
 
         {/* Desktop Venta Header */}
-        <div className="hidden lg:flex px-5 pt-5 pb-3 items-center justify-between gap-3 shrink-0">
+        <div className="hidden lg:flex px-5 pt-3.5 pb-2.5 items-center justify-between gap-3 shrink-0">
           <h2 className="text-[17px] font-bold text-slate-950">Venta</h2>
           <div className="flex items-center gap-2.5 text-xs text-slate-500 tabular-nums">
             <span>
@@ -1816,7 +1962,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
         </div>
 
         {/* Cart Items List */}
-        <div className="lg:flex-1 overflow-y-auto px-4 lg:px-5 py-2 space-y-5 max-h-[42dvh] lg:max-h-none">
+        <div className="lg:flex-1 overflow-y-auto px-4 lg:px-5 py-2 space-y-3 max-h-[42dvh] lg:max-h-none">
           {cartItems.length === 0 ? (
             <p className="text-sm text-slate-500">Toca un modelo para empezar</p>
           ) : (
@@ -1943,33 +2089,34 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
           {/* POPOVER: Cliente (Right below Customer row on Mobile, above footer on Desktop) */}
           {activePopover === 'customer' && (
-            <div className="lg:absolute lg:bottom-[174px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-200px)] lg:overflow-y-auto z-40 bg-white rounded-2xl border border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
+            <Card className="lg:absolute lg:bottom-[174px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-200px)] lg:overflow-y-auto z-40 rounded-2xl border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-[15px] font-bold text-slate-950">Cliente</h3>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   onClick={() => {
                     setActivePopover(null);
                     setCustomerPopoverMode('search');
                   }}
                   aria-label="Cerrar selector de cliente"
-                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
                 >
                   <IoCloseOutline className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
 
               {customerPopoverMode === 'search' ? (
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border-2 border-[#164e43]/60 focus-within:border-[#164e43]">
-                    <IoSearchOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                    <input
+                  <div className="relative">
+                    <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+                    <Input
                       type="text"
                       autoFocus
                       value={customerSearch}
                       onChange={(e) => setCustomerSearch(e.target.value)}
                       placeholder="Nombre o WhatsApp"
-                      className="flex-1 min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                      className="pl-9 border-2 border-[#164e43]/60 focus-visible:border-[#164e43]"
                     />
                   </div>
 
@@ -2013,12 +2160,13 @@ export const CajaView: React.FC<CajaViewProps> = ({
                                     </span>
                                   )}
                                   {cust.tags?.slice(0, 2).map((tag) => (
-                                    <span
+                                    <Badge
                                       key={tag.id}
-                                      className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[10.5px] font-medium text-slate-600 leading-none"
+                                      variant="secondary"
+                                      className="rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-slate-600 leading-none"
                                     >
                                       {tag.name}
-                                    </span>
+                                    </Badge>
                                   ))}
                                 </div>
                               )}
@@ -2100,34 +2248,29 @@ export const CajaView: React.FC<CajaViewProps> = ({
                         <div className="mt-2.5 space-y-3">
                           {fieldsConfig.correo && (
                             <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="text-[13px] font-semibold text-slate-900">
-                                  Correo
-                                </label>
-                              </div>
-                              <input
+                              <Label className="text-[13px] font-semibold text-slate-900 mb-1 block">
+                                Correo
+                              </Label>
+                              <Input
                                 type="email"
                                 value={checkoutEmail}
                                 onChange={(e) => setCheckoutEmail(e.target.value)}
                                 placeholder="Ej: ana@email.com"
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none"
                               />
                             </div>
                           )}
 
                           {fieldsConfig.observacion && (
                             <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="text-[13px] font-semibold text-slate-900">
-                                  Observación
-                                </label>
-                              </div>
-                              <textarea
+                              <Label className="text-[13px] font-semibold text-slate-900 mb-1 block">
+                                Observación
+                              </Label>
+                              <Textarea
                                 rows={2}
                                 value={checkoutNotes}
                                 onChange={(e) => setCheckoutNotes(e.target.value)}
                                 placeholder="Ej: envolver para regalo"
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none"
+                                className="min-h-[60px] resize-none"
                               />
                             </div>
                           )}
@@ -2140,41 +2283,38 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 <form onSubmit={handleSaveNewCustomer} className="space-y-3.5">
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-[13px] font-semibold text-slate-900">
+                      <Label className="text-[13px] font-semibold text-slate-900">
                         Nombre
-                      </label>
+                      </Label>
                       <span className="text-xs text-slate-400">Opcional</span>
                     </div>
-                    <input
+                    <Input
                       type="text"
                       autoFocus
                       value={newCustomerName}
                       onChange={(e) => setNewCustomerName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border-2 border-[#164e43]/60 focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                      className="border-2 border-[#164e43]/60 focus-visible:border-[#164e43]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[13px] font-semibold text-slate-900 mb-1.5">
+                    <Label className="block text-[13px] font-semibold text-slate-900 mb-1.5">
                       WhatsApp
-                    </label>
-                    <div className="flex items-stretch rounded-xl border border-slate-200 overflow-hidden bg-slate-50/60 focus-within:border-[#164e43]">
-                      <div className="relative flex items-center border-r border-slate-200 bg-white">
-                        <select
-                          value={newCustomerDial}
-                          onChange={(e) => setNewCustomerDial(e.target.value)}
-                          aria-label="Código de país"
-                          className="appearance-none bg-transparent pl-3 pr-7 py-2.5 text-xs font-semibold text-slate-800 outline-none cursor-pointer"
-                        >
+                    </Label>
+                    <div className="flex items-stretch gap-1.5">
+                      <Select value={newCustomerDial} onValueChange={setNewCustomerDial}>
+                        <SelectTrigger className="w-[106px] shrink-0 text-xs font-semibold">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
                           {COUNTRY_CODES.map((cc) => (
-                            <option key={cc.code} value={cc.dial}>
+                            <SelectItem key={cc.code} value={cc.dial}>
                               {cc.code} {cc.dial}
-                            </option>
+                            </SelectItem>
                           ))}
-                        </select>
-                        <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-500 absolute right-2 pointer-events-none" />
-                      </div>
-                      <input
+                        </SelectContent>
+                      </Select>
+                      <Input
                         type="tel"
                         value={newCustomerPhone}
                         onChange={(e) => setNewCustomerPhone(e.target.value)}
@@ -2182,26 +2322,25 @@ export const CajaView: React.FC<CajaViewProps> = ({
                           COUNTRY_CODES.find((c) => c.dial === newCustomerDial)?.placeholder ||
                           '912 345 678'
                         }
-                        className="flex-1 min-w-0 px-3 py-2.5 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                        className="flex-1 min-w-0"
                       />
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
                       onClick={() => setCustomerPopoverMode('search')}
-                      className="py-2.5 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-semibold text-slate-800 cursor-pointer transition-colors"
                     >
                       Cancelar
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="submit"
                       disabled={isSavingCustomer || (!newCustomerPhone.trim() && !newCustomerName.trim())}
-                      className="py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:bg-[#9ebdb6] text-white text-[13.5px] font-semibold cursor-pointer disabled:cursor-not-allowed transition-colors"
                     >
                       {isSavingCustomer ? 'Guardando...' : 'Guardar clienta'}
-                    </button>
+                    </Button>
                   </div>
 
                   {(fieldsConfig.correo || fieldsConfig.observacion) && (
@@ -2229,34 +2368,29 @@ export const CajaView: React.FC<CajaViewProps> = ({
                         <div className="mt-2.5 space-y-3">
                           {fieldsConfig.correo && (
                             <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="text-[13px] font-semibold text-slate-900">
-                                  Correo
-                                </label>
-                              </div>
-                              <input
+                              <Label className="text-[13px] font-semibold text-slate-900 mb-1 block">
+                                Correo
+                              </Label>
+                              <Input
                                 type="email"
                                 value={checkoutEmail}
                                 onChange={(e) => setCheckoutEmail(e.target.value)}
                                 placeholder="Ej: ana@email.com"
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none"
                               />
                             </div>
                           )}
 
                           {fieldsConfig.observacion && (
                             <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="text-[13px] font-semibold text-slate-900">
-                                  Observación
-                                </label>
-                              </div>
-                              <textarea
+                              <Label className="text-[13px] font-semibold text-slate-900 mb-1 block">
+                                Observación
+                              </Label>
+                              <Textarea
                                 rows={2}
                                 value={checkoutNotes}
                                 onChange={(e) => setCheckoutNotes(e.target.value)}
                                 placeholder="Ej: envolver para regalo"
-                                className="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm text-slate-900 placeholder:text-slate-400 outline-none resize-none"
+                                className="min-h-[60px] resize-none"
                               />
                             </div>
                           )}
@@ -2266,7 +2400,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   )}
                 </form>
               )}
-            </div>
+            </Card>
           )}
 
           {/* Payment Method Row */}
@@ -2290,35 +2424,40 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
           {/* POPOVER: Cómo pagó (Right below Payment row on Mobile, above footer on Desktop) */}
           {activePopover === 'payment' && (
-            <div className="lg:absolute lg:bottom-[114px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto z-40 bg-white rounded-2xl border border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
+            <Card className="lg:absolute lg:bottom-[114px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto z-40 rounded-2xl border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 relative">
                   <h3 className="text-[15px] font-bold text-slate-950">Cómo pagó</h3>
-                  <button
-                    type="button"
-                    onClick={() => setPaymentInfoOpen((v) => !v)}
-                    aria-label="Información de métodos de pago"
-                    className="text-slate-400 hover:text-slate-600 cursor-pointer"
-                  >
-                    <IoInformationCircleOutline className="w-4 h-4" />
-                  </button>
-                  {paymentInfoOpen && (
-                    <div className="absolute left-0 top-6 z-50 w-56 max-w-[calc(100vw-3rem)] p-2.5 rounded-xl bg-slate-900 text-white text-[11.5px] leading-snug shadow-lg">
+                  <Popover open={paymentInfoOpen} onOpenChange={setPaymentInfoOpen}>
+                    <PopoverTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label="Información de métodos de pago"
+                        className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                      >
+                        <IoInformationCircleOutline className="w-4 h-4" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="start"
+                      className="w-56 p-2.5 rounded-xl bg-slate-900 text-white border-slate-800 text-[11.5px] leading-snug"
+                    >
                       Elige el medio de pago recibido en mostrador para registrarlo en el pedido.
-                    </div>
-                  )}
+                    </PopoverContent>
+                  </Popover>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   onClick={() => {
                     setActivePopover(null);
                     setPaymentInfoOpen(false);
                   }}
                   aria-label="Cerrar selector de método de pago"
-                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
                 >
                   <IoCloseOutline className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
 
               <div className="max-h-56 overflow-y-auto pr-1 space-y-0.5">
@@ -2364,23 +2503,19 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   Editar mis métodos de pago
                 </button>
               </div>
-            </div>
+            </Card>
           )}
 
           {/* Primary Charge CTA */}
-          <button
+          <Button
             type="button"
             disabled={!canCharge}
             onClick={handleChargeClick}
-            className={`w-full py-3 px-4 rounded-xl text-[14px] font-semibold transition-colors flex items-center justify-center gap-2 tabular-nums ${
-              canCharge
-                ? 'bg-[#164e43] hover:bg-[#123e35] text-white cursor-pointer shadow-xs'
-                : 'bg-[#f1f2f3] text-slate-400 cursor-not-allowed'
-            }`}
+            className="w-full h-11 text-[14px] tabular-nums"
           >
             {isSubmittingSale ? (
               <>
-                <span className="w-4 h-4 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                <Spinner />
                 <span>Registrando...</span>
               </>
             ) : !selectedPaymentMethod ? (
@@ -2388,7 +2523,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
             ) : (
               <span>Cobrar S/ {formatCajaMoney(totalAmount)}</span>
             )}
-          </button>
+          </Button>
         </div>
       </aside>
 
@@ -2406,315 +2541,313 @@ export const CajaView: React.FC<CajaViewProps> = ({
               {saleToast.customerName ? `de ${saleToast.customerName}` : 'Venta en Caja'}
             </div>
             {onOpenOrderInTerminados && (
-              <button
+              <Button
                 type="button"
+                variant="link"
+                size="sm"
                 onClick={() => {
                   const ord = saleToast.order;
                   setSaleToast(null);
                   setCompletedSale(null);
                   onOpenOrderInTerminados(ord);
                 }}
-                className="mt-1 lg:mt-1.5 text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+                className="mt-1 lg:mt-1.5 h-auto p-0 text-xs font-semibold text-[#164e43]"
               >
                 Ver pedido
-              </button>
+              </Button>
             )}
           </div>
-          <button
+          <Button
             type="button"
+            variant="ghost"
+            size="icon"
             onClick={() => setSaleToast(null)}
             aria-label="Cerrar notificación"
-            className="text-slate-400 hover:text-slate-700 cursor-pointer"
+            className="h-7 w-7 text-slate-400 hover:text-slate-700"
           >
             <IoCloseOutline className="w-4 h-4" />
-          </button>
+          </Button>
         </div>
       )}
 
-      {/* MODAL 1: Product Quantity / Variant (Bottom sheet on mobile, Centered modal on desktop) */}
-      {productModalState && (
-        <div
-          className="fixed inset-0 z-[110] bg-black/45 flex items-end lg:items-center justify-center p-0 lg:p-4 animate-fade-in"
-          onClick={() => setProductModalState(null)}
-        >
-          <div
-            className="bg-white rounded-t-3xl lg:rounded-2xl max-w-[500px] w-full max-h-[90dvh] flex flex-col shadow-2xl border border-slate-200/80 overflow-hidden animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="lg:hidden pt-2.5 pb-1 flex justify-center shrink-0">
-              <span className="w-10 h-1 rounded-full bg-slate-200" />
-            </div>
-            <div className="px-5 lg:px-6 pt-3 lg:pt-5 pb-4 flex items-center justify-between gap-4 shrink-0">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#f1f2f3] flex items-center justify-center shrink-0 overflow-hidden">
-                  {productModalState.product.imageUrl || productModalState.product.images?.[0] ? (
-                    <img
-                      src={
-                        productModalState.product.imageUrl ||
-                        productModalState.product.images?.[0]
-                      }
-                      alt={productModalState.product.name}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <HangerIcon className="w-5 h-5 text-slate-400" />
-                  )}
-                </div>
-                <h3 className="text-base font-bold text-slate-950 truncate">
-                  {productModalState.product.name}
-                </h3>
+      {/* MODAL 1: Product Quantity / Variant */}
+      <Dialog
+        open={Boolean(productModalState)}
+        onOpenChange={(open) => {
+          if (!open) setProductModalState(null);
+        }}
+      >
+        <DialogContent className="max-w-[500px] p-0 gap-0 overflow-hidden max-h-[90dvh] flex flex-col max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-3xl sm:rounded-2xl">
+          {productModalState && (
+            <>
+              <div className="lg:hidden pt-2.5 pb-1 flex justify-center shrink-0">
+                <span className="w-10 h-1 rounded-full bg-slate-200" />
               </div>
+              <DialogHeader className="px-5 lg:px-6 pt-3 lg:pt-5 pb-4 pr-12 flex-row items-center justify-between gap-4 space-y-0 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-[#f1f2f3] flex items-center justify-center shrink-0 overflow-hidden">
+                    {productModalState.product.imageUrl || productModalState.product.images?.[0] ? (
+                      <img
+                        src={
+                          productModalState.product.imageUrl ||
+                          productModalState.product.images?.[0]
+                        }
+                        alt={productModalState.product.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <HangerIcon className="w-5 h-5 text-slate-400" />
+                    )}
+                  </div>
+                  <DialogTitle className="text-base font-bold text-slate-950 truncate text-left">
+                    {productModalState.product.name}
+                  </DialogTitle>
+                </div>
 
-              <div className="flex items-center gap-3 shrink-0">
-                <span className="text-sm font-medium text-slate-500 tabular-nums">
+                <span className="text-sm font-medium text-slate-500 tabular-nums shrink-0">
                   S/ {formatCajaMoney(modalComputedPrice)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setProductModalState(null)}
-                  aria-label="Cerrar"
-                  className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
+              </DialogHeader>
 
-            <div className="px-6 pb-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
-              {/* Optional Variants if product defines them */}
-              {productModalState.product.variants &&
-                productModalState.product.variants.length > 0 && (
-                  <div className="space-y-3 pt-1">
-                    {productModalState.product.variants.map((variant) => {
-                      const chosenIds = selectedVariantOptions[variant.id] || [];
-                      return (
-                        <div key={variant.id} className="space-y-1.5">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-semibold text-slate-800">
-                              {variant.title}
-                            </span>
-                            {variant.isRequired && (
-                              <span className="text-[11px] text-slate-400">Obligatorio</span>
-                            )}
+              <div className="px-6 pb-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
+                {/* Optional Variants if product defines them */}
+                {productModalState.product.variants &&
+                  productModalState.product.variants.length > 0 && (
+                    <div className="space-y-3 pt-1">
+                      {productModalState.product.variants.map((variant) => {
+                        const chosenIds = selectedVariantOptions[variant.id] || [];
+                        return (
+                          <div key={variant.id} className="space-y-1.5">
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="font-semibold text-slate-800">
+                                {variant.title}
+                              </span>
+                              {variant.isRequired && (
+                                <span className="text-[11px] text-slate-400">Obligatorio</span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {variant.options
+                                .filter((o) => o.visible !== false)
+                                .map((opt) => {
+                                  const active = chosenIds.includes(opt.id);
+                                  const optTracked = isOptionStockTracked(opt);
+                                  const optRemaining = getOptionRemainingStock(
+                                    opt,
+                                    modalEditingUsageMaps.optionQtyMap
+                                  );
+                                  const effectiveOptRemaining = Math.min(
+                                    optRemaining,
+                                    modalProductBaseRemaining
+                                  );
+                                  const isOptExhausted =
+                                    (optTracked && optRemaining <= 0) ||
+                                    modalProductBaseRemaining <= 0;
+
+                                  return (
+                                    <Button
+                                      key={opt.id}
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      disabled={!active && isOptExhausted}
+                                      onClick={() =>
+                                        toggleModalVariantOption(
+                                          variant.id,
+                                          opt.id,
+                                          variant.selectionType,
+                                          variant.maxSelections
+                                        )
+                                      }
+                                      className={`h-auto px-3 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 ${
+                                         active
+                                           ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43] font-semibold hover:bg-[#ecfdf5]/90'
+                                           : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                       }`}
+                                     >
+                                       {opt.imageUrl && (
+                                         <img
+                                           src={opt.imageUrl}
+                                           alt={opt.name}
+                                           referrerPolicy="no-referrer"
+                                           className="w-5 h-5 rounded-md object-cover border border-slate-200 shrink-0"
+                                         />
+                                       )}
+                                       <span>
+                                         {opt.name}
+                                         {opt.price > 0 ? ` (+S/ ${formatCajaMoney(opt.price)})` : ''}
+                                       </span>
+                                       {optTracked && (
+                                         <span
+                                           className={`text-[10.5px] ${
+                                             effectiveOptRemaining <= 0
+                                               ? 'text-rose-500 font-semibold'
+                                               : 'text-slate-400'
+                                           }`}
+                                         >
+                                           {effectiveOptRemaining <= 0
+                                             ? '· Agotado'
+                                             : `· ${effectiveOptRemaining} disp.`}
+                                         </span>
+                                       )}
+                                     </Button>
+                                  );
+                                })}
+                            </div>
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {variant.options
-                              .filter((o) => o.visible !== false)
-                              .map((opt) => {
-                                const active = chosenIds.includes(opt.id);
-                                const optTracked = isOptionStockTracked(opt);
-                                const optRemaining = getOptionRemainingStock(
-                                  opt,
-                                  modalEditingUsageMaps.optionQtyMap
-                                );
-                                const effectiveOptRemaining = Math.min(
-                                  optRemaining,
-                                  modalProductBaseRemaining
-                                );
-                                const isOptExhausted =
-                                  (optTracked && optRemaining <= 0) ||
-                                  modalProductBaseRemaining <= 0;
-
-                                return (
-                                  <button
-                                    key={opt.id}
-                                    type="button"
-                                    disabled={!active && isOptExhausted}
-                                    onClick={() =>
-                                      toggleModalVariantOption(
-                                        variant.id,
-                                        opt.id,
-                                        variant.selectionType,
-                                        variant.maxSelections
-                                      )
-                                    }
-                                    className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                                      active
-                                        ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43] font-semibold'
-                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                    }`}
-                                  >
-                                    {opt.name}
-                                    {opt.price > 0 ? ` (+S/ ${formatCajaMoney(opt.price)})` : ''}
-                                    {optTracked && (
-                                      <span
-                                        className={`ml-1 text-[10.5px] ${
-                                          effectiveOptRemaining <= 0
-                                            ? 'text-rose-500 font-semibold'
-                                            : 'text-slate-400'
-                                        }`}
-                                      >
-                                        {effectiveOptRemaining <= 0
-                                          ? '· Agotado'
-                                          : `· ${effectiveOptRemaining} disp.`}
-                                      </span>
-                                    )}
-                                  </button>
-                                );
-                              })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-              {/* Quantity Stepper Row */}
-              <div className="flex items-center justify-between pt-2">
-                <div>
-                  <span className="text-[14px] font-semibold text-slate-900">Cantidad</span>
-                  {Number.isFinite(modalMaxQty) && (
-                    <div
-                      className={`text-[11.5px] mt-0.5 tabular-nums ${
-                        modalMaxQty <= 0 ? 'text-rose-600 font-semibold' : 'text-slate-500'
-                      }`}
-                    >
-                      {modalMaxQty <= 0
-                        ? 'Sin stock disponible'
-                        : `Máx. ${modalMaxQty} ${modalMaxQty === 1 ? 'disponible' : 'disponibles'}`}
+                        );
+                      })}
                     </div>
                   )}
-                </div>
-                <div className="flex items-center gap-3.5">
-                  <button
-                    type="button"
-                    disabled={modalQty <= 0}
-                    onClick={() => setModalQty((q) => Math.max(0, q - 1))}
-                    aria-label="Disminuir cantidad"
-                    className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 flex items-center justify-center text-lg cursor-pointer transition-colors"
-                  >
-                    −
-                  </button>
-                  <span className="w-6 text-center text-[15px] font-bold text-slate-950 tabular-nums">
-                    {modalQty}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={modalQty >= modalMaxQty}
-                    onClick={() =>
-                      setModalQty((q) =>
-                        Number.isFinite(modalMaxQty) ? Math.min(modalMaxQty, q + 1) : q + 1
-                      )
-                    }
-                    aria-label="Aumentar cantidad"
-                    className={`w-10 h-10 rounded-xl border bg-white hover:bg-[#ecfdf5]/50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:border-slate-200 text-slate-800 flex items-center justify-center text-lg cursor-pointer transition-colors ${
-                      modalQty === 0 && modalMaxQty > 0
-                        ? 'border-[#164e43] ring-1 ring-[#164e43]/25'
-                        : 'border-slate-200 hover:border-[#164e43]'
-                    }`}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            </div>
 
-            <div className="px-5 lg:px-6 pt-2 pb-5 lg:py-4 lg:border-t lg:border-slate-100 flex justify-end shrink-0">
-              <button
-                type="button"
-                disabled={
-                  (modalQty <= 0 && !productModalState.editingKey) ||
-                  (modalQty > 0 && modalQty > modalMaxQty)
-                }
-                onClick={handleConfirmProductModal}
-                className={`w-full lg:w-auto px-5 py-3 lg:py-2.5 rounded-xl text-[13.5px] font-semibold transition-colors tabular-nums ${
-                  modalQty > 0 && modalQty <= modalMaxQty
-                    ? 'bg-[#164e43] hover:bg-[#123e35] text-white cursor-pointer shadow-xs'
-                    : modalQty === 0 && productModalState.editingKey
-                      ? 'bg-[#c54136] hover:bg-[#b0352b] text-white cursor-pointer'
-                      : 'bg-[#f1f2f3] text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                {modalQty > 0
-                  ? `${productModalState.editingKey ? 'Actualizar' : 'Agregar'} ${modalQty} ${
-                      modalQty === 1 ? 'prenda' : 'prendas'
-                    } · S/ ${formatCajaMoney(modalComputedPrice * modalQty)}`
-                  : productModalState.editingKey
-                    ? 'Quitar de la venta'
-                    : modalMaxQty <= 0
-                      ? 'Sin stock disponible'
-                      : 'Elige las prendas'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 2: Campos del pedido (151356) */}
-      {showFieldsModal && (
-        <div
-          className="fixed inset-0 z-[110] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
-          onClick={() => setShowFieldsModal(false)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-[440px] w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <h3 className="text-[17px] font-bold text-slate-950">Campos del pedido</h3>
-                <p className="text-[13px] text-slate-500 mt-1.5 leading-relaxed">
-                  Elige qué pide Cerrar pedido. Vale para todos en esta tienda.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowFieldsModal(false)}
-                aria-label="Cerrar"
-                className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer shrink-0"
-              >
-                <IoCloseOutline className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="mt-5 rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-              {(
-                [
-                  { key: 'nombre', label: 'Nombre' },
-                  { key: 'correo', label: 'Correo' },
-                  { key: 'observacion', label: 'Observación' },
-                ] as const
-              ).map((field) => {
-                const enabled = fieldsConfig[field.key];
-                return (
-                  <div
-                    key={field.key}
-                    className="px-4 py-3.5 flex items-center justify-between gap-3 bg-white"
-                  >
-                    <span className="text-[14px] font-semibold text-slate-900">
-                      {field.label}
-                    </span>
-                    <button
+                {/* Quantity Stepper Row */}
+                <div className="flex items-center justify-between pt-2">
+                  <div>
+                    <span className="text-[14px] font-semibold text-slate-900">Cantidad</span>
+                    {Number.isFinite(modalMaxQty) && (
+                      <div
+                        className={`text-[11.5px] mt-0.5 tabular-nums ${
+                          modalMaxQty <= 0 ? 'text-rose-600 font-semibold' : 'text-slate-500'
+                        }`}
+                      >
+                        {modalMaxQty <= 0
+                          ? 'Sin stock disponible'
+                          : `Máx. ${modalMaxQty} ${modalMaxQty === 1 ? 'disponible' : 'disponibles'}`}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3.5">
+                    <Button
                       type="button"
-                      role="switch"
-                      aria-checked={enabled}
-                      aria-label={field.label}
-                      onClick={() => updateFieldsConfig({ [field.key]: !enabled })}
-                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer flex items-center ${
-                        enabled ? 'bg-[#164e43]' : 'bg-slate-200'
+                      variant="outline"
+                      size="icon"
+                      disabled={modalQty <= 0}
+                      onClick={() => setModalQty((q) => Math.max(0, q - 1))}
+                      aria-label="Disminuir cantidad"
+                      className="w-10 h-10 rounded-xl border-slate-200 text-slate-700 text-lg"
+                    >
+                      −
+                    </Button>
+                    <span className="w-6 text-center text-[15px] font-bold text-slate-950 tabular-nums">
+                      {modalQty}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      disabled={modalQty >= modalMaxQty}
+                      onClick={() =>
+                        setModalQty((q) =>
+                          Number.isFinite(modalMaxQty) ? Math.min(modalMaxQty, q + 1) : q + 1
+                        )
+                      }
+                      aria-label="Aumentar cantidad"
+                      className={`w-10 h-10 rounded-xl bg-white hover:bg-[#ecfdf5]/50 text-slate-800 text-lg ${
+                        modalQty === 0 && modalMaxQty > 0
+                          ? 'border-[#164e43] ring-1 ring-[#164e43]/25'
+                          : 'border-slate-200 hover:border-[#164e43]'
                       }`}
                     >
-                      <span
-                        className={`w-5 h-5 rounded-full bg-white shadow-xs transition-transform ${
-                          enabled ? 'translate-x-5' : 'translate-x-0'
-                        }`}
-                      />
-                    </button>
+                      +
+                    </Button>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+                </div>
+              </div>
 
-      {/* MODAL 3: Optional Close Order Extra Fields (when Correo / Observación / missing Nombre are enabled) */}
-      {showCloseOrderFieldsModal && (
-        <div
-          className="fixed inset-0 z-[115] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
-          onClick={() => !isSubmittingSale && setShowCloseOrderFieldsModal(false)}
-        >
+              <DialogFooter className="px-5 lg:px-6 pt-2 pb-5 lg:py-4 lg:border-t lg:border-slate-100 shrink-0 sm:justify-end">
+                <Button
+                  type="button"
+                  variant={
+                    modalQty === 0 && productModalState.editingKey ? 'destructive' : 'default'
+                  }
+                  disabled={
+                    (modalQty <= 0 && !productModalState.editingKey) ||
+                    (modalQty > 0 && modalQty > modalMaxQty)
+                  }
+                  onClick={handleConfirmProductModal}
+                  className={`w-full lg:w-auto h-auto px-5 py-3 lg:py-2.5 rounded-xl text-[13.5px] font-semibold tabular-nums ${
+                    modalQty > 0 && modalQty <= modalMaxQty
+                      ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
+                      : modalQty === 0 && productModalState.editingKey
+                        ? 'bg-[#c54136] hover:bg-[#b0352b] text-white'
+                        : 'bg-[#f1f2f3] text-slate-400 hover:bg-[#f1f2f3]'
+                  }`}
+                >
+                  {modalQty > 0
+                    ? `${productModalState.editingKey ? 'Actualizar' : 'Agregar'} ${modalQty} ${
+                        modalQty === 1 ? 'prenda' : 'prendas'
+                      } · S/ ${formatCajaMoney(modalComputedPrice * modalQty)}`
+                    : productModalState.editingKey
+                      ? 'Quitar de la venta'
+                      : modalMaxQty <= 0
+                        ? 'Sin stock disponible'
+                        : 'Elige las prendas'}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL 2: Campos del pedido */}
+      <Dialog open={showFieldsModal} onOpenChange={setShowFieldsModal}>
+        <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-6 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-[17px] font-bold text-slate-950">
+              Campos del pedido
+            </DialogTitle>
+            <DialogDescription className="text-[13px] text-slate-500 mt-1 leading-relaxed">
+              Elige qué pide Cerrar pedido. Vale para todos en esta tienda.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="mt-2 rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+            {(
+              [
+                { key: 'nombre', label: 'Nombre' },
+                { key: 'correo', label: 'Correo' },
+                { key: 'observacion', label: 'Observación' },
+              ] as const
+            ).map((field) => {
+              const enabled = fieldsConfig[field.key];
+              return (
+                <div
+                  key={field.key}
+                  className="px-4 py-3.5 flex items-center justify-between gap-3 bg-white"
+                >
+                  <Label
+                    htmlFor={`caja-field-${field.key}`}
+                    className="text-[14px] font-semibold text-slate-900 cursor-pointer"
+                  >
+                    {field.label}
+                  </Label>
+                  <Switch
+                    id={`caja-field-${field.key}`}
+                    checked={enabled}
+                    onCheckedChange={(checked) => updateFieldsConfig({ [field.key]: checked })}
+                    aria-label={field.label}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* MODAL 3: Optional Close Order Extra Fields */}
+      <Dialog
+        open={showCloseOrderFieldsModal}
+        onOpenChange={(open) => {
+          if (!isSubmittingSale) setShowCloseOrderFieldsModal(open);
+        }}
+      >
+        <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-6 rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-[17px] font-bold text-slate-950">
+              Cerrar pedido
+            </DialogTitle>
+          </DialogHeader>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -2724,307 +2857,284 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 notes: checkoutNotes,
               });
             }}
-            className="bg-white rounded-2xl max-w-[440px] w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200/80 space-y-4 animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
+            className="space-y-4 mt-1"
           >
-            <div className="flex items-center justify-between">
-              <h3 className="text-[17px] font-bold text-slate-950">Cerrar pedido</h3>
-              <button
-                type="button"
-                onClick={() => setShowCloseOrderFieldsModal(false)}
-                className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-4 h-4" />
-              </button>
-            </div>
-
             {fieldsConfig.nombre && (
-              <div>
-                <label className="block text-[13px] font-semibold text-slate-800 mb-1">
+              <div className="space-y-1.5">
+                <Label htmlFor="caja-checkout-name" className="text-[13px] font-semibold text-slate-800">
                   Nombre
-                </label>
-                <input
+                </Label>
+                <Input
+                  id="caja-checkout-name"
                   type="text"
                   value={checkoutName}
                   onChange={(e) => setCheckoutName(e.target.value)}
                   placeholder="Nombre del cliente"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm outline-none"
+                  className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
                 />
               </div>
             )}
 
             {fieldsConfig.correo && (
-              <div>
-                <label className="block text-[13px] font-semibold text-slate-800 mb-1">
+              <div className="space-y-1.5">
+                <Label htmlFor="caja-checkout-email" className="text-[13px] font-semibold text-slate-800">
                   Correo
-                </label>
-                <input
+                </Label>
+                <Input
+                  id="caja-checkout-email"
                   type="email"
                   value={checkoutEmail}
                   onChange={(e) => setCheckoutEmail(e.target.value)}
                   placeholder="cliente@correo.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm outline-none"
+                  className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
                 />
               </div>
             )}
 
             {fieldsConfig.observacion && (
-              <div>
-                <label className="block text-[13px] font-semibold text-slate-800 mb-1">
+              <div className="space-y-1.5">
+                <Label htmlFor="caja-checkout-notes" className="text-[13px] font-semibold text-slate-800">
                   Observación
-                </label>
-                <textarea
+                </Label>
+                <Textarea
+                  id="caja-checkout-notes"
                   rows={3}
                   value={checkoutNotes}
                   onChange={(e) => setCheckoutNotes(e.target.value)}
                   placeholder="Notas sobre la venta en mostrador..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-[#164e43] text-sm outline-none resize-none"
+                  className="rounded-xl border-slate-200 focus-visible:border-[#164e43] resize-none"
                 />
               </div>
             )}
 
-            <div className="pt-2 flex items-center justify-end gap-2.5">
-              <button
+            <DialogFooter className="pt-2 gap-2.5">
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => setShowCloseOrderFieldsModal(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-semibold text-slate-800 cursor-pointer"
+                className="h-auto px-4 py-2.5 rounded-xl border-slate-200 text-[13.5px] font-semibold text-slate-800"
               >
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 disabled={isSubmittingSale}
-                className="px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold cursor-pointer tabular-nums"
+                className="h-auto px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold tabular-nums"
               >
                 {isSubmittingSale ? 'Registrando...' : `Cobrar S/ ${formatCajaMoney(totalAmount)}`}
-              </button>
-            </div>
+              </Button>
+            </DialogFooter>
           </form>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
-      {/* MODAL 4: Así vendes en el mostrador (151517) */}
-      {showHelpModal && (
-        <div
-          className="fixed inset-0 z-[110] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
-          onClick={() => setShowHelpModal(false)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-[440px] w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-5">
-              <h3 className="text-[17px] font-bold text-slate-950">
-                Así vendes en el mostrador
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowHelpModal(false)}
-                aria-label="Cerrar"
-                className="p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-4 h-4" />
-              </button>
-            </div>
+      {/* MODAL 4: Así vendes en el mostrador */}
+      <Dialog open={showHelpModal} onOpenChange={setShowHelpModal}>
+        <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-6 rounded-2xl">
+          <DialogHeader className="mb-2">
+            <DialogTitle className="text-[17px] font-bold text-slate-950">
+              Así vendes en el mostrador
+            </DialogTitle>
+          </DialogHeader>
 
-            <ol className="space-y-3.5 text-[13.5px] text-slate-700">
-              {[
-                'Busca la prenda por nombre o código.',
-                'Revisa las prendas y las cantidades.',
-                'Toca Confirmar venta, indica cómo pagó la clienta y regístrala.',
-                'La venta entra en Pedidos y descuenta el stock.',
-              ].map((step, idx) => (
-                <li key={idx} className="flex items-start gap-3">
-                  <span className="w-6 h-6 rounded-full bg-[#ecfdf5] text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
-                    {idx + 1}
-                  </span>
-                  <span className="leading-snug">{step}</span>
-                </li>
-              ))}
-            </ol>
+          <ol className="space-y-3.5 text-[13.5px] text-slate-700">
+            {[
+              'Busca la prenda por nombre o código.',
+              'Revisa las prendas y las cantidades.',
+              'Toca Confirmar venta, indica cómo pagó la clienta y regístrala.',
+              'La venta entra en Pedidos y descuenta el stock.',
+            ].map((step, idx) => (
+              <li key={idx} className="flex items-start gap-3">
+                <span className="w-6 h-6 rounded-full bg-[#ecfdf5] text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                  {idx + 1}
+                </span>
+                <span className="leading-snug">{step}</span>
+              </li>
+            ))}
+          </ol>
 
-            <div className="mt-6 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowHelpModal(false)}
-                className="px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
-              >
-                Empezar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 5: ¿Descartar esta venta? (151445) */}
-      {discardModalMode && (
-        <div
-          className="fixed inset-0 z-[120] bg-black/45 flex items-center justify-center p-4 animate-fade-in"
-          onClick={() => setDiscardModalMode(null)}
-        >
-          <div
-            className="bg-white rounded-2xl max-w-[440px] w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200/80 animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-[17px] font-bold text-slate-950">
-              ¿Descartar esta venta?
-            </h3>
-            <p className="text-[13.5px] text-slate-500 mt-1.5">
-              Quitas {totalUnits} {totalUnits === 1 ? 'prenda' : 'prendas'} y la venta empieza de cero.
-            </p>
-
-            <div className="mt-6 flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                onClick={() => setDiscardModalMode(null)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-semibold text-slate-800 cursor-pointer transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDiscard}
-                className="px-5 py-2.5 rounded-xl bg-[#c54136] hover:bg-[#b0352b] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
-              >
-                Descartar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL 6: Venta registrada (Full-screen on mobile 154738/154746, modal on desktop 151545) */}
-      {completedSale && (
-        <div className="fixed inset-0 z-[120] bg-white lg:bg-black/45 flex flex-col lg:items-center lg:justify-center p-5 lg:p-4 animate-fade-in overflow-y-auto">
-          <div className="flex-1 lg:flex-none flex flex-col justify-between lg:justify-start bg-white lg:rounded-2xl max-w-[440px] w-full lg:max-h-[90dvh] lg:overflow-y-auto mx-auto lg:p-6 lg:shadow-2xl lg:border lg:border-slate-200/80 relative text-center animate-scale-in">
-            <button
+          <DialogFooter className="mt-4">
+            <Button
               type="button"
-              onClick={() => setCompletedSale(null)}
-              aria-label="Cerrar"
-              className="hidden lg:flex absolute top-4 right-4 p-1 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              onClick={() => setShowHelpModal(false)}
+              className="h-auto px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold"
             >
-              <IoCloseOutline className="w-4 h-4" />
-            </button>
+              Empezar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-            <div className="pt-14 lg:pt-0">
-              <div className="w-12 h-12 mx-auto rounded-full bg-[#ecfdf5] text-[#16a34a] flex items-center justify-center">
-                <IoCheckmarkOutline className="w-6 h-6" />
-              </div>
+      {/* MODAL 5: ¿Descartar esta venta? */}
+      <AlertDialog
+        open={Boolean(discardModalMode)}
+        onOpenChange={(open) => {
+          if (!open) setDiscardModalMode(null);
+        }}
+      >
+        <AlertDialogContent className="max-w-[440px] rounded-2xl p-6">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[17px] font-bold text-slate-950">
+              ¿Descartar esta venta?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-[13.5px] text-slate-500">
+              Quitas {totalUnits} {totalUnits === 1 ? 'prenda' : 'prendas'} y la venta empieza de cero.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
 
-              <h3 className="text-[22px] lg:text-xl font-bold text-slate-950 mt-4 lg:mt-3.5">
-                Venta registrada
-              </h3>
-              <p className="text-[13.5px] text-slate-500 mt-1 tabular-nums">
-                S/ {formatCajaMoney(completedSale.total)} · {completedSale.units}{' '}
-                {completedSale.units === 1 ? 'prenda' : 'prendas'} · {completedSale.paymentMethod}
-              </p>
+          <AlertDialogFooter className="mt-4 gap-2.5">
+            <AlertDialogCancel
+              onClick={() => setDiscardModalMode(null)}
+              className="h-auto px-4 py-2.5 rounded-xl border-slate-200 text-[13.5px] font-semibold text-slate-800"
+            >
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDiscard}
+              className="h-auto px-5 py-2.5 rounded-xl bg-[#c54136] hover:bg-[#b0352b] text-white text-[13.5px] font-semibold"
+            >
+              Descartar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-              <div className="mt-6 lg:mt-5 rounded-2xl border border-slate-200 divide-y divide-slate-100 text-left overflow-hidden">
-                <div className="px-4 py-3.5 lg:py-3 flex items-center gap-3 text-[13.5px] font-medium text-slate-900">
-                  <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
-                  <span>Stock actualizado</span>
+      {/* MODAL 6: Venta registrada */}
+      <Dialog
+        open={Boolean(completedSale)}
+        onOpenChange={(open) => {
+          if (!open) setCompletedSale(null);
+        }}
+      >
+        <DialogContent className="max-sm:h-[100dvh] max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-w-[440px] sm:max-h-[90dvh] overflow-y-auto p-5 sm:p-6 sm:rounded-2xl flex flex-col justify-between sm:justify-start text-center">
+          {completedSale && (
+            <>
+              <div className="pt-14 sm:pt-0">
+                <div className="w-12 h-12 mx-auto rounded-full bg-[#ecfdf5] text-[#16a34a] flex items-center justify-center">
+                  <IoCheckmarkOutline className="w-6 h-6" />
                 </div>
 
-                <button
+                <DialogHeader className="items-center text-center mt-4 sm:mt-3.5">
+                  <DialogTitle className="text-[22px] sm:text-xl font-bold text-slate-950">
+                    Venta registrada
+                  </DialogTitle>
+                  <DialogDescription className="text-[13.5px] text-slate-500 mt-1 tabular-nums">
+                    S/ {formatCajaMoney(completedSale.total)} · {completedSale.units}{' '}
+                    {completedSale.units === 1 ? 'prenda' : 'prendas'} · {completedSale.paymentMethod}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="mt-6 sm:mt-5 rounded-2xl border border-slate-200 divide-y divide-slate-100 text-left overflow-hidden">
+                  <div className="px-4 py-3.5 sm:py-3 flex items-center gap-3 text-[13.5px] font-medium text-slate-900">
+                    <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
+                    <span>Stock actualizado</span>
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      const ord = completedSale.order;
+                      setCompletedSale(null);
+                      if (onOpenOrderInTerminados) {
+                        onOpenOrderInTerminados(ord);
+                      } else {
+                        onClose();
+                      }
+                    }}
+                    className="w-full h-auto rounded-none px-4 py-3.5 sm:py-3 flex items-center justify-between gap-3 text-[13.5px] font-medium text-slate-900 hover:bg-slate-50 text-left"
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
+                      <span className="truncate tabular-nums">
+                        Pedido #{getOrderDisplayNumber(completedSale.order)} en «Terminados»
+                      </span>
+                    </span>
+                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                  </Button>
+
+                  <div className="px-4 py-3.5 sm:py-3 flex items-center gap-3 text-[13.5px] font-medium text-slate-900">
+                    <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
+                    <span className="truncate">
+                      {completedSale.customerName
+                        ? `Compra guardada en ${completedSale.customerName}`
+                        : 'Venta registrada en mostrador'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 sm:mt-5 flex flex-col-reverse sm:grid sm:grid-cols-2 gap-2.5 pb-2 sm:pb-0">
+                <Button
                   type="button"
-                  onClick={() => {
-                    const ord = completedSale.order;
-                    setCompletedSale(null);
-                    if (onOpenOrderInTerminados) {
-                      onOpenOrderInTerminados(ord);
-                    } else {
-                      onClose();
+                  variant="outline"
+                  disabled={isPrintingReceipt}
+                  onClick={async () => {
+                    if (isPrintingReceipt) return;
+                    setIsPrintingReceipt(true);
+                    try {
+                      await printOrderPdf(completedSale.order, settings);
+                    } finally {
+                      setIsPrintingReceipt(false);
                     }
                   }}
-                  className="w-full px-4 py-3.5 lg:py-3 flex items-center justify-between gap-3 text-[13.5px] font-medium text-slate-900 hover:bg-slate-50 transition-colors cursor-pointer text-left"
+                  className={`h-auto py-3 sm:py-2.5 px-4 rounded-xl text-[13.5px] font-semibold ${
+                    isPrintingReceipt
+                      ? 'border-[#164e43]/30 bg-[#f0fdf4] text-[#164e43] cursor-wait'
+                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-900'
+                  }`}
                 >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
-                    <span className="truncate tabular-nums">
-                      Pedido #{getOrderDisplayNumber(completedSale.order)} en «Terminados»
-                    </span>
-                  </span>
-                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                </button>
-
-                <div className="px-4 py-3.5 lg:py-3 flex items-center gap-3 text-[13.5px] font-medium text-slate-900">
-                  <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
-                  <span className="truncate">
-                    {completedSale.customerName
-                      ? `Compra guardada en ${completedSale.customerName}`
-                      : 'Venta registrada en mostrador'}
-                  </span>
-                </div>
+                  {isPrintingReceipt ? (
+                    <>
+                      <Spinner className="size-4 text-[#164e43] shrink-0" />
+                      <span>Imprimiendo...</span>
+                    </>
+                  ) : (
+                    <>
+                      <IoPrintOutline className="hidden lg:inline w-4 h-4 text-slate-600 shrink-0" />
+                      <span>Imprimir comprobante</span>
+                    </>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setCompletedSale(null)}
+                  className="h-auto py-3 sm:py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold"
+                >
+                  Nueva venta
+                </Button>
               </div>
-            </div>
-
-            <div className="mt-6 lg:mt-5 flex flex-col-reverse lg:grid lg:grid-cols-2 gap-2.5 pb-2 lg:pb-0">
-              <button
-                type="button"
-                disabled={isPrintingReceipt}
-                onClick={async () => {
-                  if (isPrintingReceipt) return;
-                  setIsPrintingReceipt(true);
-                  try {
-                    await printOrderPdf(completedSale.order, settings);
-                  } finally {
-                    setIsPrintingReceipt(false);
-                  }
-                }}
-                className={`py-3 lg:py-2.5 px-4 rounded-xl border text-[13.5px] font-semibold transition-colors inline-flex items-center justify-center gap-2 ${
-                  isPrintingReceipt
-                    ? 'border-[#164e43]/30 bg-[#f0fdf4] text-[#164e43] cursor-wait'
-                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-900 cursor-pointer'
-                }`}
-              >
-                {isPrintingReceipt ? (
-                  <>
-                    <span className="w-4 h-4 rounded-full border-2 border-[#164e43]/25 border-t-[#164e43] animate-spin shrink-0" />
-                    <span>Imprimiendo...</span>
-                  </>
-                ) : (
-                  <>
-                    <IoPrintOutline className="hidden lg:inline w-4 h-4 text-slate-600 shrink-0" />
-                    <span>Imprimir comprobante</span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCompletedSale(null)}
-                className="py-3 lg:py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
-              >
-                Nueva venta
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* MODAL 7: Escanear etiquetas (Unified full-screen dark camera UI for Laptop & Mobile) */}
       {showScanModal && (
         <div className="fixed inset-0 z-[115] bg-[#0b0b0d] text-white flex flex-col justify-between p-4 sm:p-5 pb-6 overflow-y-auto animate-fade-in">
           <div>
             <div className="relative flex items-center justify-center h-10">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon"
                 onClick={() => setShowScanModal(false)}
                 aria-label="Cerrar escáner"
-                className="absolute left-0 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center cursor-pointer transition-colors"
+                className="absolute left-0 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white hover:text-white"
               >
                 <IoCloseOutline className="w-5 h-5" />
-              </button>
+              </Button>
               <h3 className="text-[15px] font-bold">Escanear etiquetas</h3>
             </div>
 
             <div className="mt-3 flex justify-center">
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/15 text-xs font-semibold tabular-nums">
+              <Badge className="gap-2 px-4 py-1.5 rounded-full bg-white/15 hover:bg-white/15 text-white border-0 text-xs font-semibold tabular-nums">
                 <IoBagHandleOutline className="w-4 h-4 text-white/90" />
                 <span>
                   {totalUnits} {totalUnits === 1 ? 'prenda' : 'prendas'} · S/{' '}
                   {totalAmount.toFixed(2)}
                 </span>
-              </div>
+              </Badge>
             </div>
           </div>
 
@@ -3048,21 +3158,21 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 }}
                 className="mt-3 flex gap-2"
               >
-                <input
+                <Input
                   ref={scanInputRef}
                   type="text"
                   autoFocus
                   value={scanCodeInput}
                   onChange={(e) => setScanCodeInput(e.target.value)}
                   placeholder="Código o nombre del modelo..."
-                  className="flex-1 w-full min-w-0 px-3.5 py-2.5 rounded-xl bg-white text-slate-900 text-sm outline-none"
+                  className="flex-1 h-auto min-w-0 px-3.5 py-2.5 rounded-xl bg-white border-0 text-slate-900 text-sm"
                 />
-                <button
+                <Button
                   type="submit"
-                  className="px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold cursor-pointer shrink-0"
+                  className="h-auto px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold shrink-0"
                 >
                   Agregar
-                </button>
+                </Button>
               </form>
             )}
           </div>
@@ -3075,137 +3185,123 @@ export const CajaView: React.FC<CajaViewProps> = ({
             )}
 
             <div className="flex justify-center">
-              <button
+              <Button
                 type="button"
+                size="icon"
                 onClick={() => setShowMobileManualScanInput((v) => !v)}
                 aria-label="Ingresar código manualmente o escanear"
                 title="Ingresar código o nombre manualmente"
-                className="w-14 h-14 rounded-full bg-[#164e43] hover:bg-[#123e35] border-2 border-white/35 text-white flex items-center justify-center shadow-lg cursor-pointer transition-colors"
+                className="w-14 h-14 rounded-full bg-[#164e43] hover:bg-[#123e35] border-2 border-white/35 text-white shadow-lg"
               >
                 <BarcodeScanIcon className="w-6 h-6" />
-              </button>
+              </Button>
             </div>
 
             {totalUnits > 0 && (
-              <button
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={() => {
                   setShowScanModal(false);
                   setMobileStep('checkout');
                 }}
-                className="w-full max-w-md mx-auto block py-3.5 rounded-xl bg-white hover:bg-slate-100 text-slate-950 text-sm font-semibold cursor-pointer transition-colors"
+                className="w-full max-w-md mx-auto flex h-auto py-3.5 rounded-xl bg-white hover:bg-slate-100 text-slate-950 text-sm font-semibold"
               >
                 Ir al pedido
-              </button>
+              </Button>
             )}
           </div>
         </div>
       )}
 
-      {/* MOBILE BOTTOM SHEET: Más opciones (154420) */}
-      {showMobileMoreMenu && (
-        <div
-          className="lg:hidden fixed inset-0 z-[110] bg-black/45 flex items-end justify-center animate-fade-in"
-          onClick={() => setShowMobileMoreMenu(false)}
-        >
-          <div
-            className="bg-white rounded-t-3xl w-full max-h-[88dvh] overflow-y-auto px-5 pt-3 pb-7 shadow-2xl space-y-4 animate-scale-in"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-center">
-              <span className="w-10 h-1 rounded-full bg-slate-200" />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <h3 className="text-[16px] font-bold text-slate-950">Más opciones</h3>
-              <button
-                type="button"
-                onClick={() => setShowMobileMoreMenu(false)}
-                aria-label="Cerrar"
-                className="w-8 h-8 rounded-xl border border-slate-200 bg-white text-slate-600 flex items-center justify-center cursor-pointer"
-              >
-                <IoCloseOutline className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMoreMenu(false);
-                  setShowFieldsModal(true);
-                }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
-              >
-                <IoSettingsOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
-                <span>Configurar campos del pedido</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMoreMenu(false);
-                  setShowHelpModal(true);
-                }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
-              >
-                <IoHelpCircleOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
-                <span>Cómo funciona</span>
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMoreMenu(false);
-                  if (onOpenMaya) {
-                    onOpenMaya();
-                  } else {
-                    onClose();
-                  }
-                }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
-              >
-                <IoSparklesOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
-                <span>Maya</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMoreMenu(false);
-                  if (onOpenPlans) {
-                    onOpenPlans();
-                  } else {
-                    onClose();
-                  }
-                }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
-              >
-                <IoCardOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
-                <span>Planes y precios</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileMoreMenu(false);
-                  if (onOpenHelp) {
-                    onOpenHelp();
-                  } else {
-                    setShowHelpModal(true);
-                  }
-                }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
-              >
-                <IoOpenOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
-                <span>Soporte</span>
-              </button>
-            </div>
+      {/* MOBILE BOTTOM SHEET: Más opciones */}
+      <Sheet open={showMobileMoreMenu} onOpenChange={setShowMobileMoreMenu}>
+        <SheetContent side="bottom" className="lg:hidden rounded-t-3xl max-h-[88dvh] overflow-y-auto px-5 pt-3 pb-7 space-y-4">
+          <div className="flex justify-center">
+            <span className="w-10 h-1 rounded-full bg-slate-200" />
           </div>
-        </div>
-      )}
+
+          <SheetHeader className="text-left p-0">
+            <SheetTitle className="text-[16px] font-bold text-slate-950">Más opciones</SheetTitle>
+          </SheetHeader>
+
+          <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileMoreMenu(false);
+                setShowFieldsModal(true);
+              }}
+              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+            >
+              <IoSettingsOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              <span>Configurar campos del pedido</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileMoreMenu(false);
+                setShowHelpModal(true);
+              }}
+              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+            >
+              <IoHelpCircleOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              <span>Cómo funciona</span>
+            </button>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileMoreMenu(false);
+                if (onOpenMaya) {
+                  onOpenMaya();
+                } else {
+                  onClose();
+                }
+              }}
+              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+            >
+              <IoSparklesOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              <span>Maya</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileMoreMenu(false);
+                if (onOpenPlans) {
+                  onOpenPlans();
+                } else {
+                  onClose();
+                }
+              }}
+              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+            >
+              <IoCardOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              <span>Planes y precios</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileMoreMenu(false);
+                if (onOpenHelp) {
+                  onOpenHelp();
+                } else {
+                  setShowHelpModal(true);
+                }
+              }}
+              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+            >
+              <IoOpenOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              <span>Soporte</span>
+            </button>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

@@ -9,6 +9,7 @@ import {
 import {
   createEmptyCartState,
   extractFirstJsonObject,
+  formatConfiguredOnlinePaymentMessage,
   generateAiReminderMessage,
   runChatbotAiTurn,
 } from '../../chatbot/aiEngine';
@@ -46,7 +47,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       if (!authCtx) return;
       const { store } = authCtx;
       const [bundle, fullStore, sellerCfg] = await Promise.all([
-        getAgentConfigForStore(prisma, store.id, store.businessName),
+        getAgentConfigForStore(prisma, store.id, store.businessName, store.username),
         getCachedFullStoreForChatbot(store.id),
         getOrCreateChatbotConfig(prisma, store.id),
       ]);
@@ -91,6 +92,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
       const bundle = await saveAgentConfigForStore(prisma, store.id, {
         storeName: store.businessName,
+        storeSlug: store.username,
         patch: body.patch && typeof body.patch === 'object' ? body.patch : body,
         publish: Boolean(body.publish),
         publishedAt: typeof body.publishedAt === 'string' ? body.publishedAt : undefined,
@@ -139,7 +141,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
       const [fullStore, storedBundle, sellerCfg] = await Promise.all([
         getCachedFullStoreForChatbot(store.id),
-        getAgentConfigForStore(prisma, store.id, store.businessName),
+        getAgentConfigForStore(prisma, store.id, store.businessName, store.username),
         getOrCreateChatbotConfig(prisma, store.id),
       ]);
 
@@ -175,14 +177,16 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
             ...storedBundle,
             ...body.draftOverride,
           },
-          store.businessName
+          store.businessName,
+          store.username
         );
       }
 
       const rawSnapshot = getEffectivePublishedAgentSnapshot(
         effectiveBundle,
         store.businessName,
-        mode
+        mode,
+        store.username
       );
       const snapshot =
         mode === 'borrador' && rawSnapshot.visualCatalog?.draftItems
@@ -276,9 +280,27 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       if (turn.createOrderPayload) {
         const fakeCode = generateOrderCode(ctx.businessName);
         const aiIntro = replyText?.trim();
+        const isMpSimOrder =
+          /mercado\s*pago/i.test(String(turn.createOrderPayload.paymentMethod || '')) &&
+          Boolean(ctx.paymentConfig?.onlinePaymentEnabled);
         const simSuffix = `📋 *(Simulación — pedido de ejemplo #${fakeCode} por ${ctx.currencySymbol}${turn.createOrderPayload.amount})*`;
-        replyText = aiIntro ? `${aiIntro}\n\n${simSuffix}` : simSuffix;
-        replyMessages = [replyText];
+        const mpSimPaymentMsg = isMpSimOrder
+          ? formatConfiguredOnlinePaymentMessage({
+              configuredInstructions: snapshot.messages?.onlinePaymentInstructions,
+              checkoutUrl: `https://www.mercadopago.com.pe/checkout/v1/redirect?pref_id=simulacion-${fakeCode}`,
+              ctx,
+              customerName:
+                turn.createOrderPayload.customerName ||
+                (typeof body.customerName === 'string' ? body.customerName : null),
+              orderId: fakeCode,
+              amountFormatted: `${ctx.currencySymbol} ${Number(turn.createOrderPayload.amount || 0).toFixed(2)}`,
+            })
+          : '';
+        const introWithSuffix = aiIntro ? `${aiIntro}\n\n${simSuffix}` : simSuffix;
+        replyText = mpSimPaymentMsg
+          ? `${introWithSuffix}\n\n${mpSimPaymentMsg}`
+          : introWithSuffix;
+        replyMessages = mpSimPaymentMsg ? [introWithSuffix, mpSimPaymentMsg] : [introWithSuffix];
         if (outboundMessages.length > 0) {
           const lastIdx = outboundMessages.length - 1;
           outboundMessages[lastIdx] = {
@@ -287,8 +309,11 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
               ? `${outboundMessages[lastIdx].text}\n\n${simSuffix}`
               : simSuffix,
           };
+          if (mpSimPaymentMsg) {
+            outboundMessages.push({ text: mpSimPaymentMsg });
+          }
         } else {
-          outboundMessages = [{ text: replyText }];
+          outboundMessages = replyMessages.map((t) => ({ text: t }));
         }
       } else if (!replyText.trim() && turn.escalateToPersonal) {
         const rawTransfer = snapshot.messages.transferMessage?.trim();
@@ -651,7 +676,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
       const [fullStore, storedBundle] = await Promise.all([
         getCachedFullStoreForChatbot(store.id),
-        getAgentConfigForStore(prisma, store.id, store.businessName),
+        getAgentConfigForStore(prisma, store.id, store.businessName, store.username),
       ]);
 
       if (!fullStore) {
@@ -665,14 +690,16 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
             ...storedBundle,
             ...body.draftOverride,
           },
-          store.businessName
+          store.businessName,
+          store.username
         );
       }
 
       const snapshot = getEffectivePublishedAgentSnapshot(
         effectiveBundle,
         store.businessName,
-        'borrador'
+        'borrador',
+        store.username
       );
 
       let recentHistory = body.recentHistory || [];
@@ -745,13 +772,18 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       if (!authCtx) return;
       const { store } = authCtx;
       const [bundle, conversations, sellerCfg] = await Promise.all([
-        getAgentConfigForStore(prisma, store.id, store.businessName),
+        getAgentConfigForStore(prisma, store.id, store.businessName, store.username),
         listConversationsForStore(prisma, store.id),
         getOrCreateChatbotConfig(prisma, store.id),
       ]);
       const sellerPaused =
         !sellerCfg.isEnabled || !sellerCfg.sellerActive || !sellerCfg.channels.whatsapp;
-      const snap = getEffectivePublishedAgentSnapshot(bundle, store.businessName, 'publicado');
+      const snap = getEffectivePublishedAgentSnapshot(
+        bundle,
+        store.businessName,
+        'publicado',
+        store.username
+      );
       const now = Date.now();
       const activeRules = (snap.reminders.rules || []).filter((r) => r.enabled);
       const mapLeadTempKey = (raw?: string | null): 'frio' | 'tibio' | 'caliente' => {

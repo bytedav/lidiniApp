@@ -137,7 +137,7 @@ export async function fetchChatbotStatus(
   storeId?: string,
   options?: { messagesLimit?: number }
 ): Promise<ChatbotStatusResponse | null> {
-  const messagesLimit = options?.messagesLimit ?? 25;
+  const messagesLimit = options?.messagesLimit ?? 1;
   const key = `${(storeSlug || '').toLowerCase()}|${storeId || ''}|${messagesLimit}`;
   const existing = inFlightChatbotStatus.get(key);
   if (existing) return existing;

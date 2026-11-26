@@ -16,9 +16,27 @@ import {
   IoLogoWhatsapp,
   IoPeopleOutline,
 } from '../../components/Icons';
-import { SaaSMetrics } from '../../services/adminService';
+import {
+  ONBOARDING_ACQUISITION_LABELS,
+  ONBOARDING_MODEL_LABELS,
+  SaaSMetrics,
+} from '../../services/adminService';
 import { SubTabsNav } from '../../components/SubTabsNav';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '../../components/ui/chart';
+import { AnimatedNumber } from '../../components/dashboardblocks/animated-number';
+import { BreakdownBar, BreakdownLegend } from '../../components/dashboardblocks/breakdown';
+import { Badge } from '../../components/ui/badge';
+import { Card } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Empty, EmptyDescription, EmptyHeader } from '../../components/ui/empty';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '../../components/ui/sheet';
 
 interface AdminResumenProps {
   metrics: SaaSMetrics;
@@ -36,14 +54,14 @@ const MetricCard: React.FC<{
   value: React.ReactNode;
   footer?: React.ReactNode;
 }> = ({ label, icon, iconClass, value, footer }) => (
-  <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs">
+  <Card className="rounded-xl border-slate-200/80 p-5 shadow-2xs gap-0">
     <div className="flex items-center justify-between gap-2 mb-3">
       <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</span>
       <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconClass}`}>{icon}</div>
     </div>
     <div className="text-2xl sm:text-3xl font-bold tabular-nums text-slate-900 whitespace-nowrap">{value}</div>
     {footer && <div className="flex items-center gap-2 mt-2 text-xs font-medium flex-wrap">{footer}</div>}
-  </div>
+  </Card>
 );
 
 const cleanWhatsappDigits = (raw: string) => {
@@ -92,9 +110,9 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             label: 'Vencimientos',
             badge:
               expiringAll.length > 0 ? (
-                <span className="px-1.5 py-0.5 text-xs font-bold tabular-nums rounded-full bg-amber-100 text-amber-800">
+                <Badge variant="warning" appearance="light" size="xs" className="px-1.5 py-0.5 font-bold tabular-nums rounded-full">
                   {expiringAll.length}
-                </span>
+                </Badge>
               ) : undefined,
           },
         ]}
@@ -109,9 +127,11 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
       {subTab === 'general' && (
         <div className="space-y-6">
           {metrics.pendingRecharges > 0 && (
-            <button
+            <Button
+              type="button"
+              variant="ghost"
               onClick={() => onNavigateTab('recargas')}
-              className="w-full text-left bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-amber-100/80 transition-colors shadow-2xs cursor-pointer"
+              className="w-full h-auto text-left bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-amber-100/80 shadow-2xs"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0">
@@ -124,7 +144,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               <span className="text-xs font-bold text-amber-800 flex items-center gap-1 whitespace-nowrap shrink-0">
                 Revisar <IoArrowForwardOutline className="w-4 h-4" />
               </span>
-            </button>
+            </Button>
           )}
 
           {/* 4 KPIs esenciales */}
@@ -133,7 +153,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Empresas"
               icon={<IoStorefrontOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
-              value={metrics.totalStores}
+              value={<AnimatedNumber value={Number(metrics.totalStores || 0)} formatter={(v) => Math.round(v)} />}
               footer={
                 <>
                   <span className="text-emerald-700 font-bold whitespace-nowrap">{metrics.activeStores} activas</span>
@@ -153,7 +173,14 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Saldo circulante"
               icon={<IoWalletOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
-              value={<span className="font-mono tabular-nums whitespace-nowrap">S/ {Number(metrics.totalCirculatingBalance || 0).toFixed(2)}</span>}
+              value={
+                <span className="font-mono tabular-nums whitespace-nowrap">
+                  <AnimatedNumber
+                    value={Number(metrics.totalCirculatingBalance || 0)}
+                    formatter={(v) => `S/ ${v.toFixed(2)}`}
+                  />
+                </span>
+              }
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
                   Ingresos mes: <b className="font-mono tabular-nums text-slate-800">S/ {Number(metrics.revenueThisMonth || 0).toFixed(2)}</b>
@@ -165,14 +192,17 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Recargas pendientes"
               icon={<IoReceiptOutline className="w-5 h-5" />}
               iconClass="bg-amber-50 text-amber-700"
-              value={metrics.pendingRecharges}
+              value={<AnimatedNumber value={Number(metrics.pendingRecharges || 0)} formatter={(v) => Math.round(v)} />}
               footer={
-                <button
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
                   onClick={() => onNavigateTab('recargas')}
-                  className="text-[#1b4d3e] hover:underline font-bold whitespace-nowrap cursor-pointer"
+                  className="h-auto p-0 text-[#1b4d3e] font-bold whitespace-nowrap"
                 >
                   Ver lista →
-                </button>
+                </Button>
               }
             />
 
@@ -180,7 +210,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Suscripciones activas"
               icon={<IoTrendingUpOutline className="w-5 h-5" />}
               iconClass="bg-purple-50 text-purple-700"
-              value={metrics.activeSubs}
+              value={<AnimatedNumber value={Number(metrics.activeSubs || 0)} formatter={(v) => Math.round(v)} />}
               footer={
                 <>
                   <span className="text-amber-700 whitespace-nowrap">{metrics.commercialSubs} Comercial</span>
@@ -198,16 +228,23 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
                 <span>Últimos feedbacks</span>
               </h3>
-              <button
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
                 onClick={() => onNavigateTab('feedbacks')}
-                className="text-xs text-[#1b4d3e] font-bold hover:underline whitespace-nowrap cursor-pointer"
+                className="h-auto p-0 text-xs text-[#1b4d3e] font-bold whitespace-nowrap"
               >
                 Ver todos ({feedbacks.length}) →
-              </button>
+              </Button>
             </div>
 
             {feedbacks.length === 0 ? (
-              <div className="py-8 text-center text-sm text-slate-500">Sin feedbacks.</div>
+              <Empty className="py-8 md:py-8 p-4 gap-2">
+                <EmptyHeader>
+                  <EmptyDescription className="text-sm text-slate-500">Sin feedbacks.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             ) : (
               <div className="divide-y divide-slate-100">
                 {feedbacks.slice(0, 3).map((f) => (
@@ -253,7 +290,14 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Ingresos reales (mes)"
               icon={<IoCashOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
-              value={<span className="font-mono tabular-nums whitespace-nowrap">S/ {Number(metrics.revenueThisMonth || 0).toFixed(2)}</span>}
+              value={
+                <span className="font-mono tabular-nums whitespace-nowrap">
+                  <AnimatedNumber
+                    value={Number(metrics.revenueThisMonth || 0)}
+                    formatter={(v) => `S/ ${v.toFixed(2)}`}
+                  />
+                </span>
+              }
               footer={
                 <>
                   <span className="text-slate-500 whitespace-nowrap">
@@ -276,7 +320,14 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Ingresos históricos"
               icon={<IoTrendingUpOutline className="w-5 h-5" />}
               iconClass="bg-sky-50 text-sky-700"
-              value={<span className="font-mono tabular-nums whitespace-nowrap">S/ {Number(metrics.revenueTotal || 0).toFixed(2)}</span>}
+              value={
+                <span className="font-mono tabular-nums whitespace-nowrap">
+                  <AnimatedNumber
+                    value={Number(metrics.revenueTotal || 0)}
+                    formatter={(v) => `S/ ${v.toFixed(2)}`}
+                  />
+                </span>
+              }
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
                   Últ. 30d: <b className="font-mono tabular-nums text-slate-700">S/ {Number(metrics.revenueLast30Days || 0).toFixed(2)}</b>
@@ -288,7 +339,14 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               label="Planes vendidos (mes)"
               icon={<IoReceiptOutline className="w-5 h-5" />}
               iconClass="bg-emerald-50 text-[#1b4d3e]"
-              value={<span className="font-mono tabular-nums whitespace-nowrap">S/ {Number(metrics.planSalesThisMonth || 0).toFixed(2)}</span>}
+              value={
+                <span className="font-mono tabular-nums whitespace-nowrap">
+                  <AnimatedNumber
+                    value={Number(metrics.planSalesThisMonth || 0)}
+                    formatter={(v) => `S/ ${v.toFixed(2)}`}
+                  />
+                </span>
+              }
               footer={
                 <span className="text-slate-500 whitespace-nowrap">
                   Bonos totales: <b className="font-mono tabular-nums text-slate-700">S/ {Number(metrics.bonusesGrantedTotal || 0).toFixed(2)}</b>
@@ -302,7 +360,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               iconClass="bg-indigo-50 text-indigo-700"
               value={
                 <span>
-                  +{metrics.newStoresThisMonth}{' '}
+                  +<AnimatedNumber value={Number(metrics.newStoresThisMonth || 0)} formatter={(v) => Math.round(v)} />{' '}
                   <span className="text-sm font-semibold text-slate-500">este mes</span>
                 </span>
               }
@@ -327,7 +385,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-3.5 rounded-lg bg-[#f8fafc] border border-slate-200/80">
+              <div className="p-3.5 rounded-lg bg-slate-50/75 border border-slate-200/80">
                 <div className="text-slate-500 font-semibold">Gratuito</div>
                 <div className="text-xl font-bold tabular-nums text-slate-900 mt-1">{metrics.freeSubs}</div>
               </div>
@@ -344,6 +402,21 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 <div className="text-xl font-bold tabular-nums text-purple-900 mt-1">{metrics.premiumSubs}</div>
               </div>
             </div>
+
+            {(() => {
+              const breakdownSegments = [
+                { label: 'Gratuito', value: Number(metrics.freeSubs || 0), color: '#64748b' },
+                { label: 'Inicial', value: Number(metrics.inicialSubs || 0), color: '#10b981' },
+                { label: 'Comercial', value: Number(metrics.commercialSubs || 0), color: '#f59e0b' },
+                { label: 'Premium', value: Number(metrics.premiumSubs || 0), color: '#7c3aed' },
+              ];
+              return (
+                <div className="space-y-2">
+                  <BreakdownBar segments={breakdownSegments} />
+                  <BreakdownLegend items={breakdownSegments} />
+                </div>
+              );
+            })()}
 
             {(() => {
               const tierData = [
@@ -397,6 +470,133 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               );
             })()}
           </div>
+
+          {/* Adquisición y Perfil de Comercios (Onboarding) */}
+          {(() => {
+            const onb = metrics.onboardingMetrics;
+            const acqList = onb?.acquisitionBreakdown || [];
+            const totalAcq = Math.max(
+              1,
+              acqList.reduce((acc, item) => acc + Number(item.count || 0), 0)
+            );
+            const modelsList = onb?.businessModels || [];
+            const otherDetails = onb?.otherAcquisitionDetails || [];
+
+            return (
+              <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">
+                      ¿Cómo llegaron a Lidini? (Adquisición y Perfil)
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Datos recopilados en el formulario inicial de registro y personalización de tienda.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-semibold tabular-nums flex-wrap">
+                    <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700">
+                      {onb?.completedProfiles ?? 0} cuestionarios completos
+                    </span>
+                    <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-[#1b4d3e]">
+                      {onb?.whatsappOptInCount ?? 0} opt-in WhatsApp
+                    </span>
+                  </div>
+                </div>
+
+                {acqList.length === 0 ? (
+                  <Empty className="py-6 md:py-6 p-4 gap-1">
+                    <EmptyHeader>
+                      <EmptyDescription className="text-xs text-slate-500">
+                        Aún no hay respuestas de origen de adquisición registradas.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div className="space-y-3">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                        Canales de descubrimiento
+                      </h4>
+                      <div className="space-y-2.5">
+                        {acqList.map((item) => {
+                          const pct = Math.round((item.count / totalAcq) * 100);
+                          const label =
+                            ONBOARDING_ACQUISITION_LABELS[item.source] || item.source;
+                          return (
+                            <div key={item.source} className="space-y-1 text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-slate-800 truncate">
+                                  {label}
+                                </span>
+                                <span className="font-bold tabular-nums text-slate-900 shrink-0">
+                                  {item.count} ({pct}%)
+                                </span>
+                              </div>
+                              <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-[#164e43]"
+                                  style={{ width: `${Math.max(4, pct)}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
+                      {modelsList.length > 0 && (
+                        <div className="space-y-2.5">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                            Modelos de negocio declarados
+                          </h4>
+                          <div className="grid grid-cols-2 gap-2.5 text-xs">
+                            {modelsList.map((m) => (
+                              <div
+                                key={m.model}
+                                className="p-3 rounded-lg bg-slate-50 border border-slate-200/80"
+                              >
+                                <div className="text-slate-600 font-medium truncate">
+                                  {ONBOARDING_MODEL_LABELS[m.model] || m.model}
+                                </div>
+                                <div className="text-lg font-bold tabular-nums text-slate-900 mt-0.5">
+                                  {m.count}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {otherDetails.length > 0 && (
+                        <div className="space-y-2">
+                          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                            Respuestas en &ldquo;Otro&rdquo;
+                          </h4>
+                          <div className="divide-y divide-slate-100 rounded-lg border border-slate-200/80 bg-slate-50/50 max-h-36 overflow-y-auto">
+                            {otherDetails.map((od, idx) => (
+                              <div
+                                key={`${od.detail}-${idx}`}
+                                className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                              >
+                                <span className="text-slate-800 font-medium truncate">
+                                  {od.detail}
+                                </span>
+                                <span className="text-slate-400 shrink-0 tabular-nums">
+                                  {od.storeName ? `${od.storeName} · ` : ''}
+                                  {od.createdAt}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -415,19 +615,26 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 Comercios con plan de pago que vencen en los próximos 7 días o ya vencieron.
               </p>
             </div>
-            <button
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
               onClick={() => onNavigateTab('tiendas')}
-              className="px-3.5 py-2 text-xs font-bold text-[#1b4d3e] bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition cursor-pointer self-start sm:self-auto"
+              className="px-3.5 py-2 text-xs font-bold text-[#1b4d3e] bg-white border-slate-300 hover:bg-slate-50 rounded-md self-start sm:self-auto"
             >
               Ir a Empresas →
-            </button>
+            </Button>
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs">
             {expiringAll.length === 0 ? (
-              <div className="py-10 text-center text-sm text-slate-500">
-                Sin suscripciones de pago vencidas o por vencer en los próximos 7 días.
-              </div>
+              <Empty className="py-10 md:py-10 p-4 gap-2">
+                <EmptyHeader>
+                  <EmptyDescription className="text-sm text-slate-500">
+                    Sin suscripciones de pago vencidas o por vencer en los próximos 7 días.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             ) : (
               <div className="divide-y divide-slate-100">
                 {expiringAll.map((item) => {
@@ -446,19 +653,18 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-slate-900 text-sm">{item.businessName}</span>
                           <span className="font-mono text-[#1b4d3e]">/{item.username}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                              item.isExpired
-                                ? 'bg-rose-100 text-rose-800'
-                                : 'bg-amber-100 text-amber-800'
-                            }`}
+                          <Badge
+                            variant={item.isExpired ? 'destructive' : 'warning'}
+                            appearance="light"
+                            size="xs"
+                            className="px-2 py-0.5 rounded-full font-bold"
                           >
                             {item.isExpired
                               ? `Vencido hace ${Math.abs(item.daysRemaining)} d`
                               : item.daysRemaining <= 0
                               ? 'Vence hoy'
                               : `Vence en ${item.daysRemaining} d`}
-                          </span>
+                          </Badge>
                         </div>
                         <div className="text-slate-500 mt-1">
                           Plan <b>{formatPlanShort(item.planName)}</b> ({item.billingCycle}) • Fecha límite:{' '}
@@ -468,25 +674,32 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
 
                       <div className="flex items-center gap-2 shrink-0">
                         {waDigits && (
-                          <a
-                            href={`https://wa.me/${waDigits}?text=${waText}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-[#1b4d3e] font-bold border border-emerald-300 transition whitespace-nowrap"
+                          <Button
+                            asChild
+                            variant="outline"
+                            size="xs"
+                            className="px-3 py-1.5 h-auto rounded-md bg-emerald-50 hover:bg-emerald-100 text-[#1b4d3e] font-bold border-emerald-300 whitespace-nowrap"
                           >
-                            <IoLogoWhatsapp className="w-4 h-4 text-emerald-600" />
-                            <span>Contactar</span>
-                          </a>
+                            <a
+                              href={`https://wa.me/${waDigits}?text=${waText}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <IoLogoWhatsapp className="w-4 h-4 text-emerald-600" />
+                              <span>Contactar</span>
+                            </a>
+                          </Button>
                         )}
                         {onInspectStore && (
-                          <button
+                          <Button
                             type="button"
+                            size="xs"
                             onClick={() => onInspectStore(item.storeId)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold transition whitespace-nowrap cursor-pointer"
+                            className="px-3 py-1.5 h-auto rounded-md bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold whitespace-nowrap"
                           >
                             <span>Gestionar</span>
                             <IoChevronForwardOutline className="w-3.5 h-3.5" />
-                          </button>
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -499,66 +712,60 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
       )}
 
       {/* Ventana lateral (Drawer) de Detalle de Feedback */}
-      {selectedFeedback && (
-        <div
-          onClick={() => setSelectedFeedback(null)}
-          className="fixed inset-0 z-[100] overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden"
-          >
-            <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between gap-3 sticky top-0 bg-white z-20">
-              <div className="flex items-center gap-2 min-w-0">
-                <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
-                <h2 className="text-lg md:text-xl font-bold text-slate-900 truncate">Detalle de Feedback</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedFeedback(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100 transition shrink-0"
-                title="Cerrar ventana"
-              >
-                <IoCloseOutline className="w-6 h-6" />
-              </button>
-            </div>
-
-            <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
-              <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center shrink-0">
-                  <IoStorefrontOutline className="w-4 h-4" />
+      <Sheet open={Boolean(selectedFeedback)} onOpenChange={(open) => { if (!open) setSelectedFeedback(null); }}>
+        <SheetContent side="right" className="w-full sm:max-w-lg p-0 gap-0">
+          {selectedFeedback && (
+            <>
+              <SheetHeader className="p-5 sm:p-6 pr-14 border-b border-slate-200 bg-white">
+                <div className="flex items-center gap-2 min-w-0">
+                  <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
+                  <SheetTitle className="text-lg md:text-xl font-bold text-slate-900 truncate">
+                    Detalle de Feedback
+                  </SheetTitle>
                 </div>
-                <div>
-                  <div className="font-bold text-sm text-slate-900">{selectedFeedback.storeName}</div>
-                  <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                    <IoCalendarOutline className="w-3.5 h-3.5" />
-                    <span>{selectedFeedback.createdAt}</span>
+                <SheetDescription className="sr-only">
+                  Mensaje enviado por la tienda {selectedFeedback.storeName}
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="p-5 sm:p-6 space-y-5 flex-1 overflow-y-auto text-xs">
+                <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center shrink-0">
+                    <IoStorefrontOutline className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="font-bold text-sm text-slate-900">{selectedFeedback.storeName}</div>
+                    <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                      <IoCalendarOutline className="w-3.5 h-3.5" />
+                      <span>{selectedFeedback.createdAt}</span>
+                    </div>
                   </div>
                 </div>
+
+                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                    Sugerencia o comentario completo
+                  </span>
+                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                    "{selectedFeedback.message}"
+                  </p>
+                </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
-                  Sugerencia o comentario completo
-                </span>
-                <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                  "{selectedFeedback.message}"
-                </p>
-              </div>
-            </div>
-
-            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0">
-              <button
-                type="button"
-                onClick={() => setSelectedFeedback(null)}
-                className="w-full py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition cursor-pointer"
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              <SheetFooter className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSelectedFeedback(null)}
+                  className="w-full py-2.5 text-xs font-bold text-slate-700 rounded-lg"
+                >
+                  Cerrar
+                </Button>
+              </SheetFooter>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

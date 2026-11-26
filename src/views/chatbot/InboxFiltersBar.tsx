@@ -1,9 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   IoAddOutline,
   IoCalendarOutline,
-  IoCheckmarkSharp,
   IoChevronBackOutline,
   IoChevronDownOutline,
   IoChevronForwardOutline,
@@ -17,8 +15,15 @@ import {
   IoSettingsOutline,
   IoTrashOutline,
 } from '../../components/Icons';
-import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { notifyAction } from '../../components/ActionToast';
+import { Button } from '@/src/components/ui/button';
+import { Badge } from '@/src/components/ui/badge';
+import { Input } from '@/src/components/ui/input';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import { Card } from '@/src/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/src/components/ui/popover';
+import { Sheet, SheetContent, SheetTitle } from '@/src/components/ui/sheet';
+import { Tabs, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 
 export type InboxChannelId = 'all' | 'whatsapp';
 
@@ -217,7 +222,6 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   inboxFilter = 'all',
   onInboxFilterChange,
   unattendedCount = 0,
-  onOpenSalesPronto,
   tags,
   selectedTagIds,
   onToggleTagFilter,
@@ -236,10 +240,8 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   onToggleListCompact,
 }) => {
   const [openPopover, setOpenPopover] = useState<'tags' | 'calendar' | 'filters' | null>(null);
-  const [popoverAnchorEl, setPopoverAnchorEl] = useState<HTMLElement | null>(null);
   const [mobileSheet, setMobileSheet] = useState<'filters' | 'tags' | null>(null);
 
-  // Shared tag search & editor state (for both Desktop popover and Mobile bottom sheet)
   const [tagSearch, setTagSearch] = useState('');
   const [tagEditorMode, setTagEditorMode] = useState<'create' | 'edit' | null>(null);
   const [editingTagId, setEditingTagId] = useState<string | null>(null);
@@ -259,30 +261,12 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   const [calendarMonth, setCalendarMonth] = useState(() => today.getMonth());
   const [draftDateRange, setDraftDateRange] = useState<DateRangeFilter>(appliedDateRange);
 
-  // Mobile filters sheet staged drafts (committed on "Aplicar")
   const [mobileDraftPriorities, setMobileDraftPriorities] =
     useState<PriorityFilterOption[]>(selectedPriorities);
   const [mobileDraftPreset, setMobileDraftPreset] = useState<MobileDatePresetId | null>(null);
   const [showMobileCustomCalendar, setShowMobileCustomCalendar] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setDraftDateRange(appliedDateRange);
-  }, [appliedDateRange]);
-
-  useEffect(() => {
-    if (!mobileSheet) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileSheet(null);
-      }
-    };
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [mobileSheet]);
 
   const calendarCells = useMemo(
     () => buildCalendarCells(calendarYear, calendarMonth),
@@ -495,34 +479,34 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
       return (
         <form onSubmit={handleSubmitTagForm} className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-sm"
               onClick={() => {
                 setTagEditorMode(null);
                 setEditingTagId(null);
                 setTagNameInput('');
               }}
               aria-label="Volver a etiquetas"
-              className="w-8 h-8 -ml-1 rounded-lg text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
+              className="-ml-1"
             >
               <IoChevronBackOutline className="w-4 h-4" />
-            </button>
+            </Button>
             <h4 className="text-sm font-bold text-slate-900 text-center flex-1">
               {isEditing ? 'Editar etiqueta' : 'Nueva etiqueta'}
             </h4>
             <span className="w-7" aria-hidden="true" />
           </div>
 
-          <input
+          <Input
             type="text"
             value={tagNameInput}
             onChange={(e) => setTagNameInput(e.target.value)}
             placeholder="Nombre de la etiqueta"
             autoFocus
             maxLength={60}
-            className={`w-full px-3.5 ${
-              isMobileVariant ? 'py-2.5 text-sm' : 'py-2 text-xs'
-            } rounded-xl border border-slate-200 bg-white text-slate-800 placeholder-slate-400 outline-none focus:border-[#164e43] transition-colors`}
+            className={isMobileVariant ? 'h-10 text-sm' : 'h-8 text-xs'}
           />
 
           {/* 8 circular pastel color swatches */}
@@ -548,15 +532,14 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             })}
           </div>
 
-          <button
+          <Button
             type="submit"
             disabled={!tagNameInput.trim()}
-            className={`w-full ${
-              isMobileVariant ? 'py-3 text-sm' : 'py-2 text-xs'
-            } rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold transition-colors cursor-pointer shadow-2xs`}
+            size={isMobileVariant ? 'lg' : 'sm'}
+            className="w-full"
           >
             {isEditing ? 'Guardar cambios' : 'Agregar etiqueta'}
-          </button>
+          </Button>
         </form>
       );
     }
@@ -569,8 +552,10 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           </h3>
           <div className="flex items-center gap-1.5 relative">
             <div className="relative">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size={isMobileVariant ? 'icon' : 'icon-xs'}
                 onMouseEnter={() => setShowSyncTooltip(true)}
                 onMouseLeave={() => setShowSyncTooltip(false)}
                 onFocus={() => setShowSyncTooltip(true)}
@@ -581,12 +566,10 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                   window.setTimeout(() => setSyncSpinning(false), 600);
                 }}
                 aria-label="Sincronizar etiquetas"
-                className={`${
-                  isMobileVariant ? 'w-9 h-9' : 'w-7 h-7'
-                } rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] inline-flex items-center justify-center transition-colors cursor-pointer`}
+                className="text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5]"
               >
                 <IoRefreshOutline className={`w-4 h-4 ${syncSpinning ? 'animate-spin' : ''}`} />
-              </button>
+              </Button>
               {showSyncTooltip && !isMobileVariant && (
                 <span className="absolute right-0 top-full mt-1.5 z-20 px-2.5 py-1 rounded-lg bg-white border border-slate-200 shadow-md text-[11px] font-medium text-slate-700 whitespace-nowrap pointer-events-none">
                   Sincronizar etiquetas
@@ -594,29 +577,25 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
               )}
             </div>
 
-            <button
+            <Button
               type="button"
+              size={isMobileVariant ? 'icon' : 'icon-xs'}
               onClick={openCreateTagView}
               aria-label="Crear etiqueta"
               title="Nueva etiqueta"
-              className={`${
-                isMobileVariant ? 'w-9 h-9 rounded-xl' : 'w-7 h-7 rounded-lg'
-              } bg-[#164e43] hover:bg-[#123e35] text-white inline-flex items-center justify-center transition-colors cursor-pointer shadow-2xs`}
             >
               <IoAddOutline className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
         <div className="mb-3">
-          <input
+          <Input
             type="text"
             value={tagSearch}
             onChange={(e) => setTagSearch(e.target.value)}
             placeholder="Buscar etiqueta"
-            className={`w-full px-3 ${
-              isMobileVariant ? 'py-2.5 text-sm' : 'py-1.5 text-xs'
-            } rounded-xl border border-slate-200 bg-white text-slate-800 placeholder-slate-400 outline-none focus:border-[#164e43]`}
+            className={isMobileVariant ? 'h-10 text-sm' : 'h-8 text-xs'}
           />
         </div>
 
@@ -641,50 +620,41 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                       isMobileVariant ? 'py-2' : 'py-1.5'
                     } rounded-xl hover:bg-slate-50 transition-colors`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => onToggleTagFilter(tag.id)}
-                      className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer"
-                    >
-                      <span
-                        className={`w-4 h-4 rounded flex items-center justify-center border transition-colors shrink-0 ${
-                          checked
-                            ? 'bg-[#164e43] border-[#164e43] text-white'
-                            : 'bg-white border-emerald-700/35'
-                        }`}
-                      >
-                        {checked && <IoCheckmarkSharp className="w-3 h-3" />}
-                      </span>
+                    <label className="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() => onToggleTagFilter(tag.id)}
+                      />
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-xs font-semibold truncate max-w-full ${badgeClass}`}
                       >
                         {tag.label}
                       </span>
-                    </button>
+                    </label>
 
                     <div className="flex items-center gap-0.5 shrink-0">
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size={isMobileVariant ? 'icon' : 'icon-xs'}
                         onClick={() => openEditTagView(tag)}
                         aria-label={`Editar etiqueta ${tag.label}`}
                         title="Editar etiqueta"
-                        className={`${
-                          isMobileVariant ? 'w-9 h-9' : 'w-7 h-7'
-                        } rounded-lg text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] inline-flex items-center justify-center cursor-pointer transition-colors`}
+                        className="text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5]"
                       >
                         <IoPencilOutline className="w-3.5 h-3.5" />
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size={isMobileVariant ? 'icon' : 'icon-xs'}
                         onClick={() => onDeleteTag(tag.id)}
                         aria-label={`Eliminar etiqueta ${tag.label}`}
                         title="Eliminar etiqueta"
-                        className={`${
-                          isMobileVariant ? 'w-9 h-9' : 'w-7 h-7'
-                        } rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 inline-flex items-center justify-center cursor-pointer transition-colors`}
+                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                       >
                         <IoTrashOutline className="w-3.5 h-3.5" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -693,18 +663,18 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
           )}
         </div>
 
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size={isMobileVariant ? 'default' : 'sm'}
           onClick={() => {
             onResetTagFilters();
             setTagSearch('');
           }}
-          className={`w-full ${
-            isMobileVariant ? 'py-2.5 text-sm' : 'py-2 text-xs'
-          } rounded-xl border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-800 transition-colors cursor-pointer`}
+          className="w-full"
         >
           Reiniciar filtros
-        </button>
+        </Button>
       </>
     );
   };
@@ -712,7 +682,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   return (
     <div ref={containerRef} className="px-3.5 pt-3.5 pb-3 border-b border-slate-100 bg-white md:rounded-tl-2xl relative z-20 shrink-0">
       {/* =====================================================================
-          MOBILE INBOX HEADER (< md) — Referencia móvil exacta en verde LIDINI
+          MOBILE INBOX HEADER (< md)
          ===================================================================== */}
       <div className="md:hidden space-y-3">
         {/* Fila 1: Conversaciones + badge verde + botón engranaje circular */}
@@ -721,32 +691,34 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
             <h2 className="text-[20px] font-bold text-slate-900 tracking-tight truncate">
               Conversaciones
             </h2>
-            <span className="min-w-[26px] h-6 px-2 rounded-full bg-[#164e43] text-white text-xs font-bold inline-flex items-center justify-center tabular-nums shrink-0">
+            <Badge variant="primary" appearance="solid" size="md" className="tabular-nums shrink-0">
               {totalCount}
-            </span>
+            </Badge>
           </div>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="icon"
             onClick={onOpenSellerConfig}
             title="Configuración del vendedor"
             aria-label="Configuración del vendedor"
-            className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-300 text-slate-700 hover:text-[#164e43] inline-flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 rounded-full hover:bg-[#f0fdf4] hover:border-emerald-300 text-slate-700 hover:text-[#164e43] shrink-0"
           >
             <IoSettingsOutline className="w-5 h-5" />
-          </button>
+          </Button>
         </div>
 
         {/* Fila 2: Buscador pill + 2 botones circulares (Filtros y Etiquetas) */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 flex items-center min-w-0">
-            <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
-            <input
+            <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none z-10" />
+            <Input
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Buscar conversaciones..."
-              className="w-full h-11 pl-10 pr-8 rounded-full border border-slate-200/80 bg-slate-100/80 focus:bg-white text-sm text-slate-800 placeholder-slate-400 outline-none focus:border-[#164e43] transition-colors"
+              className="w-full h-11 pl-10 pr-8 rounded-full bg-slate-100/80 focus-visible:bg-white text-sm"
             />
             {searchQuery && (
               <button
@@ -797,36 +769,30 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
 
         {/* Fila 3: Chips horizontales Todas | Ventas | No atendidas */}
         <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
-          <button
+          <Button
             type="button"
+            size="sm"
+            variant={inboxFilter === 'all' ? 'default' : 'outline'}
             onClick={() => onInboxFilterChange?.('all')}
-            className={`h-9 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-              inboxFilter === 'all'
-                ? 'bg-[#164e43] text-white shadow-2xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
+            className="h-9 px-4 rounded-full shrink-0"
           >
             Todas
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
+            variant={inboxFilter === 'sales' ? 'default' : 'outline'}
             onClick={() => onInboxFilterChange?.(inboxFilter === 'sales' ? 'all' : 'sales')}
-            className={`h-9 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
-              inboxFilter === 'sales'
-                ? 'bg-[#164e43] text-white shadow-2xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
+            className="h-9 px-4 rounded-full shrink-0"
           >
             Ventas
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
+            variant={inboxFilter === 'unattended' ? 'default' : 'outline'}
             onClick={() => onInboxFilterChange?.(inboxFilter === 'unattended' ? 'all' : 'unattended')}
-            className={`h-9 px-4 rounded-full text-xs font-semibold transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5 ${
-              inboxFilter === 'unattended'
-                ? 'bg-[#164e43] text-white shadow-2xs'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
+            className="h-9 px-4 rounded-full shrink-0 gap-1.5"
           >
             <span>No atendidas</span>
             {(unattendedCount ?? 0) > 0 && (
@@ -840,39 +806,39 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                 {unattendedCount}
               </span>
             )}
-          </button>
+          </Button>
         </div>
 
         {/* Fila 4: Selector de canales */}
-        <div
-          role="tablist"
-          aria-label="Canales de conversación"
-          className="p-1 rounded-2xl bg-slate-100/90 flex items-center justify-between gap-0.5"
+        <Tabs
+          value={selectedChannel}
+          onValueChange={(val) => {
+            if (val === 'all' || val === 'whatsapp') {
+              onSelectChannel(val as InboxChannelId);
+            }
+          }}
         >
-          {channelButtons.map((ch) => {
-            const isActive = !ch.comingSoon && selectedChannel === ch.id;
-            return (
-              <button
+          <TabsList
+            aria-label="Canales de conversación"
+            className="w-full h-auto p-1 rounded-2xl bg-slate-100/90 flex items-center justify-between gap-0.5"
+          >
+            {channelButtons.map((ch) => (
+              <TabsTrigger
                 key={ch.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
+                value={ch.id}
                 title={ch.comingSoon ? `${ch.label} · Pronto` : ch.label}
-                onClick={() => {
+                onClick={(e) => {
                   if (ch.comingSoon) {
+                    e.preventDefault();
                     notifyAction(`"${ch.label}" estará disponible pronto`, 'pronto');
-                    return;
                   }
-                  onSelectChannel(ch.id as InboxChannelId);
                 }}
-                className={`h-10 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer ${
-                  ch.id === 'all' ? 'px-3 text-xs font-semibold' : 'flex-1 min-w-0 px-0.5'
+                className={`h-10 flex flex-col items-center justify-center rounded-xl transition-all cursor-pointer shadow-none data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-2xs data-[state=active]:ring-1 data-[state=active]:ring-slate-200/70 ${
+                  ch.id === 'all' ? 'px-3 text-xs font-semibold flex-none' : 'flex-1 min-w-0 px-0.5'
                 } ${
-                  isActive
-                    ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/70'
-                    : ch.comingSoon
-                      ? 'text-slate-400 hover:bg-white/50'
-                      : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                  ch.comingSoon
+                    ? 'text-slate-400 hover:bg-white/50'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
                 }`}
               >
                 {ch.icon ? ch.icon : <span>{ch.label}</span>}
@@ -881,82 +847,87 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                     Pronto
                   </span>
                 )}
-              </button>
-            );
-          })}
-        </div>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
       </div>
 
       {/* =====================================================================
           DESKTOP / LAPTOP INBOX HEADER (>= md)
          ===================================================================== */}
       <div className="hidden md:block">
-        {/* Cabecera superior izquierda: icono + Conversaciones + badge verde + engranaje */}
+        {/* Cabecera superior izquierda */}
         <div className="flex items-center justify-between gap-2 mb-3">
           <div className="flex items-center gap-2 min-w-0">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={onToggleListCompact}
               title="Panel de conversaciones"
               aria-label="Panel de conversaciones"
-              className="p-1 -ml-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+              className="-ml-1 text-slate-500 hover:text-slate-800 shrink-0"
             >
               <svg viewBox="0 0 24 24" className="w-[17px] h-[17px]" fill="none" stroke="currentColor" strokeWidth="1.8">
                 <rect x="3" y="4" width="18" height="16" rx="3" />
                 <line x1="9" y1="4" x2="9" y2="20" />
               </svg>
-            </button>
+            </Button>
             <h2 className="text-[17px] font-bold text-slate-900 tracking-tight truncate">
               Conversaciones
             </h2>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="min-w-[28px] h-6 px-2.5 rounded-full bg-[#164e43] text-white text-xs font-bold inline-flex items-center justify-center tabular-nums">
+            <Badge variant="primary" appearance="solid" size="md" className="tabular-nums">
               {totalCount}
-            </span>
-            <button
+            </Badge>
+            <Button
               type="button"
+              variant="outline"
+              size="icon-xs"
               onClick={onOpenSellerConfig}
               title="Configuración del vendedor"
               aria-label="Configuración del vendedor"
-              className="w-7 h-7 rounded-full border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-300 text-slate-700 hover:text-[#164e43] inline-flex items-center justify-center transition-colors cursor-pointer"
+              className="rounded-full hover:bg-[#f0fdf4] hover:border-emerald-300 text-slate-700 hover:text-[#164e43]"
             >
               <IoSettingsOutline className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
         </div>
 
         {/* Selector de canales */}
-        <div
-          role="tablist"
-          aria-label="Canales de conversación"
-          className="p-1 rounded-xl bg-slate-100/90 flex items-center justify-between gap-0.5 mb-2.5"
+        <Tabs
+          value={selectedChannel}
+          onValueChange={(val) => {
+            if (val === 'all' || val === 'whatsapp') {
+              onSelectChannel(val as InboxChannelId);
+            }
+          }}
+          className="mb-2.5"
         >
-          {channelButtons.map((ch) => {
-            const isActive = !ch.comingSoon && selectedChannel === ch.id;
-            return (
-              <button
+          <TabsList
+            aria-label="Canales de conversación"
+            className="w-full h-auto p-1 rounded-xl bg-slate-100/90 flex items-center justify-between gap-0.5"
+          >
+            {channelButtons.map((ch) => (
+              <TabsTrigger
                 key={ch.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
+                value={ch.id}
                 title={ch.comingSoon ? `${ch.label} · Pronto` : ch.label}
-                onClick={() => {
+                onClick={(e) => {
                   if (ch.comingSoon) {
+                    e.preventDefault();
                     notifyAction(`"${ch.label}" estará disponible pronto`, 'pronto');
-                    return;
                   }
-                  onSelectChannel(ch.id as InboxChannelId);
                 }}
-                className={`h-8 flex flex-col items-center justify-center rounded-lg transition-all cursor-pointer ${
-                  ch.id === 'all' ? 'px-2.5 text-[11.5px] font-semibold' : 'flex-1 min-w-0 px-0.5'
+                className={`h-8 flex flex-col items-center justify-center rounded-lg transition-all cursor-pointer shadow-none data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-2xs data-[state=active]:ring-1 data-[state=active]:ring-slate-200/70 ${
+                  ch.id === 'all' ? 'px-2.5 text-[11.5px] font-semibold flex-none' : 'flex-1 min-w-0 px-0.5'
                 } ${
-                  isActive
-                    ? 'bg-white text-slate-900 shadow-2xs ring-1 ring-slate-200/70'
-                    : ch.comingSoon
-                      ? 'text-slate-400 hover:bg-white/50'
-                      : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
+                  ch.comingSoon
+                    ? 'text-slate-400 hover:bg-white/50'
+                    : 'text-slate-500 hover:text-slate-800 hover:bg-white/60'
                 }`}
               >
                 {ch.icon ? ch.icon : <span>{ch.label}</span>}
@@ -965,281 +936,269 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                     Pronto
                   </span>
                 )}
-              </button>
-            );
-          })}
-        </div>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
 
         {/* Fila de 3 botones de filtro + Popovers */}
         <div className="grid grid-cols-3 gap-1.5 mb-2.5 relative">
-          {/* Botón Etiquetas */}
-          <button
-            type="button"
-            onClick={(e) => {
-              setPopoverAnchorEl(e.currentTarget);
-              setTagEditorMode(null);
-              setEditingTagId(null);
-              setOpenPopover((p) => (p === 'tags' ? null : 'tags'));
-            }}
-            className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
-              openPopover === 'tags' || hasTagFilter
-                ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span className="inline-flex items-center gap-1 min-w-0">
-              <IoPricetagOutline className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">
-                Etiquetas{hasTagFilter ? ` (${selectedTagIds.length})` : ''}
-              </span>
-            </span>
-            <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
-          </button>
-
-          {/* Botón Calendario */}
-          <button
-            type="button"
-            onClick={(e) => {
-              setPopoverAnchorEl(e.currentTarget);
-              setOpenPopover((p) => (p === 'calendar' ? null : 'calendar'));
-            }}
-            className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
-              openPopover === 'calendar' || hasDateFilter
-                ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span className="inline-flex items-center gap-1 min-w-0">
-              <IoCalendarOutline className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{datePillLabel}</span>
-            </span>
-            <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
-          </button>
-
-          {/* Botón Filtros */}
-          <button
-            type="button"
-            onClick={(e) => {
-              setPopoverAnchorEl(e.currentTarget);
-              setOpenPopover((p) => (p === 'filters' ? null : 'filters'));
-            }}
-            className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
-              openPopover === 'filters' || hasPriorityFilter
-                ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
-                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span className="inline-flex items-center gap-1 min-w-0">
-              <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M4 6h16M7 12h10M10 18h4" strokeLinecap="round" />
-              </svg>
-              <span className="truncate">Filtros</span>
-            </span>
-            <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
-          </button>
-
           {/* POPOVER: ETIQUETAS (Desktop) */}
-          <AnchoredPopover
+          <Popover
             open={openPopover === 'tags'}
-            anchorEl={popoverAnchorEl}
-            onClose={() => setOpenPopover(null)}
-            placement="bottom-start"
-            zIndex={130}
-            className="w-[292px] sm:w-[300px] bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in"
+            onOpenChange={(open) => {
+              if (open) {
+                setTagEditorMode(null);
+                setEditingTagId(null);
+              }
+              setOpenPopover(open ? 'tags' : null);
+            }}
           >
-            {renderTagsPanelContent(false)}
-          </AnchoredPopover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
+                  openPopover === 'tags' || hasTagFilter
+                    ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1 min-w-0">
+                  <IoPricetagOutline className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">
+                    Etiquetas{hasTagFilter ? ` (${selectedTagIds.length})` : ''}
+                  </span>
+                </span>
+                <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-[292px] sm:w-[300px] p-3.5">
+              {renderTagsPanelContent(false)}
+            </PopoverContent>
+          </Popover>
 
           {/* POPOVER: SELECCIONAR FECHAS (Calendario Desktop) */}
-          <AnchoredPopover
+          <Popover
             open={openPopover === 'calendar'}
-            anchorEl={popoverAnchorEl}
-            onClose={() => setOpenPopover(null)}
-            placement="bottom-start"
-            zIndex={130}
-            className="w-[284px] sm:w-[292px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 animate-scale-in"
+            onOpenChange={(open) => {
+              if (open) setDraftDateRange(appliedDateRange);
+              setOpenPopover(open ? 'calendar' : null);
+            }}
           >
-            <h3 className="text-sm font-bold text-slate-900">Seleccionar fechas</h3>
-            <p className="text-[11px] text-slate-500 mt-0.5 mb-3">
-              Puedes seleccionar desde hace 2 años hasta hoy
-            </p>
-
-            {/* Navegación mes / año */}
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <PopoverTrigger asChild>
               <button
                 type="button"
-                onClick={handlePrevMonth}
-                disabled={currentYearMonth <= minYearMonth}
-                aria-label="Mes anterior"
-                className="w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
+                className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
+                  openPopover === 'calendar' || hasDateFilter
+                    ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
               >
-                <IoChevronBackOutline className="w-4 h-4" />
-              </button>
-              <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                {MONTH_NAMES_ES[calendarMonth]} {calendarYear}
-              </span>
-              <button
-                type="button"
-                onClick={handleNextMonth}
-                disabled={currentYearMonth >= maxYearMonth}
-                aria-label="Mes siguiente"
-                className="w-7 h-7 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed inline-flex items-center justify-center cursor-pointer"
-              >
-                <IoChevronForwardOutline className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Cabecera días de la semana */}
-            <div className="grid grid-cols-7 gap-1 text-center mb-1">
-              {WEEKDAYS_ES.map((wd) => (
-                <span key={wd} className="text-[11px] font-bold text-slate-700 py-1">
-                  {wd}
+                <span className="inline-flex items-center gap-1 min-w-0">
+                  <IoCalendarOutline className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{datePillLabel}</span>
                 </span>
-              ))}
-            </div>
-
-            {/* Grilla de días */}
-            <div className="grid grid-cols-7 gap-y-1 text-center mb-3">
-              {calendarCells.map((cell) => {
-                const isDisabled = cell.dateIso > todayIso || cell.dateIso < twoYearsAgoIso;
-                const isStart = draftDateRange.start === cell.dateIso;
-                const isEnd = draftDateRange.end === cell.dateIso;
-                const isSelectedEdge = isStart || isEnd;
-                const isInRange =
-                  Boolean(draftDateRange.start && draftDateRange.end) &&
-                  cell.dateIso > draftDateRange.start! &&
-                  cell.dateIso < draftDateRange.end!;
-                const isToday = cell.dateIso === todayIso;
-
-                return (
-                  <button
-                    key={cell.dateIso}
-                    type="button"
-                    disabled={isDisabled}
-                    onClick={() => handleSelectDay(cell.dateIso)}
-                    className={`h-8 w-8 mx-auto rounded-full text-xs tabular-nums flex items-center justify-center transition-colors ${
-                      isDisabled
-                        ? 'text-slate-300 cursor-not-allowed'
-                        : isSelectedEdge
-                          ? 'bg-[#164e43] text-white font-semibold cursor-pointer'
-                          : isInRange
-                            ? 'bg-[#ecfdf5] text-[#164e43] font-medium cursor-pointer'
-                            : isToday
-                              ? 'border border-[#164e43] text-[#164e43] font-semibold hover:bg-[#ecfdf5] cursor-pointer'
-                              : cell.inCurrentMonth
-                                ? 'text-slate-800 hover:bg-slate-100 cursor-pointer'
-                                : 'text-slate-400 hover:bg-slate-50 cursor-pointer'
-                    }`}
-                  >
-                    {cell.day}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Leyenda en verde */}
-            <div className="flex items-center gap-4 text-[11px] text-slate-600 mb-3.5 px-0.5">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#164e43] inline-block" />
-                <span>Seleccionado</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#d1fae5] border border-emerald-300 inline-block" />
-                <span>Rango</span>
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onApplyDateRange(draftDateRange);
-                  setOpenPopover(null);
-                }}
-                className="w-full py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Aplicar
+                <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const empty = { start: null, end: null };
-                  setDraftDateRange(empty);
-                  onApplyDateRange(empty);
-                  setOpenPopover(null);
-                }}
-                className="w-full py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors cursor-pointer"
-              >
-                Reiniciar
-              </button>
-            </div>
-          </AnchoredPopover>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-[284px] sm:w-[292px] p-4">
+              <h3 className="text-sm font-bold text-slate-900">Seleccionar fechas</h3>
+              <p className="text-[11px] text-slate-500 mt-0.5 mb-3">
+                Puedes seleccionar desde hace 2 años hasta hoy
+              </p>
 
-          {/* POPOVER: FILTROS (Desktop) */}
-          <AnchoredPopover
-            open={openPopover === 'filters'}
-            anchorEl={popoverAnchorEl}
-            onClose={() => setOpenPopover(null)}
-            placement="bottom-start"
-            zIndex={130}
-            className="w-[285px] sm:w-[300px] bg-white rounded-2xl border border-slate-200 shadow-xl p-4 animate-scale-in"
-          >
-            <h3 className="text-xs font-bold text-slate-900 mb-3">Prioridad</h3>
+              {/* Navegación mes / año */}
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={handlePrevMonth}
+                  disabled={currentYearMonth <= minYearMonth}
+                  aria-label="Mes anterior"
+                >
+                  <IoChevronBackOutline className="w-4 h-4" />
+                </Button>
+                <span className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
+                  {MONTH_NAMES_ES[calendarMonth]} {calendarYear}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={handleNextMonth}
+                  disabled={currentYearMonth >= maxYearMonth}
+                  aria-label="Mes siguiente"
+                >
+                  <IoChevronForwardOutline className="w-4 h-4" />
+                </Button>
+              </div>
 
-            <div className="space-y-2.5 mb-3.5">
-              {PRIORITY_ITEMS.map((item) => {
-                const isChecked =
-                  item.id === 'todos'
-                    ? selectedPriorities.length === 0 || selectedPriorities.includes('todos')
-                    : selectedPriorities.includes(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onTogglePriority(item.id)}
-                    className="w-full flex items-center gap-2.5 text-left group cursor-pointer"
-                  >
-                    <span
-                      className={`w-[17px] h-[17px] rounded-[5px] border flex items-center justify-center transition-colors shrink-0 ${
-                        isChecked
-                          ? 'bg-[#164e43] border-[#164e43] text-white'
-                          : 'bg-white border-emerald-700/45 group-hover:border-[#164e43]'
+              {/* Cabecera días de la semana */}
+              <div className="grid grid-cols-7 gap-1 text-center mb-1">
+                {WEEKDAYS_ES.map((wd) => (
+                  <span key={wd} className="text-[11px] font-bold text-slate-700 py-1">
+                    {wd}
+                  </span>
+                ))}
+              </div>
+
+              {/* Grilla de días */}
+              <div className="grid grid-cols-7 gap-y-1 text-center mb-3">
+                {calendarCells.map((cell) => {
+                  const isDisabled = cell.dateIso > todayIso || cell.dateIso < twoYearsAgoIso;
+                  const isStart = draftDateRange.start === cell.dateIso;
+                  const isEnd = draftDateRange.end === cell.dateIso;
+                  const isSelectedEdge = isStart || isEnd;
+                  const isInRange =
+                    Boolean(draftDateRange.start && draftDateRange.end) &&
+                    cell.dateIso > draftDateRange.start! &&
+                    cell.dateIso < draftDateRange.end!;
+                  const isToday = cell.dateIso === todayIso;
+
+                  return (
+                    <button
+                      key={cell.dateIso}
+                      type="button"
+                      disabled={isDisabled}
+                      onClick={() => handleSelectDay(cell.dateIso)}
+                      className={`h-8 w-8 mx-auto rounded-full text-xs tabular-nums flex items-center justify-center transition-colors ${
+                        isDisabled
+                          ? 'text-slate-300 cursor-not-allowed'
+                          : isSelectedEdge
+                            ? 'bg-[#164e43] text-white font-semibold cursor-pointer'
+                            : isInRange
+                              ? 'bg-[#ecfdf5] text-[#164e43] font-medium cursor-pointer'
+                              : isToday
+                                ? 'border border-[#164e43] text-[#164e43] font-semibold hover:bg-[#ecfdf5] cursor-pointer'
+                                : cell.inCurrentMonth
+                                  ? 'text-slate-800 hover:bg-slate-100 cursor-pointer'
+                                  : 'text-slate-400 hover:bg-slate-50 cursor-pointer'
                       }`}
                     >
-                      {isChecked && <IoCheckmarkSharp className="w-3 h-3" />}
-                    </span>
-                    <span className="text-xs sm:text-[13px] text-slate-800 font-medium">
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                      {cell.day}
+                    </button>
+                  );
+                })}
+              </div>
 
-            <div className="flex justify-end">
+              {/* Leyenda en verde */}
+              <div className="flex items-center gap-4 text-[11px] text-slate-600 mb-3.5 px-0.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#164e43] inline-block" />
+                  <span>Seleccionado</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#d1fae5] border border-emerald-300 inline-block" />
+                  <span>Rango</span>
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => {
+                    onApplyDateRange(draftDateRange);
+                    setOpenPopover(null);
+                  }}
+                  className="w-full"
+                >
+                  Aplicar
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const empty = { start: null, end: null };
+                    setDraftDateRange(empty);
+                    onApplyDateRange(empty);
+                    setOpenPopover(null);
+                  }}
+                  className="w-full"
+                >
+                  Reiniciar
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+
+          {/* POPOVER: FILTROS (Desktop) */}
+          <Popover
+            open={openPopover === 'filters'}
+            onOpenChange={(open) => setOpenPopover(open ? 'filters' : null)}
+          >
+            <PopoverTrigger asChild>
               <button
                 type="button"
-                onClick={() => {
-                  onResetAllFilters();
-                  setOpenPopover(null);
-                }}
-                className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                className={`h-8 px-2 rounded-xl border text-[11.5px] font-medium inline-flex items-center justify-between gap-1 transition-colors cursor-pointer min-w-0 ${
+                  openPopover === 'filters' || hasPriorityFilter
+                    ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] font-semibold'
+                    : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                }`}
               >
-                Reiniciar filtros
+                <span className="inline-flex items-center gap-1 min-w-0">
+                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M4 6h16M7 12h10M10 18h4" strokeLinecap="round" />
+                  </svg>
+                  <span className="truncate">Filtros</span>
+                </span>
+                <IoChevronDownOutline className="w-3 h-3 shrink-0 opacity-75" />
               </button>
-            </div>
-          </AnchoredPopover>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-[285px] sm:w-[300px] p-4">
+              <h3 className="text-xs font-bold text-slate-900 mb-3">Prioridad</h3>
+
+              <div className="space-y-2.5 mb-3.5">
+                {PRIORITY_ITEMS.map((item) => {
+                  const isChecked =
+                    item.id === 'todos'
+                      ? selectedPriorities.length === 0 || selectedPriorities.includes('todos')
+                      : selectedPriorities.includes(item.id);
+                  return (
+                    <label
+                      key={item.id}
+                      className="w-full flex items-center gap-2.5 text-left group cursor-pointer"
+                    >
+                      <Checkbox
+                        checked={isChecked}
+                        onCheckedChange={() => onTogglePriority(item.id)}
+                      />
+                      <span className="text-xs sm:text-[13px] text-slate-800 font-medium">
+                        {item.label}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    onResetAllFilters();
+                    setOpenPopover(null);
+                  }}
+                >
+                  Reiniciar filtros
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
 
         {/* Buscador */}
         <div className="relative flex items-center">
-          <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
-          <input
+          <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none z-10" />
+          <Input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Buscar conversaciones..."
-            className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-[13px] text-slate-800 placeholder-slate-400 outline-none focus:border-[#164e43] transition-colors"
+            className="pl-9 pr-8 text-xs sm:text-[13px]"
           />
           {searchQuery && (
             <button
@@ -1255,264 +1214,226 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
       </div>
 
       {/* =====================================================================
-          MOBILE BOTTOM SHEET: FILTROS (Calendario, Anuncios, Prioridad)
+          MOBILE BOTTOM SHEET: FILTROS
          ===================================================================== */}
-      {mobileSheet === 'filters' &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mobile-filters-title"
-            onClick={() => setMobileSheet(null)}
-            className="md:hidden fixed inset-0 z-[9999] bg-black/45 backdrop-blur-[1px] flex flex-col justify-end animate-fade-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white w-full max-h-[94dvh] rounded-t-3xl shadow-2xl flex flex-col overflow-hidden"
-            >
-              {/* Drag handle */}
-              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
+      <Sheet
+        open={mobileSheet === 'filters'}
+        onOpenChange={(open) => {
+          if (!open) setMobileSheet(null);
+        }}
+      >
+        <SheetContent
+          side="bottom"
+          className="md:hidden max-h-[94dvh] p-0 gap-0 flex flex-col overflow-hidden"
+        >
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
 
-              {/* Header */}
-              <div className="px-4 py-3 flex items-center gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setMobileSheet(null)}
-                  aria-label="Cerrar filtros"
-                  className="w-9 h-9 -ml-1 rounded-full text-slate-700 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-                <h3 id="mobile-filters-title" className="text-base font-bold text-slate-900">
-                  Filtros
-                </h3>
+          <div className="px-4 py-3 pr-12 flex items-center gap-3 shrink-0">
+            <SheetTitle className="text-base font-bold text-slate-900">
+              Filtros
+            </SheetTitle>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6 space-y-5">
+            {/* Calendario */}
+            <section>
+              <h4 className="text-xs font-bold text-slate-500 mb-2.5">Calendario</h4>
+              <div className="grid grid-cols-2 gap-2.5">
+                {(
+                  [
+                    { id: 'hoy', label: 'Hoy' },
+                    { id: 'ayer', label: 'Ayer' },
+                    { id: 'ultimos_7', label: 'Últimos 7 días' },
+                    { id: 'ultimos_30', label: 'Últimos 30 días' },
+                    { id: 'este_mes', label: 'Este mes' },
+                    { id: 'personalizado', label: 'Personalizado' },
+                  ] as Array<{ id: MobileDatePresetId; label: string }>
+                ).map((preset) => {
+                  const active = mobileDraftPreset === preset.id;
+                  return (
+                    <Button
+                      key={preset.id}
+                      type="button"
+                      variant={active ? 'soft' : 'outline'}
+                      onClick={() => handleSelectMobilePreset(preset.id)}
+                      className={`min-h-[46px] text-[13px] ${
+                        active ? 'border-[#164e43]' : ''
+                      }`}
+                    >
+                      {preset.label}
+                    </Button>
+                  );
+                })}
               </div>
 
-              {/* Scrollable body */}
-              <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-6 space-y-5">
-                {/* Calendario */}
-                <section>
-                  <h4 className="text-xs font-bold text-slate-500 mb-2.5">Calendario</h4>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {(
-                      [
-                        { id: 'hoy', label: 'Hoy' },
-                        { id: 'ayer', label: 'Ayer' },
-                        { id: 'ultimos_7', label: 'Últimos 7 días' },
-                        { id: 'ultimos_30', label: 'Últimos 30 días' },
-                        { id: 'este_mes', label: 'Este mes' },
-                        { id: 'personalizado', label: 'Personalizado' },
-                      ] as Array<{ id: MobileDatePresetId; label: string }>
-                    ).map((preset) => {
-                      const active = mobileDraftPreset === preset.id;
+              {showMobileCustomCalendar && (
+                <Card className="mt-3 p-3.5 shadow-none">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={handlePrevMonth}
+                      disabled={currentYearMonth <= minYearMonth}
+                      aria-label="Mes anterior"
+                    >
+                      <IoChevronBackOutline className="w-4 h-4" />
+                    </Button>
+                    <span className="text-sm font-bold text-slate-900 tabular-nums">
+                      {MONTH_NAMES_ES[calendarMonth]} {calendarYear}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={handleNextMonth}
+                      disabled={currentYearMonth >= maxYearMonth}
+                      aria-label="Mes siguiente"
+                    >
+                      <IoChevronForwardOutline className="w-4 h-4" />
+                    </Button>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center mb-1">
+                    {WEEKDAYS_ES.map((wd) => (
+                      <span key={wd} className="text-[11px] font-bold text-slate-600 py-1">
+                        {wd}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-y-1 text-center mb-2">
+                    {calendarCells.map((cell) => {
+                      const isDisabled = cell.dateIso > todayIso || cell.dateIso < twoYearsAgoIso;
+                      const isStart = draftDateRange.start === cell.dateIso;
+                      const isEnd = draftDateRange.end === cell.dateIso;
+                      const isSelectedEdge = isStart || isEnd;
+                      const isInRange =
+                        Boolean(draftDateRange.start && draftDateRange.end) &&
+                        cell.dateIso > draftDateRange.start! &&
+                        cell.dateIso < draftDateRange.end!;
+                      const isToday = cell.dateIso === todayIso;
+
                       return (
                         <button
-                          key={preset.id}
+                          key={cell.dateIso}
                           type="button"
-                          onClick={() => handleSelectMobilePreset(preset.id)}
-                          className={`min-h-[46px] px-3 rounded-xl border text-[13px] font-semibold transition-colors cursor-pointer ${
-                            active
-                              ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
-                              : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                          disabled={isDisabled}
+                          onClick={() => {
+                            setMobileDraftPreset('personalizado');
+                            handleSelectDay(cell.dateIso);
+                          }}
+                          className={`h-9 w-9 mx-auto rounded-full text-xs tabular-nums flex items-center justify-center transition-colors ${
+                            isDisabled
+                              ? 'text-slate-300 cursor-not-allowed'
+                              : isSelectedEdge
+                                ? 'bg-[#164e43] text-white font-semibold cursor-pointer'
+                                : isInRange
+                                  ? 'bg-[#ecfdf5] text-[#164e43] font-medium cursor-pointer'
+                                  : isToday
+                                    ? 'border border-[#164e43] text-[#164e43] font-semibold cursor-pointer'
+                                    : cell.inCurrentMonth
+                                      ? 'text-slate-800 hover:bg-slate-100 cursor-pointer'
+                                      : 'text-slate-400 hover:bg-slate-50 cursor-pointer'
                           }`}
                         >
-                          {preset.label}
+                          {cell.day}
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* Calendario personalizado inline cuando toca Personalizado */}
-                  {showMobileCustomCalendar && (
-                    <div className="mt-3 rounded-2xl border border-slate-200 p-3.5 bg-white">
-                      <div className="flex items-center justify-between gap-2 mb-2.5">
-                        <button
-                          type="button"
-                          onClick={handlePrevMonth}
-                          disabled={currentYearMonth <= minYearMonth}
-                          aria-label="Mes anterior"
-                          className="w-9 h-9 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30 inline-flex items-center justify-center cursor-pointer"
-                        >
-                          <IoChevronBackOutline className="w-4 h-4" />
-                        </button>
-                        <span className="text-sm font-bold text-slate-900 tabular-nums">
-                          {MONTH_NAMES_ES[calendarMonth]} {calendarYear}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={handleNextMonth}
-                          disabled={currentYearMonth >= maxYearMonth}
-                          aria-label="Mes siguiente"
-                          className="w-9 h-9 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-30 inline-flex items-center justify-center cursor-pointer"
-                        >
-                          <IoChevronForwardOutline className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-7 gap-1 text-center mb-1">
-                        {WEEKDAYS_ES.map((wd) => (
-                          <span key={wd} className="text-[11px] font-bold text-slate-600 py-1">
-                            {wd}
-                          </span>
-                        ))}
-                      </div>
-
-                      <div className="grid grid-cols-7 gap-y-1 text-center mb-2">
-                        {calendarCells.map((cell) => {
-                          const isDisabled = cell.dateIso > todayIso || cell.dateIso < twoYearsAgoIso;
-                          const isStart = draftDateRange.start === cell.dateIso;
-                          const isEnd = draftDateRange.end === cell.dateIso;
-                          const isSelectedEdge = isStart || isEnd;
-                          const isInRange =
-                            Boolean(draftDateRange.start && draftDateRange.end) &&
-                            cell.dateIso > draftDateRange.start! &&
-                            cell.dateIso < draftDateRange.end!;
-                          const isToday = cell.dateIso === todayIso;
-
-                          return (
-                            <button
-                              key={cell.dateIso}
-                              type="button"
-                              disabled={isDisabled}
-                              onClick={() => {
-                                setMobileDraftPreset('personalizado');
-                                handleSelectDay(cell.dateIso);
-                              }}
-                              className={`h-9 w-9 mx-auto rounded-full text-xs tabular-nums flex items-center justify-center transition-colors ${
-                                isDisabled
-                                  ? 'text-slate-300 cursor-not-allowed'
-                                  : isSelectedEdge
-                                    ? 'bg-[#164e43] text-white font-semibold cursor-pointer'
-                                    : isInRange
-                                      ? 'bg-[#ecfdf5] text-[#164e43] font-medium cursor-pointer'
-                                      : isToday
-                                        ? 'border border-[#164e43] text-[#164e43] font-semibold cursor-pointer'
-                                        : cell.inCurrentMonth
-                                          ? 'text-slate-800 hover:bg-slate-100 cursor-pointer'
-                                          : 'text-slate-400 hover:bg-slate-50 cursor-pointer'
-                              }`}
-                            >
-                              {cell.day}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      <div className="flex items-center gap-4 text-[11px] text-slate-600 pt-1">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#164e43] inline-block" />
-                          <span>Seleccionado</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full bg-[#d1fae5] border border-emerald-300 inline-block" />
-                          <span>Rango</span>
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </section>
-
-                {/* Prioridad */}
-                <section>
-                  <h4 className="text-xs font-bold text-slate-500 mb-2.5">Prioridad</h4>
-                  <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 bg-white overflow-hidden">
-                    {PRIORITY_ITEMS.map((item) => {
-                      const isChecked =
-                        item.id === 'todos'
-                          ? mobileDraftPriorities.length === 0 || mobileDraftPriorities.includes('todos')
-                          : mobileDraftPriorities.includes(item.id);
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => toggleMobileDraftPriority(item.id)}
-                          className="w-full min-h-[48px] px-4 flex items-center gap-3 text-left hover:bg-slate-50 transition-colors cursor-pointer"
-                        >
-                          <span
-                            className={`w-5 h-5 rounded-md border flex items-center justify-center transition-colors shrink-0 ${
-                              isChecked
-                                ? 'bg-[#164e43] border-[#164e43] text-white'
-                                : 'bg-white border-emerald-700/45'
-                            }`}
-                          >
-                            {isChecked && <IoCheckmarkSharp className="w-3.5 h-3.5" />}
-                          </span>
-                          <span className="text-sm font-medium text-slate-800">{item.label}</span>
-                        </button>
-                      );
-                    })}
+                  <div className="flex items-center gap-4 text-[11px] text-slate-600 pt-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#164e43] inline-block" />
+                      <span>Seleccionado</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#d1fae5] border border-emerald-300 inline-block" />
+                      <span>Rango</span>
+                    </span>
                   </div>
-                </section>
-              </div>
+                </Card>
+              )}
+            </section>
 
-              {/* Sticky footer */}
-              <div className="px-4 py-3 border-t border-slate-100 bg-white grid grid-cols-2 gap-3 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                <button
-                  type="button"
-                  onClick={resetMobileFilters}
-                  className="min-h-[46px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold transition-colors cursor-pointer"
-                >
-                  Reiniciar filtros
-                </button>
-                <button
-                  type="button"
-                  onClick={applyMobileFilters}
-                  className="min-h-[46px] rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold transition-colors cursor-pointer shadow-2xs"
-                >
-                  Aplicar
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+            {/* Prioridad */}
+            <section>
+              <h4 className="text-xs font-bold text-slate-500 mb-2.5">Prioridad</h4>
+              <Card className="divide-y divide-slate-100 overflow-hidden shadow-none">
+                {PRIORITY_ITEMS.map((item) => {
+                  const isChecked =
+                    item.id === 'todos'
+                      ? mobileDraftPriorities.length === 0 || mobileDraftPriorities.includes('todos')
+                      : mobileDraftPriorities.includes(item.id);
+                  return (
+                    <label
+                      key={item.id}
+                      className="w-full min-h-[48px] px-4 flex items-center gap-3 text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                    >
+                      <Checkbox
+                        checked={isChecked}
+                        onCheckedChange={() => toggleMobileDraftPriority(item.id)}
+                        className="size-5 rounded-md"
+                      />
+                      <span className="text-sm font-medium text-slate-800">{item.label}</span>
+                    </label>
+                  );
+                })}
+              </Card>
+            </section>
+          </div>
+
+          <div className="px-4 py-3 border-t border-slate-100 bg-white grid grid-cols-2 gap-3 shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={resetMobileFilters}
+              className="min-h-[46px]"
+            >
+              Reiniciar filtros
+            </Button>
+            <Button
+              type="button"
+              size="lg"
+              onClick={applyMobileFilters}
+              className="min-h-[46px]"
+            >
+              Aplicar
+            </Button>
+          </div>
+        </SheetContent>
+      </Sheet>
 
       {/* =====================================================================
-          MOBILE BOTTOM SHEET: ETIQUETAS (Lista / Nueva / Editar)
+          MOBILE BOTTOM SHEET: ETIQUETAS
          ===================================================================== */}
-      {mobileSheet === 'tags' &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="mobile-tags-title"
-            onClick={() => setMobileSheet(null)}
-            className="md:hidden fixed inset-0 z-[9999] bg-black/45 backdrop-blur-[1px] flex flex-col justify-end animate-fade-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white w-full min-h-[75dvh] max-h-[92dvh] rounded-t-3xl shadow-2xl flex flex-col overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))]"
-            >
-              {/* Drag handle */}
-              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
+      <Sheet
+        open={mobileSheet === 'tags'}
+        onOpenChange={(open) => {
+          if (!open) setMobileSheet(null);
+        }}
+      >
+        <SheetContent
+          side="bottom"
+          className="md:hidden min-h-[75dvh] max-h-[92dvh] p-0 gap-0 flex flex-col overflow-hidden pb-[max(1rem,env(safe-area-inset-bottom))]"
+        >
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
 
-              {/* Centered Header */}
-              <div className="px-4 pt-2 pb-3 flex items-center justify-between shrink-0">
-                <span className="w-9" aria-hidden="true" />
-                <h3 id="mobile-tags-title" className="text-base font-bold text-slate-900">
-                  Etiquetas
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setMobileSheet(null)}
-                  aria-label="Cerrar etiquetas"
-                  className="w-9 h-9 -mr-1 rounded-full text-slate-600 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
+          <div className="px-4 pt-2 pb-3 flex items-center justify-center shrink-0">
+            <SheetTitle className="text-base font-bold text-slate-900">
+              Etiquetas
+            </SheetTitle>
+          </div>
 
-              <div className="px-4 flex-1 overflow-y-auto">
-                <div className="rounded-2xl border border-slate-200 p-4 bg-white">
-                  {renderTagsPanelContent(true)}
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+          <div className="px-4 flex-1 overflow-y-auto">
+            <Card className="p-4 shadow-none">
+              {renderTagsPanelContent(true)}
+            </Card>
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

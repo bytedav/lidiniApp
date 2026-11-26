@@ -242,6 +242,11 @@ const envBaseSchema = z.object({
   MP_TOKEN_ENCRYPTION_SECRET: optionalString(),
   MP_TOKEN_ENCRYPTION_SECRET_PREVIOUS: optionalString(),
   MP_TOKEN_ENCRYPTION_KEY_VERSION: optionalInt('MP_TOKEN_ENCRYPTION_KEY_VERSION', 1, 255, 1),
+
+  // Google OAuth directo (Opción B)
+  GOOGLE_CLIENT_ID: optionalString(),
+  GOOGLE_CLIENT_SECRET: optionalString(),
+  GOOGLE_REDIRECT_URI: optionalHttpUrl('GOOGLE_REDIRECT_URI'),
 });
 
 export type ValidatedEnv = z.infer<typeof envBaseSchema>;
@@ -379,6 +384,12 @@ export function validateEnv(
     if (!data.MP_WEBHOOK_SECRET) {
       errors.push('[MP_WEBHOOK_SECRET] Obligatorio cuando Mercado Pago OAuth está habilitado.');
     }
+  }
+
+  if (Boolean(data.GOOGLE_CLIENT_ID) !== Boolean(data.GOOGLE_CLIENT_SECRET)) {
+    warnings.push(
+      '[GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET] Deben configurarse juntos para activar Google OAuth directo; mientras falte alguno se usará el flujo estándar de Supabase.'
+    );
   }
 
   const r2CredCount = [data.R2_ACCOUNT_ID, data.R2_ACCESS_KEY_ID, data.R2_SECRET_ACCESS_KEY].filter(

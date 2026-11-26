@@ -195,7 +195,6 @@ export function serializePublicStorefront(store: any) {
     ? {
         onlinePaymentEnabled: Boolean(rawPaymentConfig.onlinePaymentEnabled),
         mercadoPagoConnected: Boolean(rawPaymentConfig.mercadoPagoConnected),
-        paymentTiming: rawPaymentConfig.paymentTiming || 'al_confirmar',
         qrAttachmentEnabled: Boolean(rawPaymentConfig.qrAttachmentEnabled),
         qrImages: Array.isArray(rawPaymentConfig.qrImages) ? rawPaymentConfig.qrImages : [],
         manualMethods: Array.isArray(rawPaymentConfig.manualMethods)

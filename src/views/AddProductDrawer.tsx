@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { Product, ProductVariant } from '../types';
+import { Product, ProductVariant, ProductWholesaleTier } from '../types';
 import { availableBadges } from '../mockData';
 import {
   IoCloseOutline,
@@ -16,10 +15,42 @@ import {
   IoRemoveOutline,
   IoCheckmarkOutline,
   IoRefreshOutline,
+  IoPencilOutline,
 } from '../components/Icons';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { useUnsavedChanges, useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { notifyAction } from '../components/ActionToast';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import { Field, FieldLabel } from '../components/ui/field';
+import { Input } from '../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from '../components/ui/input-group';
+import { Label } from '../components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import { Switch } from '../components/ui/switch';
+import { Textarea } from '../components/ui/textarea';
+import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
+import { Spinner } from '../components/ui/spinner';
 
 const generateAutoBarcode = (): string => {
   const timePart = String(Date.now()).slice(-6);
@@ -60,9 +91,11 @@ interface AddProductDrawerProps {
   isDuplicating?: boolean;
   isLimitReached?: boolean;
   effectiveLimit?: number | null;
+  moduleMayoristas?: boolean;
+  currency?: string;
 }
 
-type MoreOptionsPage = 'menu' | 'variants' | 'dimensions' | 'codes';
+type MoreOptionsPage = 'menu' | 'minOrder' | 'variants' | 'dimensions' | 'codes';
 
 export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   isOpen,
@@ -73,9 +106,15 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   isDuplicating = false,
   isLimitReached = false,
   effectiveLimit,
+  moduleMayoristas = false,
+  currency = 'PEN',
 }) => {
   const isCreatingNew = !initialProduct || isDuplicating;
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const variantPhotoInputRef = useRef<HTMLInputElement>(null);
+  const currencyCode = (currency || 'PEN').toUpperCase();
+  const currencySymbol =
+    currencyCode === 'USD' ? '$' : currencyCode === 'EUR' ? '€' : 'S/';
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -112,7 +151,24 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   // Variants state & toggle
   const [variants, setVariants] = useState<ProductVariant[]>([]);
   const [variantsEnabled, setVariantsEnabled] = useState(false);
+  const [priceByVariant, setPriceByVariant] = useState(false);
   const [collapsedVariants, setCollapsedVariants] = useState<Record<string, boolean>>({});
+  const [activeVariantPhotoTarget, setActiveVariantPhotoTarget] = useState<{
+    vIdx: number;
+    oIdx: number;
+  } | null>(null);
+  const [uploadingOptionKey, setUploadingOptionKey] = useState<string | null>(null);
+  const [variantPhotoPopoverKey, setVariantPhotoPopoverKey] = useState<string | null>(null);
+
+  // Wholesale (Mayoristas) state
+  const [wholesaleMinQuantity, setWholesaleMinQuantity] = useState<number>(1);
+  const [wholesaleMinMessage, setWholesaleMinMessage] = useState<string>('');
+  const [wholesaleSumVariants, setWholesaleSumVariants] = useState<boolean>(true);
+  const [wholesaleTiers, setWholesaleTiers] = useState<ProductWholesaleTier[]>([]);
+  const [isWholesaleExpanded, setIsWholesaleExpanded] = useState<boolean>(false);
+  const [isAddingTierRow, setIsAddingTierRow] = useState<boolean>(false);
+  const [draftTierQty, setDraftTierQty] = useState<string>('');
+  const [draftTierPrice, setDraftTierPrice] = useState<string>('');
 
   // Inline Categoría combobox state
   const [isCategoryMenuOpen, setIsCategoryMenuOpen] = useState(false);
@@ -133,9 +189,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   const cleanupPendingUnsavedImages = () => {
     if (pendingUploadedImagesRef.current.size === 0) return;
+    const savedVariantImgs = (initialProduct?.variants || []).flatMap((v) =>
+      (v.options || []).map((o) => o.imageUrl).filter((u): u is string => Boolean(u))
+    );
     const savedSet = new Set([
       ...(initialProduct?.images || []),
       ...(initialProduct?.imageUrl ? [initialProduct.imageUrl] : []),
+      ...savedVariantImgs,
     ]);
     for (const url of pendingUploadedImagesRef.current) {
       if (url && !savedSet.has(url)) {
@@ -247,6 +307,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         }));
         setVariants(normalizedVariants);
         setVariantsEnabled(true);
+        const hasOptPrices = normalizedVariants.some((v) =>
+          (v.options || []).some((o) => Number(o.price || 0) > 0)
+        );
+        setPriceByVariant(hasOptPrices);
         const defaultCollapsedMap: Record<string, boolean> = {};
         normalizedVariants.forEach((v) => {
           defaultCollapsedMap[v.id] = true;
@@ -255,8 +319,36 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       } else {
         setVariants([]);
         setVariantsEnabled(false);
+        setPriceByVariant(false);
         setCollapsedVariants({});
       }
+
+      const initMinQty =
+        typeof initialProduct.wholesaleMinQuantity === 'number' &&
+        initialProduct.wholesaleMinQuantity >= 1
+          ? Math.trunc(initialProduct.wholesaleMinQuantity)
+          : 1;
+      const initMinMsg = initialProduct.wholesaleMinMessage || '';
+      const initSumVar = initialProduct.wholesaleSumVariants !== false;
+      const initTiers = Array.isArray(initialProduct.wholesaleTiers)
+        ? initialProduct.wholesaleTiers
+            .map((t, idx) => ({
+              id: isDuplicating ? `wt-${Date.now()}-${idx}` : t.id || `wt-${Date.now()}-${idx}`,
+              minQuantity: Math.max(2, Math.trunc(Number(t.minQuantity) || 2)),
+              unitPrice: Math.max(0, Number(t.unitPrice) || 0),
+              sortOrder: typeof t.sortOrder === 'number' ? t.sortOrder : idx,
+            }))
+            .sort((a, b) => a.minQuantity - b.minQuantity)
+        : [];
+      setWholesaleMinQuantity(initMinQty);
+      setWholesaleMinMessage(initMinMsg);
+      setWholesaleSumVariants(initSumVar);
+      setWholesaleTiers(initTiers);
+      setIsWholesaleExpanded(initMinQty > 1 || initTiers.length > 0 || Boolean(initMinMsg.trim()));
+      setIsAddingTierRow(false);
+      setDraftTierQty('');
+      setDraftTierPrice('');
+      setVariantPhotoPopoverKey(null);
       setIsDirty(false);
     } else {
       setName('');
@@ -278,7 +370,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       setImages([]);
       setVariants([]);
       setVariantsEnabled(false);
+      setPriceByVariant(false);
       setCollapsedVariants({});
+      setWholesaleMinQuantity(1);
+      setWholesaleMinMessage('');
+      setWholesaleSumVariants(true);
+      setWholesaleTiers([]);
+      setIsWholesaleExpanded(false);
+      setIsAddingTierRow(false);
+      setDraftTierQty('');
+      setDraftTierPrice('');
+      setVariantPhotoPopoverKey(null);
       setIsDirty(false);
     }
   }, [initialProduct, isDuplicating, isOpen]);
@@ -404,13 +506,159 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     const targetImage = images[index];
     setImages((prev) => {
       const next = prev.filter((_, i) => i !== index);
-      setActivePreviewIdx((curr) => Math.max(0, Math.min(curr, next.length - 1)));
+      setActivePreviewIdx((curr) => {
+        if (next.length === 0) return 0;
+        if (index < curr) return Math.max(0, curr - 1);
+        return Math.max(0, Math.min(curr, next.length - 1));
+      });
       return next;
     });
     if (targetImage && pendingUploadedImagesRef.current.has(targetImage)) {
       pendingUploadedImagesRef.current.delete(targetImage);
       deleteImageFromR2(targetImage);
     }
+  };
+
+  const handleSetAsCoverImage = () => {
+    if (activePreviewIdx <= 0 || activePreviewIdx >= images.length) return;
+    setIsDirty(true);
+    setImages((prev) => {
+      const selected = prev[activePreviewIdx];
+      if (!selected) return prev;
+      const next = [selected, ...prev.filter((_, idx) => idx !== activePreviewIdx)];
+      return next;
+    });
+    setActivePreviewIdx(0);
+    notifyAction('Foto principal actualizada', 'success');
+  };
+
+  const handleTriggerVariantOptionUpload = (vIdx: number, oIdx: number) => {
+    setActiveVariantPhotoTarget({ vIdx, oIdx });
+    variantPhotoInputRef.current?.click();
+  };
+
+  const handleVariantPhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files?.[0];
+    const target = activeVariantPhotoTarget;
+    input.value = '';
+    if (!file || !target) return;
+    if (file.size > 25 * 1024 * 1024) {
+      notifyAction(`"${file.name}" supera los 25MB permitidos.`, 'error');
+      return;
+    }
+    const opKey = `${target.vIdx}-${target.oIdx}`;
+    setUploadingOptionKey(opKey);
+    try {
+      const res = await uploadImageToR2(file, 'products');
+      if (
+        res &&
+        res.success &&
+        res.url &&
+        !res.url.startsWith('blob:') &&
+        !res.url.startsWith('data:')
+      ) {
+        pendingUploadedImagesRef.current.add(res.url);
+        setVariants((prev) => {
+          const next = [...prev];
+          const group = next[target.vIdx];
+          if (!group || !group.options[target.oIdx]) return prev;
+          const prevUrl = group.options[target.oIdx].imageUrl;
+          if (prevUrl && pendingUploadedImagesRef.current.has(prevUrl)) {
+            pendingUploadedImagesRef.current.delete(prevUrl);
+            deleteImageFromR2(prevUrl);
+          }
+          group.options[target.oIdx] = {
+            ...group.options[target.oIdx],
+            imageUrl: res.url,
+          };
+          return next;
+        });
+        setIsDirty(true);
+        setVariantPhotoPopoverKey(null);
+      } else {
+        notifyAction(res?.error || 'No se pudo subir la foto de la variante.', 'error');
+      }
+    } catch (err: any) {
+      notifyAction(err?.message || 'Error al subir la foto de la variante.', 'error');
+    } finally {
+      setUploadingOptionKey(null);
+      setActiveVariantPhotoTarget(null);
+    }
+  };
+
+  const handleAssignExistingProductImageToOption = (
+    vIdx: number,
+    oIdx: number,
+    imgUrl: string
+  ) => {
+    setVariants((prev) => {
+      const next = [...prev];
+      if (!next[vIdx]?.options[oIdx]) return prev;
+      next[vIdx].options[oIdx] = {
+        ...next[vIdx].options[oIdx],
+        imageUrl: imgUrl,
+      };
+      return next;
+    });
+    setIsDirty(true);
+    setVariantPhotoPopoverKey(null);
+  };
+
+  const handleClearVariantOptionPhoto = (vIdx: number, oIdx: number) => {
+    setVariants((prev) => {
+      const next = [...prev];
+      const opt = next[vIdx]?.options[oIdx];
+      if (!opt) return prev;
+      const oldUrl = opt.imageUrl;
+      if (oldUrl && pendingUploadedImagesRef.current.has(oldUrl)) {
+        pendingUploadedImagesRef.current.delete(oldUrl);
+        deleteImageFromR2(oldUrl);
+      }
+      next[vIdx].options[oIdx] = {
+        ...opt,
+        imageUrl: undefined,
+      };
+      return next;
+    });
+    setIsDirty(true);
+    setVariantPhotoPopoverKey(null);
+  };
+
+  const parsedDraftTierQty = Math.trunc(Number(draftTierQty));
+  const parsedDraftTierPrice = Number(draftTierPrice);
+  const isDraftTierValid =
+    draftTierQty.trim() !== '' &&
+    draftTierPrice.trim() !== '' &&
+    Number.isFinite(parsedDraftTierQty) &&
+    parsedDraftTierQty >= 2 &&
+    Number.isFinite(parsedDraftTierPrice) &&
+    parsedDraftTierPrice >= 0;
+
+  const handleConfirmDraftTier = () => {
+    if (!isDraftTierValid) return;
+    const newTier: ProductWholesaleTier = {
+      id: `wt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      minQuantity: parsedDraftTierQty,
+      unitPrice: Number(parsedDraftTierPrice.toFixed(2)),
+    };
+    setWholesaleTiers((prev) => {
+      const filtered = prev.filter((t) => t.minQuantity !== newTier.minQuantity);
+      return [...filtered, newTier]
+        .sort((a, b) => a.minQuantity - b.minQuantity)
+        .map((t, idx) => ({ ...t, sortOrder: idx }));
+    });
+    setDraftTierQty('');
+    setDraftTierPrice('');
+    setIsAddingTierRow(false);
+    setIsDirty(true);
+  };
+
+  const handleRemoveWholesaleTier = (tierId: string) => {
+    setWholesaleTiers((prev) =>
+      prev.filter((t) => t.id !== tierId).map((t, idx) => ({ ...t, sortOrder: idx }))
+    );
+    setIsDirty(true);
   };
 
   const handleAddOption = (variantIndex: number) => {
@@ -516,9 +764,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   ...o,
                   id: isDuplicating ? `opt-${now}-${rand}-${vIdx}-${oIdx}` : o.id,
                   name: o.name.trim(),
+                  price: priceByVariant ? Number(o.price) || 0 : 0,
                   manageStock: tracksOpt,
                   stockQuantity: optQty,
                   hasStock: tracksOpt ? (optQty !== undefined ? optQty > 0 : true) : true,
+                  imageUrl:
+                    typeof o.imageUrl === 'string' &&
+                    o.imageUrl.trim() &&
+                    !o.imageUrl.startsWith('blob:') &&
+                    !o.imageUrl.startsWith('data:')
+                      ? o.imageUrl.trim()
+                      : undefined,
                 };
               }),
           }))
@@ -532,12 +788,26 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         !img.startsWith('blob:') &&
         !img.startsWith('data:')
     );
+    const keptVariantOptionImgs = cleanedVariants.flatMap((v) =>
+      v.options.map((o) => o.imageUrl).filter((u): u is string => Boolean(u))
+    );
 
     const isConsult = isAvailable === 'A consultar:';
     const isOutOfStock = isAvailable === 'Sin stock:';
     const hideStockControl = isConsult || isOutOfStock;
     const parsedPrice = parseFloat(price);
     const parsedPrevPrice = previousPrice.trim() !== '' ? parseFloat(previousPrice) : undefined;
+
+    const normalizedWholesaleTiers = wholesaleTiers
+      .filter((t) => Number(t.minQuantity) >= 2 && Number(t.unitPrice) >= 0)
+      .sort((a, b) => a.minQuantity - b.minQuantity)
+      .map((t, idx) => ({
+        ...t,
+        id: isDuplicating ? `wt-${now}-${rand}-${idx}` : t.id,
+        minQuantity: Math.trunc(Number(t.minQuantity)),
+        unitPrice: Number(Number(t.unitPrice).toFixed(2)),
+        sortOrder: idx,
+      }));
 
     const newProduct: Product = {
       id: !isCreatingNew && initialProduct?.id ? initialProduct.id : `prod-${now}-${rand}`,
@@ -572,6 +842,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       isFeatured,
       badges: selectedBadges,
       variants: cleanedVariants,
+      wholesaleMinQuantity: moduleMayoristas
+        ? Math.max(1, Math.trunc(Number(wholesaleMinQuantity) || 1))
+        : initialProduct?.wholesaleMinQuantity ?? 1,
+      wholesaleMinMessage: moduleMayoristas
+        ? wholesaleMinMessage.trim() || undefined
+        : initialProduct?.wholesaleMinMessage,
+      wholesaleSumVariants: moduleMayoristas
+        ? wholesaleSumVariants
+        : initialProduct?.wholesaleSumVariants ?? true,
+      wholesaleTiers: moduleMayoristas
+        ? normalizedWholesaleTiers
+        : initialProduct?.wholesaleTiers,
       weight,
       depth,
       height,
@@ -583,7 +865,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     setIsSaving(true);
     try {
       await Promise.resolve(onAddProduct(newProduct));
-      const keptSet = new Set(cleanImgs);
+      const keptSet = new Set([...cleanImgs, ...keptVariantOptionImgs]);
       for (const pendingUrl of pendingUploadedImagesRef.current) {
         if (!keptSet.has(pendingUrl)) {
           deleteImageFromR2(pendingUrl);
@@ -633,7 +915,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       ? `${variants.length} ${variants.length === 1 ? 'grupo' : 'grupos'}`
       : 'Opcional';
 
+  const minOrderSummary =
+    wholesaleMinQuantity > 1
+      ? `Desde ${wholesaleMinQuantity} unidades`
+      : 'Desde 1 unidad';
+
   const moreOptionsSummary = [
+    ...(moduleMayoristas ? [wholesaleMinQuantity > 1 ? `Pedido mínimo (${wholesaleMinQuantity})` : 'Pedido mínimo'] : []),
     variantsEnabled && variants.length > 0
       ? `${variants.length} ${variants.length === 1 ? 'variante' : 'variantes'}`
       : 'Variantes',
@@ -651,51 +939,56 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           {/* Mobile Header */}
           <div className="flex md:hidden items-center justify-between h-14 px-4">
             <div className="flex items-center gap-3 min-w-0">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-sm"
                 onClick={handleRequestClose}
-                className="p-1.5 -ml-1.5 rounded-lg text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
+                className="-ml-1.5 text-slate-700"
                 aria-label="Volver"
               >
                 <IoArrowBackOutline className="w-5 h-5" />
-              </button>
+              </Button>
               <h2 className="text-base font-bold text-slate-900 truncate">{viewTitle}</h2>
             </div>
 
-            <button
+            <Button
               type="submit"
+              variant="ghost"
+              size="sm"
               disabled={isSaving || (isCreatingNew && isLimitReached)}
-              className="text-sm font-semibold text-[#1b4d3e] hover:text-[#153e32] disabled:opacity-50 cursor-pointer px-2 py-1 rounded-lg"
+              className="text-sm font-semibold text-[#1b4d3e] hover:text-[#153e32] hover:bg-[#ecfdf5]"
             >
               {isSaving ? 'Guardando...' : 'Guardar'}
-            </button>
+            </Button>
           </div>
 
           {/* Desktop Header */}
           <div className="hidden md:flex items-center justify-between h-[72px] px-8">
             <h2 className="text-xl font-bold tracking-tight text-slate-900">{viewTitle}</h2>
             <div className="flex items-center gap-2.5 shrink-0">
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={handleRequestClose}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-medium text-slate-700 transition-colors cursor-pointer"
+                className="rounded-xl font-medium"
               >
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
                 disabled={isSaving || (isCreatingNew && isLimitReached)}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold transition-colors shadow-2xs cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                className="rounded-xl px-5"
               >
                 {isSaving ? (
                   <>
-                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <Spinner />
                     <span>Guardando...</span>
                   </>
                 ) : (
                   'Guardar'
                 )}
-              </button>
+              </Button>
             </div>
           </div>
         </header>
@@ -705,28 +998,30 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           <div className="max-w-5xl mx-auto space-y-5">
             {/* Limit Reached Warning */}
             {!initialProduct && isLimitReached && (
-              <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3 text-amber-900">
-                <IoAlertCircleOutline className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold text-xs sm:text-sm">Límite de productos alcanzado</p>
-                  <p className="text-xs text-amber-800 leading-relaxed">
-                    Tu plan actual permite hasta {effectiveLimit} productos y ya alcanzaste el máximo. Mejora tu plan para seguir publicando.
-                  </p>
-                </div>
-              </div>
+              <Alert className="p-4 bg-amber-50 border-amber-200 rounded-2xl text-amber-900">
+                <IoAlertCircleOutline className="w-5 h-5 text-amber-600" />
+                <AlertTitle className="font-bold text-xs sm:text-sm text-amber-900">
+                  Límite de productos alcanzado
+                </AlertTitle>
+                <AlertDescription className="text-xs text-amber-800 leading-relaxed">
+                  Tu plan actual permite hasta {effectiveLimit} productos y ya alcanzaste el máximo. Mejora tu plan para seguir publicando.
+                </AlertDescription>
+              </Alert>
             )}
 
             {/* Save Error Alert */}
             {saveError && (
-              <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-start gap-2.5 text-rose-800 text-xs sm:text-sm">
-                <IoAlertCircleOutline className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
-                <span>{saveError}</span>
-              </div>
+              <Alert variant="destructive" className="p-3.5 bg-rose-50 border-rose-200 rounded-2xl text-rose-800">
+                <IoAlertCircleOutline className="w-5 h-5 text-rose-600" />
+                <AlertDescription className="text-xs sm:text-sm text-rose-800">
+                  {saveError}
+                </AlertDescription>
+              </Alert>
             )}
 
             {/* 2-Column Split on Desktop, 1-Column Stack on Mobile */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10 items-start">
-              {/* Left Column: Photo Uploader */}
+              {/* Left Column: Photo Uploader (aligned with Fotos / Portada / Usar de portada design) */}
               <div className="md:col-span-5 space-y-3">
                 <input
                   type="file"
@@ -736,6 +1031,22 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   onChange={handleImageFileChange}
                   className="hidden"
                 />
+                <input
+                  type="file"
+                  ref={variantPhotoInputRef}
+                  accept="image/*"
+                  onChange={handleVariantPhotoFileChange}
+                  className="hidden"
+                />
+
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-bold text-slate-900">Fotos</span>
+                  {images.length > 0 && (
+                    <span className="text-xs font-medium text-slate-500 tabular-nums">
+                      {images.length} {images.length === 1 ? 'foto' : 'fotos'}
+                    </span>
+                  )}
+                </div>
 
                 {images.length === 0 ? (
                   <button
@@ -753,14 +1064,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     }}
                     onDrop={handlePhotoDrop}
                     disabled={isUploadingImage}
-                    className={`w-full h-44 md:aspect-square md:h-auto rounded-2xl flex flex-col items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60 border ${
+                    className={`w-full h-52 md:aspect-square md:h-auto rounded-2xl flex flex-col items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60 border ${
                       isDraggingPhoto
                         ? 'bg-[#ecfdf5] border-[#1b4d3e] border-dashed'
                         : 'bg-[#f4f4f5] hover:bg-[#ececee] border-transparent hover:border-slate-200'
                     }`}
                   >
                     {isUploadingImage ? (
-                      <div className="w-7 h-7 border-2 border-slate-300 border-t-[#1b4d3e] rounded-full animate-spin" />
+                      <Spinner className="size-7 text-[#1b4d3e]" />
                     ) : (
                       <CameraPlusIcon className="w-7 h-7 text-slate-800" />
                     )}
@@ -782,41 +1093,82 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         setIsDraggingPhoto(false);
                       }}
                       onDrop={handlePhotoDrop}
-                      className={`relative w-full h-56 md:aspect-square md:h-auto rounded-2xl bg-[#f4f4f5] border overflow-hidden flex items-center justify-center p-4 transition-colors ${
-                        isDraggingPhoto ? 'border-[#1b4d3e] bg-[#ecfdf5]' : 'border-slate-200/80'
+                      className={`relative w-full h-60 md:aspect-square md:h-auto rounded-2xl bg-[#f4f4f5] overflow-hidden flex items-center justify-center transition-colors ${
+                        isDraggingPhoto
+                          ? 'border-2 border-dashed border-[#1b4d3e] bg-[#ecfdf5]'
+                          : activePreviewIdx === 0
+                            ? 'border-2 border-[#1b4d3e]'
+                            : 'border border-slate-200/90'
                       }`}
                     >
                       <img
                         src={previewImageUrl}
                         alt={name || 'Foto del producto'}
-                        className="max-w-full max-h-full object-contain rounded-lg"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
                       />
+                      {activePreviewIdx === 0 && (
+                        <span className="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-white/95 text-slate-900 text-xs font-semibold shadow-xs">
+                          Portada
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleRemoveImage(activePreviewIdx)}
-                        className="absolute top-3 right-3 p-2 rounded-xl bg-white/95 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200/90 shadow-xs cursor-pointer transition-colors"
+                        className="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
                         title="Eliminar foto"
+                        aria-label="Eliminar foto"
                       >
-                        <IoTrashOutline className="w-4 h-4" />
+                        <IoCloseOutline className="w-4 h-4" />
                       </button>
                     </div>
 
-                    {/* Multi-image Thumbnail Strip */}
-                    <div className="flex items-center gap-2 flex-wrap">
+                    {/* Multi-image Thumbnail Strip: + Agregar fotos first, then thumbnails */}
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={handleAddImage}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setIsDraggingPhoto(true);
+                        }}
+                        onDragLeave={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setIsDraggingPhoto(false);
+                        }}
+                        onDrop={handlePhotoDrop}
+                        disabled={isUploadingImage}
+                        className="w-20 h-20 rounded-xl bg-[#f4f4f5] hover:bg-[#ececee] border border-slate-200/70 flex flex-col items-center justify-center gap-1 px-1.5 text-center cursor-pointer transition-colors disabled:opacity-60 shrink-0"
+                        title="Agregar más fotos"
+                        aria-label="Agregar más fotos"
+                      >
+                        {isUploadingImage ? (
+                          <Spinner className="size-5 text-[#1b4d3e]" />
+                        ) : (
+                          <CameraPlusIcon className="w-5 h-5 text-slate-800" />
+                        )}
+                        <span className="text-[11px] font-semibold text-slate-800 leading-tight">
+                          {isUploadingImage ? 'Subiendo...' : 'Agregar fotos'}
+                        </span>
+                      </button>
+
                       {images.map((imgUrl, idx) => (
                         <div
                           key={`${imgUrl}-${idx}`}
                           onClick={() => setActivePreviewIdx(idx)}
-                          className={`relative w-14 h-14 rounded-xl overflow-hidden border bg-white cursor-pointer group transition-all ${
+                          className={`relative w-20 h-20 rounded-xl overflow-hidden bg-white cursor-pointer transition-all shrink-0 ${
                             idx === activePreviewIdx
-                              ? 'border-[#1b4d3e] ring-2 ring-[#1b4d3e]/20'
-                              : 'border-slate-200 hover:border-slate-300'
+                              ? 'border-2 border-[#1b4d3e] ring-2 ring-[#1b4d3e]/15'
+                              : 'border border-slate-200 hover:border-slate-300'
                           }`}
                         >
                           <img
                             src={imgUrl}
                             alt={`Miniatura ${idx + 1}`}
-                            className="w-full h-full object-contain p-0.5"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
                           />
                           <button
                             type="button"
@@ -824,27 +1176,53 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                               e.stopPropagation();
                               handleRemoveImage(idx);
                             }}
-                            className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-slate-900/80 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center cursor-pointer transition-colors"
                             title="Quitar imagen"
+                            aria-label="Quitar imagen"
                           >
                             <IoCloseOutline className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       ))}
+                    </div>
 
+                    {/* Usar de portada + < > pagination arrows */}
+                    <div className="flex items-center justify-between pt-0.5">
                       <button
                         type="button"
-                        onClick={handleAddImage}
-                        disabled={isUploadingImage}
-                        className="w-14 h-14 rounded-xl bg-[#f4f4f5] hover:bg-slate-200/80 border border-dashed border-slate-300 flex items-center justify-center text-slate-600 cursor-pointer transition-colors disabled:opacity-50"
-                        title="Agregar otra foto"
+                        onClick={handleSetAsCoverImage}
+                        disabled={activePreviewIdx === 0 || images.length <= 1}
+                        className={`text-sm font-semibold transition-colors ${
+                          activePreviewIdx === 0 || images.length <= 1
+                            ? 'text-slate-400 cursor-default'
+                            : 'text-[#1b4d3e] hover:text-[#153e32] cursor-pointer'
+                        }`}
                       >
-                        {isUploadingImage ? (
-                          <div className="w-4 h-4 border-2 border-slate-300 border-t-[#1b4d3e] rounded-full animate-spin" />
-                        ) : (
-                          <IoAddOutline className="w-5 h-5" />
-                        )}
+                        Usar de portada
                       </button>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setActivePreviewIdx((curr) => Math.max(0, curr - 1))}
+                          disabled={activePreviewIdx <= 0}
+                          aria-label="Foto anterior"
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default transition-colors"
+                        >
+                          <IoChevronBackOutline className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActivePreviewIdx((curr) => Math.min(images.length - 1, curr + 1))
+                          }
+                          disabled={activePreviewIdx >= images.length - 1}
+                          aria-label="Foto siguiente"
+                          className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-600 hover:bg-slate-100 disabled:text-slate-300 disabled:hover:bg-transparent cursor-pointer disabled:cursor-default transition-colors"
+                        >
+                          <IoChevronForwardOutline className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -858,7 +1236,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               <div className="md:col-span-7 space-y-4">
                 {/* 1. Nombre del producto */}
                 <div>
-                  <input
+                  <Input
                     type="text"
                     value={name}
                     onChange={(e) => {
@@ -866,14 +1244,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       setIsDirty(true);
                     }}
                     placeholder="Nombre del producto"
-                    className="w-full px-4 py-3 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-2 focus:ring-[#1b4d3e]/10 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all"
+                    className="h-11 px-4 rounded-xl border-slate-300"
                     required
                   />
                 </div>
 
                 {/* 2. Descripción */}
                 <div>
-                  <textarea
+                  <Textarea
                     value={description}
                     onChange={(e) => {
                       setDescription(e.target.value);
@@ -882,7 +1260,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     placeholder="Descripción"
                     rows={2}
                     maxLength={1400}
-                    className="w-full px-4 py-3 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-2 focus:ring-[#1b4d3e]/10 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all resize-y min-h-[50px]"
+                    className="px-4 py-3 rounded-xl border-slate-300 resize-y min-h-[50px]"
                   />
                 </div>
 
@@ -895,37 +1273,40 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         : ''
                     }
                   >
-                    <div className="relative flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-4 py-3 transition-all">
-                      <span className="text-xs font-semibold text-slate-400 mr-2 shrink-0">
-                        Tipo
-                      </span>
-                      <select
-                        value={isAvailable}
-                        onChange={(e) => {
-                          setIsAvailable(e.target.value);
-                          setIsDirty(true);
-                        }}
+                    <Select
+                      value={isAvailable}
+                      onValueChange={(val) => {
+                        setIsAvailable(val);
+                        setIsDirty(true);
+                      }}
+                    >
+                      <SelectTrigger
                         aria-label="Tipo y disponibilidad del producto"
-                        className="w-full min-w-0 bg-transparent text-sm font-medium text-slate-900 outline-none cursor-pointer appearance-none pr-6"
+                        className="h-11 px-4 rounded-xl border-slate-300 text-sm font-medium text-slate-900"
                       >
-                        <option value="Disponible:">Disponible</option>
-                        <option value="Promocional:">Promocional</option>
-                        <option value="A consultar:">A consultar</option>
-                        <option value="Sin stock:">Sin stock</option>
-                        <option value="Variante:">Variante</option>
-                        <option value="Oculto:">Oculto</option>
-                      </select>
-                      <IoChevronDownOutline className="w-4 h-4 text-slate-500 pointer-events-none absolute right-3.5" />
-                    </div>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xs font-semibold text-slate-400 shrink-0">Tipo</span>
+                          <SelectValue />
+                        </div>
+                      </SelectTrigger>
+                      <SelectContent className="z-[160]">
+                        <SelectItem value="Disponible:">Disponible</SelectItem>
+                        <SelectItem value="Promocional:">Promocional</SelectItem>
+                        <SelectItem value="A consultar:">A consultar</SelectItem>
+                        <SelectItem value="Sin stock:">Sin stock</SelectItem>
+                        <SelectItem value="Variante:">Variante</SelectItem>
+                        <SelectItem value="Oculto:">Oculto</SelectItem>
+                      </SelectContent>
+                    </Select>
 
                     {isAvailable !== 'Promocional:' && isAvailable !== 'A consultar:' && (
-                      <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-4 py-3 transition-all">
+                      <InputGroup className="h-11 rounded-xl border-slate-300 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-[#1b4d3e]/10 shadow-none">
                         {price !== '' && (
-                          <span className="text-sm font-medium text-slate-500 mr-1.5 shrink-0">
-                            S/
-                          </span>
+                          <InputGroupAddon align="inline-start" className="pl-4">
+                            <InputGroupText className="text-sm font-medium text-slate-500">S/</InputGroupText>
+                          </InputGroupAddon>
                         )}
-                        <input
+                        <InputGroupInput
                           type="number"
                           step="any"
                           min="0"
@@ -935,22 +1316,22 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             setIsDirty(true);
                           }}
                           placeholder="Precio por unidad"
-                          className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none tabular-nums"
+                          className={`h-full pr-4 text-sm text-slate-900 placeholder:text-slate-400 tabular-nums ${price === '' ? 'pl-4' : 'pl-1.5'}`}
                           required
                         />
-                      </div>
+                      </InputGroup>
                     )}
                   </div>
 
                   {isAvailable === 'Promocional:' && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-fade-in">
-                      <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-4 py-3 transition-all">
+                      <InputGroup className="h-11 rounded-xl border-slate-300 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-[#1b4d3e]/10 shadow-none">
                         {price !== '' && (
-                          <span className="text-sm font-medium text-slate-500 mr-1.5 shrink-0">
-                            S/
-                          </span>
+                          <InputGroupAddon align="inline-start" className="pl-4">
+                            <InputGroupText className="text-sm font-medium text-slate-500">S/</InputGroupText>
+                          </InputGroupAddon>
                         )}
-                        <input
+                        <InputGroupInput
                           type="number"
                           step="any"
                           min="0"
@@ -960,18 +1341,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             setIsDirty(true);
                           }}
                           placeholder="Precio promocional"
-                          className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none tabular-nums"
+                          className={`h-full pr-4 text-sm text-slate-900 placeholder:text-slate-400 tabular-nums ${price === '' ? 'pl-4' : 'pl-1.5'}`}
                           required
                         />
-                      </div>
+                      </InputGroup>
 
-                      <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-4 py-3 transition-all">
+                      <InputGroup className="h-11 rounded-xl border-slate-300 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-[#1b4d3e]/10 shadow-none">
                         {previousPrice !== '' && (
-                          <span className="text-sm font-medium text-slate-500 mr-1.5 shrink-0">
-                            S/
-                          </span>
+                          <InputGroupAddon align="inline-start" className="pl-4">
+                            <InputGroupText className="text-sm font-medium text-slate-500">S/</InputGroupText>
+                          </InputGroupAddon>
                         )}
-                        <input
+                        <InputGroupInput
                           type="number"
                           step="any"
                           min="0"
@@ -981,10 +1362,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             setIsDirty(true);
                           }}
                           placeholder="Precio original (tachado)"
-                          className="w-full bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none tabular-nums"
+                          className={`h-full pr-4 text-sm text-slate-900 placeholder:text-slate-400 tabular-nums ${previousPrice === '' ? 'pl-4' : 'pl-1.5'}`}
                           required
                         />
-                      </div>
+                      </InputGroup>
                     </div>
                   )}
 
@@ -1004,7 +1385,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         : 'border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10'
                     }`}
                   >
-                    <input
+                    <Input
                       ref={categoryInputRef}
                       type="text"
                       value={category}
@@ -1029,13 +1410,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       }}
                       placeholder="Categoría (elige o escribe una nueva)"
                       aria-label="Categoría del producto"
-                      className="w-full min-w-0 bg-transparent text-sm text-slate-900 placeholder:text-slate-400 outline-none"
+                      className="w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
                     />
 
                     {trimmedCategory && !hasExactSavedCategory && (
-                      <span className="shrink-0 px-2 py-0.5 rounded-md bg-[#ecfdf5] text-[#1b4d3e] text-[11px] font-semibold">
+                      <Badge variant="primary" appearance="light" size="xs" className="shrink-0">
                         Nueva
-                      </span>
+                      </Badge>
                     )}
 
                     {category !== '' && (
@@ -1147,29 +1528,270 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   )}
                 </div>
 
-                {/* 5. Destacar producto (primer plano) */}
-                <div className="flex items-center justify-between gap-4 py-1">
+                {/* 5. Precios al por mayor (solo cuando Módulo Mayoristas está activo) */}
+                {moduleMayoristas && (
+                  <div className="pt-1 space-y-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsWholesaleExpanded((prev) => !prev)}
+                      className="w-full flex items-center justify-between gap-2 py-1 text-left cursor-pointer group"
+                    >
+                      <div className="flex items-baseline gap-2 min-w-0">
+                        <span className="text-sm font-bold text-slate-900 group-hover:text-[#1b4d3e] transition-colors">
+                          Precios al por mayor
+                        </span>
+                        <span className="text-xs font-normal text-slate-400">opcional</span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!isWholesaleExpanded &&
+                          (wholesaleMinQuantity > 1 || wholesaleTiers.length > 0) && (
+                            <span className="text-xs font-medium text-[#1b4d3e] tabular-nums">
+                              {[
+                                wholesaleMinQuantity > 1 ? `Mín. ${wholesaleMinQuantity} uds` : '',
+                                wholesaleTiers.length > 0
+                                  ? `${wholesaleTiers.length} ${wholesaleTiers.length === 1 ? 'tramo' : 'tramos'}`
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </span>
+                          )}
+                        <IoChevronDownOutline
+                          className={`w-4 h-4 text-slate-500 transition-transform ${
+                            isWholesaleExpanded ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </div>
+                    </button>
+
+                    {isWholesaleExpanded && (
+                      <div className="space-y-2.5 animate-fade-in">
+                        {/* Fila base fija (no editable): 1 unidad siempre usa el precio normal */}
+                        <div className="rounded-2xl border border-slate-200/90 bg-white px-4 py-3 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-slate-900">
+                              Desde 1 unidad
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              Tu pedido mínimo
+                            </div>
+                          </div>
+                          <span
+                            className="text-sm font-medium text-slate-600 select-none shrink-0 pr-1"
+                            aria-hidden="true"
+                          >
+                            —
+                          </span>
+                        </div>
+
+                        {/* Saved Wholesale Tiers */}
+                        {wholesaleTiers.map((tier) => (
+                          <div
+                            key={tier.id}
+                            className="rounded-2xl border border-slate-200/90 bg-white px-4 py-3 flex items-center justify-between gap-3"
+                          >
+                            <span className="text-sm font-bold text-slate-900 tabular-nums">
+                              Desde {tier.minQuantity} unidades
+                            </span>
+                            <div className="flex items-center gap-2.5 shrink-0">
+                              <span className="text-sm font-bold text-slate-900 tabular-nums">
+                                {currencySymbol}{' '}
+                                {Number(tier.unitPrice || 0).toLocaleString('es-PE', {
+                                  minimumFractionDigits: 2,
+                                  maximumFractionDigits: 2,
+                                })}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveWholesaleTier(tier.id)}
+                                aria-label={`Eliminar tramo desde ${tier.minQuantity} unidades`}
+                                title="Eliminar tramo"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                              >
+                                <IoTrashOutline className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+
+                        {/* Inline Draft Tier Row */}
+                        {isAddingTierRow && (
+                          <div className="rounded-2xl border border-slate-200/90 bg-white p-2 flex items-center gap-2 animate-fade-in">
+                            <Input
+                              type="number"
+                              min="2"
+                              max="100000"
+                              value={draftTierQty}
+                              onChange={(e) => setDraftTierQty(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleConfirmDraftTier();
+                                }
+                              }}
+                              placeholder="Ej: 50"
+                              aria-label="Cantidad mínima del tramo"
+                              className="w-20 sm:w-24 h-10 rounded-xl bg-slate-100/80 border-transparent focus-visible:bg-white focus-visible:border-[#1b4d3e] text-center text-sm font-semibold tabular-nums"
+                            />
+
+                            <InputGroup className="flex-1 min-w-0 h-10 rounded-xl border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-[#1b4d3e]/15 shadow-none">
+                              <InputGroupAddon align="inline-start" className="pl-3">
+                                <InputGroupText className="text-xs font-semibold text-slate-400">
+                                  {currencyCode}
+                                </InputGroupText>
+                              </InputGroupAddon>
+                              <InputGroupInput
+                                type="number"
+                                step="any"
+                                min="0"
+                                value={draftTierPrice}
+                                onChange={(e) => setDraftTierPrice(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleConfirmDraftTier();
+                                  }
+                                }}
+                                placeholder="0,00"
+                                aria-label="Precio por unidad del tramo"
+                                className="h-full pr-3 text-sm font-semibold text-slate-900 placeholder:text-slate-400 tabular-nums"
+                              />
+                            </InputGroup>
+
+                            <button
+                              type="button"
+                              onClick={handleConfirmDraftTier}
+                              disabled={!isDraftTierValid}
+                              aria-label="Confirmar tramo"
+                              title="Confirmar tramo"
+                              className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                                isDraftTierValid
+                                  ? 'bg-[#1b4d3e] hover:bg-[#153e32] text-white cursor-pointer'
+                                  : 'bg-[#1b4d3e]/35 text-white cursor-not-allowed'
+                              }`}
+                            >
+                              <IoCheckmarkOutline className="w-4 h-4" />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsAddingTierRow(false);
+                                setDraftTierQty('');
+                                setDraftTierPrice('');
+                              }}
+                              aria-label="Descartar tramo"
+                              title="Descartar tramo"
+                              className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors shrink-0"
+                            >
+                              <IoTrashOutline className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+
+                        {/* + Agregar tramo dashed button */}
+                        <div className="flex items-center justify-between gap-3 flex-wrap pt-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsAddingTierRow(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-dashed border-slate-300 hover:border-[#1b4d3e] hover:bg-[#ecfdf5]/50 text-xs font-semibold text-[#1b4d3e] cursor-pointer transition-colors"
+                          >
+                            <IoAddOutline className="w-4 h-4" />
+                            <span>Agregar tramo</span>
+                          </button>
+
+                          {variantsEnabled && (
+                            <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                              <Switch
+                                checked={wholesaleSumVariants}
+                                aria-label="Sumar cantidades de las variantes"
+                                onCheckedChange={(checked) => {
+                                  setWholesaleSumVariants(checked);
+                                  setIsDirty(true);
+                                }}
+                              />
+                              <span className="font-medium">Sumar variantes</span>
+                            </label>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* 6. Activar variantes */}
+                <div className="border-t border-slate-200/80 pt-3.5 space-y-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-900">
+                        Activar variantes
+                      </div>
+                      <div className="text-xs text-slate-500">
+                        Agrega tallas, colores, sabores u opciones personalizables
+                      </div>
+                    </div>
+                    <Switch
+                      checked={variantsEnabled}
+                      aria-label="Activar variantes"
+                      onCheckedChange={handleToggleVariantsSwitch}
+                    />
+                  </div>
+
+                  {variantsEnabled && (
+                    <div className="space-y-3 pt-1 animate-fade-in">
+                      <div className="relative rounded-2xl border border-slate-300/90 bg-white px-4 py-3 flex items-center justify-between gap-3">
+                        <span className="absolute -top-2 left-3 bg-white px-1.5 text-[11px] font-medium text-slate-500">
+                          Variantes · opcional
+                        </span>
+                        <span className="text-sm font-medium text-slate-800 truncate">
+                          {(() => {
+                            const totalOpts = variants.reduce(
+                              (acc, v) => acc + (v.options?.length || 0),
+                              0
+                            );
+                            if (variants.length === 0) return 'Sin variantes configuradas';
+                            return `${variants.length} ${variants.length === 1 ? 'variante' : 'variantes'} · ${totalOpts} ${totalOpts === 1 ? 'opción' : 'opciones'}`;
+                          })()}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="soft"
+                          size="xs"
+                          onClick={() => {
+                            setMoreOptionsPage('variants');
+                            setShowMoreOptionsModal(true);
+                          }}
+                          className="rounded-full px-3.5 h-8 text-xs font-semibold shrink-0"
+                        >
+                          <IoPencilOutline className="w-3.5 h-3.5" />
+                          <span>Editar</span>
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 7. Destacar producto (primer plano) */}
+                <div className="flex items-center justify-between gap-4 py-1 border-t border-slate-200/80 pt-3">
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900">Destacar producto</div>
                     <div className="text-xs text-slate-500">
                       Aparecerá primero en tu tienda pública
                     </div>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={isFeatured}
-                      onChange={(e) => {
-                        setIsFeatured(e.target.checked);
-                        setIsDirty(true);
-                      }}
-                      className="sr-only peer"
-                    />
-                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#1b4d3e]" />
-                  </label>
+                  <Switch
+                    checked={isFeatured}
+                    aria-label="Destacar producto"
+                    onCheckedChange={(checked) => {
+                      setIsFeatured(checked);
+                      setIsDirty(true);
+                    }}
+                  />
                 </div>
 
-                {/* 6. Insignias (primer plano - hasta 3) */}
+                {/* 8. Insignias (primer plano - hasta 3) */}
                 <div className="space-y-2 pt-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="text-sm font-semibold text-slate-900">Insignias</span>
@@ -1181,19 +1803,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     {availableBadges.map((badge) => {
                       const isSelected = selectedBadges.includes(badge.label);
                       return (
-                        <button
+                        <Button
                           key={badge.id}
                           type="button"
+                          variant={isSelected ? 'default' : 'outline'}
+                          size="xs"
                           onClick={() => handleToggleBadge(badge.label)}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#1b4d3e] text-white border-[#1b4d3e]'
-                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                          }`}
+                          className="rounded-full h-8 px-3 text-xs"
                         >
                           <span>{badge.emoji}</span>
                           <span>{badge.label}</span>
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>
@@ -1208,35 +1828,33 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <button
+                      <Button
                         type="button"
+                        variant={!hasStock ? 'soft' : 'outline'}
                         onClick={() => {
                           setHasStock(false);
                           setIsDirty(true);
                         }}
-                        className={`py-2.5 px-4 rounded-full text-sm transition-colors cursor-pointer border ${
-                          !hasStock
-                            ? 'bg-[#ecfdf5] border-[#1b4d3e] text-[#1b4d3e] font-semibold'
-                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50 font-medium'
+                        className={`rounded-full h-11 text-sm ${
+                          !hasStock ? 'border border-[#1b4d3e]' : 'border-slate-300 font-medium'
                         }`}
                       >
                         Sin cantidad
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant={hasStock ? 'soft' : 'outline'}
                         onClick={() => {
                           setHasStock(true);
                           if (stockQuantity === '') setStockQuantity('0');
                           setIsDirty(true);
                         }}
-                        className={`py-2.5 px-4 rounded-full text-sm transition-colors cursor-pointer border ${
-                          hasStock
-                            ? 'bg-[#ecfdf5] border-[#1b4d3e] text-[#1b4d3e] font-semibold'
-                            : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-50 font-medium'
+                        className={`rounded-full h-11 text-sm ${
+                          hasStock ? 'border border-[#1b4d3e]' : 'border-slate-300 font-medium'
                         }`}
                       >
                         Con cantidad
-                      </button>
+                      </Button>
                     </div>
 
                     {hasStock && (
@@ -1249,16 +1867,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="icon"
                             onClick={() => handleStepStock(-1)}
                             disabled={parsedQty <= 0}
                             aria-label="Disminuir stock"
-                            className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 disabled:opacity-40 flex items-center justify-center text-slate-700 cursor-pointer transition-colors"
+                            className="w-10 h-10 rounded-xl"
                           >
                             <IoRemoveOutline className="w-4 h-4" />
-                          </button>
-                          <input
+                          </Button>
+                          <Input
                             type="number"
                             min="0"
                             value={stockQuantity === '' ? '0' : stockQuantity}
@@ -1271,16 +1891,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                               }
                               setIsDirty(true);
                             }}
-                            className="w-14 h-10 text-center text-sm font-semibold text-slate-900 tabular-nums outline-none bg-transparent border border-transparent focus:border-slate-300 rounded-xl"
+                            className="w-14 h-10 text-center text-sm font-semibold tabular-nums border-transparent bg-transparent shadow-none focus-visible:border-slate-300 rounded-xl px-1"
                           />
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="icon"
                             onClick={() => handleStepStock(1)}
                             aria-label="Aumentar stock"
-                            className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-700 cursor-pointer transition-colors"
+                            className="w-10 h-10 rounded-xl"
                           >
                             <IoAddOutline className="w-4 h-4" />
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     )}
@@ -1322,643 +1944,867 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
       </form>
 
       {/* ====================================================================
-          MODAL / BOTTOM SHEET: MÁS OPCIONES (Categorías, Estado/Insignias, Peso/Dimensiones, Códigos POS)
+          MODAL / BOTTOM SHEET: MÁS OPCIONES (Variantes, Peso/Dimensiones, Códigos POS)
           ==================================================================== */}
-      {showMoreOptionsModal &&
-        createPortal(
-          <div
-            onClick={() => setShowMoreOptionsModal(false)}
-            className="fixed inset-0 z-[125] bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center md:p-4 animate-fade-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white w-full md:max-w-lg rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-100 max-h-[88dvh] flex flex-col overflow-hidden animate-scale-in"
+      <Dialog open={showMoreOptionsModal} onOpenChange={setShowMoreOptionsModal}>
+        <DialogContent
+          showCloseButton={false}
+          className="z-[125] sm:max-w-lg max-h-[88dvh] p-0 gap-0 flex flex-col overflow-hidden max-sm:inset-x-0 max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:max-h-[90dvh] max-sm:animate-fade-in"
+        >
+          {/* Mobile bottom-sheet drag handle */}
+          <div className="pt-2.5 pb-1 sm:hidden shrink-0">
+            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
+          </div>
+
+          <DialogHeader className="px-5 pt-2 sm:pt-4 pb-3.5 border-b border-slate-100 shrink-0 flex-row items-center justify-between space-y-0">
+            <DialogTitle className="text-base font-bold text-slate-900">
+              {moreOptionsPage === 'menu'
+                ? 'Más opciones'
+                : moreOptionsPage === 'minOrder'
+                  ? 'Pedido mínimo'
+                  : moreOptionsPage === 'variants'
+                    ? 'Variantes'
+                    : moreOptionsPage === 'dimensions'
+                      ? 'Peso y dimensiones'
+                      : 'Código de barras y SKU'}
+            </DialogTitle>
+            <button
+              type="button"
+              onClick={() => setShowMoreOptionsModal(false)}
+              aria-label="Cerrar"
+              className="rounded-lg p-1.5 -mr-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer shrink-0"
             >
-              {/* Mobile grab handle */}
-              <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
+              <IoCloseOutline className="w-5 h-5" />
+            </button>
+          </DialogHeader>
 
-              {/* Header */}
-              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-                <h3 className="text-base font-bold text-slate-900">
-                  {moreOptionsPage === 'menu'
-                    ? 'Más opciones'
-                    : moreOptionsPage === 'variants'
-                      ? 'Variantes'
-                      : moreOptionsPage === 'dimensions'
-                        ? 'Peso y dimensiones'
-                        : 'Código de barras y SKU'}
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowMoreOptionsModal(false)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
-                  aria-label="Cerrar"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
+            {moreOptionsPage !== 'menu' && (
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={() => setMoreOptionsPage('menu')}
+                className="h-auto p-0 mb-4"
+              >
+                <IoChevronBackOutline className="w-3.5 h-3.5" />
+                <span>Más opciones</span>
+              </Button>
+            )}
 
-              {/* Scrollable Body */}
-              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
-                {moreOptionsPage !== 'menu' && (
+            {moreOptionsPage === 'menu' && (
+              <div className="divide-y divide-slate-100 -my-2">
+                {moduleMayoristas && (
                   <button
                     type="button"
-                    onClick={() => setMoreOptionsPage('menu')}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer mb-4"
+                    onClick={() => setMoreOptionsPage('minOrder')}
+                    className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
                   >
-                    <IoChevronBackOutline className="w-3.5 h-3.5" />
-                    <span>Más opciones</span>
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-slate-900">
+                        Pedido mínimo
+                      </div>
+                      <div className="text-xs text-slate-500 truncate mt-0.5">
+                        {minOrderSummary}
+                      </div>
+                    </div>
+                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
                   </button>
                 )}
 
-                {moreOptionsPage === 'menu' && (
-                  <div className="divide-y divide-slate-100 -my-2">
-                    <button
-                      type="button"
-                      onClick={() => setMoreOptionsPage('variants')}
-                      className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-900">
-                          Tallas, colores y variantes
-                        </div>
-                        <div className="text-xs text-slate-500 truncate mt-0.5">
-                          {variantsSummary}
-                        </div>
-                      </div>
-                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setMoreOptionsPage('dimensions')}
-                      className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-900">
-                          Peso y dimensiones
-                        </div>
-                        <div className="text-xs text-slate-500 truncate mt-0.5">
-                          {dimensionsSummary}
-                        </div>
-                      </div>
-                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setMoreOptionsPage('codes')}
-                      className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-slate-900">
-                          Código de barras y SKU
-                        </div>
-                        <div className="text-xs text-slate-500 truncate mt-0.5">
-                          {codesSummary}
-                        </div>
-                      </div>
-                      <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                    </button>
-                  </div>
-                )}
-
-                {moreOptionsPage === 'variants' && (
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between gap-4 py-1">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900">
-                          Activar variantes
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          Agrega tallas, colores, sabores u opciones personalizables
-                        </div>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={variantsEnabled}
-                          onChange={(e) => handleToggleVariantsSwitch(e.target.checked)}
-                          className="sr-only peer"
-                        />
-                        <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-5 peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#1b4d3e]" />
-                      </label>
-                    </div>
-
-                    {variantsEnabled && (
-                      <div className="space-y-3 animate-fade-in">
-                        {variants.map((v, vIdx) => {
-                          const isCollapsed = Boolean(collapsedVariants[v.id]);
-                          return (
-                            <div
-                              key={v.id}
-                              className="border border-slate-200 rounded-2xl p-3.5 bg-[#f8fafc] space-y-3"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <input
-                                  type="text"
-                                  value={v.title}
-                                  placeholder="Ej.: Talla, Color, Sabor"
-                                  onChange={(e) => {
-                                    const updated = [...variants];
-                                    updated[vIdx].title = e.target.value;
-                                    setVariants(updated);
-                                    setIsDirty(true);
-                                  }}
-                                  className="font-semibold text-sm bg-white px-3 py-2 rounded-xl border border-slate-200 focus:border-[#1b4d3e] text-slate-900 flex-1 min-w-0 outline-none placeholder:font-normal placeholder:text-slate-400"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const updated = variants.filter((_, idx) => idx !== vIdx);
-                                    setVariants(updated);
-                                    if (updated.length === 0) setVariantsEnabled(false);
-                                    setIsDirty(true);
-                                  }}
-                                  className="text-slate-400 hover:text-rose-600 cursor-pointer p-1.5 shrink-0 rounded-lg hover:bg-slate-200/60 transition-colors"
-                                  title="Eliminar variante"
-                                >
-                                  <IoCloseOutline className="w-4 h-4" />
-                                </button>
-                              </div>
-
-                              {isCollapsed ? (
-                                <div
-                                  onClick={() => handleToggleVariantCollapse(v.id)}
-                                  className="flex items-center justify-between text-xs text-slate-600 cursor-pointer hover:bg-slate-100 px-2.5 py-2 rounded-xl transition-colors border-t border-slate-200/60"
-                                >
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="font-medium text-slate-800">
-                                      {v.options.length}{' '}
-                                      {v.options.length === 1 ? 'opción' : 'opciones'}
-                                    </span>
-                                    <span aria-hidden="true">·</span>
-                                    <span
-                                      className={
-                                        v.isRequired
-                                          ? 'text-[#1b4d3e] font-semibold'
-                                          : 'text-slate-500'
-                                      }
-                                    >
-                                      {v.isRequired ? 'Obligatorio' : 'Opcional'}
-                                    </span>
-                                    <span aria-hidden="true">·</span>
-                                    <span className="capitalize">Elección: {v.selectionType}</span>
-                                  </div>
-                                  <span className="text-[#1b4d3e] font-semibold flex items-center gap-0.5 shrink-0">
-                                    <span>Editar</span>
-                                    <IoChevronDownOutline className="w-3.5 h-3.5" />
-                                  </span>
-                                </div>
-                              ) : (
-                                <div className="space-y-3 pt-2 border-t border-slate-200/70 animate-fade-in text-xs">
-                                  <div className="flex items-center justify-between gap-2">
-                                    <div className="flex items-center gap-2.5">
-                                      <label className="relative inline-flex items-center cursor-pointer">
-                                        <input
-                                          type="checkbox"
-                                          checked={v.isRequired}
-                                          onChange={(e) => {
-                                            const updated = [...variants];
-                                            updated[vIdx].isRequired = e.target.checked;
-                                            setVariants(updated);
-                                            setIsDirty(true);
-                                          }}
-                                          className="sr-only peer"
-                                        />
-                                        <div className="w-9 h-5 bg-slate-200 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#1b4d3e]" />
-                                      </label>
-                                      <span className="font-semibold text-slate-800">
-                                        Obligatorio
-                                      </span>
-                                    </div>
-
-                                    {variants.length > 1 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleToggleVariantCollapse(v.id)}
-                                        className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
-                                      >
-                                        Contraer
-                                      </button>
-                                    )}
-                                  </div>
-
-                                  <div>
-                                    <span className="block font-semibold text-slate-800 mb-1.5">
-                                      ¿Cuántas opciones podrá elegir?
-                                    </span>
-                                    <div className="flex gap-2 flex-wrap">
-                                      {(['una', 'ilimitadas', 'definir'] as const).map((opt) => (
-                                        <button
-                                          key={opt}
-                                          type="button"
-                                          onClick={() => {
-                                            const updated = [...variants];
-                                            updated[vIdx].selectionType = opt;
-                                            setVariants(updated);
-                                            setIsDirty(true);
-                                          }}
-                                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold capitalize transition-colors cursor-pointer border ${
-                                            v.selectionType === opt
-                                              ? 'bg-[#ecfdf5] border-[#1b4d3e] text-[#1b4d3e]'
-                                              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
-                                          }`}
-                                        >
-                                          {opt}
-                                        </button>
-                                      ))}
-                                    </div>
-
-                                    {v.selectionType === 'definir' && (
-                                      <div className="grid grid-cols-2 gap-3 pt-2.5 mt-2 bg-white p-3 rounded-xl border border-slate-200">
-                                        <div>
-                                          <label className="block font-semibold text-slate-700 mb-1">
-                                            Mínimo
-                                          </label>
-                                          <input
-                                            type="number"
-                                            min="1"
-                                            value={v.minSelections ?? 1}
-                                            onChange={(e) => {
-                                              const updated = [...variants];
-                                              updated[vIdx].minSelections =
-                                                parseInt(e.target.value, 10) || 1;
-                                              setVariants(updated);
-                                              setIsDirty(true);
-                                            }}
-                                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-[#1b4d3e]"
-                                          />
-                                        </div>
-                                        <div>
-                                          <label className="block font-semibold text-slate-700 mb-1">
-                                            Máximo
-                                          </label>
-                                          <input
-                                            type="number"
-                                            min="1"
-                                            value={v.maxSelections ?? 3}
-                                            onChange={(e) => {
-                                              const updated = [...variants];
-                                              updated[vIdx].maxSelections =
-                                                parseInt(e.target.value, 10) || 1;
-                                              setVariants(updated);
-                                              setIsDirty(true);
-                                            }}
-                                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-[#1b4d3e]"
-                                          />
-                                        </div>
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  <div className="space-y-2.5 pt-1">
-                                    <span className="block font-semibold text-slate-800">
-                                      Opciones
-                                    </span>
-                                    {v.options.map((opt, oIdx) => (
-                                      <div
-                                        key={opt.id}
-                                        className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2"
-                                      >
-                                        <div className="flex items-center gap-1.5">
-                                          <input
-                                            type="text"
-                                            value={opt.name}
-                                            placeholder="Ej.: M, Rojo, 250ml"
-                                            onChange={(e) => {
-                                              const updated = [...variants];
-                                              updated[vIdx].options[oIdx].name = e.target.value;
-                                              setVariants(updated);
-                                              setIsDirty(true);
-                                            }}
-                                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-50 rounded-lg border border-slate-200 focus:bg-white focus:border-[#1b4d3e] outline-none placeholder:text-slate-400"
-                                          />
-                                          <div className="flex items-center bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 shrink-0">
-                                            <span className="text-slate-400 mr-1 text-xs font-medium">
-                                              +S/
-                                            </span>
-                                            <input
-                                              type="number"
-                                              step="any"
-                                              value={opt.price === 0 ? '' : opt.price}
-                                              placeholder="0"
-                                              onChange={(e) => {
-                                                const updated = [...variants];
-                                                const val = e.target.value;
-                                                updated[vIdx].options[oIdx].price =
-                                                  val === '' ? 0 : parseFloat(val) || 0;
-                                                setVariants(updated);
-                                                setIsDirty(true);
-                                              }}
-                                              className="w-12 bg-transparent text-slate-800 outline-none tabular-nums"
-                                            />
-                                          </div>
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              const updated = [...variants];
-                                              updated[vIdx].options[oIdx].visible = !opt.visible;
-                                              setVariants(updated);
-                                              setIsDirty(true);
-                                            }}
-                                            className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 shrink-0"
-                                            title={opt.visible ? 'Visible' : 'Oculta'}
-                                          >
-                                            {opt.visible ? (
-                                              <IoEyeOutline className="w-4 h-4 text-[#1b4d3e]" />
-                                            ) : (
-                                              <IoEyeOffOutline className="w-4 h-4 text-slate-400" />
-                                            )}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => handleRemoveOption(vIdx, oIdx)}
-                                            className="text-slate-400 hover:text-rose-600 cursor-pointer p-1 shrink-0"
-                                            title="Eliminar opción"
-                                          >
-                                            <IoCloseOutline className="w-4 h-4" />
-                                          </button>
-                                        </div>
-
-                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
-                                          <div className="flex items-center gap-2">
-                                            <label className="relative inline-flex items-center cursor-pointer">
-                                              <input
-                                                type="checkbox"
-                                                checked={Boolean(opt.manageStock)}
-                                                onChange={(e) => {
-                                                  const updated = [...variants];
-                                                  const checked = e.target.checked;
-                                                  const targetOpt = updated[vIdx].options[oIdx];
-                                                  targetOpt.manageStock = checked;
-                                                  targetOpt.hasStock = checked
-                                                    ? typeof targetOpt.stockQuantity === 'number'
-                                                      ? targetOpt.stockQuantity > 0
-                                                      : true
-                                                    : true;
-                                                  setVariants(updated);
-                                                  setIsDirty(true);
-                                                }}
-                                                className="sr-only peer"
-                                              />
-                                              <div className="w-8 h-4 bg-slate-200 rounded-full peer peer-checked:after:translate-x-4 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#1b4d3e]" />
-                                            </label>
-                                            <span className="text-xs text-slate-600 font-medium">
-                                              Stock por opción
-                                            </span>
-                                          </div>
-
-                                          {Boolean(opt.manageStock) && (
-                                            <input
-                                              type="number"
-                                              min="0"
-                                              value={opt.stockQuantity ?? ''}
-                                              placeholder="Ilimitado"
-                                              onChange={(e) => {
-                                                const updated = [...variants];
-                                                const raw = e.target.value.trim();
-                                                const parsed =
-                                                  raw === ''
-                                                    ? undefined
-                                                    : Math.max(0, parseInt(raw, 10) || 0);
-                                                updated[vIdx].options[oIdx].stockQuantity = parsed;
-                                                updated[vIdx].options[oIdx].hasStock =
-                                                  parsed !== undefined ? parsed > 0 : true;
-                                                setVariants(updated);
-                                                setIsDirty(true);
-                                              }}
-                                              className="w-24 px-2.5 py-1 bg-slate-50 rounded-lg border border-slate-200 font-semibold text-slate-800 outline-none tabular-nums"
-                                            />
-                                          )}
-                                        </div>
-                                      </div>
-                                    ))}
-
-                                    <button
-                                      type="button"
-                                      onClick={() => handleAddOption(vIdx)}
-                                      className="inline-flex items-center gap-1 text-xs font-bold text-[#1b4d3e] hover:underline cursor-pointer pt-1"
-                                    >
-                                      <IoAddOutline className="w-4 h-4" />
-                                      <span>Agregar opción</span>
-                                    </button>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-
-                        <button
-                          type="button"
-                          onClick={handleAddVariant}
-                          className="w-full py-2.5 border border-[#1b4d3e] text-[#1b4d3e] font-semibold text-xs sm:text-sm rounded-xl hover:bg-[#ecfdf5] transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                        >
-                          <IoAddOutline className="w-4 h-4" />
-                          <span>Agregar otro grupo de variantes</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {moreOptionsPage === 'dimensions' && (
-                  <div className="space-y-4">
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      Las dimensiones y el peso permiten calcular el costo y la disponibilidad para envíos por terceros.
-                    </p>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-                      <div className="sm:col-span-7 space-y-1">
-                        <label className="block text-xs font-semibold text-slate-700">Peso</label>
-                        <div className="flex rounded-xl overflow-hidden border border-slate-300 focus-within:border-[#1b4d3e] bg-white">
-                          <input
-                            type="text"
-                            value={weight}
-                            onChange={(e) => {
-                              setWeight(e.target.value);
-                              setIsDirty(true);
-                            }}
-                            placeholder="0,500"
-                            className="flex-1 min-w-0 px-3 py-2 text-sm text-slate-900 outline-none"
-                          />
-                          <span className="bg-[#1b4d3e] text-white px-3 py-2 font-bold text-xs flex items-center justify-center shrink-0">
-                            Kg.
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="sm:col-span-5 flex justify-center">
-                        <svg
-                          className="w-28 h-20 text-[#1b4d3e]"
-                          viewBox="0 0 120 90"
-                          fill="none"
-                          stroke="currentColor"
-                        >
-                          <path
-                            d="M60 10 L100 30 L60 50 L20 30 Z"
-                            strokeWidth="2"
-                            fill="rgba(27, 77, 62, 0.05)"
-                          />
-                          <path
-                            d="M20 30 L60 50 L60 85 L20 65 Z"
-                            strokeWidth="2"
-                            fill="rgba(27, 77, 62, 0.1)"
-                          />
-                          <path
-                            d="M100 30 L60 50 L60 85 L100 65 Z"
-                            strokeWidth="2"
-                            fill="rgba(27, 77, 62, 0.15)"
-                          />
-                          <text x="4" y="48" fontSize="8" fill="#64748b" fontFamily="sans-serif">
-                            Alto
-                          </text>
-                          <text x="16" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">
-                            Ancho
-                          </text>
-                          <text x="74" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">
-                            Prof.
-                          </text>
-                        </svg>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-2">
-                      <div className="space-y-1 min-w-0">
-                        <label className="block text-xs font-semibold text-slate-700 truncate">
-                          Profundidad
-                        </label>
-                        <div className="flex rounded-xl overflow-hidden border border-slate-300 bg-white">
-                          <input
-                            type="text"
-                            value={depth}
-                            onChange={(e) => {
-                              setDepth(e.target.value);
-                              setIsDirty(true);
-                            }}
-                            placeholder="10"
-                            className="w-full min-w-0 px-2 py-2 text-sm text-slate-900 outline-none"
-                          />
-                          <span className="bg-[#1b4d3e] text-white px-2 py-2 font-bold text-xs flex items-center shrink-0">
-                            Cm
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1 min-w-0">
-                        <label className="block text-xs font-semibold text-slate-700 truncate">
-                          Altura
-                        </label>
-                        <div className="flex rounded-xl overflow-hidden border border-slate-300 bg-white">
-                          <input
-                            type="text"
-                            value={height}
-                            onChange={(e) => {
-                              setHeight(e.target.value);
-                              setIsDirty(true);
-                            }}
-                            placeholder="30"
-                            className="w-full min-w-0 px-2 py-2 text-sm text-slate-900 outline-none"
-                          />
-                          <span className="bg-[#1b4d3e] text-white px-2 py-2 font-bold text-xs flex items-center shrink-0">
-                            Cm
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1 min-w-0">
-                        <label className="block text-xs font-semibold text-slate-700 truncate">
-                          Ancho
-                        </label>
-                        <div className="flex rounded-xl overflow-hidden border border-slate-300 bg-white">
-                          <input
-                            type="text"
-                            value={width}
-                            onChange={(e) => {
-                              setWidth(e.target.value);
-                              setIsDirty(true);
-                            }}
-                            placeholder="20"
-                            className="w-full min-w-0 px-2 py-2 text-sm text-slate-900 outline-none"
-                          />
-                          <span className="bg-[#1b4d3e] text-white px-2 py-2 font-bold text-xs flex items-center shrink-0">
-                            Cm
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {moreOptionsPage === 'codes' && (
-                  <div className="space-y-4">
-                    <p className="text-xs text-slate-500">
-                      El código de barras se genera automáticamente para que puedas escanear o buscar productos rápido en Caja POS.
-                    </p>
-                    <div className="space-y-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="block text-xs font-semibold text-slate-700">
-                            Código de barras
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setBarcode(generateAutoBarcode());
-                              setIsDirty(true);
-                            }}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
-                          >
-                            <IoRefreshOutline className="w-3.5 h-3.5" />
-                            <span>Regenerar</span>
-                          </button>
-                        </div>
-                        <input
-                          type="text"
-                          value={barcode}
-                          onChange={(e) => {
-                            setBarcode(e.target.value);
-                            setIsDirty(true);
-                          }}
-                          placeholder="Generado automáticamente"
-                          className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] text-sm text-slate-900 tabular-nums outline-none"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="block text-xs font-semibold text-slate-700">
-                          SKU <span className="font-normal text-slate-400">(opcional)</span>
-                        </label>
-                        <input
-                          type="text"
-                          value={sku}
-                          onChange={(e) => {
-                            setSku(e.target.value);
-                            setIsDirty(true);
-                          }}
-                          placeholder="Ej: POLO-NEG-M"
-                          className="w-full px-3.5 py-2.5 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] text-sm text-slate-900 outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Footer */}
-              <div className="px-5 py-3.5 border-t border-slate-100 flex justify-end shrink-0 bg-white">
                 <button
                   type="button"
-                  onClick={() => setShowMoreOptionsModal(false)}
-                  className="w-full md:w-auto px-6 py-2.5 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold cursor-pointer transition-colors"
+                  onClick={() => setMoreOptionsPage('variants')}
+                  className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
                 >
-                  Listo
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900">
+                      Tallas, colores y variantes
+                    </div>
+                    <div className="text-xs text-slate-500 truncate mt-0.5">
+                      {variantsSummary}
+                    </div>
+                  </div>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMoreOptionsPage('dimensions')}
+                  className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900">
+                      Peso y dimensiones
+                    </div>
+                    <div className="text-xs text-slate-500 truncate mt-0.5">
+                      {dimensionsSummary}
+                    </div>
+                  </div>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMoreOptionsPage('codes')}
+                  className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-slate-900">
+                      Código de barras y SKU
+                    </div>
+                    <div className="text-xs text-slate-500 truncate mt-0.5">
+                      {codesSummary}
+                    </div>
+                  </div>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
                 </button>
               </div>
-            </div>
-          </div>,
-          document.body
-        )}
+            )}
+
+            {moreOptionsPage === 'minOrder' && (
+              <div className="space-y-4">
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Define la cantidad mínima de compra para este producto y el mensaje que verá tu cliente si intenta pedir menos.
+                </p>
+
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 py-3">
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900">
+                      Cantidad mínima de compra
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      Por defecto: 1 unidad
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-xs"
+                      onClick={() => {
+                        setWholesaleMinQuantity((q) => Math.max(1, q - 1));
+                        setIsDirty(true);
+                      }}
+                      disabled={wholesaleMinQuantity <= 1}
+                      aria-label="Disminuir pedido mínimo"
+                      className="w-8 h-8 rounded-lg bg-white"
+                    >
+                      <IoRemoveOutline className="w-3.5 h-3.5" />
+                    </Button>
+                    <Input
+                      type="number"
+                      min="1"
+                      max="100000"
+                      value={wholesaleMinQuantity}
+                      onChange={(e) => {
+                        const val = Math.max(
+                          1,
+                          Math.min(100000, parseInt(e.target.value, 10) || 1)
+                        );
+                        setWholesaleMinQuantity(val);
+                        setIsDirty(true);
+                      }}
+                      className="w-16 h-8 text-center text-sm font-semibold tabular-nums rounded-lg bg-white"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-xs"
+                      onClick={() => {
+                        setWholesaleMinQuantity((q) => Math.min(100000, q + 1));
+                        setIsDirty(true);
+                      }}
+                      aria-label="Aumentar pedido mínimo"
+                      className="w-8 h-8 rounded-lg bg-white"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold text-slate-700">
+                    Mensaje para el cliente{' '}
+                    <span className="font-normal text-slate-400">(opcional)</span>
+                  </Label>
+                  <Input
+                    type="text"
+                    value={wholesaleMinMessage}
+                    maxLength={300}
+                    onChange={(e) => {
+                      setWholesaleMinMessage(e.target.value);
+                      setIsDirty(true);
+                    }}
+                    placeholder="Ej: Nuestro pedido mínimo es 6 unidades por modelo."
+                    className="h-10 rounded-xl border-slate-200 text-sm"
+                  />
+                </div>
+              </div>
+            )}
+
+            {moreOptionsPage === 'variants' && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-4 py-1">
+                  <div>
+                    <div className="text-sm font-semibold text-slate-900">
+                      Activar variantes
+                    </div>
+                    <div className="text-xs text-slate-500">
+                      Agrega tallas, colores, sabores u opciones personalizables
+                    </div>
+                  </div>
+                  <Switch
+                    checked={variantsEnabled}
+                    aria-label="Activar variantes"
+                    onCheckedChange={handleToggleVariantsSwitch}
+                  />
+                </div>
+
+                {variantsEnabled && (
+                  <div className="space-y-3 animate-fade-in">
+                    <div className="flex items-center justify-between gap-4 py-1.5 px-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-900">
+                          Precio por variante
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          Permite agregar precio adicional por cada opción
+                        </div>
+                      </div>
+                      <Switch
+                        checked={priceByVariant}
+                        aria-label="Precio por variante en modal"
+                        onCheckedChange={(checked) => {
+                          setPriceByVariant(checked);
+                          setIsDirty(true);
+                        }}
+                      />
+                    </div>
+                    {variants.map((v, vIdx) => {
+                      const isCollapsed = Boolean(collapsedVariants[v.id]);
+                      return (
+                        <Card
+                          key={v.id}
+                          className="rounded-2xl p-3.5 bg-slate-50/75 space-y-3 shadow-none"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <Input
+                              type="text"
+                              value={v.title}
+                              placeholder="Ej.: Talla, Color, Sabor"
+                              onChange={(e) => {
+                                const updated = [...variants];
+                                updated[vIdx].title = e.target.value;
+                                setVariants(updated);
+                                setIsDirty(true);
+                              }}
+                              className="font-semibold text-sm rounded-xl flex-1 min-w-0 placeholder:font-normal"
+                            />
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => {
+                                const updated = variants.filter((_, idx) => idx !== vIdx);
+                                setVariants(updated);
+                                if (updated.length === 0) setVariantsEnabled(false);
+                                setIsDirty(true);
+                              }}
+                              className="text-slate-400 hover:text-rose-600 hover:bg-slate-200/60 shrink-0"
+                              title="Eliminar variante"
+                            >
+                              <IoCloseOutline className="w-4 h-4" />
+                            </Button>
+                          </div>
+
+                          {isCollapsed ? (
+                            <div
+                              onClick={() => handleToggleVariantCollapse(v.id)}
+                              className="flex items-center justify-between text-xs text-slate-600 cursor-pointer hover:bg-slate-100 px-2.5 py-2 rounded-xl transition-colors border-t border-slate-200/60"
+                            >
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-medium text-slate-800">
+                                  {v.options.length}{' '}
+                                  {v.options.length === 1 ? 'opción' : 'opciones'}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span
+                                  className={
+                                    v.isRequired
+                                      ? 'text-[#1b4d3e] font-semibold'
+                                      : 'text-slate-500'
+                                  }
+                                >
+                                  {v.isRequired ? 'Obligatorio' : 'Opcional'}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span className="capitalize">Elección: {v.selectionType}</span>
+                              </div>
+                              <span className="text-[#1b4d3e] font-semibold flex items-center gap-0.5 shrink-0">
+                                <span>Editar</span>
+                                <IoChevronDownOutline className="w-3.5 h-3.5" />
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="space-y-3 pt-2 border-t border-slate-200/70 animate-fade-in text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2.5">
+                                  <Switch
+                                    checked={v.isRequired}
+                                    aria-label="Variante obligatoria"
+                                    onCheckedChange={(checked) => {
+                                      const updated = [...variants];
+                                      updated[vIdx].isRequired = checked;
+                                      setVariants(updated);
+                                      setIsDirty(true);
+                                    }}
+                                  />
+                                  <span className="font-semibold text-slate-800">
+                                    Obligatorio
+                                  </span>
+                                </div>
+
+                                {variants.length > 1 && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    onClick={() => handleToggleVariantCollapse(v.id)}
+                                    className="text-slate-500 hover:text-slate-800"
+                                  >
+                                    Contraer
+                                  </Button>
+                                )}
+                              </div>
+
+                              <div>
+                                <span className="block font-semibold text-slate-800 mb-1.5">
+                                  ¿Cuántas opciones podrá elegir?
+                                </span>
+                                <div className="flex gap-2 flex-wrap">
+                                  {(['una', 'ilimitadas', 'definir'] as const).map((opt) => (
+                                    <Button
+                                      key={opt}
+                                      type="button"
+                                      variant={v.selectionType === opt ? 'soft' : 'outline'}
+                                      size="xs"
+                                      onClick={() => {
+                                        const updated = [...variants];
+                                        updated[vIdx].selectionType = opt;
+                                        setVariants(updated);
+                                        setIsDirty(true);
+                                      }}
+                                      className={`capitalize h-8 px-3 ${
+                                        v.selectionType === opt
+                                          ? 'border border-[#1b4d3e]'
+                                          : 'text-slate-600'
+                                      }`}
+                                    >
+                                      {opt}
+                                    </Button>
+                                  ))}
+                                </div>
+
+                                {v.selectionType === 'definir' && (
+                                  <div className="grid grid-cols-2 gap-3 pt-2.5 mt-2 bg-white p-3 rounded-xl border border-slate-200">
+                                    <div>
+                                      <Label className="block font-semibold text-slate-700 mb-1 text-xs">
+                                        Mínimo
+                                      </Label>
+                                      <Input
+                                        type="number"
+                                        min="1"
+                                        value={v.minSelections ?? 1}
+                                        onChange={(e) => {
+                                          const updated = [...variants];
+                                          updated[vIdx].minSelections =
+                                            parseInt(e.target.value, 10) || 1;
+                                          setVariants(updated);
+                                          setIsDirty(true);
+                                        }}
+                                        className="h-8 bg-slate-50 text-xs"
+                                      />
+                                    </div>
+                                    <div>
+                                      <Label className="block font-semibold text-slate-700 mb-1 text-xs">
+                                        Máximo
+                                      </Label>
+                                      <Input
+                                        type="number"
+                                        min="1"
+                                        value={v.maxSelections ?? 3}
+                                        onChange={(e) => {
+                                          const updated = [...variants];
+                                          updated[vIdx].maxSelections =
+                                            parseInt(e.target.value, 10) || 1;
+                                          setVariants(updated);
+                                          setIsDirty(true);
+                                        }}
+                                        className="h-8 bg-slate-50 text-xs"
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="space-y-2.5 pt-1">
+                                <span className="block font-semibold text-slate-800">
+                                  Opciones
+                                </span>
+                                {v.options.map((opt, oIdx) => {
+                                  const modalPopKey = `modal-${v.id}-${opt.id}`;
+                                  const opUploadKey = `${vIdx}-${oIdx}`;
+                                  const isUploadingOpt = uploadingOptionKey === opUploadKey;
+                                  return (
+                                  <div
+                                    key={opt.id}
+                                    className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2"
+                                  >
+                                    <div className="flex items-center gap-1.5">
+                                      <Popover
+                                        open={variantPhotoPopoverKey === modalPopKey}
+                                        onOpenChange={(open) =>
+                                          setVariantPhotoPopoverKey(open ? modalPopKey : null)
+                                        }
+                                      >
+                                        <PopoverTrigger asChild>
+                                          <button
+                                            type="button"
+                                            title={
+                                              opt.imageUrl
+                                                ? 'Cambiar o quitar foto opcional'
+                                                : 'Agregar foto opcional'
+                                            }
+                                            className="w-8 h-8 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                                          >
+                                            {isUploadingOpt ? (
+                                              <Spinner className="size-3.5 text-[#1b4d3e]" />
+                                            ) : opt.imageUrl ? (
+                                              <img
+                                                src={opt.imageUrl}
+                                                alt={opt.name || 'Opción'}
+                                                referrerPolicy="no-referrer"
+                                                className="w-full h-full object-cover"
+                                              />
+                                            ) : (
+                                              <CameraPlusIcon className="w-4 h-4 text-slate-400" />
+                                            )}
+                                          </button>
+                                        </PopoverTrigger>
+                                        <PopoverContent
+                                          align="start"
+                                          className="w-60 p-2.5 rounded-2xl space-y-2 z-[160]"
+                                        >
+                                          <div className="text-xs font-semibold text-slate-800 px-1">
+                                            Foto opcional · {opt.name?.trim() || 'Opción'}
+                                          </div>
+                                          <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="xs"
+                                            onClick={() =>
+                                              handleTriggerVariantOptionUpload(vIdx, oIdx)
+                                            }
+                                            className="w-full justify-start rounded-xl h-8 text-xs"
+                                          >
+                                            <CameraPlusIcon className="w-4 h-4 text-[#1b4d3e]" />
+                                            <span>Subir foto</span>
+                                          </Button>
+                                          {images.length > 0 && (
+                                            <div className="space-y-1 pt-1 border-t border-slate-100">
+                                              <span className="text-[11px] text-slate-500 px-1 block">
+                                                Elegir de fotos del producto:
+                                              </span>
+                                              <div className="flex items-center gap-1.5 flex-wrap px-1">
+                                                {images.map((gImg, gIdx) => (
+                                                  <button
+                                                    key={`${gImg}-${gIdx}`}
+                                                    type="button"
+                                                    onClick={() =>
+                                                      handleAssignExistingProductImageToOption(
+                                                        vIdx,
+                                                        oIdx,
+                                                        gImg
+                                                      )
+                                                    }
+                                                    className={`w-9 h-9 rounded-lg overflow-hidden border cursor-pointer ${
+                                                      opt.imageUrl === gImg
+                                                        ? 'border-2 border-[#1b4d3e]'
+                                                        : 'border-slate-200 hover:border-slate-400'
+                                                    }`}
+                                                  >
+                                                    <img
+                                                      src={gImg}
+                                                      alt={`Foto ${gIdx + 1}`}
+                                                      referrerPolicy="no-referrer"
+                                                      className="w-full h-full object-cover"
+                                                    />
+                                                  </button>
+                                                ))}
+                                              </div>
+                                            </div>
+                                          )}
+                                          {opt.imageUrl && (
+                                            <Button
+                                              type="button"
+                                              variant="ghost"
+                                              size="xs"
+                                              onClick={() =>
+                                                handleClearVariantOptionPhoto(vIdx, oIdx)
+                                              }
+                                              className="w-full justify-start rounded-xl h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                            >
+                                              <IoTrashOutline className="w-3.5 h-3.5" />
+                                              <span>Quitar foto</span>
+                                            </Button>
+                                          )}
+                                        </PopoverContent>
+                                      </Popover>
+
+                                      <Input
+                                        type="text"
+                                        value={opt.name}
+                                        placeholder="Ej.: M, Rojo, 250ml"
+                                        onChange={(e) => {
+                                          const updated = [...variants];
+                                          updated[vIdx].options[oIdx].name = e.target.value;
+                                          setVariants(updated);
+                                          setIsDirty(true);
+                                        }}
+                                        className="flex-1 min-w-0 h-8 bg-slate-50 text-xs"
+                                      />
+                                      {(priceByVariant || Number(opt.price || 0) > 0) && (
+                                        <InputGroup className="w-24 h-8 rounded-lg border-slate-200 bg-slate-50 shadow-none shrink-0">
+                                          <InputGroupAddon align="inline-start" className="pl-2">
+                                            <InputGroupText className="text-xs font-medium text-slate-400">
+                                              +{currencySymbol}
+                                            </InputGroupText>
+                                          </InputGroupAddon>
+                                          <InputGroupInput
+                                            type="number"
+                                            step="any"
+                                            value={opt.price === 0 ? '' : opt.price}
+                                            placeholder="0"
+                                            onChange={(e) => {
+                                              const updated = [...variants];
+                                              const val = e.target.value;
+                                              updated[vIdx].options[oIdx].price =
+                                                val === '' ? 0 : parseFloat(val) || 0;
+                                              setVariants(updated);
+                                              setIsDirty(true);
+                                            }}
+                                            className="h-full px-1 text-xs text-slate-800 tabular-nums"
+                                          />
+                                        </InputGroup>
+                                      )}
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        onClick={() => {
+                                          const updated = [...variants];
+                                          updated[vIdx].options[oIdx].visible = !opt.visible;
+                                          setVariants(updated);
+                                          setIsDirty(true);
+                                        }}
+                                        className="shrink-0"
+                                        title={opt.visible ? 'Visible' : 'Oculta'}
+                                      >
+                                        {opt.visible ? (
+                                          <IoEyeOutline className="w-4 h-4 text-[#1b4d3e]" />
+                                        ) : (
+                                          <IoEyeOffOutline className="w-4 h-4 text-slate-400" />
+                                        )}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        onClick={() => handleRemoveOption(vIdx, oIdx)}
+                                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                                        title="Eliminar opción"
+                                      >
+                                        <IoCloseOutline className="w-4 h-4" />
+                                      </Button>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+                                      <div className="flex items-center gap-2">
+                                        <Switch
+                                          checked={Boolean(opt.manageStock)}
+                                          aria-label="Stock por opción"
+                                          onCheckedChange={(checked) => {
+                                            const updated = [...variants];
+                                            const targetOpt = updated[vIdx].options[oIdx];
+                                            targetOpt.manageStock = checked;
+                                            targetOpt.hasStock = checked
+                                              ? typeof targetOpt.stockQuantity === 'number'
+                                                ? targetOpt.stockQuantity > 0
+                                                : true
+                                              : true;
+                                            setVariants(updated);
+                                            setIsDirty(true);
+                                          }}
+                                        />
+                                        <span className="text-xs text-slate-600 font-medium">
+                                          Stock por opción
+                                        </span>
+                                      </div>
+
+                                      {Boolean(opt.manageStock) && (
+                                        <Input
+                                          type="number"
+                                          min="0"
+                                          value={opt.stockQuantity ?? ''}
+                                          placeholder="Ilimitado"
+                                          onChange={(e) => {
+                                            const updated = [...variants];
+                                            const raw = e.target.value.trim();
+                                            const parsed =
+                                              raw === ''
+                                                ? undefined
+                                                : Math.max(0, parseInt(raw, 10) || 0);
+                                            updated[vIdx].options[oIdx].stockQuantity = parsed;
+                                            updated[vIdx].options[oIdx].hasStock =
+                                              parsed !== undefined ? parsed > 0 : true;
+                                            setVariants(updated);
+                                            setIsDirty(true);
+                                          }}
+                                          className="w-24 h-7 px-2.5 bg-slate-50 font-semibold text-xs tabular-nums"
+                                        />
+                                      )}
+                                    </div>
+                                  </div>
+                                  );
+                                })}
+
+                                <Button
+                                  type="button"
+                                  variant="link"
+                                  size="xs"
+                                  onClick={() => handleAddOption(vIdx)}
+                                  className="h-auto p-0 pt-1 font-bold"
+                                >
+                                  <IoAddOutline className="w-4 h-4" />
+                                  <span>Agregar opción</span>
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </Card>
+                      );
+                    })}
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleAddVariant}
+                      className="w-full rounded-xl border-[#1b4d3e] text-[#1b4d3e] hover:bg-[#ecfdf5]"
+                    >
+                      <IoAddOutline className="w-4 h-4" />
+                      <span>Agregar otro grupo de variantes</span>
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {moreOptionsPage === 'dimensions' && (
+              <div className="space-y-4">
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Las dimensiones y el peso permiten calcular el costo y la disponibilidad para envíos por terceros.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+                  <Field className="sm:col-span-7 gap-1">
+                    <FieldLabel className="text-xs font-semibold text-slate-700">Peso</FieldLabel>
+                    <InputGroup className="h-auto rounded-xl overflow-hidden border-slate-300 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-0 shadow-none">
+                      <InputGroupInput
+                        type="text"
+                        value={weight}
+                        onChange={(e) => {
+                          setWeight(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        placeholder="0,500"
+                        className="h-auto px-3 py-2 text-sm text-slate-900"
+                      />
+                      <InputGroupAddon align="inline-end" className="self-stretch bg-[#1b4d3e] px-3">
+                        <InputGroupText className="text-white font-bold text-xs">Kg.</InputGroupText>
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+
+                  <div className="sm:col-span-5 flex justify-center">
+                    <svg
+                      className="w-28 h-20 text-[#1b4d3e]"
+                      viewBox="0 0 120 90"
+                      fill="none"
+                      stroke="currentColor"
+                    >
+                      <path
+                        d="M60 10 L100 30 L60 50 L20 30 Z"
+                        strokeWidth="2"
+                        fill="rgba(27, 77, 62, 0.05)"
+                      />
+                      <path
+                        d="M20 30 L60 50 L60 85 L20 65 Z"
+                        strokeWidth="2"
+                        fill="rgba(27, 77, 62, 0.1)"
+                      />
+                      <path
+                        d="M100 30 L60 50 L60 85 L100 65 Z"
+                        strokeWidth="2"
+                        fill="rgba(27, 77, 62, 0.15)"
+                      />
+                      <text x="4" y="48" fontSize="8" fill="#64748b" fontFamily="sans-serif">
+                        Alto
+                      </text>
+                      <text x="16" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">
+                        Ancho
+                      </text>
+                      <text x="74" y="86" fontSize="8" fill="#64748b" fontFamily="sans-serif">
+                        Prof.
+                      </text>
+                    </svg>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <Field className="gap-1 min-w-0">
+                    <FieldLabel className="text-xs font-semibold text-slate-700 truncate">
+                      Profundidad
+                    </FieldLabel>
+                    <InputGroup className="h-auto rounded-xl overflow-hidden border-slate-300 bg-white shadow-none">
+                      <InputGroupInput
+                        type="text"
+                        value={depth}
+                        onChange={(e) => {
+                          setDepth(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        placeholder="10"
+                        className="h-auto px-2 py-2 text-sm text-slate-900"
+                      />
+                      <InputGroupAddon align="inline-end" className="self-stretch bg-[#1b4d3e] px-2">
+                        <InputGroupText className="text-white font-bold text-xs">Cm</InputGroupText>
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+
+                  <Field className="gap-1 min-w-0">
+                    <FieldLabel className="text-xs font-semibold text-slate-700 truncate">
+                      Altura
+                    </FieldLabel>
+                    <InputGroup className="h-auto rounded-xl overflow-hidden border-slate-300 bg-white shadow-none">
+                      <InputGroupInput
+                        type="text"
+                        value={height}
+                        onChange={(e) => {
+                          setHeight(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        placeholder="30"
+                        className="h-auto px-2 py-2 text-sm text-slate-900"
+                      />
+                      <InputGroupAddon align="inline-end" className="self-stretch bg-[#1b4d3e] px-2">
+                        <InputGroupText className="text-white font-bold text-xs">Cm</InputGroupText>
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+
+                  <Field className="gap-1 min-w-0">
+                    <FieldLabel className="text-xs font-semibold text-slate-700 truncate">
+                      Ancho
+                    </FieldLabel>
+                    <InputGroup className="h-auto rounded-xl overflow-hidden border-slate-300 bg-white shadow-none">
+                      <InputGroupInput
+                        type="text"
+                        value={width}
+                        onChange={(e) => {
+                          setWidth(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        placeholder="20"
+                        className="h-auto px-2 py-2 text-sm text-slate-900"
+                      />
+                      <InputGroupAddon align="inline-end" className="self-stretch bg-[#1b4d3e] px-2">
+                        <InputGroupText className="text-white font-bold text-xs">Cm</InputGroupText>
+                      </InputGroupAddon>
+                    </InputGroup>
+                  </Field>
+                </div>
+              </div>
+            )}
+
+            {moreOptionsPage === 'codes' && (
+              <div className="space-y-4">
+                <p className="text-xs text-slate-500">
+                  El código de barras se genera automáticamente para que puedas escanear o buscar productos rápido en Caja POS.
+                </p>
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="block text-xs font-semibold text-slate-700">
+                        Código de barras
+                      </Label>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        onClick={() => {
+                          setBarcode(generateAutoBarcode());
+                          setIsDirty(true);
+                        }}
+                        className="h-auto p-0 text-xs"
+                      >
+                        <IoRefreshOutline className="w-3.5 h-3.5" />
+                        <span>Regenerar</span>
+                      </Button>
+                    </div>
+                    <Input
+                      type="text"
+                      value={barcode}
+                      onChange={(e) => {
+                        setBarcode(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      placeholder="Generado automáticamente"
+                      className="h-10 rounded-xl border-slate-300 tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="block text-xs font-semibold text-slate-700">
+                      SKU <span className="font-normal text-slate-400">(opcional)</span>
+                    </Label>
+                    <Input
+                      type="text"
+                      value={sku}
+                      onChange={(e) => {
+                        setSku(e.target.value);
+                        setIsDirty(true);
+                      }}
+                      placeholder="Ej: POLO-NEG-M"
+                      className="h-10 rounded-xl border-slate-300"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-slate-100 shrink-0 bg-white">
+            <Button
+              type="button"
+              onClick={() => setShowMoreOptionsModal(false)}
+              className="w-full sm:w-auto h-11 sm:h-9 px-6 rounded-xl"
+            >
+              Listo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

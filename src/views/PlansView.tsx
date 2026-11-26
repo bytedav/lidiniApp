@@ -13,10 +13,24 @@ import {
 } from '../services/storeService';
 import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
 import { notifyAction } from '../components/ActionToast';
+import { Confetti } from '../components/motion/confetti';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table';
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
+import { Alert, AlertDescription } from '../components/ui/alert';
+import { Label } from '../components/ui/label';
+import { Spinner } from '../components/ui/spinner';
 import {
   Sheet,
   SheetContent,
@@ -127,11 +141,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
   const [isCancellingPlan, setIsCancellingPlan] = useState<boolean>(false);
   const [cancelPlanError, setCancelPlanError] = useState<string>('');
+  const [expandedPlanFeatures, setExpandedPlanFeatures] = useState<Record<string, boolean>>({});
 
   const { data: publicPlansRows = [] } = usePublicPlansQuery(true);
 
-  const { plansConfig, freePlanLimit, freePlanName } = useMemo(() => {
+  const { plansConfig, freePlanLimit, freePlanStoreLimit, freePlanName } = useMemo(() => {
     let resolvedFreeLimit: number | null = 25;
+    let resolvedFreeStoreLimit: number | null = 1;
     let resolvedFreeName = 'Plan Gratuito';
 
     const nextConfig: Record<PlanKey, PlanDefinition> = {
@@ -144,6 +160,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
       const rawKey = String(p.planKey || '').toLowerCase();
       if (rawKey === 'gratuito') {
         resolvedFreeLimit = p.productLimit ?? null;
+        resolvedFreeStoreLimit = p.storeLimit !== undefined ? (p.storeLimit ?? null) : 1;
         if (p.name) resolvedFreeName = p.name;
         return;
       }
@@ -183,6 +200,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
         ...nextConfig[key],
         name: p.name || nextConfig[key].name,
         productLimit: p.productLimit ?? null,
+        storeLimit: p.storeLimit !== undefined ? (p.storeLimit ?? null) : null,
         maxProducts:
           p.maxProducts ||
           (p.productLimit !== null && p.productLimit !== undefined
@@ -226,6 +244,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     return {
       plansConfig: nextConfig,
       freePlanLimit: resolvedFreeLimit,
+      freePlanStoreLimit: resolvedFreeStoreLimit,
       freePlanName: resolvedFreeName,
     };
   }, [publicPlansRows]);
@@ -620,18 +639,20 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
           <Tooltip>
             <TooltipTrigger asChild>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon-xs"
                 onClick={() => setActiveInfoKey(isInfoOpen ? null : keyId)}
                 aria-label={`Más información sobre ${item.label}`}
-                className={`p-0.5 rounded-full transition-colors cursor-pointer shrink-0 ${
+                className={`p-0.5 rounded-full shrink-0 ${
                   dark
-                    ? 'text-white/40 hover:text-white/80'
+                    ? 'text-white/40 hover:text-white/80 hover:bg-white/10'
                     : 'text-slate-400 hover:text-slate-700'
                 }`}
               >
                 <IoInformationCircleOutline className="w-4 h-4" />
-              </button>
+              </Button>
             </TooltipTrigger>
             <TooltipContent>{item.info}</TooltipContent>
           </Tooltip>
@@ -664,13 +685,15 @@ export const PlansView: React.FC<PlansViewProps> = ({
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-2 pb-12 space-y-6 animate-fade-in">
+    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-4 space-y-3.5 animate-fade-in">
       {/* Top Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Planes</h1>
 
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
           onClick={() => {
             if (onOpenHelp) {
               onOpenHelp();
@@ -678,20 +701,23 @@ export const PlansView: React.FC<PlansViewProps> = ({
               triggerPronto('Centro de ayuda');
             }
           }}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          className="rounded-xl text-xs font-semibold whitespace-nowrap shrink-0"
         >
           <IoHelpCircleOutline className="w-4 h-4 text-slate-500" />
           <span>¿Necesitas ayuda?</span>
-        </button>
+        </Button>
       </div>
 
       {/* Section 1: Plan actual */}
-      <section className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-5">
+      <Card className="rounded-2xl border-slate-200/90 py-4 px-5 sm:px-6 shadow-2xs space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <h2 className="text-lg font-bold text-slate-900">Plan actual</h2>
-            <span
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold tracking-tight whitespace-nowrap ${
+            <Badge
+              variant={isStorePlanDeactivated ? 'destructive' : currentPlanKey === 'gratuito' ? 'primary' : 'secondary'}
+              appearance={isStorePlanDeactivated || currentPlanKey !== 'gratuito' ? 'solid' : 'light'}
+              size="sm"
+              className={`rounded-lg font-bold tracking-tight whitespace-nowrap ${
                 isStorePlanDeactivated
                   ? 'bg-rose-600 text-white'
                   : currentPlanKey === 'premium'
@@ -702,22 +728,24 @@ export const PlansView: React.FC<PlansViewProps> = ({
               }`}
             >
               {currentPlanBadgeLabel}
-            </span>
+            </Badge>
             <span className="text-xs text-slate-500">{formattedExpirySentence}</span>
           </div>
 
           {currentPlanKey !== 'gratuito' && !isStorePlanDeactivated && (
             <div className="flex flex-wrap items-center gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => {
                   setCancelPlanError('');
                   setShowCancelModal(true);
                 }}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="rounded-xl text-xs font-semibold whitespace-nowrap"
               >
                 Dar de baja
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -739,10 +767,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
             </div>
           </div>
         </div>
-      </section>
+      </Card>
 
       {/* Section 2: Todos los planes */}
-      <section className="space-y-5 pt-2">
+      <section className="space-y-3 pt-0">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <h2 className="text-lg font-bold text-slate-900">Todos los planes</h2>
 
@@ -830,10 +858,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
               </div>
 
               <div>
-                <button
+                <Button
                   type="button"
                   onClick={() => handleStartCheckout('inicial')}
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full h-10 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-bold"
                 >
                   <span>
                     {currentPlanKey === 'inicial' && !isStorePlanDeactivated
@@ -841,7 +869,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       : 'Elegir Inicial'}
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
-                </button>
+                </Button>
                 <p className="text-[11px] text-slate-400 text-center mt-2">
                   Cancela o cambia de plan cuando quieras.
                 </p>
@@ -852,11 +880,42 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
                   <span>Todo lo que necesitas para vender por chat:</span>
                 </div>
-                <div className="space-y-3">
-                  {inicialFeatures.map((item, idx) =>
+                <div className="space-y-2.5">
+                  {inicialFeatures.slice(0, 4).map((item, idx) =>
                     renderFeatureRow(item, `inicial-${idx}`, false)
                   )}
                 </div>
+                {inicialFeatures.length > 4 && (
+                  <Collapsible
+                    open={Boolean(expandedPlanFeatures.inicial)}
+                    onOpenChange={(open) =>
+                      setExpandedPlanFeatures((prev) => ({ ...prev, inicial: open }))
+                    }
+                  >
+                    <CollapsibleContent className="space-y-2.5 pb-2 animate-fade-in">
+                      {inicialFeatures.slice(4).map((item, idx) =>
+                        renderFeatureRow(item, `inicial-extra-${idx}`, false)
+                      )}
+                    </CollapsibleContent>
+                    <CollapsibleTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+                      >
+                        <span>
+                          {expandedPlanFeatures.inicial
+                            ? 'Ocultar funciones'
+                            : `Ver ${inicialFeatures.length - 4} funciones más`}
+                        </span>
+                        <IoChevronDownOutline
+                          className={`w-3.5 h-3.5 transition-transform ${
+                            expandedPlanFeatures.inicial ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </CollapsibleTrigger>
+                  </Collapsible>
+                )}
               </div>
             </div>
           </div>
@@ -870,9 +929,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     <span>LIDINI</span>
                     <span className="text-[#86efac]">Comercial</span>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#f0fdf4] text-[#164e43] border border-emerald-200 text-[11px] font-semibold">
+                  <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
                     Más popular
-                  </span>
+                  </Badge>
                 </div>
                 <p className="text-xs text-slate-500 mt-3 leading-relaxed">
                   Para negocios que quieren consolidar sus ventas y catálogo en línea.
@@ -895,10 +954,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
               </div>
 
               <div>
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
                   onClick={() => handleStartCheckout('comercial')}
-                  className="w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-[#164e43] text-slate-900 hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full h-10 rounded-xl bg-slate-100 hover:bg-[#164e43] text-slate-900 hover:text-white text-xs font-bold"
                 >
                   <span>
                     {currentPlanKey === 'comercial' && !isStorePlanDeactivated
@@ -906,7 +966,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       : 'Elegir Comercial'}
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
-                </button>
+                </Button>
                 <p className="text-[11px] text-slate-400 text-center mt-2">
                   Activación inmediata con tu Saldo LIDINI.
                 </p>
@@ -917,11 +977,42 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
                   <span>Todo lo de Inicial, y además:</span>
                 </div>
-                <div className="space-y-3">
-                  {comercialFeatures.map((item, idx) =>
+                <div className="space-y-2.5">
+                  {comercialFeatures.slice(0, 4).map((item, idx) =>
                     renderFeatureRow(item, `comercial-${idx}`, false)
                   )}
                 </div>
+                {comercialFeatures.length > 4 && (
+                  <Collapsible
+                    open={Boolean(expandedPlanFeatures.comercial)}
+                    onOpenChange={(open) =>
+                      setExpandedPlanFeatures((prev) => ({ ...prev, comercial: open }))
+                    }
+                  >
+                    <CollapsibleContent className="space-y-2.5 pb-2 animate-fade-in">
+                      {comercialFeatures.slice(4).map((item, idx) =>
+                        renderFeatureRow(item, `comercial-extra-${idx}`, false)
+                      )}
+                    </CollapsibleContent>
+                    <CollapsibleTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+                      >
+                        <span>
+                          {expandedPlanFeatures.comercial
+                            ? 'Ocultar funciones'
+                            : `Ver ${comercialFeatures.length - 4} funciones más`}
+                        </span>
+                        <IoChevronDownOutline
+                          className={`w-3.5 h-3.5 transition-transform ${
+                            expandedPlanFeatures.comercial ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </CollapsibleTrigger>
+                  </Collapsible>
+                )}
               </div>
             </div>
           </div>
@@ -955,10 +1046,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
               </div>
 
               <div>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => handleStartCheckout('premium')}
-                  className="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-[#10b981] text-white hover:text-[#062019] border border-emerald-400/30 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full h-10 rounded-xl bg-white/10 hover:bg-[#10b981] text-white hover:text-[#062019] border-emerald-400/30 text-xs font-bold"
                 >
                   <span>
                     {currentPlanKey === 'premium' && !isStorePlanDeactivated
@@ -966,7 +1058,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       : 'Elegir Premium'}
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
-                </button>
+                </Button>
                 <p className="text-[11px] text-emerald-100/50 text-center mt-2">
                   Catálogo sin tope de productos ni variantes.
                 </p>
@@ -977,11 +1069,42 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
                   <span>Todo lo de Comercial, y además:</span>
                 </div>
-                <div className="space-y-3">
-                  {premiumFeatures.map((item, idx) =>
+                <div className="space-y-2.5">
+                  {premiumFeatures.slice(0, 4).map((item, idx) =>
                     renderFeatureRow(item, `premium-${idx}`, true)
                   )}
                 </div>
+                {premiumFeatures.length > 4 && (
+                  <Collapsible
+                    open={Boolean(expandedPlanFeatures.premium)}
+                    onOpenChange={(open) =>
+                      setExpandedPlanFeatures((prev) => ({ ...prev, premium: open }))
+                    }
+                  >
+                    <CollapsibleContent className="space-y-2.5 pb-2 animate-fade-in">
+                      {premiumFeatures.slice(4).map((item, idx) =>
+                        renderFeatureRow(item, `premium-extra-${idx}`, true)
+                      )}
+                    </CollapsibleContent>
+                    <CollapsibleTrigger asChild>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#34d399] hover:underline cursor-pointer"
+                      >
+                        <span>
+                          {expandedPlanFeatures.premium
+                            ? 'Ocultar funciones'
+                            : `Ver ${premiumFeatures.length - 4} funciones más`}
+                        </span>
+                        <IoChevronDownOutline
+                          className={`w-3.5 h-3.5 transition-transform ${
+                            expandedPlanFeatures.premium ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                    </CollapsibleTrigger>
+                  </Collapsible>
+                )}
               </div>
             </div>
           </div>
@@ -989,22 +1112,27 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
         {/* Comparison Accordion Button */}
         <div className="flex flex-col items-center gap-4 pt-1">
-          <a
-            href={pathFromState({ tab: 'planes', plansCompare: !showComparison })}
-            onClick={(e) => {
-              if (!isPlainLeftClick(e)) return;
-              e.preventDefault();
-              setShowComparison(!showComparison);
-            }}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-white border border-slate-200 hover:border-slate-300 shadow-2xs text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+          <Button
+            asChild
+            variant="outline"
+            className="px-5 py-2.5 h-auto rounded-full border-slate-200 hover:border-slate-300 shadow-2xs text-xs font-semibold text-slate-800"
           >
-            <span>¿Quieres ver el detalle comparativo entre planes? Míralo aquí</span>
-            <IoChevronDownOutline
-              className={`w-4 h-4 text-slate-500 transition-transform ${
-                showComparison ? 'rotate-180' : ''
-              }`}
-            />
-          </a>
+            <a
+              href={pathFromState({ tab: 'planes', plansCompare: !showComparison })}
+              onClick={(e) => {
+                if (!isPlainLeftClick(e)) return;
+                e.preventDefault();
+                setShowComparison(!showComparison);
+              }}
+            >
+              <span>¿Quieres ver el detalle comparativo entre planes? Míralo aquí</span>
+              <IoChevronDownOutline
+                className={`w-4 h-4 text-slate-500 transition-transform ${
+                  showComparison ? 'rotate-180' : ''
+                }`}
+              />
+            </a>
+          </Button>
 
           <AnimatePresence initial={false}>
             {showComparison && (
@@ -1016,66 +1144,66 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 transition={{ duration: 0.16, ease: 'easeOut' }}
                 className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-x-auto"
               >
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70">
-                      <th className="py-3 px-4 font-semibold text-slate-600">Característica</th>
-                      <th className="py-3 px-4 font-bold text-slate-700">Gratuito</th>
-                      <th className="py-3 px-4 font-bold text-[#164e43]">Inicial</th>
-                      <th className="py-3 px-4 font-bold text-[#164e43]">Comercial</th>
-                      <th className="py-3 px-4 font-bold text-[#062019]">Premium</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 tabular-nums">
-                    <tr>
-                      <td className="py-3 px-4 font-medium text-slate-700">Precio ({billingCycle})</td>
-                      <td className="py-3 px-4 text-slate-500">S/ 0.00</td>
-                      <td className="py-3 px-4 font-bold text-slate-900">
+                <Table className="text-xs">
+                  <TableHeader>
+                    <TableRow className="border-b border-slate-100 bg-slate-50/70 hover:bg-slate-50/70">
+                      <TableHead className="py-3 px-4 font-semibold text-slate-600 normal-case tracking-normal">Característica</TableHead>
+                      <TableHead className="py-3 px-4 font-bold text-slate-700 normal-case tracking-normal">Gratuito</TableHead>
+                      <TableHead className="py-3 px-4 font-bold text-[#164e43] normal-case tracking-normal">Inicial</TableHead>
+                      <TableHead className="py-3 px-4 font-bold text-[#164e43] normal-case tracking-normal">Comercial</TableHead>
+                      <TableHead className="py-3 px-4 font-bold text-[#062019] normal-case tracking-normal">Premium</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody className="tabular-nums">
+                    <TableRow>
+                      <TableCell className="py-3 px-4 font-medium text-slate-700">Precio ({billingCycle})</TableCell>
+                      <TableCell className="py-3 px-4 text-slate-500">S/ 0.00</TableCell>
+                      <TableCell className="py-3 px-4 font-bold text-slate-900">
                         S/ {plansConfig.inicial.pricing[billingCycle].monthlyRatePEN.toFixed(2)}/mes
-                      </td>
-                      <td className="py-3 px-4 font-bold text-slate-900">
+                      </TableCell>
+                      <TableCell className="py-3 px-4 font-bold text-slate-900">
                         S/ {plansConfig.comercial.pricing[billingCycle].monthlyRatePEN.toFixed(2)}/mes
-                      </td>
-                      <td className="py-3 px-4 font-bold text-slate-900">
+                      </TableCell>
+                      <TableCell className="py-3 px-4 font-bold text-slate-900">
                         S/ {plansConfig.premium.pricing[billingCycle].monthlyRatePEN.toFixed(2)}/mes
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 px-4 font-medium text-slate-700">Productos en catálogo</td>
-                      <td className="py-3 px-4 text-slate-600">
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="py-3 px-4 font-medium text-slate-700">Productos en catálogo</TableCell>
+                      <TableCell className="py-3 px-4 text-slate-600">
                         {freePlanLimit === null ? 'Sin límite' : `Hasta ${freePlanLimit}`}
-                      </td>
-                      <td className="py-3 px-4 text-slate-700">{plansConfig.inicial.maxProducts}</td>
-                      <td className="py-3 px-4 text-slate-700">{plansConfig.comercial.maxProducts}</td>
-                      <td className="py-3 px-4 font-semibold text-[#164e43]">
+                      </TableCell>
+                      <TableCell className="py-3 px-4 text-slate-700">{plansConfig.inicial.maxProducts}</TableCell>
+                      <TableCell className="py-3 px-4 text-slate-700">{plansConfig.comercial.maxProducts}</TableCell>
+                      <TableCell className="py-3 px-4 font-semibold text-[#164e43]">
                         {plansConfig.premium.maxProducts}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 px-4 font-medium text-slate-700">Chatbot WhatsApp con IA</td>
-                      <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
-                      <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
-                      <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
-                      <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 px-4 font-medium text-slate-700">Promociones y descuentos</td>
-                      <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
-                      <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
-                      <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
-                      <td className="py-3 px-4 text-[#164e43] font-semibold">Incluido</td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 px-4 font-medium text-slate-700">
+                      </TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="py-3 px-4 font-medium text-slate-700">Chatbot WhatsApp con IA</TableCell>
+                      <TableCell className="py-3 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                      <TableCell className="py-3 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                      <TableCell className="py-3 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                      <TableCell className="py-3 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="py-3 px-4 font-medium text-slate-700">Promociones y descuentos</TableCell>
+                      <TableCell className="py-3 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                      <TableCell className="py-3 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                      <TableCell className="py-3 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                      <TableCell className="py-3 px-4 text-[#164e43] font-semibold">Incluido</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="py-3 px-4 font-medium text-slate-700">
                         Módulo de asesores / Facturación
-                      </td>
-                      <td className="py-3 px-4 text-slate-400">Pronto</td>
-                      <td className="py-3 px-4 text-slate-400">Pronto</td>
-                      <td className="py-3 px-4 text-slate-400">Pronto</td>
-                      <td className="py-3 px-4 text-slate-400">Pronto</td>
-                    </tr>
-                  </tbody>
-                </table>
+                      </TableCell>
+                      <TableCell className="py-3 px-4 text-slate-400">Pronto</TableCell>
+                      <TableCell className="py-3 px-4 text-slate-400">Pronto</TableCell>
+                      <TableCell className="py-3 px-4 text-slate-400">Pronto</TableCell>
+                      <TableCell className="py-3 px-4 text-slate-400">Pronto</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
               </motion.div>
             )}
           </AnimatePresence>
@@ -1091,7 +1219,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
           </p>
         </div>
 
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-6 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <Card className="rounded-2xl border-slate-200/90 p-5 sm:p-6 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-3 flex-1 min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <div className="w-7 h-7 rounded-lg bg-[#062019] text-white text-[11px] font-black flex items-center justify-center shrink-0">
@@ -1134,22 +1262,22 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div className="text-xs text-slate-400">1 hora · pago único</div>
             </div>
 
-            <button
+            <Button
               type="button"
               onClick={() => triggerPronto('Asesoría con un experto')}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              className="w-full h-10 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-bold gap-2"
             >
               <span>Agendar asesoría</span>
               <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold">
                 Pronto
               </span>
-            </button>
+            </Button>
 
             <p className="text-[11px] text-slate-400 text-center">
               Eliges el día y pagas al reservar
             </p>
           </div>
-        </div>
+        </Card>
       </section>
 
       {/* Checkout Drawer (Radix Sheet) */}
@@ -1177,24 +1305,28 @@ export const PlansView: React.FC<PlansViewProps> = ({
             {!paymentSuccess ? (
               <>
                 <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="sm"
                     disabled={isProcessingPayment}
                     onClick={() => setCheckoutPlan(null)}
-                    className="flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                    className="h-auto px-2 py-1 text-xs font-bold text-slate-600 hover:text-slate-900"
                   >
                     <IoArrowBackOutline className="w-4 h-4" />
                     <span>Volver a los planes</span>
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     disabled={isProcessingPayment}
                     onClick={() => setCheckoutPlan(null)}
-                    className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+                    className="text-slate-400 hover:text-slate-700"
                     aria-label="Cerrar"
                   >
                     <IoCloseOutline className="w-5 h-5" />
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
@@ -1240,9 +1372,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </div>
 
                   <div className="space-y-3">
-                    <label className="block text-xs font-bold text-slate-800">
+                    <Label className="block text-xs font-bold text-slate-800">
                       Método de pago
-                    </label>
+                    </Label>
 
                     <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-3">
                       <div className="flex items-center justify-between">
@@ -1256,41 +1388,47 @@ export const PlansView: React.FC<PlansViewProps> = ({
                       </div>
 
                       {userBalance >= checkoutPlan.totalPrice ? (
-                        <div className="p-2.5 bg-white border border-emerald-200 rounded-lg text-xs text-emerald-900 font-medium flex items-center gap-2">
-                          <IoCheckmarkCircle className="w-4 h-4 text-[#16a34a] shrink-0" />
-                          <span>Saldo suficiente disponible para activación inmediata.</span>
-                        </div>
+                        <Alert className="p-2.5 bg-white border-emerald-200 text-xs text-emerald-900">
+                          <IoCheckmarkCircle className="w-4 h-4 text-[#16a34a]" />
+                          <AlertDescription className="text-xs text-emerald-900 font-medium">
+                            Saldo suficiente disponible para activación inmediata.
+                          </AlertDescription>
+                        </Alert>
                       ) : (
-                        <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 space-y-2">
-                          <p className="font-bold text-amber-950">
-                            Saldo insuficiente para esta compra
-                          </p>
-                          <p className="text-xs text-amber-800 leading-relaxed tabular-nums">
-                            Te faltan{' '}
-                            <strong>
-                              S/ {(checkoutPlan.totalPrice - userBalance).toFixed(2)} PEN
-                            </strong>
-                            . Puedes recargar saldo en tu cuenta para activar este plan.
-                          </p>
-                          {onOpenBalanceModal && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={onOpenBalanceModal}
-                            >
-                              <IoWalletOutline className="w-3.5 h-3.5" />
-                              <span>Recargar mi saldo ahora</span>
-                            </Button>
-                          )}
-                        </div>
+                        <Alert className="p-3 bg-amber-50 border-amber-200 text-xs text-amber-900">
+                          <AlertDescription className="col-span-full text-xs text-amber-900 space-y-2 w-full">
+                            <p className="font-bold text-amber-950">
+                              Saldo insuficiente para esta compra
+                            </p>
+                            <p className="text-xs text-amber-800 leading-relaxed tabular-nums">
+                              Te faltan{' '}
+                              <strong>
+                                S/ {(checkoutPlan.totalPrice - userBalance).toFixed(2)} PEN
+                              </strong>
+                              . Puedes recargar saldo en tu cuenta para activar este plan.
+                            </p>
+                            {onOpenBalanceModal && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={onOpenBalanceModal}
+                              >
+                                <IoWalletOutline className="w-3.5 h-3.5" />
+                                <span>Recargar mi saldo ahora</span>
+                              </Button>
+                            )}
+                          </AlertDescription>
+                        </Alert>
                       )}
                     </div>
 
                     {checkoutError && (
-                      <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-medium flex items-start gap-2">
-                        <IoCloseOutline className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                        <span className="flex-1 leading-relaxed">{checkoutError}</span>
-                      </div>
+                      <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
+                        <IoCloseOutline className="w-4 h-4 text-rose-600" />
+                        <AlertDescription className="text-xs text-rose-800 font-medium leading-relaxed">
+                          {checkoutError}
+                        </AlertDescription>
+                      </Alert>
                     )}
                   </div>
                 </div>
@@ -1306,7 +1444,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     >
                       {isProcessingPayment ? (
                         <>
-                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <Spinner />
                           <span>Debitando saldo y activando plan...</span>
                         </>
                       ) : (
@@ -1330,7 +1468,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 </div>
               </>
             ) : (
-              <div className="p-8 text-center max-w-md mx-auto space-y-4 py-12 my-auto">
+              <div className="relative p-8 text-center max-w-md mx-auto space-y-4 py-12 my-auto">
+                <Confetti
+                  fire={paymentSuccess}
+                  className="z-30"
+                  colors={['#164e43', '#10b981', '#86efac', '#f59e0b', '#a855f7']}
+                />
                 <div className="w-16 h-16 bg-emerald-100 text-[#16a34a] rounded-full flex items-center justify-center mx-auto">
                   <IoCheckmarkCircle className="w-10 h-10" />
                 </div>
@@ -1388,23 +1531,27 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <AlertDialogTitle className="text-base font-bold text-slate-900">
               Dar de baja suscripción
             </AlertDialogTitle>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               disabled={isCancellingPlan}
               onClick={() => setShowCancelModal(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer"
+              className="text-slate-400 hover:text-slate-600"
               aria-label="Cerrar"
             >
               <IoCloseOutline className="w-5 h-5" />
-            </button>
+            </Button>
           </div>
           <AlertDialogDescription className="text-xs text-slate-600 leading-relaxed">
             Al dar de baja tu suscripción pasarás al <strong>{freePlanName}</strong>. Los productos que excedan el límite gratuito quedarán archivados automáticamente hasta que vuelvas a mejorar tu plan.
           </AlertDialogDescription>
           {cancelPlanError && (
-            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
-              {cancelPlanError}
-            </div>
+            <Alert variant="destructive" className="p-2.5 rounded-xl bg-rose-50 border-rose-200 text-rose-700">
+              <AlertDescription className="col-span-full text-xs text-rose-700 font-medium">
+                {cancelPlanError}
+              </AlertDescription>
+            </Alert>
           )}
           <div className="flex items-center justify-end gap-2 pt-2">
             <Button

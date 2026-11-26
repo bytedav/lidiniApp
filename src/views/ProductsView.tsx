@@ -1,17 +1,99 @@
 import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { Product } from '../types';
+import { flexRender, useTable } from '@tanstack/react-table';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
+import { Product, ProductWholesaleTier } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
 import { getActiveSession } from '../services/storeService';
 import { notifyAction } from '../components/ActionToast';
-import { AnchoredPopover } from '../components/AnchoredPopover';
 import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { generateProductsPlanillaXlsx, parseProductsPlanillaXlsx } from '../utils/planillaExcel';
+import {
+  lidiniSortableTableFeatures,
+  type LidiniSortableColumnDef,
+} from '../components/ui/data-table';
+import { Alert, AlertDescription } from '../components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Checkbox } from '../components/ui/checkbox';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../components/ui/empty';
+import { FileUpload } from '../components/ui/file-upload';
+import { Input } from '../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+} from '../components/ui/input-group';
+import { Label } from '../components/ui/label';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from '../components/ui/pagination';
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
+import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '../components/ui/sheet';
+import { Spinner } from '../components/ui/spinner';
+import { Switch } from '../components/ui/switch';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table';
 import { 
   IoAddOutline, 
   IoSearchOutline, 
   IoPencilOutline, 
-  IoCloudUploadOutline, 
   IoDocumentTextOutline, 
   IoSwapVerticalOutline, 
   IoReorderTwoOutline, 
@@ -35,7 +117,10 @@ import {
   IoFunnelOutline,
   IoOpenOutline,
   IoBookOutline,
-  IoStar
+  IoStar,
+  IoRemoveOutline,
+  IoPricetagOutline,
+  IoTableRowsOutline
 } from '../components/Icons';
 
 // Custom icons matching pixel-perfect toolbar specification (image_dee2ad36.png)
@@ -168,6 +253,8 @@ interface ProductsViewProps {
   onSaveCatalogOrder?: (categories: string[], products: Product[]) => Promise<void> | void;
   subscription?: any;
   onOpenPlanModal?: () => void;
+  moduleMayoristas?: boolean;
+  currency?: string;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
@@ -183,6 +270,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onSaveCatalogOrder,
   subscription,
   onOpenPlanModal,
+  moduleMayoristas = false,
+  currency = 'PEN',
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -220,11 +309,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [showLimitModal, setShowLimitModal] = useState(false);
   const [lockedArchivedProduct, setLockedArchivedProduct] = useState<Product | null>(null);
 
-  // Dropdown states
-  const [isEditMenuOpen, setIsEditMenuOpen] = useState(false);
-  const [editMenuAnchorEl, setEditMenuAnchorEl] = useState<HTMLElement | null>(null);
-  const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
-  const moreActionsRef = useRef<HTMLDivElement>(null);
+  // Modal/Sheet/Menu states
 
   // Modals state
   const [showPriceModal, setShowPriceModal] = useState(false);
@@ -240,9 +325,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     previousPrice: string;
   }>>({});
   const [showImportCatalogModal, setShowImportCatalogModal] = useState(false);
-  const catalogFileInputRef = useRef<HTMLInputElement>(null);
-  const planillaFileInputRef = useRef<HTMLInputElement>(null);
-  const dimensionsFileInputRef = useRef<HTMLInputElement>(null);
   const [selectedPlanillaFileName, setSelectedPlanillaFileName] = useState<string | null>(null);
   const [pendingPlanillaProducts, setPendingPlanillaProducts] = useState<Product[] | null>(null);
   const [planillaSummary, setPlanillaSummary] = useState<{ matched: number; changed: number; unmatched: number } | null>(null);
@@ -319,13 +401,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       // ignore storage errors
     }
   }, [sortBy, sortStorageKey]);
-  const [isSortMenuOpen, setIsSortMenuOpen] = useState(false);
-  const [sortMenuAnchorEl, setSortMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [showFiltersRow, setShowFiltersRow] = useState(false);
   const [activeFilterMenu, setActiveFilterMenu] = useState<
     'categories' | 'price' | 'stock' | 'availability' | 'more' | null
   >(null);
-  const [filterMenuAnchorEl, setFilterMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [selectedFilterCategories, setSelectedFilterCategories] = useState<string[]>([]);
   const [minPriceFilter, setMinPriceFilter] = useState('');
   const [maxPriceFilter, setMaxPriceFilter] = useState('');
@@ -334,29 +413,39 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [onlyWithVariants, setOnlyWithVariants] = useState(false);
   const [onlyFeatured, setOnlyFeatured] = useState(false);
   const [onlyWithCodes, setOnlyWithCodes] = useState(false);
+  const [onlyWholesale, setOnlyWholesale] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [currentPage, setCurrentPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(10);
-  const [statusPopoverState, setStatusPopoverState] = useState<{
-    productId: string;
-    anchorEl: HTMLElement;
-  } | null>(null);
+  const [statusPopoverKey, setStatusPopoverKey] = useState<string | null>(null);
   const [statusPopoverMode, setStatusPopoverMode] = useState<'list' | 'promo'>('list');
   const [promoSheetProduct, setPromoSheetProduct] = useState<Product | null>(null);
   const [promoOriginalPrice, setPromoOriginalPrice] = useState('');
   const [promoSalePrice, setPromoSalePrice] = useState('');
   const [promoError, setPromoError] = useState<string | null>(null);
   const [isSavingPromo, setIsSavingPromo] = useState(false);
-  const [rowMenuState, setRowMenuState] = useState<{
-    productId: string;
-    anchorEl: HTMLElement;
-  } | null>(null);
   const [showCatalogLinkModal, setShowCatalogLinkModal] = useState(false);
   const [copiedCatalogUrl, setCopiedCatalogUrl] = useState(false);
   const [showMobileActionsSheet, setShowMobileActionsSheet] = useState(false);
   const [showHelpModal, setShowHelpModal] = useState(false);
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
   const [isBulkProcessing, setIsBulkProcessing] = useState(false);
+
+  // Wholesale (Mayoristas) quick configurator & overview table states
+  const currencyCode = (currency || 'PEN').toUpperCase();
+  const currencySymbol =
+    currencyCode === 'USD' ? '$' : currencyCode === 'EUR' ? '€' : 'S/';
+  const [wholesaleModalProduct, setWholesaleModalProduct] = useState<Product | null>(null);
+  const [wholesaleModalMinQty, setWholesaleModalMinQty] = useState(1);
+  const [wholesaleModalMinMsg, setWholesaleModalMinMsg] = useState('');
+  const [wholesaleModalSumVariants, setWholesaleModalSumVariants] = useState(true);
+  const [wholesaleModalTiers, setWholesaleModalTiers] = useState<ProductWholesaleTier[]>([]);
+  const [wholesaleDraftQty, setWholesaleDraftQty] = useState('');
+  const [wholesaleDraftPrice, setWholesaleDraftPrice] = useState('');
+  const [wholesaleModalError, setWholesaleModalError] = useState<string | null>(null);
+  const [isSavingWholesaleModal, setIsSavingWholesaleModal] = useState(false);
+  const [showWholesaleTableModal, setShowWholesaleTableModal] = useState(false);
+  const [wholesaleTableSearch, setWholesaleTableSearch] = useState('');
 
   // Mass Price Update state (image_4fba3206.png / image_eabae908.png)
   const [priceAction, setPriceAction] = useState<'aumentar' | 'descontar'>('aumentar');
@@ -985,7 +1074,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     (availabilityFilter !== 'all' ? 1 : 0) +
     (onlyWithVariants ? 1 : 0) +
     (onlyFeatured ? 1 : 0) +
-    (onlyWithCodes ? 1 : 0);
+    (onlyWithCodes ? 1 : 0) +
+    (moduleMayoristas && onlyWholesale ? 1 : 0);
 
   const clearAllFilters = () => {
     setSelectedFilterCategories([]);
@@ -996,6 +1086,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setOnlyWithVariants(false);
     setOnlyFeatured(false);
     setOnlyWithCodes(false);
+    setOnlyWholesale(false);
     setSelectedCategoryFilter('Categorías');
   };
 
@@ -1045,6 +1136,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       if (onlyWithVariants && (!Array.isArray(prod.variants) || prod.variants.length === 0)) return false;
       if (onlyFeatured && !prod.isFeatured) return false;
       if (onlyWithCodes && !((prod.sku || '').trim() || (prod.barcode || '').trim())) return false;
+      if (moduleMayoristas && onlyWholesale) {
+        const hasWholesaleTiers = Array.isArray(prod.wholesaleTiers) && prod.wholesaleTiers.length > 0;
+        const hasMinQty = (prod.wholesaleMinQuantity ?? 1) > 1;
+        if (!hasWholesaleTiers && !hasMinQty) return false;
+      }
 
       return true;
     });
@@ -1085,15 +1181,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     onlyWithVariants,
     onlyFeatured,
     onlyWithCodes,
+    onlyWholesale,
+    moduleMayoristas,
     sortBy,
   ]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedProducts.length / rowsPerPage));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedProducts = useMemo(() => {
-    const start = (safePage - 1) * rowsPerPage;
-    return filteredAndSortedProducts.slice(start, start + rowsPerPage);
-  }, [filteredAndSortedProducts, safePage, rowsPerPage]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -1108,6 +1202,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     onlyWithVariants,
     onlyFeatured,
     onlyWithCodes,
+    onlyWholesale,
     sortBy,
     rowsPerPage,
   ]);
@@ -1125,22 +1220,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       return changed ? next : prev;
     });
   }, [products]);
-
-  const selectableOnPage = paginatedProducts.filter((p) => !p.isArchived);
-  const allOnPageSelected =
-    selectableOnPage.length > 0 && selectableOnPage.every((p) => selectedIds.has(p.id));
-
-  const toggleSelectAllOnPage = () => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (allOnPageSelected) {
-        selectableOnPage.forEach((p) => next.delete(p.id));
-      } else {
-        selectableOnPage.forEach((p) => next.add(p.id));
-      }
-      return next;
-    });
-  };
 
   const selectableMobile = filteredAndSortedProducts.filter((p) => !p.isArchived);
   const allMobileSelected =
@@ -1193,6 +1272,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       name: copyName,
       images: Array.isArray(prod.images) ? [...prod.images] : undefined,
       badges: Array.isArray(prod.badges) ? [...prod.badges] : [],
+      wholesaleMinQuantity: prod.wholesaleMinQuantity ?? 1,
+      wholesaleMinMessage: prod.wholesaleMinMessage || '',
+      wholesaleSumVariants: prod.wholesaleSumVariants !== false,
+      wholesaleTiers: Array.isArray(prod.wholesaleTiers)
+        ? prod.wholesaleTiers.map((t, tIdx) => ({
+            ...t,
+            id: `wt-${now}-${tIdx}`,
+          }))
+        : [],
       variants: Array.isArray(prod.variants)
         ? prod.variants.map((v, vIdx) => ({
             ...v,
@@ -1211,11 +1299,126 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     setIsDrawerOpen(true);
   };
 
+  const openWholesaleModal = (prod: Product) => {
+    if (prod.isArchived) {
+      setLockedArchivedProduct(prod);
+      return;
+    }
+    setWholesaleModalProduct(prod);
+    setWholesaleModalMinQty(Math.max(1, Number(prod.wholesaleMinQuantity ?? 1) || 1));
+    setWholesaleModalMinMsg(prod.wholesaleMinMessage || '');
+    setWholesaleModalSumVariants(prod.wholesaleSumVariants !== false);
+    setWholesaleModalTiers(
+      Array.isArray(prod.wholesaleTiers)
+        ? [...prod.wholesaleTiers]
+            .map((t) => ({ ...t }))
+            .sort((a, b) => Number(a.minQuantity) - Number(b.minQuantity))
+        : []
+    );
+    setWholesaleDraftQty('');
+    setWholesaleDraftPrice('');
+    setWholesaleModalError(null);
+  };
+
+  const parseDraftTier = (qtyRaw: string, priceRaw: string) => {
+    const qty = parseInt(qtyRaw.replace(/[^\d]/g, ''), 10);
+    const normalizedPrice = priceRaw.replace(/,/g, '.').replace(/[^\d.]/g, '');
+    const price = parseFloat(normalizedPrice);
+    const isValid =
+      Number.isFinite(qty) &&
+      qty >= 2 &&
+      normalizedPrice !== '' &&
+      Number.isFinite(price) &&
+      price >= 0;
+    return { qty, price, isValid };
+  };
+
+  const handleAddWholesaleModalTier = () => {
+    const { qty, price, isValid } = parseDraftTier(wholesaleDraftQty, wholesaleDraftPrice);
+    if (!isValid) {
+      setWholesaleModalError('Ingresa una cantidad mínima (desde 2 unidades) y un precio unitario válido.');
+      return;
+    }
+    if (wholesaleModalTiers.some((t) => Number(t.minQuantity) === qty)) {
+      setWholesaleModalError(`Ya existe un tramo configurado desde ${qty} unidades.`);
+      return;
+    }
+    setWholesaleModalError(null);
+    setWholesaleModalTiers((prev) =>
+      [
+        ...prev,
+        {
+          id: `wt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          minQuantity: qty,
+          unitPrice: price,
+        },
+      ].sort((a, b) => a.minQuantity - b.minQuantity)
+    );
+    setWholesaleDraftQty('');
+    setWholesaleDraftPrice('');
+  };
+
+  const handleSaveWholesaleModal = async () => {
+    if (!wholesaleModalProduct || isSavingWholesaleModal) return;
+    let nextTiers = [...wholesaleModalTiers];
+
+    if (wholesaleDraftQty.trim() !== '' || wholesaleDraftPrice.trim() !== '') {
+      const draft = parseDraftTier(wholesaleDraftQty, wholesaleDraftPrice);
+      if (!draft.isValid) {
+        setWholesaleModalError('Completa correctamente el tramo pendiente (mín. 2 unidades) o elimínalo con el ícono de papelera.');
+        return;
+      }
+      if (nextTiers.some((t) => Number(t.minQuantity) === draft.qty)) {
+        setWholesaleModalError(`Ya existe un tramo configurado desde ${draft.qty} unidades.`);
+        return;
+      }
+      nextTiers.push({
+        id: `wt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        minQuantity: draft.qty,
+        unitPrice: draft.price,
+      });
+    }
+
+    const normalizedTiers = nextTiers
+      .sort((a, b) => a.minQuantity - b.minQuantity)
+      .map((t, idx) => ({
+        ...t,
+        sortOrder: idx,
+      }));
+
+    const nextProd: Product = {
+      ...wholesaleModalProduct,
+      wholesaleMinQuantity: Math.max(1, wholesaleModalMinQty),
+      wholesaleMinMessage: wholesaleModalMinMsg.trim() || undefined,
+      wholesaleSumVariants: wholesaleModalSumVariants,
+      wholesaleTiers: normalizedTiers,
+    };
+
+    setIsSavingWholesaleModal(true);
+    setWholesaleModalError(null);
+    try {
+      if (onUpdateProduct) {
+        await Promise.resolve(onUpdateProduct(nextProd));
+      } else if (onUpdateProducts) {
+        await Promise.resolve(
+          onUpdateProducts(products.map((p) => (p.id === nextProd.id ? nextProd : p)))
+        );
+      }
+      setWholesaleModalProduct(null);
+      notifyAction('Precios al por mayor actualizados', 'success', { durationMs: 2000 });
+    } catch (err) {
+      console.error('Error al guardar precios mayoristas:', err);
+      setWholesaleModalError('No se pudo guardar la configuración mayorista.');
+    } finally {
+      setIsSavingWholesaleModal(false);
+    }
+  };
+
   const handleQuickStatusChange = async (
     prod: Product,
     nextType: 'Disponible:' | 'Sin stock:' | 'Oculto:' | 'Promocional:' | 'A consultar:'
   ) => {
-    setStatusPopoverState(null);
+    setStatusPopoverKey(null);
     setStatusPopoverMode('list');
     if (prod.isArchived) {
       setLockedArchivedProduct(prod);
@@ -1262,7 +1465,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
     const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
     if (isMobileViewport) {
-      setStatusPopoverState(null);
+      setStatusPopoverKey(null);
       setStatusPopoverMode('list');
       setPromoSheetProduct(prod);
     } else {
@@ -1305,7 +1508,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           onUpdateProducts(products.map((p) => (p.id === targetProd.id ? nextProd : p)))
         );
       }
-      setStatusPopoverState(null);
+      setStatusPopoverKey(null);
       setStatusPopoverMode('list');
       setPromoSheetProduct(null);
       notifyAction('Promoción aplicada al producto', 'success', { durationMs: 2000 });
@@ -1398,7 +1601,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Stock Mass Update Handlers (image_f042a759.png)
   const handleOpenStockModal = () => {
-    setIsEditMenuOpen(false);
     const initialItems: Record<string, {
       productType: string;
       manageStock: boolean;
@@ -1653,10 +1855,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   // 2. Cargar planilla editada (.xlsx o .csv) y detectar cambios contra productos existentes
-  const handlePlanillaFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
-    const file = input.files?.[0];
-    input.value = '';
+  const handlePlanillaFileSelect = async (file: File) => {
     if (!file) return;
 
     setPlanillaError(null);
@@ -2077,10 +2276,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     triggerCsvDownload(`dimensiones_productos_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
   };
 
-  const handleDimensionsFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.currentTarget;
-    const file = input.files?.[0];
-    input.value = '';
+  const handleDimensionsFileSelect = (file: File) => {
     if (!file) return;
 
     const reader = new FileReader();
@@ -2138,45 +2334,642 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     reader.readAsText(file, 'UTF-8');
   };
 
-  const statusPopoverProduct = statusPopoverState
-    ? products.find((p) => p.id === statusPopoverState.productId) || null
-    : null;
-  const rowMenuProduct = rowMenuState
-    ? products.find((p) => p.id === rowMenuState.productId) || null
-    : null;
+  const renderStatusPopoverBody = (prod: Product) => (
+    <>
+      {statusPopoverMode === 'list' ? (
+        (
+          [
+            { key: 'Disponible:', label: 'Disponible', dot: 'bg-emerald-500' },
+            { key: 'Promocional:', label: 'Promocional', dot: 'bg-amber-500' },
+            { key: 'A consultar:', label: 'A consultar', dot: 'bg-sky-500' },
+            { key: 'Sin stock:', label: 'Sin stock', dot: 'bg-rose-500' },
+            { key: 'Oculto:', label: 'Oculto', dot: 'bg-slate-400' },
+          ] as const
+        ).map((opt) => {
+          const currentKey = getProductStatusInfo(prod).key;
+          const active = currentKey === opt.key;
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => {
+                if (opt.key === 'Promocional:') {
+                  openPromoPriceConfigurator(prod);
+                } else {
+                  handleQuickStatusChange(prod, opt.key);
+                }
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm cursor-pointer transition-colors ${
+                active
+                  ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                  : 'text-slate-700 hover:bg-slate-50 font-medium'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <span className={`w-2 h-2 rounded-full ${opt.dot}`} />
+                <span>{opt.label}</span>
+              </span>
+              {active && <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />}
+            </button>
+          );
+        })
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSaveQuickPromo(prod);
+          }}
+          className="p-2.5 space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                setStatusPopoverMode('list');
+                setPromoError(null);
+              }}
+              className="text-xs font-semibold text-[#1b4d3e] hover:text-[#153e32] px-1.5"
+            >
+              <IoChevronBackOutline className="w-3.5 h-3.5" />
+              <span>Estados</span>
+            </Button>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              Precio promocional
+            </span>
+          </div>
+
+          <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-600 truncate">{prod.name}</span>
+            <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums">
+              {Number(promoOriginalPrice) > 0 && (
+                <span className="text-xs text-slate-400 line-through">
+                  S/ {Number(promoOriginalPrice).toFixed(2)}
+                </span>
+              )}
+              <span className="text-sm font-bold text-[#1b4d3e]">
+                {promoSalePrice.trim() !== '' && Number.isFinite(Number(promoSalePrice))
+                  ? `S/ ${Number(promoSalePrice).toFixed(2)}`
+                  : 'S/ --'}
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold text-slate-600">
+                Precio original (tachado)
+              </Label>
+              <div className="relative">
+                <span className="text-xs font-medium text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                  S/
+                </span>
+                <Input
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={promoOriginalPrice}
+                  onChange={(e) => {
+                    setPromoOriginalPrice(e.target.value);
+                    if (promoError) setPromoError(null);
+                  }}
+                  placeholder="Ej: 45.00"
+                  className="pl-8 tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-[11px] font-semibold text-slate-600">
+                Precio promocional (nuevo)
+              </Label>
+              <div className="relative">
+                <span className="text-xs font-medium text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                  S/
+                </span>
+                <Input
+                  type="number"
+                  step="any"
+                  min="0"
+                  autoFocus
+                  value={promoSalePrice}
+                  onChange={(e) => {
+                    setPromoSalePrice(e.target.value);
+                    if (promoError) setPromoError(null);
+                  }}
+                  placeholder="Ej: 35.00"
+                  className="pl-8 tabular-nums"
+                />
+              </div>
+            </div>
+          </div>
+
+          {promoError && (
+            <p className="text-[11px] font-medium text-rose-600 leading-snug">{promoError}</p>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={isSavingPromo}
+              onClick={() => {
+                setStatusPopoverKey(null);
+                setStatusPopoverMode('list');
+                setPromoError(null);
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" size="xs" disabled={isSavingPromo} className="bg-[#1b4d3e] hover:bg-[#153e32]">
+              {isSavingPromo ? 'Guardando...' : 'Aplicar promoción'}
+            </Button>
+          </div>
+        </form>
+      )}
+    </>
+  );
+
+  const renderStatusPopoverBodyRef = useRef(renderStatusPopoverBody);
+  renderStatusPopoverBodyRef.current = renderStatusPopoverBody;
+  const desktopPageProductsRef = useRef<Product[]>([]);
+
+  const productColumns = useMemo<LidiniSortableColumnDef<Product>[]>(
+    () => [
+      {
+        id: 'select',
+        enableSorting: false,
+        header: () => {
+          const selectable = desktopPageProductsRef.current.filter((p) => !p.isArchived);
+          const allSelected =
+            selectable.length > 0 && selectable.every((p) => selectedIds.has(p.id));
+          return (
+            <Checkbox
+              checked={allSelected}
+              onCheckedChange={() => {
+                setSelectedIds((prev) => {
+                  const next = new Set(prev);
+                  if (allSelected) {
+                    selectable.forEach((p) => next.delete(p.id));
+                  } else {
+                    selectable.forEach((p) => next.add(p.id));
+                  }
+                  return next;
+                });
+              }}
+              aria-label="Seleccionar todos los productos de la página"
+            />
+          );
+        },
+        cell: ({ row }) => {
+          const prod = row.original;
+          return (
+            <Checkbox
+              checked={selectedIds.has(prod.id)}
+              onCheckedChange={() => toggleSelectProduct(prod)}
+              aria-label={`Seleccionar ${prod.name}`}
+            />
+          );
+        },
+      },
+      {
+        id: 'product',
+        accessorFn: (row) => (row.name || '').toLowerCase(),
+        header: 'Producto',
+        cell: ({ row }) => {
+          const prod = row.original;
+          const isArchived = Boolean(prod.isArchived);
+          const variantCount = Array.isArray(prod.variants) ? prod.variants.length : 0;
+          return (
+            <div className="flex items-center gap-3 min-w-0">
+              <div
+                onClick={() => {
+                  if (isArchived) {
+                    setLockedArchivedProduct(prod);
+                    return;
+                  }
+                  setDuplicatingProduct(null);
+                  setEditingProduct(prod);
+                  setIsDrawerOpen(true);
+                }}
+                className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200/80 flex items-center justify-center overflow-hidden relative shrink-0 cursor-pointer"
+              >
+                {prod.images?.[0] || prod.imageUrl ? (
+                  <img
+                    src={prod.images?.[0] || prod.imageUrl}
+                    alt={prod.name}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <IoCubeOutline className="w-4 h-4 text-slate-400" />
+                )}
+                {isArchived && (
+                  <div
+                    className="absolute inset-0 bg-black/35 flex items-center justify-center text-amber-300"
+                    title="Archivado"
+                  >
+                    <IoLockClosedOutline className="w-3.5 h-3.5" />
+                  </div>
+                )}
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isArchived) {
+                        setLockedArchivedProduct(prod);
+                        return;
+                      }
+                      setDuplicatingProduct(null);
+                      setEditingProduct(prod);
+                      setIsDrawerOpen(true);
+                    }}
+                    className={`text-sm font-bold text-left truncate cursor-pointer hover:text-[#164e43] transition-colors ${
+                      isArchived ? 'text-slate-500' : 'text-slate-900'
+                    }`}
+                  >
+                    {prod.name}
+                  </button>
+                  {prod.isFeatured && (
+                    <IoStar
+                      className="w-3.5 h-3.5 text-amber-500 shrink-0"
+                      title="Producto destacado"
+                    />
+                  )}
+                  {isArchived && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onOpenPlanModal) onOpenPlanModal();
+                        else setLockedArchivedProduct(prod);
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer shrink-0"
+                    >
+                      <IoLockClosedOutline className="w-3 h-3" />
+                      <span>Mejorar Plan</span>
+                    </button>
+                  )}
+                </div>
+                {(variantCount > 0 || prod.sku) && (
+                  <p className="text-xs text-slate-500 mt-0.5 truncate">
+                    {[
+                      variantCount > 0
+                        ? `${variantCount} grupo${variantCount > 1 ? 's' : ''} de variantes`
+                        : '',
+                      prod.sku ? `SKU: ${prod.sku}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
+              </div>
+            </div>
+          );
+        },
+      },
+      {
+        id: 'category',
+        accessorFn: (row) => (row.category || '').toLowerCase(),
+        header: 'Categorías',
+        cell: ({ row }) => (
+          <span className="text-xs font-medium text-slate-700">
+            {row.original.category?.trim() ? row.original.category : '-'}
+          </span>
+        ),
+      },
+      {
+        id: 'price',
+        accessorFn: (row) => (row.productType === 'A consultar:' ? -1 : Number(row.price || 0)),
+        header: 'Precio',
+        cell: ({ row }) => {
+          const prod = row.original;
+          const isArchived = Boolean(prod.isArchived);
+          if (prod.productType === 'A consultar:') {
+            return <span className="text-xs font-semibold text-sky-700">A consultar</span>;
+          }
+          return (
+            <div className="flex flex-col">
+              <span
+                className={`text-sm font-bold tabular-nums whitespace-nowrap ${
+                  isArchived ? 'text-slate-400 line-through' : 'text-slate-900'
+                }`}
+              >
+                S/ {Number(prod.price || 0).toFixed(2)}
+              </span>
+              {prod.productType === 'Promocional:' &&
+                typeof prod.previousPrice === 'number' &&
+                prod.previousPrice > prod.price && (
+                  <span className="text-[11px] text-slate-400 line-through tabular-nums whitespace-nowrap">
+                    S/ {prod.previousPrice.toFixed(2)}
+                  </span>
+                )}
+            </div>
+          );
+        },
+      },
+      ...(moduleMayoristas
+        ? [
+            {
+              id: 'wholesale',
+              accessorFn: (row: Product) => {
+                const tiers = Array.isArray(row.wholesaleTiers) ? row.wholesaleTiers : [];
+                if (tiers.length > 0) {
+                  return Math.min(...tiers.map((t) => Number(t.unitPrice || 0)));
+                }
+                if ((row.wholesaleMinQuantity ?? 1) > 1) {
+                  return Number(row.price || 0);
+                }
+                return Number.MAX_SAFE_INTEGER;
+              },
+              header: 'Mayorista',
+              cell: ({ row }: { row: { original: Product } }) => {
+                const prod = row.original;
+                const tiers = Array.isArray(prod.wholesaleTiers)
+                  ? [...prod.wholesaleTiers].sort((a, b) => a.minQuantity - b.minQuantity)
+                  : [];
+                const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
+                const hasConfig = tiers.length > 0 || minQty > 1;
+                if (!hasConfig) {
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => openWholesaleModal(prod)}
+                      className="text-xs font-medium text-slate-400 hover:text-[#164e43] transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      + Configurar
+                    </button>
+                  );
+                }
+                const lowestPrice =
+                  tiers.length > 0
+                    ? Math.min(...tiers.map((t) => Number(t.unitPrice || 0)))
+                    : null;
+                const metaParts = [
+                  minQty > 1 ? `Mín. ${minQty} uds` : '',
+                  tiers.length > 0
+                    ? `${tiers.length} tramo${tiers.length > 1 ? 's' : ''}`
+                    : '',
+                ].filter(Boolean);
+                return (
+                  <button
+                    type="button"
+                    onClick={() => openWholesaleModal(prod)}
+                    className="flex flex-col text-left group cursor-pointer"
+                  >
+                    {lowestPrice !== null ? (
+                      <span className="text-xs font-semibold text-slate-900 group-hover:text-[#164e43] tabular-nums whitespace-nowrap">
+                        Desde {currencySymbol} {lowestPrice.toFixed(2)}
+                      </span>
+                    ) : (
+                      <span className="text-xs font-semibold text-slate-800 group-hover:text-[#164e43] tabular-nums whitespace-nowrap">
+                        Mín. {minQty} uds
+                      </span>
+                    )}
+                    {metaParts.length > 0 && (
+                      <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                        {lowestPrice !== null ? metaParts.join(' · ') : 'Sin tramos de precio'}
+                      </span>
+                    )}
+                  </button>
+                );
+              },
+            } as LidiniSortableColumnDef<Product>,
+          ]
+        : []),
+      {
+        id: 'stock',
+        accessorFn: (row) => getEffectiveStockRank(row),
+        header: 'Stock',
+        cell: ({ row }) => {
+          const prod = row.original;
+          const statusInfo = getProductStatusInfo(prod);
+          const stockText =
+            statusInfo.key === 'Sin stock:'
+              ? 'Sin stock'
+              : prod.manageStock
+                ? (prod.stockQuantity ?? 0) > 0
+                  ? `${prod.stockQuantity} uds`
+                  : 'Sin stock'
+                : 'Ilimitado';
+          return (
+            <span className="text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
+              {stockText}
+            </span>
+          );
+        },
+      },
+      {
+        id: 'status',
+        accessorFn: (row) => getProductStatusInfo(row).label.toLowerCase(),
+        header: 'Estado',
+        cell: ({ row }) => {
+          const prod = row.original;
+          const isArchived = Boolean(prod.isArchived);
+          const statusInfo = getProductStatusInfo(prod);
+          const desktopPopoverKey = `d-${prod.id}`;
+          return (
+            <Popover
+              open={statusPopoverKey === desktopPopoverKey}
+              onOpenChange={(open) => {
+                if (!open) {
+                  setStatusPopoverKey(null);
+                  setStatusPopoverMode('list');
+                  setPromoError(null);
+                  return;
+                }
+                if (isArchived) {
+                  setLockedArchivedProduct(prod);
+                  return;
+                }
+                setStatusPopoverMode('list');
+                setPromoError(null);
+                setStatusPopoverKey(desktopPopoverKey);
+              }}
+            >
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${statusInfo.pillClass}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
+                  <span>{statusInfo.label}</span>
+                  <IoChevronDownOutline className="w-3 h-3 opacity-70" />
+                </button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className={`${
+                  statusPopoverMode === 'promo' ? 'w-80' : 'w-44'
+                } rounded-2xl p-1.5 z-[135]`}
+              >
+                {renderStatusPopoverBodyRef.current(prod)}
+              </PopoverContent>
+            </Popover>
+          );
+        },
+      },
+      {
+        id: 'actions',
+        enableSorting: false,
+        header: () => <span className="ml-auto">Acciones</span>,
+        cell: ({ row }) => {
+          const prod = row.original;
+          const isArchived = Boolean(prod.isArchived);
+          return (
+            <div className="inline-flex items-center justify-end gap-1">
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                onClick={() => {
+                  if (isArchived) {
+                    setLockedArchivedProduct(prod);
+                    return;
+                  }
+                  setDuplicatingProduct(null);
+                  setEditingProduct(prod);
+                  setIsDrawerOpen(true);
+                }}
+                className="h-7 text-xs font-semibold text-[#164e43] hover:text-[#123e35] px-1.5"
+              >
+                Editar
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Más opciones para ${prod.name}`}
+                    className="size-7 text-slate-500 hover:text-slate-800"
+                  >
+                    <MoreDotsIcon className="w-4 h-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48 rounded-2xl p-1.5 z-[135]">
+                  <DropdownMenuItem
+                    onSelect={() => handleCopyProductLink(prod.id)}
+                    className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                  >
+                    <IoLinkOutline className="w-4 h-4 text-slate-400" />
+                    <span>Copiar enlace</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => handleDuplicateProduct(prod)}
+                    className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                  >
+                    <IoCopyOutline className="w-4 h-4 text-slate-400" />
+                    <span>Duplicar</span>
+                  </DropdownMenuItem>
+                  {moduleMayoristas && (
+                    <DropdownMenuItem
+                      onSelect={() => openWholesaleModal(prod)}
+                      className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                    >
+                      <IoPricetagOutline className="w-4 h-4 text-slate-400" />
+                      <span>Precios al por mayor</span>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator className="my-1" />
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      if (prod.isArchived) {
+                        setLockedArchivedProduct(prod);
+                        return;
+                      }
+                      setProductToDelete(prod);
+                    }}
+                    className="rounded-xl px-3 py-2 text-sm font-medium text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
+                  >
+                    <IoTrashOutline className="w-4 h-4" />
+                    <span>Eliminar</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          );
+        },
+      },
+    ],
+    [selectedIds, statusPopoverKey, statusPopoverMode, onOpenPlanModal, moduleMayoristas, currencySymbol]
+  );
+
+  const productsTable = useTable({
+    features: lidiniSortableTableFeatures,
+    data: filteredAndSortedProducts,
+    columns: productColumns,
+    getRowId: (row) => row.id,
+    initialState: { sorting: [] },
+  });
+
+  const desktopTableRows = productsTable
+    .getRowModel()
+    .rows.slice((safePage - 1) * rowsPerPage, safePage * rowsPerPage);
+  desktopPageProductsRef.current = desktopTableRows.map((r) => r.original);
+
+  const mobileProductsListRef = useRef<HTMLDivElement | null>(null);
+  const [mobileProductsOffsetTop, setMobileProductsOffsetTop] = useState(0);
+  const shouldVirtualizeMobileProducts =
+    !isDrawerOpen && sortBy !== 'manual' && filteredAndSortedProducts.length > 25;
+  const mobileProductsVirtualizer = useWindowVirtualizer({
+    count: shouldVirtualizeMobileProducts ? filteredAndSortedProducts.length : 0,
+    estimateSize: () => 114,
+    overscan: 6,
+    scrollMargin: mobileProductsOffsetTop,
+  });
+  const mobileProductVirtualItems = shouldVirtualizeMobileProducts
+    ? mobileProductsVirtualizer.getVirtualItems()
+    : [];
+
+  useEffect(() => {
+    if (!shouldVirtualizeMobileProducts) return;
+    const el = mobileProductsListRef.current;
+    if (el) {
+      setMobileProductsOffsetTop(el.offsetTop);
+    }
+  }, [shouldVirtualizeMobileProducts, filteredAndSortedProducts.length, sortBy]);
 
   return (
     <div
       className={
         isDrawerOpen
-          ? 'w-full flex-1 min-h-0 min-w-0 flex flex-col md:px-6 md:py-3 overflow-hidden'
-          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-6 pt-0 md:pt-3 pb-2 md:pb-4 md:overflow-hidden'
+          ? 'w-full flex-1 min-h-0 min-w-0 flex flex-col md:px-5 md:py-2 overflow-hidden'
+          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3.5 sm:px-5 pt-0 md:pt-2 pb-2 md:pb-2.5 md:overflow-hidden'
       }
     >
       {!isDrawerOpen && (
         <>
           {/* Header & Controls (pinned on mobile from search bar upwards, fixed above scroll area on desktop) */}
-          <div className={`sticky top-0 z-30 md:static bg-[#f8fafc]/95 backdrop-blur-xs md:bg-transparent md:backdrop-blur-none -mx-3 px-3 sm:-mx-6 sm:px-6 md:mx-0 md:px-0 pt-2.5 pb-2.5 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 ${hasOrderChanges ? 'mb-2 md:mb-3' : 'mb-2.5 md:mb-4'} space-y-2 md:space-y-3 shrink-0`}>
+          <div className={`sticky top-0 z-30 md:static bg-background md:bg-transparent -mx-3.5 px-3.5 sm:-mx-5 sm:px-5 md:mx-0 md:px-0 pt-2 pb-2 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 ${hasOrderChanges ? 'mb-2 md:mb-2.5' : 'mb-2 md:mb-2.5'} space-y-2 md:space-y-2.5 shrink-0`}>
             {/* Mobile Header */}
             <div className="flex md:hidden items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <h1 className="text-xl font-bold tracking-tight text-slate-900">Productos</h1>
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-[#ecfdf5] text-[#164e43] tabular-nums">
+                <Badge variant="secondary" appearance="light" size="sm" className="bg-[#ecfdf5] text-[#164e43] border-transparent tabular-nums">
                   {products.length}
-                </span>
+                </Badge>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   onClick={() => setShowMobileActionsSheet(true)}
                   aria-label="Más acciones"
                   title="Más acciones"
-                  className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 flex items-center justify-center cursor-pointer transition-colors"
+                  className="bg-white text-slate-700"
                 >
                   <MoreDotsIcon className="w-4 h-4" />
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   onClick={() => {
                     if (isLimitReached) {
@@ -2187,13 +2980,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       setIsDrawerOpen(true);
                     }
                   }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-semibold text-white cursor-pointer transition-colors shadow-2xs ${
-                    isLimitReached ? 'bg-amber-700 hover:bg-amber-800' : 'bg-[#1b4d3e] hover:bg-[#153e32]'
-                  }`}
+                  className={isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'}
                 >
                   <BoldPlusIcon className="w-3.5 h-3.5 text-white shrink-0" />
                   <span>Nuevo</span>
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -2202,9 +2993,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <div>
                 <div className="flex items-center gap-2.5">
                   <h1 className="text-2xl font-bold tracking-tight text-slate-900">Productos</h1>
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#ecfdf5] text-[#164e43] tabular-nums">
+                  <Badge variant="secondary" appearance="light" size="sm" className="bg-[#ecfdf5] text-[#164e43] border-transparent tabular-nums">
                     {products.length}
-                  </span>
+                  </Badge>
                 </div>
                 <p className="text-sm text-slate-500 mt-1">
                   Añade, edita, ordena o importa tus productos.
@@ -2212,155 +3003,110 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </div>
 
               <div className="flex items-center flex-wrap gap-2 shrink-0 pt-0.5">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon"
                   onClick={() => setShowHelpModal(true)}
                   aria-label="Guía rápida de productos"
                   title="Guía rápida"
-                  className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 flex items-center justify-center cursor-pointer transition-colors"
+                  className="bg-white text-slate-600"
                 >
                   <IoHelpCircleOutline className="w-5 h-5" />
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
                   onClick={() => setShowCatalogLinkModal(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shadow-2xs"
+                  className="bg-slate-900 hover:bg-slate-800 text-white whitespace-nowrap shadow-2xs"
                 >
                   <IoStorefrontOutline className="w-4 h-4 shrink-0" />
                   <span>Ver mi catálogo</span>
-                </button>
+                </Button>
 
                 {/* Overflow (...) menu */}
-                <div ref={moreActionsRef} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsSortMenuOpen(false);
-                      setActiveFilterMenu(null);
-                      setIsMoreActionsOpen((v) => !v);
-                    }}
-                    aria-label="Más acciones"
-                    title="Más acciones"
-                    className="w-9 h-9 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-xl flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
-                  >
-                    <MoreDotsIcon className="w-4 h-4" />
-                  </button>
-
-                  <AnchoredPopover
-                    open={isMoreActionsOpen}
-                    anchorRef={moreActionsRef}
-                    onClose={() => setIsMoreActionsOpen(false)}
-                    placement="bottom-end"
-                    zIndex={130}
-                    className="w-60 bg-white border border-slate-200/90 rounded-2xl shadow-xl p-1.5 animate-scale-in"
-                  >
-                    <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Importar y edición masiva
-                    </div>
-                    <button
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
                       type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        setShowImportCatalogModal(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
+                      variant="outline"
+                      size="icon"
+                      aria-label="Más acciones"
+                      title="Más acciones"
+                      className="bg-white text-slate-700 shadow-2xs"
                     >
+                      <MoreDotsIcon className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-60 rounded-2xl p-1.5 z-[130]">
+                    <DropdownMenuLabel className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Importar y edición masiva
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem onSelect={() => setShowImportCatalogModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
                       <TrayUploadIcon className="w-4 h-4 text-slate-400 shrink-0" />
                       <span>Importar desde CSV</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        setShowPlanillaModal(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setShowPlanillaModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
                       <IoDocumentTextOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       <span>Editar por planilla (Excel)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        setShowPriceModal(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setShowPriceModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
                       <IoPencilOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       <span>Editar precios</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        handleOpenStockModal();
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={handleOpenStockModal} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
                       <IoCubeOutline className="w-4 h-4 text-slate-400 shrink-0" />
                       <span>Editar stocks</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        setShowDimensionsModal(true);
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setShowDimensionsModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
                       <SquarePenIcon className="w-4 h-4 text-slate-400 shrink-0" />
                       <span>Carga de dimensiones</span>
-                    </button>
+                    </DropdownMenuItem>
+                    {moduleMayoristas && (
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          setWholesaleTableSearch('');
+                          setShowWholesaleTableModal(true);
+                        }}
+                        className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                      >
+                        <IoTableRowsOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                        <span>Tabla mayorista</span>
+                      </DropdownMenuItem>
+                    )}
 
-                    <div className="my-1 border-t border-slate-100" />
-                    <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <DropdownMenuSeparator className="my-1" />
+                    <DropdownMenuLabel className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                       Catálogo
-                    </div>
+                    </DropdownMenuLabel>
                     {onAddCategory && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsMoreActionsOpen(false);
+                      <DropdownMenuItem
+                        onSelect={() => {
                           setNewCategoryInput('');
                           setShowAddCategoryModal(true);
                         }}
-                        className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
+                        className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
                       >
                         <IoAddOutline className="w-4 h-4 text-slate-400 shrink-0" />
                         <span>Nueva categoría</span>
-                      </button>
+                      </DropdownMenuItem>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        handleSortAlphabetically();
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
-                    >
+                    <DropdownMenuItem onSelect={handleSortAlphabetically} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
                       <SortDescendingIcon className="w-4 h-4 text-slate-400 shrink-0" />
                       <span>Ordenar alfabéticamente</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMoreActionsOpen(false);
-                        setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'));
-                      }}
-                      className="w-full flex items-center gap-2.5 text-left px-3 py-2 rounded-xl font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-sm transition-colors"
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onSelect={() => setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'))}
+                      className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
                     >
                       <IoReorderTwoOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>
-                        {sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}
-                      </span>
-                    </button>
-                  </AnchoredPopover>
-                </div>
+                      <span>{sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
 
                 {/* Primary CTA */}
-                <button
+                <Button
                   type="button"
                   onClick={() => {
                     if (isLimitReached) {
@@ -2371,22 +3117,24 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       setIsDrawerOpen(true);
                     }
                   }}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white transition-colors shadow-2xs cursor-pointer whitespace-nowrap ${
-                    isLimitReached ? 'bg-amber-700 hover:bg-amber-800' : 'bg-[#1b4d3e] hover:bg-[#153e32]'
+                  className={`whitespace-nowrap shadow-2xs ${
+                    isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'
                   }`}
                   title={isLimitReached ? 'Límite de productos alcanzado' : 'Nuevo producto'}
                 >
                   <BoldPlusIcon className="w-3.5 h-3.5 text-white shrink-0" />
                   <span>Nuevo producto</span>
-                </button>
+                </Button>
               </div>
             </div>
 
             {/* Search + Sort + Filter Controls Row */}
             <div className="flex items-center gap-2">
-              <div className="flex-1 flex items-center bg-white border border-slate-200 focus-within:border-[#1b4d3e] rounded-xl px-3.5 py-2 transition-colors min-w-0">
-                <IoSearchOutline className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
-                <input
+              <InputGroup className="flex-1 min-w-0 h-[38px] rounded-xl bg-white border-slate-200 has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-[#1b4d3e]/15 shadow-none">
+                <InputGroupAddon align="inline-start" className="text-slate-400">
+                  <IoSearchOutline className="w-4 h-4" />
+                </InputGroupAddon>
+                <InputGroupInput
                   type="text"
                   placeholder="Buscar producto"
                   value={searchTerm}
@@ -2394,183 +3142,509 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   onKeyDown={(e) => {
                     if (e.key === 'Escape' && searchTerm) setSearchTerm('');
                   }}
-                  className="text-sm bg-transparent text-slate-800 placeholder-slate-400 outline-none w-full min-w-0"
                 />
                 {searchTerm && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchTerm('')}
-                    aria-label="Limpiar búsqueda"
-                    title="Limpiar búsqueda"
-                    className="text-slate-400 hover:text-slate-600 ml-1.5 shrink-0 cursor-pointer transition-colors"
-                  >
-                    <IoCloseOutline className="w-4 h-4" />
-                  </button>
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      size="icon-xs"
+                      onClick={() => setSearchTerm('')}
+                      aria-label="Limpiar búsqueda"
+                      title="Limpiar búsqueda"
+                      className="text-slate-400 hover:text-slate-600"
+                    >
+                      <IoCloseOutline className="w-4 h-4" />
+                    </InputGroupButton>
+                  </InputGroupAddon>
                 )}
-              </div>
+              </InputGroup>
 
-              {/* Sort Trigger Button (Icon on mobile, labeled button on desktop) */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  setSortMenuAnchorEl(e.currentTarget);
-                  setActiveFilterMenu(null);
-                  setIsMoreActionsOpen(false);
-                  setIsSortMenuOpen((v) => !v);
-                }}
-                aria-label="Ordenar productos"
-                title={`Ordenar: ${sortLabels[sortBy]}`}
-                className={`h-[38px] px-2.5 md:px-3.5 rounded-xl border text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
-                  sortBy === 'manual'
-                    ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43]'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <IoSwapVerticalOutline className="w-4 h-4 md:hidden text-slate-600" />
-                <span className="hidden md:inline text-slate-500 font-normal">Ordenar:</span>
-                <span className="hidden md:inline text-slate-900 font-medium">{sortLabels[sortBy]}</span>
-                <IoChevronDownOutline className="hidden md:inline w-3.5 h-3.5 text-slate-400" />
-              </button>
+              {/* Sort Trigger DropdownMenu */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-label="Ordenar productos"
+                    title={`Ordenar: ${sortLabels[sortBy]}`}
+                    className={`h-[38px] px-2.5 md:px-3.5 rounded-xl shrink-0 ${
+                      sortBy === 'manual'
+                        ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
+                        : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <IoSwapVerticalOutline className="w-4 h-4 md:hidden text-slate-600" />
+                    <span className="hidden md:inline text-slate-500 font-normal">Ordenar:</span>
+                    <span className="hidden md:inline text-slate-900 font-medium">{sortLabels[sortBy]}</span>
+                    <IoChevronDownOutline className="hidden md:inline w-3.5 h-3.5 text-slate-400" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60 rounded-2xl p-1.5 z-[130]">
+                  {(
+                    [
+                      'recent',
+                      'oldest',
+                      'price_asc',
+                      'price_desc',
+                      'name_asc',
+                      'name_desc',
+                      'stock_asc',
+                      'stock_desc',
+                    ] as SortOption[]
+                  ).map((option) => (
+                    <DropdownMenuItem
+                      key={option}
+                      onSelect={() => setSortBy(option)}
+                      className={`rounded-xl px-3 py-2 text-sm cursor-pointer ${
+                        sortBy === option
+                          ? 'bg-[#ecfdf5] text-[#164e43] font-semibold focus:bg-[#ecfdf5] focus:text-[#164e43]'
+                          : 'text-slate-700 font-medium'
+                      }`}
+                    >
+                      <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                        {sortBy === option && <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />}
+                      </span>
+                      <span>{sortLabels[option]}</span>
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator className="my-1" />
+                  <DropdownMenuItem
+                    onSelect={() => setSortBy('manual')}
+                    className={`rounded-xl px-3 py-2 text-sm cursor-pointer ${
+                      sortBy === 'manual'
+                        ? 'bg-[#ecfdf5] text-[#164e43] font-semibold focus:bg-[#ecfdf5] focus:text-[#164e43]'
+                        : 'text-slate-700 font-medium'
+                    }`}
+                  >
+                    <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                      {sortBy === 'manual' ? (
+                        <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />
+                      ) : (
+                        <IoReorderTwoOutline className="w-4 h-4 text-slate-400" />
+                      )}
+                    </span>
+                    <span>Orden manual por categorías</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
 
               {/* Filter Toggle Trigger Button */}
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => setShowFiltersRow((v) => !v)}
                 aria-label="Filtrar productos"
                 title="Filtrar productos"
-                className={`h-[38px] px-2.5 md:px-3.5 rounded-xl border text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 ${
+                className={`h-[38px] px-2.5 md:px-3.5 rounded-xl shrink-0 ${
                   showFiltersRow || activeFiltersCount > 0
-                    ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43]'
+                    ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
                     : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
                 }`}
               >
                 <IoFunnelOutline className="w-4 h-4 shrink-0" />
                 <span className="hidden md:inline">Filtrar</span>
                 {activeFiltersCount > 0 && (
-                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#1b4d3e] text-white text-[11px] font-bold tabular-nums">
+                  <Badge size="xs" className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#1b4d3e] text-white text-[11px] font-bold tabular-nums border-transparent">
                     {activeFiltersCount}
-                  </span>
+                  </Badge>
                 )}
                 {showFiltersRow ? (
                   <IoChevronUpOutline className="hidden md:inline w-3.5 h-3.5 opacity-70" />
                 ) : (
                   <IoChevronDownOutline className="hidden md:inline w-3.5 h-3.5 opacity-70" />
                 )}
-              </button>
+              </Button>
             </div>
 
-            {/* Collapsible Filter Chips Row (matching image_81ef7ebf.png / image_4fae37bb.png) */}
+            {/* Collapsible Filter Chips Row with Popovers */}
             {showFiltersRow && (
               <div className="flex items-center flex-wrap gap-2 pt-0.5 animate-fade-in">
                 {/* Categorías chip */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    setFilterMenuAnchorEl(e.currentTarget);
-                    setActiveFilterMenu((m) => (m === 'categories' ? null : 'categories'));
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    selectedFilterCategories.length > 0
-                      ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43]'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                  }`}
+                <Popover
+                  open={activeFilterMenu === 'categories'}
+                  onOpenChange={(open) => setActiveFilterMenu(open ? 'categories' : null)}
                 >
-                  <span>
-                    {selectedFilterCategories.length > 0
-                      ? `Categorías (${selectedFilterCategories.length})`
-                      : 'Categorías'}
-                  </span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
-                </button>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                        selectedFilterCategories.length > 0
+                          ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
+                          : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <span>
+                        {selectedFilterCategories.length > 0
+                          ? `Categorías (${selectedFilterCategories.length})`
+                          : 'Categorías'}
+                      </span>
+                      <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-72 rounded-2xl p-3 space-y-2 z-[130]">
+                    {allFilterableCategories.length === 0 ? (
+                      <p className="text-xs text-slate-400 py-2 text-center">No hay categorías creadas aún</p>
+                    ) : (
+                      <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
+                        {allFilterableCategories.map((cat) => {
+                          const checked = selectedFilterCategories.some(
+                            (c) => c.toLowerCase() === cat.toLowerCase()
+                          );
+                          return (
+                            <label
+                              key={cat}
+                              className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700"
+                            >
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={() => {
+                                  setSelectedFilterCategories((prev) =>
+                                    checked
+                                      ? prev.filter((c) => c.toLowerCase() !== cat.toLowerCase())
+                                      : [...prev, cat]
+                                  );
+                                }}
+                              />
+                              <span className="truncate">{cat}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setSelectedFilterCategories([])}
+                        className="text-slate-500 hover:text-slate-800 px-1.5"
+                      >
+                        Limpiar filtros
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setActiveFilterMenu(null)}
+                        className="font-semibold text-[#1b4d3e] hover:text-[#153e32] px-1.5"
+                      >
+                        Listo
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
 
                 {/* Precio chip */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    setFilterMenuAnchorEl(e.currentTarget);
-                    setActiveFilterMenu((m) => (m === 'price' ? null : 'price'));
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    minPriceFilter.trim() !== '' || maxPriceFilter.trim() !== ''
-                      ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43]'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                  }`}
+                <Popover
+                  open={activeFilterMenu === 'price'}
+                  onOpenChange={(open) => setActiveFilterMenu(open ? 'price' : null)}
                 >
-                  <span>Precio</span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
-                </button>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                        minPriceFilter.trim() !== '' || maxPriceFilter.trim() !== ''
+                          ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
+                          : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <span>Precio</span>
+                      <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-72 rounded-2xl p-3.5 space-y-3 z-[130]">
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div className="space-y-1">
+                        <Label className="text-[11px] font-semibold text-slate-500">Mínimo (S/)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="0.00"
+                          value={minPriceFilter}
+                          onChange={(e) => setMinPriceFilter(e.target.value)}
+                          className="h-8 px-2.5 text-sm"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] font-semibold text-slate-500">Máximo (S/)</Label>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          placeholder="Sin límite"
+                          value={maxPriceFilter}
+                          onChange={(e) => setMaxPriceFilter(e.target.value)}
+                          className="h-8 px-2.5 text-sm"
+                        />
+                      </div>
+                    </div>
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                          setMinPriceFilter('');
+                          setMaxPriceFilter('');
+                        }}
+                        className="text-slate-500 hover:text-slate-800 px-1.5"
+                      >
+                        Limpiar filtros
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setActiveFilterMenu(null)}
+                        className="font-semibold text-[#1b4d3e] hover:text-[#153e32] px-1.5"
+                      >
+                        Listo
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
 
                 {/* Stock chip */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    setFilterMenuAnchorEl(e.currentTarget);
-                    setActiveFilterMenu((m) => (m === 'stock' ? null : 'stock'));
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    stockFilter !== 'all'
-                      ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43]'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                  }`}
+                <Popover
+                  open={activeFilterMenu === 'stock'}
+                  onOpenChange={(open) => setActiveFilterMenu(open ? 'stock' : null)}
                 >
-                  <span>
-                    {stockFilter === 'unlimited'
-                      ? 'Stock: Ilimitado'
-                      : stockFilter === 'in_stock'
-                        ? 'Stock: Con cantidad'
-                        : stockFilter === 'out_of_stock'
-                          ? 'Stock: Sin stock'
-                          : 'Stock'}
-                  </span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
-                </button>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                        stockFilter !== 'all'
+                          ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
+                          : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <span>
+                        {stockFilter === 'unlimited'
+                          ? 'Stock: Ilimitado'
+                          : stockFilter === 'in_stock'
+                            ? 'Stock: Con cantidad'
+                            : stockFilter === 'out_of_stock'
+                              ? 'Stock: Sin stock'
+                              : 'Stock'}
+                      </span>
+                      <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-72 rounded-2xl p-3 space-y-1.5 z-[130]">
+                    {(
+                      [
+                        { id: 'all', label: 'Todos los stocks' },
+                        { id: 'unlimited', label: 'Ilimitado' },
+                        { id: 'in_stock', label: 'Con cantidad disponible (> 0)' },
+                        { id: 'out_of_stock', label: 'Sin stock (0)' },
+                      ] as { id: StockFilter; label: string }[]
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setStockFilter(item.id)}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-left cursor-pointer transition-colors ${
+                          stockFilter === item.id
+                            ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {stockFilter === item.id && <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />}
+                      </button>
+                    ))}
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setStockFilter('all')}
+                        className="text-slate-500 hover:text-slate-800 px-1.5"
+                      >
+                        Limpiar filtros
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setActiveFilterMenu(null)}
+                        className="font-semibold text-[#1b4d3e] hover:text-[#153e32] px-1.5"
+                      >
+                        Listo
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
 
                 {/* Disponibilidad chip */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    setFilterMenuAnchorEl(e.currentTarget);
-                    setActiveFilterMenu((m) => (m === 'availability' ? null : 'availability'));
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    availabilityFilter !== 'all'
-                      ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43]'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                  }`}
+                <Popover
+                  open={activeFilterMenu === 'availability'}
+                  onOpenChange={(open) => setActiveFilterMenu(open ? 'availability' : null)}
                 >
-                  <span>
-                    {availabilityFilter === 'all'
-                      ? 'Disponibilidad'
-                      : `Estado: ${availabilityFilter.replace(':', '')}`}
-                  </span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
-                </button>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                        availabilityFilter !== 'all'
+                          ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
+                          : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <span>
+                        {availabilityFilter === 'all'
+                          ? 'Disponibilidad'
+                          : `Estado: ${availabilityFilter.replace(':', '')}`}
+                      </span>
+                      <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-72 rounded-2xl p-3 space-y-1.5 z-[130]">
+                    {(
+                      [
+                        { id: 'all', label: 'Todos los estados' },
+                        { id: 'Disponible:', label: 'Disponible' },
+                        { id: 'Promocional:', label: 'Promocional' },
+                        { id: 'A consultar:', label: 'A consultar' },
+                        { id: 'Sin stock:', label: 'Sin stock' },
+                        { id: 'Oculto:', label: 'Oculto' },
+                      ] as { id: AvailabilityFilter; label: string }[]
+                    ).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setAvailabilityFilter(item.id)}
+                        className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-left cursor-pointer transition-colors ${
+                          availabilityFilter === item.id
+                            ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {availabilityFilter === item.id && (
+                          <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />
+                        )}
+                      </button>
+                    ))}
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setAvailabilityFilter('all')}
+                        className="text-slate-500 hover:text-slate-800 px-1.5"
+                      >
+                        Limpiar filtros
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setActiveFilterMenu(null)}
+                        className="font-semibold text-[#1b4d3e] hover:text-[#153e32] px-1.5"
+                      >
+                        Listo
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
 
                 {/* Más chip */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    setFilterMenuAnchorEl(e.currentTarget);
-                    setActiveFilterMenu((m) => (m === 'more' ? null : 'more'));
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    onlyWithVariants || onlyFeatured || onlyWithCodes
-                      ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43]'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                  }`}
+                <Popover
+                  open={activeFilterMenu === 'more'}
+                  onOpenChange={(open) => setActiveFilterMenu(open ? 'more' : null)}
                 >
-                  <span>Más</span>
-                  <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
-                </button>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                        onlyWithVariants || onlyFeatured || onlyWithCodes || (moduleMayoristas && onlyWholesale)
+                          ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
+                          : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <span>Más</span>
+                      <IoChevronDownOutline className="w-3.5 h-3.5 opacity-70" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-72 rounded-2xl p-3 space-y-1.5 z-[130]">
+                    <label className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700">
+                      <Checkbox
+                        checked={onlyWithVariants}
+                        onCheckedChange={(checked) => setOnlyWithVariants(Boolean(checked))}
+                      />
+                      <span>Con variantes</span>
+                    </label>
+                    <label className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700">
+                      <Checkbox
+                        checked={onlyFeatured}
+                        onCheckedChange={(checked) => setOnlyFeatured(Boolean(checked))}
+                      />
+                      <span>Productos destacados</span>
+                    </label>
+                    <label className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700">
+                      <Checkbox
+                        checked={onlyWithCodes}
+                        onCheckedChange={(checked) => setOnlyWithCodes(Boolean(checked))}
+                      />
+                      <span>Con SKU o código de barras</span>
+                    </label>
+                    {moduleMayoristas && (
+                      <label className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700">
+                        <Checkbox
+                          checked={onlyWholesale}
+                          onCheckedChange={(checked) => setOnlyWholesale(Boolean(checked))}
+                        />
+                        <span>Con precios al por mayor</span>
+                      </label>
+                    )}
+                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                          setOnlyWithVariants(false);
+                          setOnlyFeatured(false);
+                          setOnlyWithCodes(false);
+                          setOnlyWholesale(false);
+                        }}
+                        className="text-slate-500 hover:text-slate-800 px-1.5"
+                      >
+                        Limpiar filtros
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => setActiveFilterMenu(null)}
+                        className="font-semibold text-[#1b4d3e] hover:text-[#153e32] px-1.5"
+                      >
+                        Listo
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
 
                 {activeFiltersCount > 0 && (
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
+                    size="xs"
                     onClick={clearAllFilters}
-                    className="px-2.5 py-1.5 text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-[#1b4d3e]"
                   >
                     Limpiar filtros
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -2582,362 +3656,48 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <strong className="font-semibold text-slate-900">{selectedIds.size}</strong> seleccionado(s)
                 </span>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="xs"
                     onClick={() => setSelectedIds(new Set())}
-                    className="text-xs font-medium text-slate-500 hover:text-slate-800 px-1.5 py-1 cursor-pointer transition-colors"
+                    className="text-slate-600 hover:text-slate-900"
                   >
                     Cancelar
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="destructive"
+                    size="xs"
                     disabled={isBulkProcessing}
                     onClick={() => setShowBulkDeleteModal(true)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
                   >
                     <IoTrashOutline className="w-3.5 h-3.5" />
                     <span>Eliminar</span>
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
           </div>
 
           {/* Mobile Public Catalog Banner Card (scrolls with list) */}
-          <div className="flex md:hidden items-center justify-between gap-3 rounded-2xl bg-[#f2f7f4] border border-[#dcebe2] px-3.5 py-2.5 mb-2.5 shrink-0">
+          <Card className="flex md:hidden flex-row items-center justify-between gap-3 rounded-2xl bg-white border-slate-200/90 px-3.5 py-2.5 mb-2.5 shrink-0 shadow-none">
             <div className="flex items-center gap-2.5 min-w-0">
               <IoStorefrontOutline className="w-5 h-5 text-[#1b4d3e] shrink-0" />
               <span className="text-sm font-semibold text-slate-800 truncate">
                 Catálogo publicado
               </span>
             </div>
-            <button
+            <Button
               type="button"
+              size="sm"
               onClick={() => setShowCatalogLinkModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+              className="bg-slate-900 hover:bg-slate-800 text-white shrink-0"
             >
               <IoStorefrontOutline className="w-3.5 h-3.5" />
               <span>Mi catálogo</span>
-            </button>
-          </div>
-
-          {/* Sort Popover */}
-          <AnchoredPopover
-            open={isSortMenuOpen}
-            anchorEl={sortMenuAnchorEl}
-            onClose={() => setIsSortMenuOpen(false)}
-            placement="bottom-end"
-            zIndex={130}
-            className="w-60 bg-white border border-slate-200/90 rounded-2xl shadow-xl p-1.5 animate-scale-in"
-          >
-            {(
-              [
-                'recent',
-                'oldest',
-                'price_asc',
-                'price_desc',
-                'name_asc',
-                'name_desc',
-                'stock_asc',
-                'stock_desc',
-              ] as SortOption[]
-            ).map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => {
-                  setSortBy(option);
-                  setIsSortMenuOpen(false);
-                }}
-                className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-left cursor-pointer transition-colors ${
-                  sortBy === option
-                    ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                    : 'text-slate-700 hover:bg-slate-50 font-medium'
-                }`}
-              >
-                <span className="w-4 h-4 flex items-center justify-center shrink-0">
-                  {sortBy === option && <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />}
-                </span>
-                <span>{sortLabels[option]}</span>
-              </button>
-            ))}
-            <div className="my-1 border-t border-slate-100" />
-            <button
-              type="button"
-              onClick={() => {
-                setSortBy('manual');
-                setIsSortMenuOpen(false);
-              }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm text-left cursor-pointer transition-colors ${
-                sortBy === 'manual'
-                  ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                  : 'text-slate-700 hover:bg-slate-50 font-medium'
-              }`}
-            >
-              <span className="w-4 h-4 flex items-center justify-center shrink-0">
-                {sortBy === 'manual' ? (
-                  <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />
-                ) : (
-                  <IoReorderTwoOutline className="w-4 h-4 text-slate-400" />
-                )}
-              </span>
-              <span>Orden manual por categorías</span>
-            </button>
-          </AnchoredPopover>
-
-          {/* Filter Chips Anchored Popover */}
-          <AnchoredPopover
-            open={activeFilterMenu !== null}
-            anchorEl={filterMenuAnchorEl}
-            onClose={() => setActiveFilterMenu(null)}
-            placement="bottom-start"
-            zIndex={130}
-            className="w-72 bg-white border border-slate-200/90 rounded-2xl shadow-xl overflow-hidden animate-scale-in"
-          >
-            {activeFilterMenu === 'categories' && (
-              <div className="p-3 space-y-2">
-                {allFilterableCategories.length === 0 ? (
-                  <p className="text-xs text-slate-400 py-2 text-center">No hay categorías creadas aún</p>
-                ) : (
-                  <div className="max-h-56 overflow-y-auto space-y-1 pr-1">
-                    {allFilterableCategories.map((cat) => {
-                      const checked = selectedFilterCategories.some(
-                        (c) => c.toLowerCase() === cat.toLowerCase()
-                      );
-                      return (
-                        <label
-                          key={cat}
-                          className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => {
-                              setSelectedFilterCategories((prev) =>
-                                checked
-                                  ? prev.filter((c) => c.toLowerCase() !== cat.toLowerCase())
-                                  : [...prev, cat]
-                              );
-                            }}
-                            className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
-                          />
-                          <span className="truncate">{cat}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFilterCategories([])}
-                    className="text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
-                  >
-                    Limpiar filtros
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveFilterMenu(null)}
-                    className="font-semibold text-[#1b4d3e] hover:text-[#153e32] cursor-pointer"
-                  >
-                    Listo
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {activeFilterMenu === 'price' && (
-              <div className="p-3.5 space-y-3">
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-500">Mínimo (S/)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="0.00"
-                      value={minPriceFilter}
-                      onChange={(e) => setMinPriceFilter(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-800 outline-none focus:border-[#1b4d3e]"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-500">Máximo (S/)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      placeholder="Sin límite"
-                      value={maxPriceFilter}
-                      onChange={(e) => setMaxPriceFilter(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-800 outline-none focus:border-[#1b4d3e]"
-                    />
-                  </div>
-                </div>
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMinPriceFilter('');
-                      setMaxPriceFilter('');
-                    }}
-                    className="text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
-                  >
-                    Limpiar filtros
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveFilterMenu(null)}
-                    className="font-semibold text-[#1b4d3e] hover:text-[#153e32] cursor-pointer"
-                  >
-                    Listo
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {activeFilterMenu === 'stock' && (
-              <div className="p-3 space-y-1.5">
-                {(
-                  [
-                    { id: 'all', label: 'Todos los stocks' },
-                    { id: 'unlimited', label: 'Ilimitado' },
-                    { id: 'in_stock', label: 'Con cantidad disponible (> 0)' },
-                    { id: 'out_of_stock', label: 'Sin stock (0)' },
-                  ] as { id: StockFilter; label: string }[]
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setStockFilter(item.id)}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-left cursor-pointer transition-colors ${
-                      stockFilter === item.id
-                        ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    {stockFilter === item.id && <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />}
-                  </button>
-                ))}
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setStockFilter('all')}
-                    className="text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
-                  >
-                    Limpiar filtros
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveFilterMenu(null)}
-                    className="font-semibold text-[#1b4d3e] hover:text-[#153e32] cursor-pointer"
-                  >
-                    Listo
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {activeFilterMenu === 'availability' && (
-              <div className="p-3 space-y-1.5">
-                {(
-                  [
-                    { id: 'all', label: 'Todos los estados' },
-                    { id: 'Disponible:', label: 'Disponible' },
-                    { id: 'Promocional:', label: 'Promocional' },
-                    { id: 'A consultar:', label: 'A consultar' },
-                    { id: 'Sin stock:', label: 'Sin stock' },
-                    { id: 'Oculto:', label: 'Oculto' },
-                  ] as { id: AvailabilityFilter; label: string }[]
-                ).map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setAvailabilityFilter(item.id)}
-                    className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm text-left cursor-pointer transition-colors ${
-                      availabilityFilter === item.id
-                        ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    {availabilityFilter === item.id && (
-                      <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />
-                    )}
-                  </button>
-                ))}
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setAvailabilityFilter('all')}
-                    className="text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
-                  >
-                    Limpiar filtros
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveFilterMenu(null)}
-                    className="font-semibold text-[#1b4d3e] hover:text-[#153e32] cursor-pointer"
-                  >
-                    Listo
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {activeFilterMenu === 'more' && (
-              <div className="p-3 space-y-1.5">
-                <label className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={onlyWithVariants}
-                    onChange={(e) => setOnlyWithVariants(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
-                  />
-                  <span>Con variantes</span>
-                </label>
-                <label className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={onlyFeatured}
-                    onChange={(e) => setOnlyFeatured(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
-                  />
-                  <span>Productos destacados</span>
-                </label>
-                <label className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={onlyWithCodes}
-                    onChange={(e) => setOnlyWithCodes(e.target.checked)}
-                    className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
-                  />
-                  <span>Con SKU o código de barras</span>
-                </label>
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOnlyWithVariants(false);
-                      setOnlyFeatured(false);
-                      setOnlyWithCodes(false);
-                    }}
-                    className="text-slate-500 hover:text-slate-800 font-medium cursor-pointer"
-                  >
-                    Limpiar filtros
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveFilterMenu(null)}
-                    className="font-semibold text-[#1b4d3e] hover:text-[#153e32] cursor-pointer"
-                  >
-                    Listo
-                  </button>
-                </div>
-              </div>
-            )}
-          </AnchoredPopover>
+            </Button>
+          </Card>
 
           {/* Barra oscura para guardar o descartar cambios de orden manual */}
           {hasOrderChanges && (
@@ -2947,29 +3707,30 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   Tenés cambios de orden sin guardar
                 </span>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
                     disabled={isSavingOrder}
                     onClick={handleDiscardOrder}
-                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold cursor-pointer transition-colors disabled:opacity-50"
+                    className="h-auto px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white hover:text-white text-sm font-semibold"
                   >
                     Descartar
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
                     disabled={isSavingOrder}
                     onClick={handleSaveOrder}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-white text-sm font-bold cursor-pointer transition-colors inline-flex items-center gap-1.5 disabled:opacity-80"
+                    className="h-auto px-3.5 py-1.5 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] text-white text-sm font-bold inline-flex items-center gap-1.5"
                   >
                     {isSavingOrder ? (
                       <>
-                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                        <Spinner className="size-3.5 text-white" />
                         <span>Guardando...</span>
                       </>
                     ) : (
                       'Guardar orden'
                     )}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -2977,60 +3738,65 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
           {/* Main Product Listing or Empty State */}
           {products.length === 0 ? (
-            <div className="max-w-xl mx-auto my-14 bg-[#f2f7f4] border border-[#dcebe2] rounded-2xl p-6 sm:p-8 flex flex-col sm:flex-row items-center justify-center gap-5 text-center sm:text-left">
-              <div className="w-20 h-20 bg-white border border-slate-200 rounded-2xl flex items-center justify-center shrink-0 shadow-xs">
-                <IoCubeOutline className="w-10 h-10 text-[#1b4d3e]" />
-              </div>
-              <div className="space-y-3">
-                <h3 className="text-base font-bold text-slate-900">Publica tu primer producto</h3>
-                <p className="text-xs sm:text-sm text-slate-600">
+            <Empty className="max-w-xl mx-auto my-12 bg-white border border-solid border-slate-200/90 rounded-2xl p-6 sm:p-8 shadow-none">
+              <EmptyHeader>
+                <EmptyMedia variant="icon" className="size-16 rounded-2xl bg-white border border-slate-200 shadow-xs">
+                  <IoCubeOutline className="size-8 text-[#1b4d3e]" />
+                </EmptyMedia>
+                <EmptyTitle className="text-base font-bold text-slate-900">
+                  Publica tu primer producto
+                </EmptyTitle>
+                <EmptyDescription className="text-xs sm:text-sm text-slate-600">
                   para comenzar a vender desde tu catálogo y recibir pedidos.
-                </p>
-                <div className="flex items-center justify-center sm:justify-start gap-2.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isLimitReached) {
-                        setShowLimitModal(true);
-                      } else {
-                        setEditingProduct(null);
-                        setDuplicatingProduct(null);
-                        setIsDrawerOpen(true);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1b4d3e] text-white text-xs sm:text-sm font-semibold rounded-xl hover:bg-[#153e32] transition-colors cursor-pointer"
-                  >
-                    <IoAddOutline className="w-4 h-4" />
-                    <span>Nuevo producto</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowImportCatalogModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 text-slate-700 text-xs sm:text-sm font-medium rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
-                  >
-                    <TrayUploadIcon className="w-4 h-4" />
-                    <span>Importar CSV</span>
-                  </button>
-                </div>
-              </div>
-            </div>
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent className="flex-row justify-center gap-2.5">
+                <Button
+                  type="button"
+                  onClick={() => {
+                    if (isLimitReached) {
+                      setShowLimitModal(true);
+                    } else {
+                      setEditingProduct(null);
+                      setDuplicatingProduct(null);
+                      setIsDrawerOpen(true);
+                    }
+                  }}
+                  className="bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs sm:text-sm font-semibold rounded-xl"
+                >
+                  <IoAddOutline className="w-4 h-4" />
+                  <span>Nuevo producto</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowImportCatalogModal(true)}
+                  className="bg-white border-slate-200 text-slate-700 text-xs sm:text-sm font-medium rounded-xl"
+                >
+                  <TrayUploadIcon className="w-4 h-4" />
+                  <span>Importar CSV</span>
+                </Button>
+              </EmptyContent>
+            </Empty>
           ) : sortBy === 'manual' ? (
             /* Manual Category Drag & Drop Mode */
             <div className="flex-1 min-h-0 flex flex-col gap-3 md:overflow-hidden">
-              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f2f7f4] border border-[#dcebe2] px-4 py-2.5">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white border border-slate-200/90 px-4 py-2.5">
                 <div className="flex items-center gap-2 text-xs sm:text-sm text-[#164e43] font-medium">
                   <GripDotsIcon className="w-4 h-4 shrink-0" />
                   <span>
                     Modo orden manual: arrastra categorías o productos para organizar tu catálogo público.
                   </span>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setSortBy('recent')}
-                  className="px-3 py-1.5 rounded-xl bg-white border border-[#dcebe2] text-xs font-semibold text-[#1b4d3e] hover:bg-emerald-50 cursor-pointer transition-colors"
+                  className="bg-slate-50 border-slate-200 text-[#1b4d3e] hover:bg-slate-100"
                 >
                   Volver a vista tabla
-                </button>
+                </Button>
               </div>
 
               {(() => {
@@ -3056,29 +3822,37 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
                 if (visibleGroups.length === 0) {
                   return (
-                    <div className="my-12 py-10 px-4 text-center bg-white border border-slate-200 rounded-2xl">
-                      <IoSearchOutline className="w-7 h-7 text-slate-300 mx-auto mb-2.5" />
-                      <p className="text-sm font-medium text-slate-600">
-                        No se encontraron productos con los filtros actuales
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchTerm('');
-                          clearAllFilters();
-                        }}
-                        className="mt-2.5 text-xs font-semibold text-[#1b4d3e] hover:underline cursor-pointer"
-                      >
-                        Limpiar búsqueda y filtros
-                      </button>
-                    </div>
+                    <Empty className="my-4 py-7 px-4 bg-white border border-solid border-slate-200 rounded-2xl">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <IoSearchOutline className="size-5 text-slate-400" />
+                        </EmptyMedia>
+                        <EmptyTitle className="text-sm font-medium text-slate-700">
+                          No se encontraron productos con los filtros actuales
+                        </EmptyTitle>
+                      </EmptyHeader>
+                      <EmptyContent>
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs"
+                          onClick={() => {
+                            setSearchTerm('');
+                            clearAllFilters();
+                          }}
+                          className="text-xs font-semibold text-[#1b4d3e]"
+                        >
+                          Limpiar búsqueda y filtros
+                        </Button>
+                      </EmptyContent>
+                    </Empty>
                   );
                 }
 
                 return (
                   <div
                     ref={listContainerRef}
-                    className="md:flex-1 md:min-h-0 md:overflow-y-auto space-y-4 pr-0.5 pb-2 select-none sm:select-auto"
+                    className="md:flex-1 md:min-h-0 md:overflow-y-auto space-y-3 pr-0.5 pb-2 select-none sm:select-auto"
                   >
                     {visibleGroups.map(({ cat, catProducts }) => {
                       const isExpanded = isSearching || expandedCategories[cat] !== false;
@@ -3092,7 +3866,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           key={cat}
                           data-cat-block={cat}
                           data-flip-key={`cat-${cat}`}
-                          className={`rounded-2xl overflow-hidden will-change-transform ${
+                          className={`rounded-2xl overflow-hidden ${activeDrag ? 'will-change-transform ' : ''}${
                             isDraggingThisCat
                               ? 'border-2 border-dashed border-emerald-400 bg-emerald-50/35 opacity-45'
                               : isDropTargetCat
@@ -3102,7 +3876,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         >
                           <div
                             data-cat-header={cat}
-                            className={`flex items-center justify-between px-3.5 sm:px-4 py-2.5 bg-[#f8fafc]/80 text-sm sm:text-base font-bold text-slate-800 ${
+                            className={`flex items-center justify-between px-3.5 sm:px-4 py-2.5 bg-slate-50/90 text-sm sm:text-base font-bold text-slate-800 ${
                               isExpanded ? 'border-b border-slate-100' : ''
                             }`}
                           >
@@ -3121,9 +3895,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 className="flex items-center gap-2 hover:text-slate-900 cursor-pointer text-sm sm:text-base font-bold"
                               >
                                 <span>{cat}</span>
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-white border border-slate-200/80 text-slate-600 tabular-nums">
+                                <Badge variant="outline" size="xs" className="bg-white text-slate-600 tabular-nums">
                                   {catProducts.length}
-                                </span>
+                                </Badge>
                                 {isExpanded ? (
                                   <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
                                 ) : (
@@ -3180,7 +3954,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                       data-prod-id={prod.id}
                                       data-prod-cat={cat}
                                       data-flip-key={`prod-${prod.id}`}
-                                      className={`px-3.5 sm:px-4 py-3 flex items-center justify-between will-change-transform transition-colors ${
+                                      className={`px-3.5 sm:px-4 py-2 flex items-center justify-between ${activeDrag ? 'will-change-transform ' : ''}transition-colors ${
                                         isDraggingThisProd
                                           ? 'bg-emerald-50/45 border-2 border-dashed border-emerald-400 opacity-40 rounded-xl'
                                           : isArchived
@@ -3215,6 +3989,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                             <img
                                               src={prod.images?.[0] || prod.imageUrl}
                                               alt={prod.name}
+                                              loading="lazy"
+                                              decoding="async"
                                               className="w-full h-full object-cover"
                                             />
                                           ) : (
@@ -3300,25 +4076,33 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               })()}
             </div>
           ) : filteredAndSortedProducts.length === 0 ? (
-            <div className="my-8 py-12 px-4 text-center bg-white border border-slate-200 rounded-2xl">
-              <IoSearchOutline className="w-8 h-8 text-slate-300 mx-auto mb-2.5" />
-              <p className="text-sm font-semibold text-slate-700">
-                No se encontraron productos
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Prueba ajustando la búsqueda o limpiando los filtros aplicados.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchTerm('');
-                  clearAllFilters();
-                }}
-                className="mt-3 px-4 py-1.5 rounded-xl bg-[#ecfdf5] text-[#164e43] text-xs font-semibold hover:bg-emerald-100 cursor-pointer transition-colors"
-              >
-                Limpiar filtros
-              </button>
-            </div>
+            <Empty className="my-4 py-7 px-4 bg-white border border-solid border-slate-200 rounded-2xl">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <IoSearchOutline className="size-5 text-slate-400" />
+                </EmptyMedia>
+                <EmptyTitle className="text-sm font-semibold text-slate-700">
+                  No se encontraron productos
+                </EmptyTitle>
+                <EmptyDescription className="text-xs text-slate-500">
+                  Prueba ajustando la búsqueda o limpiando los filtros aplicados.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setSearchTerm('');
+                    clearAllFilters();
+                  }}
+                  className="bg-[#ecfdf5] text-[#164e43] hover:bg-emerald-100"
+                >
+                  Limpiar filtros
+                </Button>
+              </EmptyContent>
+            </Empty>
           ) : (
             <div className="flex-1 min-h-0 flex flex-col gap-2 md:gap-3 md:overflow-hidden">
               {/* Desktop Bulk Selection Action Bar */}
@@ -3328,326 +4112,205 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     <strong className="font-semibold text-slate-900">{selectedIds.size}</strong> seleccionado(s)
                   </span>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="xs"
                       onClick={() => setSelectedIds(new Set())}
-                      className="text-xs font-medium text-slate-500 hover:text-slate-800 px-1.5 py-1 cursor-pointer transition-colors"
+                      className="text-slate-600 hover:text-slate-900"
                     >
                       Cancelar
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="destructive"
+                      size="xs"
                       disabled={isBulkProcessing}
                       onClick={() => setShowBulkDeleteModal(true)}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50"
                     >
                       <IoTrashOutline className="w-3.5 h-3.5" />
                       <span>Eliminar</span>
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}
 
               {/* DESKTOP TABLE (scrolls inside while header, filters, and pagination stay fixed) */}
-              <div className="hidden md:flex md:flex-col md:flex-1 md:min-h-0 rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+              <div className="hidden md:flex md:flex-col md:flex-1 md:min-h-0 rounded-2xl border border-slate-200 bg-white overflow-hidden">
                 <div className="flex-1 min-h-0 overflow-auto">
-                  <table className="w-full min-w-[780px] text-left border-collapse">
-                    <thead className="sticky top-0 z-10 bg-slate-50 border-b border-slate-100">
-                      <tr className="text-xs font-medium text-slate-500">
-                        <th className="w-11 py-3.5 pl-4 pr-2">
-                          <input
-                            type="checkbox"
-                            checked={allOnPageSelected}
-                            onChange={toggleSelectAllOnPage}
-                            aria-label="Seleccionar todos los productos de la página"
-                            className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer align-middle"
-                          />
-                        </th>
-                        <th className="w-14 py-3.5 px-2" />
-                        <th className="py-3.5 px-3 font-medium">Producto</th>
-                        <th className="py-3.5 px-3 font-medium whitespace-nowrap">Categorías</th>
-                        <th className="py-3.5 px-3 font-medium whitespace-nowrap">Precio</th>
-                        <th className="py-3.5 px-3 font-medium whitespace-nowrap">Stock</th>
-                        <th className="py-3.5 px-3 font-medium w-36" />
-                        <th className="py-3.5 px-2 font-medium w-20" />
-                        <th className="py-3.5 pr-4 pl-1 w-10" />
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {paginatedProducts.map((prod) => {
-                        const isArchived = Boolean(prod.isArchived);
-                        const statusInfo = getProductStatusInfo(prod);
-                        const isChecked = selectedIds.has(prod.id);
-                        const variantCount = Array.isArray(prod.variants) ? prod.variants.length : 0;
-                        const stockText =
-                          statusInfo.key === 'Sin stock:'
-                            ? 'Sin stock'
-                            : prod.manageStock
-                              ? (prod.stockQuantity ?? 0) > 0
-                                ? `${prod.stockQuantity} uds`
-                                : 'Sin stock'
-                              : 'Ilimitado';
-
-                        return (
-                          <tr
-                            key={prod.id}
-                            className={`transition-colors ${
-                              isArchived
-                                ? 'bg-amber-50/35 hover:bg-amber-50/60'
-                                : isChecked
-                                  ? 'bg-[#ecfdf5]/40'
-                                  : 'hover:bg-slate-50/70'
-                            }`}
-                          >
-                            <td className="py-3.5 pl-4 pr-2 align-middle">
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                onChange={() => toggleSelectProduct(prod)}
-                                aria-label={`Seleccionar ${prod.name}`}
-                                className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer align-middle"
-                              />
-                            </td>
-
-                            <td className="py-3.5 px-2 align-middle">
-                              <div
-                                onClick={() => {
-                                  if (isArchived) {
-                                    setLockedArchivedProduct(prod);
-                                    return;
-                                  }
-                                  setDuplicatingProduct(null);
-                                  setEditingProduct(prod);
-                                  setIsDrawerOpen(true);
-                                }}
-                                className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center overflow-hidden relative cursor-pointer"
-                              >
-                                {prod.images?.[0] || prod.imageUrl ? (
-                                  <img
-                                    src={prod.images?.[0] || prod.imageUrl}
-                                    alt={prod.name}
-                                    className="w-full h-full object-cover"
-                                  />
-                                ) : (
-                                  <IoCubeOutline className="w-5 h-5 text-slate-400" />
-                                )}
-                                {isArchived && (
-                                  <div
-                                    className="absolute inset-0 bg-black/35 flex items-center justify-center text-amber-300"
-                                    title="Archivado"
-                                  >
-                                    <IoLockClosedOutline className="w-4 h-4" />
-                                  </div>
-                                )}
-                              </div>
-                            </td>
-
-                            <td className="py-3.5 px-3 align-middle max-w-[260px]">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (isArchived) {
-                                      setLockedArchivedProduct(prod);
-                                      return;
-                                    }
-                                    setDuplicatingProduct(null);
-                                    setEditingProduct(prod);
-                                    setIsDrawerOpen(true);
-                                  }}
-                                  className={`text-sm font-semibold text-left truncate cursor-pointer hover:text-[#1b4d3e] transition-colors ${
-                                    isArchived ? 'text-slate-500' : 'text-slate-900'
-                                  }`}
-                                >
-                                  {prod.name}
-                                </button>
-                                {prod.isFeatured && (
-                                  <IoStar
-                                    className="w-3.5 h-3.5 text-amber-500 shrink-0"
-                                    title="Producto destacado"
-                                  />
-                                )}
-                                {isArchived && (
+                  <Table noWrapper>
+                    <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+                      {productsTable.getHeaderGroups().map((headerGroup) => (
+                        <TableRow
+                          key={headerGroup.id}
+                          className="border-b border-slate-200 bg-slate-50 hover:bg-slate-50 text-xs font-semibold text-slate-500"
+                        >
+                          {headerGroup.headers.map((header) => {
+                            const id = header.column.id;
+                            const canSort = header.column.getCanSort();
+                            const sorted = header.column.getIsSorted();
+                            const thClass =
+                              id === 'select'
+                                ? 'py-2.5 pl-4 pr-2 w-10 normal-case tracking-normal font-semibold whitespace-nowrap'
+                                : id === 'actions'
+                                  ? 'py-2.5 pl-3 pr-4 bg-slate-100 text-right w-36 normal-case tracking-normal font-semibold whitespace-nowrap'
+                                  : 'py-2.5 px-3 normal-case tracking-normal font-semibold whitespace-nowrap';
+                            return (
+                              <TableHead key={header.id} className={thClass}>
+                                {header.isPlaceholder ? null : canSort ? (
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      if (onOpenPlanModal) onOpenPlanModal();
-                                      else setLockedArchivedProduct(prod);
+                                    onClick={(e) => {
+                                      header.column.getToggleSortingHandler()?.(e);
+                                      setCurrentPage(1);
                                     }}
-                                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer"
+                                    className="inline-flex items-center gap-1 hover:text-slate-900 transition-colors cursor-pointer select-none"
                                   >
-                                    <IoLockClosedOutline className="w-3 h-3" />
-                                    <span>Mejorar Plan</span>
-                                  </button>
-                                )}
-                              </div>
-                              {(variantCount > 0 || prod.sku) && (
-                                <p className="text-xs text-slate-400 mt-0.5 truncate">
-                                  {[
-                                    variantCount > 0
-                                      ? `${variantCount} grupo${variantCount > 1 ? 's' : ''} de variantes`
-                                      : '',
-                                    prod.sku ? `SKU: ${prod.sku}` : '',
-                                  ]
-                                    .filter(Boolean)
-                                    .join(' · ')}
-                                </p>
-                              )}
-                            </td>
-
-                            <td className="py-3.5 px-3 align-middle text-sm text-slate-600 max-w-[180px] truncate">
-                              {prod.category?.trim() ? prod.category : '-'}
-                            </td>
-
-                            <td className="py-3.5 px-3 align-middle whitespace-nowrap">
-                              {prod.productType === 'A consultar:' ? (
-                                <span className="text-sm font-medium text-sky-700">A consultar</span>
-                              ) : (
-                                <div className="flex flex-col">
-                                  <span
-                                    className={`text-sm font-semibold tabular-nums whitespace-nowrap ${
-                                      isArchived ? 'text-slate-400 line-through' : 'text-slate-900'
-                                    }`}
-                                  >
-                                    S/ {Number(prod.price || 0).toFixed(2)} c/u
-                                  </span>
-                                  {prod.productType === 'Promocional:' &&
-                                    typeof prod.previousPrice === 'number' &&
-                                    prod.previousPrice > prod.price && (
-                                      <span className="text-xs text-slate-400 line-through tabular-nums whitespace-nowrap">
-                                        S/ {prod.previousPrice.toFixed(2)}
-                                      </span>
+                                    {flexRender(header.column.columnDef.header, header.getContext())}
+                                    {sorted === 'asc' ? (
+                                      <ArrowUp className="w-3 h-3 text-[#164e43] shrink-0" />
+                                    ) : sorted === 'desc' ? (
+                                      <ArrowDown className="w-3 h-3 text-[#164e43] shrink-0" />
+                                    ) : (
+                                      <ArrowUpDown className="w-3 h-3 opacity-35 shrink-0" />
                                     )}
-                                </div>
-                              )}
-                            </td>
-
-                            <td className="py-3.5 px-3 align-middle text-sm font-medium text-slate-800 tabular-nums whitespace-nowrap">
-                              {stockText}
-                            </td>
-
-                            <td className="py-3.5 px-3 align-middle">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  if (isArchived) {
-                                    setLockedArchivedProduct(prod);
-                                    return;
-                                  }
-                                  const btn = e.currentTarget;
-                                  setStatusPopoverMode('list');
-                                  setPromoError(null);
-                                  setStatusPopoverState((prev) =>
-                                    prev?.productId === prod.id ? null : { productId: prod.id, anchorEl: btn }
-                                  );
-                                }}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${statusInfo.pillClass}`}
-                              >
-                                <span className={`w-2 h-2 rounded-full ${statusInfo.dotClass}`} />
-                                <span>{statusInfo.label}</span>
-                                <IoChevronDownOutline className="w-3 h-3 opacity-70" />
-                              </button>
-                            </td>
-
-                            <td className="py-3.5 px-2 align-middle text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (isArchived) {
-                                    setLockedArchivedProduct(prod);
-                                    return;
-                                  }
-                                  setDuplicatingProduct(null);
-                                  setEditingProduct(prod);
-                                  setIsDrawerOpen(true);
-                                }}
-                                className="text-sm font-semibold text-[#1b4d3e] hover:text-[#153e32] hover:underline cursor-pointer"
-                              >
-                                Editar
-                              </button>
-                            </td>
-
-                            <td className="py-3.5 pr-4 pl-1 align-middle text-right whitespace-nowrap">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  const btn = e.currentTarget;
-                                  setRowMenuState((prev) =>
-                                    prev?.productId === prod.id ? null : { productId: prod.id, anchorEl: btn }
-                                  );
-                                }}
-                                aria-label={`Más opciones para ${prod.name}`}
-                                className="w-8 h-8 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-800 inline-flex items-center justify-center cursor-pointer transition-colors"
-                              >
-                                <MoreDotsIcon className="w-4 h-4" />
-                              </button>
-                            </td>
-                          </tr>
+                                  </button>
+                                ) : (
+                                  flexRender(header.column.columnDef.header, header.getContext())
+                                )}
+                              </TableHead>
+                            );
+                          })}
+                        </TableRow>
+                      ))}
+                    </TableHeader>
+                    <TableBody>
+                      {desktopTableRows.map((row) => {
+                        const prod = row.original;
+                        const isArchived = Boolean(prod.isArchived);
+                        const isChecked = selectedIds.has(prod.id);
+                        return (
+                          <TableRow
+                            key={row.id}
+                            data-state={isChecked ? 'selected' : undefined}
+                            className={
+                              isArchived ? 'bg-amber-50/35 hover:bg-amber-50/60' : undefined
+                            }
+                          >
+                            {row.getAllCells().map((cell) => {
+                              const id = cell.column.id;
+                              const tdClass =
+                                id === 'select'
+                                  ? 'py-2.5 pl-4 pr-2'
+                                  : id === 'product'
+                                    ? 'py-2.5 px-3 max-w-[300px]'
+                                    : id === 'category'
+                                      ? 'py-2.5 px-3 max-w-[180px] truncate'
+                                      : id === 'price' || id === 'stock'
+                                        ? 'py-2.5 px-3 whitespace-nowrap'
+                                        : id === 'status'
+                                          ? 'py-2.5 px-3 whitespace-nowrap relative'
+                                          : id === 'actions'
+                                            ? 'py-2.5 pl-3 pr-4 bg-slate-50/70 text-right whitespace-nowrap relative'
+                                            : 'py-2.5 px-3';
+                              return (
+                                <TableCell key={cell.id} className={tdClass}>
+                                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                </TableCell>
+                              );
+                            })}
+                          </TableRow>
                         );
                       })}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
 
                 {/* Desktop Pagination Footer (pinned at bottom) */}
-                <div className="shrink-0 flex items-center justify-between gap-4 px-4 py-3 border-t border-slate-100 bg-white text-sm text-slate-600">
+                <div className="shrink-0 flex items-center justify-between gap-4 px-4 py-2 border-t border-slate-100 bg-white text-sm text-slate-600">
                   <div>
                     Total de <strong className="font-semibold text-slate-900">{filteredAndSortedProducts.length}</strong> productos
                   </div>
 
                   <div className="flex items-center gap-2">
                     <span className="text-slate-500">Filas por página</span>
-                    <select
-                      value={rowsPerPage}
-                      onChange={(e) => setRowsPerPage(Number(e.target.value))}
-                      className="h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-800 outline-none cursor-pointer"
+                    <Select
+                      value={String(rowsPerPage)}
+                      onValueChange={(val) => setRowsPerPage(Number(val))}
                     >
-                      <option value={10}>10</option>
-                      <option value={25}>25</option>
-                      <option value={50}>50</option>
-                    </select>
+                      <SelectTrigger className="h-8 w-[72px] rounded-lg border-slate-200 bg-white text-sm font-medium text-slate-800">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="z-[135]">
+                        <SelectItem value="10">10</SelectItem>
+                        <SelectItem value="25">25</SelectItem>
+                        <SelectItem value="50">50</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-slate-500 tabular-nums mr-1">
+                  <div className="flex items-center gap-3">
+                    <span className="text-slate-500 tabular-nums">
                       Página {safePage} de {totalPages}
                     </span>
-                    <button
-                      type="button"
-                      disabled={safePage <= 1}
-                      onClick={() => setCurrentPage(1)}
-                      aria-label="Primera página"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-                    >
-                      <span className="text-xs font-bold tracking-tighter">&laquo;</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={safePage <= 1}
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      aria-label="Página anterior"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-                    >
-                      <IoChevronBackOutline className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={safePage >= totalPages}
-                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                      aria-label="Página siguiente"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-                    >
-                      <IoChevronForwardOutline className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={safePage >= totalPages}
-                      onClick={() => setCurrentPage(totalPages)}
-                      aria-label="Última página"
-                      className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-500 flex items-center justify-center cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
-                    >
-                      <span className="text-xs font-bold tracking-tighter">&raquo;</span>
-                    </button>
+                    <Pagination className="mx-0 w-auto justify-end">
+                      <PaginationContent>
+                        <PaginationItem>
+                          <PaginationPrevious
+                            href="#prev"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              if (safePage > 1) setCurrentPage((p) => Math.max(1, p - 1));
+                            }}
+                            aria-disabled={safePage <= 1}
+                            className={`h-7 text-xs ${safePage <= 1 ? 'pointer-events-none opacity-45' : ''}`}
+                          />
+                        </PaginationItem>
+                        {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                          .filter((pageNum) => pageNum === 1 || pageNum === totalPages || Math.abs(pageNum - safePage) <= 1)
+                          .map((pageNum, idx, arr) => {
+                            const prev = arr[idx - 1];
+                            const showEllipsis = prev !== undefined && pageNum - prev > 1;
+                            return (
+                              <React.Fragment key={pageNum}>
+                                {showEllipsis && (
+                                  <PaginationItem>
+                                    <PaginationEllipsis className="size-7" />
+                                  </PaginationItem>
+                                )}
+                                <PaginationItem>
+                                  <PaginationLink
+                                    href={`#page-${pageNum}`}
+                                    isActive={pageNum === safePage}
+                                    onClick={(e) => {
+                                      e.preventDefault();
+                                      setCurrentPage(pageNum);
+                                    }}
+                                    className={`size-7 text-xs tabular-nums ${
+                                      pageNum === safePage
+                                        ? 'border-[#164e43]/30 bg-[#164e43]/10 text-[#164e43] font-bold hover:bg-[#164e43]/15'
+                                        : ''
+                                    }`}
+                                  >
+                                    {pageNum}
+                                  </PaginationLink>
+                                </PaginationItem>
+                              </React.Fragment>
+                            );
+                          })}
+                        <PaginationItem>
+                          <PaginationNext
+                            href="#next"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              if (safePage < totalPages) setCurrentPage((p) => Math.min(totalPages, p + 1));
+                            }}
+                            aria-disabled={safePage >= totalPages}
+                            className={`h-7 text-xs ${safePage >= totalPages ? 'pointer-events-none opacity-45' : ''}`}
+                          />
+                        </PaginationItem>
+                      </PaginationContent>
+                    </Pagination>
                   </div>
                 </div>
               </div>
@@ -3656,11 +4319,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               <div className="md:hidden flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2 px-1 py-0.5">
                   <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={allMobileSelected}
-                      onChange={toggleSelectAllMobile}
-                      className="w-4 h-4 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer"
+                      onCheckedChange={toggleSelectAllMobile}
                     />
                     <span className="text-sm font-medium text-slate-800">Seleccionar todos</span>
                   </label>
@@ -3669,67 +4330,71 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </span>
                 </div>
 
-                <div className="rounded-2xl border border-slate-200/90 bg-white divide-y divide-slate-100">
-                  {filteredAndSortedProducts.map((prod) => {
-                    const isArchived = Boolean(prod.isArchived);
-                    const statusInfo = getProductStatusInfo(prod);
-                    const isChecked = selectedIds.has(prod.id);
-                    const stockText =
-                      statusInfo.key === 'Sin stock:'
-                        ? 'Sin stock'
-                        : prod.manageStock
-                          ? (prod.stockQuantity ?? 0) > 0
-                            ? `${prod.stockQuantity} uds`
-                            : 'Sin stock'
-                          : 'Ilimitado';
+                <div
+                  ref={mobileProductsListRef}
+                  className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden"
+                >
+                  {(() => {
+                    const renderMobileProductCard = (
+                      prod: Product,
+                      virtualMeta?: {
+                        index: number;
+                        start: number;
+                      }
+                    ) => {
+                      const isArchived = Boolean(prod.isArchived);
+                      const statusInfo = getProductStatusInfo(prod);
+                      const isChecked = selectedIds.has(prod.id);
+                      const stockText =
+                        statusInfo.key === 'Sin stock:'
+                          ? 'Sin stock'
+                          : prod.manageStock
+                            ? (prod.stockQuantity ?? 0) > 0
+                              ? `${prod.stockQuantity} uds`
+                              : 'Sin stock'
+                            : 'Ilimitado';
+                      const mobilePopoverKey = `m-${prod.id}`;
 
-                    return (
-                      <div
-                        key={prod.id}
-                        className={`p-3.5 flex items-start justify-between gap-2.5 ${
-                          isArchived ? 'bg-amber-50/35' : isChecked ? 'bg-[#ecfdf5]/35' : 'bg-white'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleSelectProduct(prod)}
-                            aria-label={`Seleccionar ${prod.name}`}
-                            className="w-4 h-4 mt-3 rounded border-slate-300 text-[#1b4d3e] accent-[#1b4d3e] cursor-pointer shrink-0"
-                          />
+                      return (
+                        <div
+                          key={prod.id}
+                          data-index={virtualMeta ? virtualMeta.index : undefined}
+                          ref={virtualMeta ? mobileProductsVirtualizer.measureElement : undefined}
+                          style={
+                            virtualMeta
+                              ? {
+                                  position: 'absolute',
+                                  top: 0,
+                                  left: 0,
+                                  width: '100%',
+                                  transform: `translateY(${
+                                    virtualMeta.start -
+                                    mobileProductsVirtualizer.options.scrollMargin
+                                  }px)`,
+                                }
+                              : undefined
+                          }
+                          className={`p-3.5 flex items-start justify-between gap-2.5 ${
+                            virtualMeta && virtualMeta.index > 0
+                              ? 'border-t border-slate-100 '
+                              : ''
+                          }${
+                            isArchived
+                              ? 'bg-amber-50/35'
+                              : isChecked
+                                ? 'bg-[#ecfdf5]/35'
+                                : 'bg-white'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                            <Checkbox
+                              checked={isChecked}
+                              onCheckedChange={() => toggleSelectProduct(prod)}
+                              aria-label={`Seleccionar ${prod.name}`}
+                              className="mt-3 shrink-0"
+                            />
 
-                          <div
-                            onClick={() => {
-                              if (isArchived) {
-                                setLockedArchivedProduct(prod);
-                                return;
-                              }
-                              setDuplicatingProduct(null);
-                              setEditingProduct(prod);
-                              setIsDrawerOpen(true);
-                            }}
-                            className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden relative cursor-pointer mt-0.5"
-                          >
-                            {prod.images?.[0] || prod.imageUrl ? (
-                              <img
-                                src={prod.images?.[0] || prod.imageUrl}
-                                alt={prod.name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <IoCubeOutline className="w-5 h-5 text-slate-400" />
-                            )}
-                            {isArchived && (
-                              <div className="absolute inset-0 bg-black/35 flex items-center justify-center text-amber-300">
-                                <IoLockClosedOutline className="w-4 h-4" />
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <button
-                              type="button"
+                            <div
                               onClick={() => {
                                 if (isArchived) {
                                   setLockedArchivedProduct(prod);
@@ -3739,343 +4404,230 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 setEditingProduct(prod);
                                 setIsDrawerOpen(true);
                               }}
-                              className="text-sm font-semibold text-slate-900 text-left truncate block w-full cursor-pointer"
+                              className="w-11 h-11 rounded-xl bg-slate-100 border border-slate-200/80 flex items-center justify-center shrink-0 overflow-hidden relative cursor-pointer mt-0.5"
                             >
-                              {prod.name}
-                            </button>
-
-                            <div className="flex items-center flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  if (isArchived) {
-                                    setLockedArchivedProduct(prod);
-                                    return;
-                                  }
-                                  const btn = e.currentTarget;
-                                  setStatusPopoverMode('list');
-                                  setPromoError(null);
-                                  setStatusPopoverState((prev) =>
-                                    prev?.productId === prod.id
-                                      ? null
-                                      : { productId: prod.id, anchorEl: btn }
-                                  );
-                                }}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold cursor-pointer ${statusInfo.pillClass}`}
-                              >
-                                <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
-                                <span>{statusInfo.label}</span>
-                                <IoChevronDownOutline className="w-3 h-3 opacity-70" />
-                              </button>
-
-                              {prod.productType === 'A consultar:' ? (
-                                <span className="text-sm font-semibold text-sky-700">A consultar</span>
+                              {prod.images?.[0] || prod.imageUrl ? (
+                                <img
+                                  src={prod.images?.[0] || prod.imageUrl}
+                                  alt={prod.name}
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="w-full h-full object-cover"
+                                />
                               ) : (
-                                <div className="flex items-baseline gap-1.5 flex-wrap">
-                                  <span className="text-sm font-semibold text-slate-900 tabular-nums">
-                                    S/ {Number(prod.price || 0).toFixed(2)}
-                                  </span>
-                                  {prod.productType === 'Promocional:' &&
-                                    typeof prod.previousPrice === 'number' &&
-                                    prod.previousPrice > prod.price && (
-                                      <span className="text-xs text-slate-400 line-through tabular-nums">
-                                        S/ {prod.previousPrice.toFixed(2)}
-                                      </span>
-                                    )}
+                                <IoCubeOutline className="w-5 h-5 text-slate-400" />
+                              )}
+                              {isArchived && (
+                                <div className="absolute inset-0 bg-black/35 flex items-center justify-center text-amber-300">
+                                  <IoLockClosedOutline className="w-4 h-4" />
                                 </div>
                               )}
                             </div>
 
-                            <p className="text-xs text-slate-500">
-                              Stock: <span className="italic text-slate-700">{stockText}</span>
-                              {prod.category?.trim() ? ` · ${prod.category}` : ''}
-                            </p>
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (isArchived) {
+                                    setLockedArchivedProduct(prod);
+                                    return;
+                                  }
+                                  setDuplicatingProduct(null);
+                                  setEditingProduct(prod);
+                                  setIsDrawerOpen(true);
+                                }}
+                                className="text-sm font-semibold text-slate-900 text-left truncate block w-full cursor-pointer"
+                              >
+                                {prod.name}
+                              </button>
+
+                              <div className="flex items-center flex-wrap gap-2">
+                                <Popover
+                                  open={statusPopoverKey === mobilePopoverKey}
+                                  onOpenChange={(open) => {
+                                    if (!open) {
+                                      setStatusPopoverKey(null);
+                                      setStatusPopoverMode('list');
+                                      setPromoError(null);
+                                      return;
+                                    }
+                                    if (isArchived) {
+                                      setLockedArchivedProduct(prod);
+                                      return;
+                                    }
+                                    setStatusPopoverMode('list');
+                                    setPromoError(null);
+                                    setStatusPopoverKey(mobilePopoverKey);
+                                  }}
+                                >
+                                  <PopoverTrigger asChild>
+                                    <button
+                                      type="button"
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold cursor-pointer ${statusInfo.pillClass}`}
+                                    >
+                                      <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
+                                      <span>{statusInfo.label}</span>
+                                      <IoChevronDownOutline className="w-3 h-3 opacity-70" />
+                                    </button>
+                                  </PopoverTrigger>
+                                  <PopoverContent
+                                    align="start"
+                                    className="w-44 rounded-2xl p-1.5 z-[135]"
+                                  >
+                                    {renderStatusPopoverBody(prod)}
+                                  </PopoverContent>
+                                </Popover>
+
+                                {prod.productType === 'A consultar:' ? (
+                                  <span className="text-sm font-semibold text-sky-700">A consultar</span>
+                                ) : (
+                                  <div className="flex items-baseline gap-1.5 flex-wrap">
+                                    <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                                      S/ {Number(prod.price || 0).toFixed(2)}
+                                    </span>
+                                    {prod.productType === 'Promocional:' &&
+                                      typeof prod.previousPrice === 'number' &&
+                                      prod.previousPrice > prod.price && (
+                                        <span className="text-xs text-slate-400 line-through tabular-nums">
+                                          S/ {prod.previousPrice.toFixed(2)}
+                                        </span>
+                                      )}
+                                  </div>
+                                )}
+                              </div>
+
+                              <p className="text-xs text-slate-500">
+                                Stock: <span className="italic text-slate-700">{stockText}</span>
+                                {prod.category?.trim() ? ` · ${prod.category}` : ''}
+                              </p>
+                              {moduleMayoristas && (() => {
+                                const tiers = Array.isArray(prod.wholesaleTiers) ? prod.wholesaleTiers : [];
+                                const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
+                                const lowest =
+                                  tiers.length > 0
+                                    ? Math.min(...tiers.map((t) => Number(t.unitPrice || 0)))
+                                    : null;
+                                const summaryParts = [
+                                  minQty > 1 ? `Mín. ${minQty} uds` : '',
+                                  tiers.length > 0
+                                    ? `${tiers.length} tramo${tiers.length > 1 ? 's' : ''}`
+                                    : '',
+                                  lowest !== null ? `Desde ${currencySymbol} ${lowest.toFixed(2)}` : '',
+                                ].filter(Boolean);
+                                return (
+                                  <p className="text-xs text-slate-500 tabular-nums">
+                                    {summaryParts.length > 0 ? (
+                                      <>
+                                        <span>Mayorista: </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => openWholesaleModal(prod)}
+                                          className="font-medium text-[#164e43] hover:underline cursor-pointer"
+                                        >
+                                          {summaryParts.join(' · ')}
+                                        </button>
+                                      </>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => openWholesaleModal(prod)}
+                                        className="font-medium text-slate-400 hover:text-[#164e43] cursor-pointer"
+                                      >
+                                        + Configurar precios mayoristas
+                                      </button>
+                                    )}
+                                  </p>
+                                );
+                              })()}
+                            </div>
+                          </div>
+
+                          {/* Right Vertical Icon Stack: Edit, Duplicate, Delete */}
+                          <div className="flex flex-col items-center gap-1 shrink-0 text-slate-400">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => {
+                                if (isArchived) {
+                                  setLockedArchivedProduct(prod);
+                                  return;
+                                }
+                                setDuplicatingProduct(null);
+                                setEditingProduct(prod);
+                                setIsDrawerOpen(true);
+                              }}
+                              aria-label="Editar producto"
+                              className="hover:text-[#1b4d3e]"
+                            >
+                              <IoPencilOutline className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => handleDuplicateProduct(prod)}
+                              aria-label="Duplicar producto"
+                              className="hover:text-slate-700"
+                            >
+                              <IoCopyOutline className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              onClick={() => {
+                                if (isArchived) {
+                                  setLockedArchivedProduct(prod);
+                                  return;
+                                }
+                                setProductToDelete(prod);
+                              }}
+                              aria-label="Eliminar producto"
+                              className="hover:bg-rose-50 hover:text-rose-600"
+                            >
+                              <IoTrashOutline className="w-4 h-4" />
+                            </Button>
                           </div>
                         </div>
+                      );
+                    };
 
-                        {/* Right Vertical Icon Stack: Edit, Duplicate, Delete */}
-                        <div className="flex flex-col items-center gap-1 shrink-0 text-slate-400">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isArchived) {
-                                setLockedArchivedProduct(prod);
-                                return;
-                              }
-                              setDuplicatingProduct(null);
-                              setEditingProduct(prod);
-                              setIsDrawerOpen(true);
-                            }}
-                            aria-label="Editar producto"
-                            className="p-1.5 rounded-lg hover:bg-slate-100 hover:text-[#1b4d3e] cursor-pointer transition-colors"
-                          >
-                            <IoPencilOutline className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDuplicateProduct(prod)}
-                            aria-label="Duplicar producto"
-                            className="p-1.5 rounded-lg hover:bg-slate-100 hover:text-slate-700 cursor-pointer transition-colors"
-                          >
-                            <IoCopyOutline className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (isArchived) {
-                                setLockedArchivedProduct(prod);
-                                return;
-                              }
-                              setProductToDelete(prod);
-                            }}
-                            aria-label="Eliminar producto"
-                            className="p-1.5 rounded-lg hover:bg-rose-50 hover:text-rose-600 cursor-pointer transition-colors"
-                          >
-                            <IoTrashOutline className="w-4 h-4" />
-                          </button>
+                    if (shouldVirtualizeMobileProducts && mobileProductVirtualItems.length > 0) {
+                      return (
+                        <div
+                          style={{
+                            height: `${mobileProductsVirtualizer.getTotalSize()}px`,
+                            position: 'relative',
+                            width: '100%',
+                          }}
+                        >
+                          {mobileProductVirtualItems.map((vi) => {
+                            const prod = filteredAndSortedProducts[vi.index];
+                            if (!prod) return null;
+                            return renderMobileProductCard(prod, {
+                              index: vi.index,
+                              start: vi.start,
+                            });
+                          })}
                         </div>
+                      );
+                    }
+
+                    const fallbackList = shouldVirtualizeMobileProducts
+                      ? filteredAndSortedProducts.slice(0, 25)
+                      : filteredAndSortedProducts;
+
+                    return (
+                      <div className="divide-y divide-slate-100">
+                        {fallbackList.map((prod) => renderMobileProductCard(prod))}
                       </div>
                     );
-                  })}
+                  })()}
                 </div>
               </div>
             </div>
           )}
-
-          {/* Quick Status Dropdown Popover (Desktop expands inline below for Promocional; Mobile opens native Bottom Sheet) */}
-          <AnchoredPopover
-            open={Boolean(statusPopoverProduct && statusPopoverState)}
-            anchorEl={statusPopoverState?.anchorEl || null}
-            onClose={() => {
-              setStatusPopoverState(null);
-              setStatusPopoverMode('list');
-              setPromoError(null);
-            }}
-            placement="bottom-start"
-            zIndex={135}
-            className={`${
-              statusPopoverMode === 'promo' ? 'w-80' : 'w-44'
-            } bg-white border border-slate-200/90 rounded-2xl shadow-xl p-1.5 animate-scale-in transition-all`}
-          >
-            {statusPopoverProduct && statusPopoverMode === 'list' &&
-              (
-                [
-                  { key: 'Disponible:', label: 'Disponible', dot: 'bg-emerald-500' },
-                  { key: 'Promocional:', label: 'Promocional', dot: 'bg-amber-500' },
-                  { key: 'A consultar:', label: 'A consultar', dot: 'bg-sky-500' },
-                  { key: 'Sin stock:', label: 'Sin stock', dot: 'bg-rose-500' },
-                  { key: 'Oculto:', label: 'Oculto', dot: 'bg-slate-400' },
-                ] as const
-              ).map((opt) => {
-                const currentKey = getProductStatusInfo(statusPopoverProduct).key;
-                const active = currentKey === opt.key;
-                return (
-                  <button
-                    key={opt.key}
-                    type="button"
-                    onClick={() => {
-                      if (opt.key === 'Promocional:') {
-                        openPromoPriceConfigurator(statusPopoverProduct);
-                      } else {
-                        handleQuickStatusChange(statusPopoverProduct, opt.key);
-                      }
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-sm cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2">
-                      <span className={`w-2 h-2 rounded-full ${opt.dot}`} />
-                      <span>{opt.label}</span>
-                    </span>
-                    {active && <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />}
-                  </button>
-                );
-              })}
-
-            {statusPopoverProduct && statusPopoverMode === 'promo' && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleSaveQuickPromo(statusPopoverProduct);
-                }}
-                className="p-2.5 space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStatusPopoverMode('list');
-                      setPromoError(null);
-                    }}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#1b4d3e] hover:text-[#153e32] cursor-pointer"
-                  >
-                    <IoChevronBackOutline className="w-3.5 h-3.5" />
-                    <span>Estados</span>
-                  </button>
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-                    <span className="w-2 h-2 rounded-full bg-amber-500" />
-                    Precio promocional
-                  </span>
-                </div>
-
-                {/* Live crossed-out vs promo price preview */}
-                <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-slate-600 truncate">
-                    {statusPopoverProduct.name}
-                  </span>
-                  <div className="flex items-baseline gap-1.5 shrink-0 tabular-nums">
-                    {Number(promoOriginalPrice) > 0 && (
-                      <span className="text-xs text-slate-400 line-through">
-                        S/ {Number(promoOriginalPrice).toFixed(2)}
-                      </span>
-                    )}
-                    <span className="text-sm font-bold text-[#1b4d3e]">
-                      {promoSalePrice.trim() !== '' && Number.isFinite(Number(promoSalePrice))
-                        ? `S/ ${Number(promoSalePrice).toFixed(2)}`
-                        : 'S/ --'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-2.5">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-600 block">
-                      Precio original (tachado)
-                    </label>
-                    <div className="flex items-center rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] bg-white px-3 py-2">
-                      <span className="text-xs font-medium text-slate-400 mr-1.5">S/</span>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        value={promoOriginalPrice}
-                        onChange={(e) => {
-                          setPromoOriginalPrice(e.target.value);
-                          if (promoError) setPromoError(null);
-                        }}
-                        placeholder="Ej: 45.00"
-                        className="w-full text-sm text-slate-900 bg-transparent outline-none tabular-nums"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold text-slate-600 block">
-                      Precio promocional (nuevo)
-                    </label>
-                    <div className="flex items-center rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] bg-white px-3 py-2">
-                      <span className="text-xs font-medium text-slate-400 mr-1.5">S/</span>
-                      <input
-                        type="number"
-                        step="any"
-                        min="0"
-                        autoFocus
-                        value={promoSalePrice}
-                        onChange={(e) => {
-                          setPromoSalePrice(e.target.value);
-                          if (promoError) setPromoError(null);
-                        }}
-                        placeholder="Ej: 35.00"
-                        className="w-full text-sm text-slate-900 bg-transparent outline-none tabular-nums"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {promoError && (
-                  <p className="text-[11px] font-medium text-rose-600 leading-snug">{promoError}</p>
-                )}
-
-                <div className="flex items-center justify-end gap-2 pt-1">
-                  <button
-                    type="button"
-                    disabled={isSavingPromo}
-                    onClick={() => {
-                      setStatusPopoverState(null);
-                      setStatusPopoverMode('list');
-                      setPromoError(null);
-                    }}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSavingPromo}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-60"
-                  >
-                    {isSavingPromo ? (
-                      <>
-                        <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Guardando...</span>
-                      </>
-                    ) : (
-                      'Aplicar promoción'
-                    )}
-                  </button>
-                </div>
-              </form>
-            )}
-          </AnchoredPopover>
-
-          {/* Row (...) Action Menu Popover */}
-          <AnchoredPopover
-            open={Boolean(rowMenuProduct && rowMenuState)}
-            anchorEl={rowMenuState?.anchorEl || null}
-            onClose={() => setRowMenuState(null)}
-            placement="bottom-end"
-            zIndex={135}
-            className="w-48 bg-white border border-slate-200/90 rounded-2xl shadow-xl p-1.5 animate-scale-in"
-          >
-            {rowMenuProduct && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const id = rowMenuProduct.id;
-                    setRowMenuState(null);
-                    handleCopyProductLink(id);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
-                >
-                  <IoLinkOutline className="w-4 h-4 text-slate-400" />
-                  <span>Copiar enlace</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const p = rowMenuProduct;
-                    setRowMenuState(null);
-                    handleDuplicateProduct(p);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
-                >
-                  <IoCopyOutline className="w-4 h-4 text-slate-400" />
-                  <span>Duplicar</span>
-                </button>
-                <div className="my-1 border-t border-slate-100" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    const p = rowMenuProduct;
-                    setRowMenuState(null);
-                    if (p.isArchived) {
-                      setLockedArchivedProduct(p);
-                      return;
-                    }
-                    setProductToDelete(p);
-                  }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
-                >
-                  <IoTrashOutline className="w-4 h-4" />
-                  <span>Eliminar</span>
-                </button>
-              </>
-            )}
-          </AnchoredPopover>
 
           {/* Floating 60fps Drag Ghost Preview (manual sort mode) */}
           {dragGhostMeta && (
@@ -4129,977 +4681,923 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       )}
 
       {/* ========================================================
-          MODAL 1: ACTUALIZACIÓN MASIVA DE PRECIOS (image_4fba3206.png)
+          MODAL 1: ACTUALIZACIÓN MASIVA DE PRECIOS
           ======================================================== */}
-      {showPriceModal && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl border border-slate-100 relative space-y-3.5 sm:space-y-4 animate-scale-in max-h-[90dvh] overflow-y-auto overflow-x-hidden">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="text-lg md:text-xl font-bold text-slate-900 leading-snug">
-                Actualización masiva de precios
-              </h3>
-              <button
-                type="button"
-                aria-label="close"
-                onClick={() => setShowPriceModal(false)}
-                className="icon-btn shrink-0 text-slate-400 hover:text-slate-600 cursor-pointer p-1 -mt-1 -mr-1"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
+      <Dialog open={showPriceModal} onOpenChange={setShowPriceModal}>
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 gap-3.5 sm:gap-4">
+          <DialogHeader className="text-left pr-6">
+            <DialogTitle className="text-lg md:text-xl font-bold text-slate-900 leading-snug">
+              Actualización masiva de precios
+            </DialogTitle>
+          </DialogHeader>
 
-            {/* ¿Qué vas a hacer? */}
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-800 block">
-                ¿Qué vas a hacer? <span className="text-emerald-600">*</span>
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPriceAction('aumentar')}
-                  className={`py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-sm flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
-                    priceAction === 'aumentar'
-                      ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
-                      : 'bg-slate-100 text-slate-600 border border-transparent'
-                  }`}
-                >
-                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${priceAction === 'aumentar' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
-                    {priceAction === 'aumentar' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </span>
-                  <span className="truncate">Aumentar</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPriceAction('descontar')}
-                  className={`py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-sm flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
-                    priceAction === 'descontar'
-                      ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
-                      : 'bg-slate-100 text-slate-600 border border-transparent'
-                  }`}
-                >
-                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${priceAction === 'descontar' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
-                    {priceAction === 'descontar' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </span>
-                  <span className="truncate">Descontar</span>
-                </button>
-              </div>
-            </div>
-
-            {/* ¿A cuántos productos? */}
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-800 block">
-                ¿A cuántos productos? <span className="text-emerald-600">*</span>
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPriceTarget('todos')}
-                  className={`py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-sm flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
-                    priceTarget === 'todos'
-                      ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
-                      : 'bg-slate-100 text-slate-600 border border-transparent'
-                  }`}
-                >
-                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${priceTarget === 'todos' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
-                    {priceTarget === 'todos' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </span>
-                  <span className="truncate">Productos</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPriceTarget('categoria')}
-                  className={`py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-sm flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
-                    priceTarget === 'categoria'
-                      ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
-                      : 'bg-slate-100 text-slate-600 border border-transparent'
-                  }`}
-                >
-                  <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 ${priceTarget === 'categoria' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
-                    {priceTarget === 'categoria' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </span>
-                  <span className="truncate">Categoría</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Category Dropdown if 'Categoría' */}
-            {priceTarget === 'categoria' && (
-              <div className="space-y-1.5 animate-fade-in">
-                <label className="text-sm font-bold text-slate-800 block">
-                  Seleccioná una categoría <span className="text-emerald-600">*</span>
-                </label>
-                <select
-                  value={priceSelectedCat}
-                  onChange={(e) => setPriceSelectedCat(e.target.value)}
-                  className="w-full px-3 sm:px-3.5 py-2 sm:py-2.5 bg-[#edf2f7] rounded-xl md:text-base text-slate-800 outline-none cursor-pointer"
-                >
-                  <option value="">Elegir</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Ingresá el monto o porcentaje */}
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-800 block">
-                {priceUnit === 'S/' ? 'Ingresá el monto' : 'Ingresá el porcentaje'} <span className="text-emerald-600">*</span>
-              </label>
-              <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
-                <input
-                  type="number"
-                  placeholder={priceUnit === 'S/' ? (priceAction === 'aumentar' ? 'S/ de aumento' : 'S/ de descuento') : (priceAction === 'aumentar' ? '% de aumento' : '% de descuento')}
-                  value={priceAmount}
-                  onChange={(e) => setPriceAmount(e.target.value)}
-                  className="min-w-0 w-full flex-1 px-3 sm:px-3.5 py-2.5 sm:py-3 bg-transparent md:text-base text-slate-900 outline-none"
-                />
-                <div className="flex border-l border-slate-200 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setPriceUnit('S/')}
-                    className={`px-3.5 sm:px-4 py-2.5 sm:py-3 font-bold text-base cursor-pointer transition-colors ${priceUnit === 'S/' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
-                  >
-                    S/
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPriceUnit('%')}
-                    className={`px-3.5 sm:px-4 py-2.5 sm:py-3 font-bold text-base cursor-pointer transition-colors ${priceUnit === '%' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
-                  >
-                    %
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Aplicar a */}
-            <div className="space-y-2 pt-0.5">
-              <span className="font-bold text-slate-800 block text-sm">
-                Aplicar a: <span className="text-emerald-600">*</span>
-              </span>
-              <label className="flex items-center gap-2.5 cursor-pointer text-slate-700 text-sm pb-2 border-b border-slate-100">
-                <input
-                  type="checkbox"
-                  checked={applyBasePrice}
-                  onChange={(e) => setApplyBasePrice(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] shrink-0"
-                />
-                <span>Precio base del producto</span>
-              </label>
-
-              <label className="flex items-center gap-2.5 cursor-pointer text-slate-700 text-sm pt-0.5">
-                <input
-                  type="checkbox"
-                  checked={roundAmounts}
-                  onChange={(e) => setRoundAmounts(e.target.checked)}
-                  className="w-4 h-4 rounded text-[#1b4d3e] focus:ring-[#1b4d3e] shrink-0"
-                />
-                <span>Redondear montos</span>
-              </label>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleSaveMassPrices}
-              disabled={isSavingMassPrices}
-              className="w-full py-2.5 sm:py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm sm:text-base rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+          {/* ¿Qué vas a hacer? */}
+          <div className="space-y-1.5">
+            <Label className="text-sm font-bold text-slate-800 block">
+              ¿Qué vas a hacer? <span className="text-emerald-600">*</span>
+            </Label>
+            <RadioGroup
+              value={priceAction}
+              onValueChange={(val) => setPriceAction(val as 'aumentar' | 'descontar')}
+              className="grid grid-cols-2 gap-2"
             >
-              {isSavingMassPrices ? (
-                <>
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Guardando...</span>
-                </>
-              ) : (
-                'Guardar'
-              )}
-            </button>
+              {(
+                [
+                  { value: 'aumentar', label: 'Aumentar' },
+                  { value: 'descontar', label: 'Descontar' },
+                ] as const
+              ).map((opt) => {
+                const active = priceAction === opt.value;
+                return (
+                  <Label
+                    key={opt.value}
+                    htmlFor={`price-action-${opt.value}`}
+                    className={`py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-sm flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
+                      active
+                        ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
+                        : 'bg-slate-100 text-slate-600 border border-transparent'
+                    }`}
+                  >
+                    <RadioGroupItem id={`price-action-${opt.value}`} value={opt.value} />
+                    <span className="truncate">{opt.label}</span>
+                  </Label>
+                );
+              })}
+            </RadioGroup>
           </div>
-        </div>,
-        document.body
-      )}
+
+          {/* ¿A cuántos productos? */}
+          <div className="space-y-1.5">
+            <Label className="text-sm font-bold text-slate-800 block">
+              ¿A cuántos productos? <span className="text-emerald-600">*</span>
+            </Label>
+            <RadioGroup
+              value={priceTarget}
+              onValueChange={(val) => setPriceTarget(val as 'todos' | 'categoria')}
+              className="grid grid-cols-2 gap-2"
+            >
+              {(
+                [
+                  { value: 'todos', label: 'Productos' },
+                  { value: 'categoria', label: 'Categoría' },
+                ] as const
+              ).map((opt) => {
+                const active = priceTarget === opt.value;
+                return (
+                  <Label
+                    key={opt.value}
+                    htmlFor={`price-target-${opt.value}`}
+                    className={`py-2 sm:py-2.5 px-2.5 sm:px-3 rounded-xl font-medium text-sm flex items-center gap-2 cursor-pointer leading-tight transition-colors ${
+                      active
+                        ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
+                        : 'bg-slate-100 text-slate-600 border border-transparent'
+                    }`}
+                  >
+                    <RadioGroupItem id={`price-target-${opt.value}`} value={opt.value} />
+                    <span className="truncate">{opt.label}</span>
+                  </Label>
+                );
+              })}
+            </RadioGroup>
+          </div>
+
+          {/* Category Dropdown if 'Categoría' */}
+          {priceTarget === 'categoria' && (
+            <div className="space-y-1.5 animate-fade-in">
+              <Label className="text-sm font-bold text-slate-800 block">
+                Seleccioná una categoría <span className="text-emerald-600">*</span>
+              </Label>
+              <Select
+                value={priceSelectedCat || '__none__'}
+                onValueChange={(val) => setPriceSelectedCat(val === '__none__' ? '' : val)}
+              >
+                <SelectTrigger className="w-full h-10 bg-[#edf2f7] border-slate-200 rounded-xl text-sm text-slate-800">
+                  <SelectValue placeholder="Elegir" />
+                </SelectTrigger>
+                <SelectContent className="z-[150]">
+                  <SelectItem value="__none__">Elegir</SelectItem>
+                  {categories.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {/* Ingresá el monto o porcentaje */}
+          <div className="space-y-1.5">
+            <Label className="text-sm font-bold text-slate-800 block">
+              {priceUnit === 'S/' ? 'Ingresá el monto' : 'Ingresá el porcentaje'}{' '}
+              <span className="text-emerald-600">*</span>
+            </Label>
+            <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
+              <Input
+                type="number"
+                placeholder={
+                  priceUnit === 'S/'
+                    ? priceAction === 'aumentar'
+                      ? 'S/ de aumento'
+                      : 'S/ de descuento'
+                    : priceAction === 'aumentar'
+                      ? '% de aumento'
+                      : '% de descuento'
+                }
+                value={priceAmount}
+                onChange={(e) => setPriceAmount(e.target.value)}
+                className="min-w-0 w-full flex-1 h-auto px-3 sm:px-3.5 py-2.5 sm:py-3 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-base text-slate-900"
+              />
+              <div className="flex border-l border-slate-200 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPriceUnit('S/')}
+                  className={`px-3.5 sm:px-4 py-2.5 sm:py-3 font-bold text-base cursor-pointer transition-colors ${priceUnit === 'S/' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
+                >
+                  S/
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPriceUnit('%')}
+                  className={`px-3.5 sm:px-4 py-2.5 sm:py-3 font-bold text-base cursor-pointer transition-colors ${priceUnit === '%' ? 'bg-[#1b4d3e] text-white' : 'bg-white text-slate-700'}`}
+                >
+                  %
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Aplicar a */}
+          <div className="space-y-2 pt-0.5">
+            <span className="font-bold text-slate-800 block text-sm">
+              Aplicar a: <span className="text-emerald-600">*</span>
+            </span>
+            <Label
+              htmlFor="mass-price-base"
+              className="flex items-center gap-2.5 cursor-pointer text-slate-700 text-sm pb-2 border-b border-slate-100 font-normal"
+            >
+              <Checkbox
+                id="mass-price-base"
+                checked={applyBasePrice}
+                onCheckedChange={(checked) => setApplyBasePrice(Boolean(checked))}
+              />
+              <span>Precio base del producto</span>
+            </Label>
+
+            <Label
+              htmlFor="mass-price-round"
+              className="flex items-center gap-2.5 cursor-pointer text-slate-700 text-sm pt-0.5 font-normal"
+            >
+              <Checkbox
+                id="mass-price-round"
+                checked={roundAmounts}
+                onCheckedChange={(checked) => setRoundAmounts(Boolean(checked))}
+              />
+              <span>Redondear montos</span>
+            </Label>
+          </div>
+
+          <Button
+            type="button"
+            onClick={handleSaveMassPrices}
+            disabled={isSavingMassPrices}
+            className="w-full h-11 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm sm:text-base rounded-xl shadow-md"
+          >
+            {isSavingMassPrices ? (
+              <>
+                <Spinner className="size-4 text-white" />
+                <span>Guardando...</span>
+              </>
+            ) : (
+              'Guardar'
+            )}
+          </Button>
+        </DialogContent>
+      </Dialog>
 
       {/* ========================================================
-          MODAL 2: ACTUALIZACIÓN MASIVA DE DIMENSIONES (image_615112c4.png)
+          MODAL 2: ACTUALIZACIÓN MASIVA DE DIMENSIONES
           ======================================================== */}
-      {showDimensionsModal && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-100 relative space-y-3 sm:space-y-4 animate-scale-in max-h-[90dvh] overflow-y-auto overflow-x-hidden">
-            <div className="flex items-start justify-between gap-2">
-              <h3 className="text-lg md:text-xl font-bold text-slate-900 leading-snug">
-                Actualización masiva de dimensiones
-              </h3>
-              <button
-                type="button"
-                aria-label="close"
-                onClick={() => setShowDimensionsModal(false)}
-                className="icon-btn shrink-0 text-slate-400 hover:text-slate-600 cursor-pointer p-1 -mt-1 -mr-1"
+      <Dialog open={showDimensionsModal} onOpenChange={setShowDimensionsModal}>
+        <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 gap-3 sm:gap-4">
+          <DialogHeader className="text-left pr-6">
+            <DialogTitle className="text-lg md:text-xl font-bold text-slate-900 leading-snug">
+              Actualización masiva de dimensiones
+            </DialogTitle>
+          </DialogHeader>
+
+          {/* ¿A cuántos productos? */}
+          <div className="space-y-1.5">
+            <Label className="text-sm font-bold text-slate-800 block">¿A cuántos productos?</Label>
+            <RadioGroup
+              value={dimTarget}
+              onValueChange={(val) => setDimTarget(val as 'todos' | 'categoria')}
+              className="grid grid-cols-2 gap-2"
+            >
+              {(
+                [
+                  { value: 'todos', label: 'Todos los productos' },
+                  { value: 'categoria', label: 'Por categoría' },
+                ] as const
+              ).map((opt) => {
+                const active = dimTarget === opt.value;
+                return (
+                  <Label
+                    key={opt.value}
+                    htmlFor={`dim-target-${opt.value}`}
+                    className={`py-2 px-2.5 sm:px-3 rounded-xl font-medium text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 cursor-pointer leading-tight ${
+                      active
+                        ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
+                        : 'bg-slate-100 text-slate-600 border border-transparent'
+                    }`}
+                  >
+                    <RadioGroupItem id={`dim-target-${opt.value}`} value={opt.value} />
+                    <span className="truncate">{opt.label}</span>
+                  </Label>
+                );
+              })}
+            </RadioGroup>
+          </div>
+
+          {dimTarget === 'categoria' && (
+            <div className="space-y-1">
+              <Select
+                value={dimSelectedCat || '__none__'}
+                onValueChange={(val) => setDimSelectedCat(val === '__none__' ? '' : val)}
               >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* ¿A cuántos productos? */}
-            <div className="space-y-1.5">
-              <label className="text-sm font-bold text-slate-800 block">¿A cuántos productos?</label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDimTarget('todos')}
-                  className={`py-2 px-2.5 sm:px-3 rounded-xl font-medium text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 cursor-pointer leading-tight ${
-                    dimTarget === 'todos'
-                      ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
-                      : 'bg-slate-100 text-slate-600 border border-transparent'
-                  }`}
-                >
-                  <span className={`w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center ${dimTarget === 'todos' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
-                    {dimTarget === 'todos' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </span>
-                  <span className="truncate">Todos los productos</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setDimTarget('categoria')}
-                  className={`py-2 px-2.5 sm:px-3 rounded-xl font-medium text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 cursor-pointer leading-tight ${
-                    dimTarget === 'categoria'
-                      ? 'bg-emerald-50 text-emerald-900 border border-emerald-500 font-bold'
-                      : 'bg-slate-100 text-slate-600 border border-transparent'
-                  }`}
-                >
-                  <span className={`w-3.5 h-3.5 rounded-full border shrink-0 flex items-center justify-center ${dimTarget === 'categoria' ? 'border-[#1b4d3e] bg-[#1b4d3e]' : 'border-slate-400'}`}>
-                    {dimTarget === 'categoria' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                  </span>
-                  <span className="truncate">Por categoría</span>
-                </button>
-              </div>
-            </div>
-
-            {dimTarget === 'categoria' && (
-              <div className="space-y-1">
-                <select
-                  value={dimSelectedCat}
-                  onChange={(e) => setDimSelectedCat(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#edf2f7] rounded-xl md:text-base text-slate-800 outline-none cursor-pointer"
-                >
-                  <option value="">Elegir</option>
+                <SelectTrigger className="w-full h-10 bg-[#edf2f7] border-slate-200 rounded-xl text-sm text-slate-800">
+                  <SelectValue placeholder="Elegir" />
+                </SelectTrigger>
+                <SelectContent className="z-[150]">
+                  <SelectItem value="__none__">Elegir</SelectItem>
                   {categories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
                   ))}
-                </select>
-              </div>
-            )}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
-            {/* Peso + Isometric Cube Graphic */}
-            <div className="grid grid-cols-12 gap-2 sm:gap-3 items-center pt-0.5">
-              <div className="col-span-7 space-y-1 min-w-0">
-                <label className="text-sm font-bold text-slate-800 block">
-                  Peso <span className="text-emerald-600">*</span>
-                </label>
-                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
-                  <input
-                    type="text"
-                    value={massWeight}
-                    onChange={(e) => setMassWeight(e.target.value)}
-                    placeholder="0,500"
-                    className="min-w-0 w-full flex-1 px-2.5 sm:px-3 py-1.5 sm:py-2 bg-transparent md:text-base text-slate-900 outline-none"
-                  />
-                  <span className="bg-[#1e5144] text-white px-2.5 sm:px-3 py-1.5 sm:py-2 font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
-                    Kg.
-                  </span>
-                </div>
-                <span className="text-xs text-slate-400 block">Ej: 0,500 Kg</span>
+          {/* Peso + Isometric Cube Graphic */}
+          <div className="grid grid-cols-12 gap-2 sm:gap-3 items-center pt-0.5">
+            <div className="col-span-7 space-y-1 min-w-0">
+              <Label className="text-sm font-bold text-slate-800 block">
+                Peso <span className="text-emerald-600">*</span>
+              </Label>
+              <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
+                <Input
+                  type="text"
+                  value={massWeight}
+                  onChange={(e) => setMassWeight(e.target.value)}
+                  placeholder="0,500"
+                  className="min-w-0 w-full flex-1 h-auto px-2.5 sm:px-3 py-1.5 sm:py-2 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-base text-slate-900"
+                />
+                <span className="bg-[#1e5144] text-white px-2.5 sm:px-3 py-1.5 sm:py-2 font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
+                  Kg.
+                </span>
               </div>
-
-              <div className="col-span-5 flex justify-center py-0.5">
-                <svg className="w-full max-w-[112px] sm:max-w-[124px] h-auto text-[#1e5144]" viewBox="0 0 124 92" fill="none" stroke="currentColor">
-                  <path d="M60 10 L100 30 L60 50 L20 30 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.05)" />
-                  <path d="M20 30 L60 50 L60 85 L20 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.1)" />
-                  <path d="M100 30 L60 50 L60 85 L100 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.15)" />
-                  <text x="2" y="48" fontSize="8.5" stroke="none" fill="#64748b">Alto</text>
-                  <text x="16" y="88" fontSize="8.5" stroke="none" fill="#64748b">Ancho</text>
-                  <text x="72" y="88" fontSize="8.5" stroke="none" fill="#64748b">Profundidad</text>
-                </svg>
-              </div>
+              <span className="text-xs text-slate-400 block">Ej: 0,500 Kg</span>
             </div>
 
-            {/* Profundidad, Altura, Ancho */}
-            <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-              <div className="space-y-1 min-w-0">
-                <label className="text-xs sm:text-sm font-bold text-slate-800 block truncate">
-                  Profundidad <span className="text-emerald-600">*</span>
-                </label>
-                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
-                  <input
-                    type="text"
-                    value={massDepth}
-                    onChange={(e) => setMassDepth(e.target.value)}
-                    placeholder="10"
-                    className="min-w-0 w-full flex-1 px-2 py-1.5 sm:py-2 bg-transparent md:text-base text-slate-900 outline-none"
-                  />
-                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
-                    Cm.
-                  </span>
-                </div>
-                <span className="text-xs text-slate-400 block truncate">Ej: 10 cm</span>
-              </div>
+            <div className="col-span-5 flex justify-center py-0.5">
+              <svg className="w-full max-w-[112px] sm:max-w-[124px] h-auto text-[#1e5144]" viewBox="0 0 124 92" fill="none" stroke="currentColor">
+                <path d="M60 10 L100 30 L60 50 L20 30 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.05)" />
+                <path d="M20 30 L60 50 L60 85 L20 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.1)" />
+                <path d="M100 30 L60 50 L60 85 L100 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.15)" />
+                <text x="2" y="48" fontSize="8.5" stroke="none" fill="#64748b">Alto</text>
+                <text x="16" y="88" fontSize="8.5" stroke="none" fill="#64748b">Ancho</text>
+                <text x="72" y="88" fontSize="8.5" stroke="none" fill="#64748b">Profundidad</text>
+              </svg>
+            </div>
+          </div>
 
-              <div className="space-y-1 min-w-0">
-                <label className="text-xs sm:text-sm font-bold text-slate-800 block truncate">
-                  Altura <span className="text-emerald-600">*</span>
-                </label>
-                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
-                  <input
-                    type="text"
-                    value={massHeight}
-                    onChange={(e) => setMassHeight(e.target.value)}
-                    placeholder="30"
-                    className="min-w-0 w-full flex-1 px-2 py-1.5 sm:py-2 bg-transparent md:text-base text-slate-900 outline-none"
-                  />
-                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
-                    Cm.
-                  </span>
-                </div>
-                <span className="text-xs text-slate-400 block truncate">Ej: 30 cm</span>
+          {/* Profundidad, Altura, Ancho */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+            <div className="space-y-1 min-w-0">
+              <Label className="text-xs sm:text-sm font-bold text-slate-800 block truncate">
+                Profundidad <span className="text-emerald-600">*</span>
+              </Label>
+              <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
+                <Input
+                  type="text"
+                  value={massDepth}
+                  onChange={(e) => setMassDepth(e.target.value)}
+                  placeholder="10"
+                  className="min-w-0 w-full flex-1 h-auto px-2 py-1.5 sm:py-2 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-base text-slate-900"
+                />
+                <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
+                  Cm.
+                </span>
               </div>
-
-              <div className="space-y-1 min-w-0">
-                <label className="text-xs sm:text-sm font-bold text-slate-800 block truncate">
-                  Ancho <span className="text-emerald-600">*</span>
-                </label>
-                <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
-                  <input
-                    type="text"
-                    value={massWidth}
-                    onChange={(e) => setMassWidth(e.target.value)}
-                    placeholder="20"
-                    className="min-w-0 w-full flex-1 px-2 py-1.5 sm:py-2 bg-transparent md:text-base text-slate-900 outline-none"
-                  />
-                  <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
-                    Cm.
-                  </span>
-                </div>
-                <span className="text-xs text-slate-400 block truncate">Ej: 20 cm</span>
-              </div>
+              <span className="text-xs text-slate-400 block truncate">Ej: 10 cm</span>
             </div>
 
-            {/* Accordion: Importar desde archivo csv matching image_ad3c1d17.png */}
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
-              <button
+            <div className="space-y-1 min-w-0">
+              <Label className="text-xs sm:text-sm font-bold text-slate-800 block truncate">
+                Altura <span className="text-emerald-600">*</span>
+              </Label>
+              <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
+                <Input
+                  type="text"
+                  value={massHeight}
+                  onChange={(e) => setMassHeight(e.target.value)}
+                  placeholder="30"
+                  className="min-w-0 w-full flex-1 h-auto px-2 py-1.5 sm:py-2 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-base text-slate-900"
+                />
+                <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
+                  Cm.
+                </span>
+              </div>
+              <span className="text-xs text-slate-400 block truncate">Ej: 30 cm</span>
+            </div>
+
+            <div className="space-y-1 min-w-0">
+              <Label className="text-xs sm:text-sm font-bold text-slate-800 block truncate">
+                Ancho <span className="text-emerald-600">*</span>
+              </Label>
+              <div className="flex rounded-xl overflow-hidden border border-slate-200 bg-[#edf2f7] min-w-0">
+                <Input
+                  type="text"
+                  value={massWidth}
+                  onChange={(e) => setMassWidth(e.target.value)}
+                  placeholder="20"
+                  className="min-w-0 w-full flex-1 h-auto px-2 py-1.5 sm:py-2 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-base text-slate-900"
+                />
+                <span className="bg-[#1e5144] text-white px-1.5 sm:px-2 py-1.5 sm:py-2 font-bold text-xs sm:text-sm flex items-center justify-center shrink-0">
+                  Cm.
+                </span>
+              </div>
+              <span className="text-xs text-slate-400 block truncate">Ej: 20 cm</span>
+            </div>
+          </div>
+
+          {/* Accordion: Importar desde archivo csv */}
+          <Collapsible
+            open={showCsvAccordion}
+            onOpenChange={setShowCsvAccordion}
+            className="border border-slate-200 rounded-xl overflow-hidden"
+          >
+            <CollapsibleTrigger asChild>
+              <Button
                 type="button"
-                onClick={() => setShowCsvAccordion(!showCsvAccordion)}
-                className="w-full p-2.5 sm:p-3 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-900 font-bold text-sm flex items-center justify-between cursor-pointer"
+                variant="ghost"
+                className="w-full h-auto rounded-none p-2.5 sm:p-3 bg-emerald-50/60 hover:bg-emerald-50 text-emerald-900 hover:text-emerald-900 font-bold text-sm flex items-center justify-between"
               >
                 <span>Importar desde archivo csv.</span>
                 <IoChevronDownOutline className={`w-4 h-4 text-emerald-800 transition-transform ${showCsvAccordion ? 'rotate-180' : ''}`} />
-              </button>
+              </Button>
+            </CollapsibleTrigger>
 
-              {showCsvAccordion && (
-                <div className="p-3 sm:p-4 bg-white space-y-3 animate-fade-in border-t border-slate-100">
-                  <p className="text-slate-600 leading-relaxed text-sm">
-                    Agrega peso y dimensiones masivamente descargando y completando{' '}
-                    <button type="button" onClick={handleDownloadDimensionsReference} className="text-emerald-700 font-bold underline cursor-pointer text-sm">
-                      este archivo
-                    </button>{' '}
-                    siguiendo la fila de referencia.
-                  </p>
-                  <input
-                    type="file"
-                    ref={dimensionsFileInputRef}
-                    accept=".csv"
-                    className="hidden"
-                    onChange={handleDimensionsFileSelect}
-                  />
-                  <div 
-                    onClick={() => dimensionsFileInputRef.current?.click()}
-                    className="border-2 border-dashed border-slate-300 rounded-xl p-4 sm:p-5 text-center bg-[#edf2f7]/50 hover:bg-[#edf2f7] cursor-pointer transition-colors"
+            <CollapsibleContent className="p-3 sm:p-4 bg-white space-y-3 animate-fade-in border-t border-slate-100">
+              <p className="text-slate-600 leading-relaxed text-sm">
+                Agrega peso y dimensiones masivamente descargando y completando{' '}
+                <Button
+                  type="button"
+                  variant="link"
+                  onClick={handleDownloadDimensionsReference}
+                  className="h-auto p-0 text-emerald-700 font-bold underline text-sm align-baseline"
+                >
+                  este archivo
+                </Button>{' '}
+                siguiendo la fila de referencia.
+              </p>
+              <FileUpload
+                accept=".csv,text/csv"
+                multiple={false}
+                maxFiles={1}
+                maxSize={5 * 1024 * 1024}
+                value={[]}
+                title="Arrastra tu listado en formato .csv"
+                description="Formato .CSV · Máx. 5 MB"
+                browseLabel="Seleccionar desde computadora"
+                onFilesAccepted={(files) => {
+                  const f = files[0];
+                  if (f) handleDimensionsFileSelect(f);
+                }}
+              />
+            </CollapsibleContent>
+          </Collapsible>
+
+          <p className="text-xs sm:text-sm text-slate-500 leading-snug">
+            Ten en cuenta que esta funcionalidad esta sujeta a que los productos no excedan el peso y dimensiones máximas permitidas por la empresa de envío, si te excedes del limite no se podrá realizar el mismo.
+          </p>
+
+          <Button
+            type="button"
+            onClick={handleSaveMassDimensions}
+            disabled={isSavingMassDimensions}
+            className="w-full h-11 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm sm:text-base rounded-xl shadow-md"
+          >
+            {isSavingMassDimensions ? (
+              <>
+                <Spinner className="size-3.5 text-white" />
+                <span>Guardando...</span>
+              </>
+            ) : (
+              'Guardar'
+            )}
+          </Button>
+        </DialogContent>
+      </Dialog>
+
+      {/* ========================================================
+          MODAL 3: ACTUALIZACIÓN MASIVA DE STOCK
+          ======================================================== */}
+      <Dialog open={showStockModal} onOpenChange={setShowStockModal}>
+        <DialogContent className="sm:max-w-md max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-6 gap-3 sm:gap-4">
+          <DialogHeader className="text-left pr-8 shrink-0">
+            <DialogTitle className="text-lg md:text-xl font-bold text-slate-900 tracking-tight leading-snug">
+              Actualización masiva de stock
+            </DialogTitle>
+          </DialogHeader>
+
+          {/* Search Input */}
+          <div className="relative shrink-0">
+            <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Input
+              type="text"
+              placeholder="Buscar producto por nombre..."
+              value={stockSearchTerm}
+              onChange={(e) => setStockSearchTerm(e.target.value)}
+              className="pl-9 pr-3 py-2 h-9 md:text-sm border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus-visible:border-emerald-600"
+            />
+          </div>
+
+          {/* Products count */}
+          <div className="text-xs sm:text-sm text-slate-500 font-medium shrink-0 tabular-nums">
+            {filteredStockProducts.length} {filteredStockProducts.length === 1 ? 'producto' : 'productos'}
+          </div>
+
+          {/* Products list scrollable area */}
+          <div className="space-y-2.5 sm:space-y-3 overflow-y-auto pr-1 flex-1 min-h-0">
+            {filteredStockProducts.length === 0 ? (
+              <div className="text-center py-8 text-sm text-slate-400">
+                No se encontraron productos coincidentes.
+              </div>
+            ) : (
+              filteredStockProducts.map((prod) => {
+                const item = stockEditItems[prod.id] || {
+                  productType: prod.productType || (prod.isAvailable ? 'Disponible:' : 'Sin stock:'),
+                  manageStock: prod.manageStock ?? false,
+                  stockQuantity: prod.stockQuantity ?? 0,
+                  price: prod.price !== undefined && prod.price !== null ? String(prod.price) : '',
+                  previousPrice: prod.previousPrice !== undefined && prod.previousPrice !== null ? String(prod.previousPrice) : '',
+                };
+
+                return (
+                  <Card
+                    key={prod.id}
+                    className="border-slate-200 rounded-lg p-3.5 sm:p-4 bg-white space-y-2.5 sm:space-y-3 shadow-2xs"
                   >
-                    <IoCloudUploadOutline className="w-6 h-6 text-slate-400 mx-auto mb-1.5" />
-                    <p className="text-slate-600 font-medium text-xs sm:text-sm">
-                      Arrastra tu listado en formato .csv o{' '}
-                      <span className="text-emerald-700 font-bold underline">Seleccionala desde tu computadora</span>
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
+                    {/* Product Name bold */}
+                    <div className="font-bold text-sm sm:text-base text-slate-900">
+                      {prod.name}
+                    </div>
 
-            <p className="text-xs sm:text-sm text-slate-500 leading-snug">
-              Ten en cuenta que esta funcionalidad esta sujeta a que los productos no excedan el peso y dimensiones máximas permitidas por la empresa de envío, si te excedes del limite no se podrá realizar el mismo.
-            </p>
+                    {/* Tipo de producto */}
+                    <div className="space-y-1">
+                      <Label className="block text-xs sm:text-sm text-slate-600 font-medium">
+                        Tipo de producto:
+                      </Label>
+                      <div className="w-52 max-w-full sm:w-56">
+                        <Select
+                          value={item.productType}
+                          onValueChange={(val) =>
+                            handleUpdateStockItem(prod.id, { productType: val })
+                          }
+                        >
+                          <SelectTrigger className="w-full h-9 bg-white border-slate-200 rounded-lg text-sm text-slate-800">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="z-[150]">
+                            <SelectItem value="Disponible:">Disponible:</SelectItem>
+                            <SelectItem value="Sin stock:">Sin stock:</SelectItem>
+                            <SelectItem value="Promocional:">Promocional:</SelectItem>
+                            <SelectItem value="A consultar:">A consultar:</SelectItem>
+                            <SelectItem value="Variante:">Variante:</SelectItem>
+                            <SelectItem value="Oculto:">Oculto:</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
 
-            <button
+                    {/* Campos de promoción cuando el tipo es Promocional: */}
+                    {item.productType === 'Promocional:' && (
+                      <div className="grid grid-cols-2 gap-3 pt-0.5 animate-fade-in">
+                        <div>
+                          <Label className="block font-bold text-slate-800 text-xs mb-1">
+                            Precio <span className="text-emerald-600 font-bold">*</span>
+                          </Label>
+                          <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                            <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
+                            <Input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={item.price}
+                              onChange={(e) =>
+                                handleUpdateStockItem(prod.id, { price: e.target.value })
+                              }
+                              placeholder="0"
+                              className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
+                            />
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">Precio base</p>
+                        </div>
+
+                        <div>
+                          <Label className="block font-bold text-slate-800 text-xs mb-1">
+                            Precio original <span className="text-emerald-600 font-bold">*</span>
+                          </Label>
+                          <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-1.5 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
+                            <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
+                            <Input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={item.previousPrice}
+                              onChange={(e) =>
+                                handleUpdateStockItem(prod.id, { previousPrice: e.target.value })
+                              }
+                              placeholder="0"
+                              className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 md:text-sm text-slate-900"
+                            />
+                          </div>
+                          <p className="mt-1 text-xs text-slate-500">Valor sin promoción</p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Gestionar stock y Stock actual (ocultos en tipo "A consultar:") */}
+                    {item.productType !== 'A consultar:' && (
+                      <>
+                        <div className="flex items-center justify-start gap-3 pt-0.5">
+                          <div className="flex items-center gap-1.5 text-sm text-slate-700">
+                            <span>Gestionar stock</span>
+                            <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          </div>
+                          <Switch
+                            checked={item.manageStock}
+                            onCheckedChange={(checked) =>
+                              handleUpdateStockItem(prod.id, { manageStock: checked })
+                            }
+                            aria-label={`Gestionar stock de ${prod.name}`}
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-start gap-3 pt-0.5">
+                          <span className="text-sm text-slate-700 font-medium">
+                            Stock actual:
+                          </span>
+                          <Input
+                            type="number"
+                            min="0"
+                            value={item.stockQuantity}
+                            onChange={(e) =>
+                              handleUpdateStockItem(prod.id, {
+                                stockQuantity: Math.max(0, parseInt(e.target.value) || 0),
+                              })
+                            }
+                            className="w-24 h-8 px-2.5 py-1.5 md:text-sm border-slate-200 rounded-lg text-center text-slate-800 focus-visible:border-emerald-600"
+                          />
+                        </div>
+                      </>
+                    )}
+                  </Card>
+                );
+              })
+            )}
+          </div>
+
+          {/* Footer Buttons */}
+          <DialogFooter className="pt-3 border-t border-slate-100 shrink-0 flex-row justify-end gap-2.5 sm:gap-3">
+            <Button
               type="button"
-              onClick={handleSaveMassDimensions}
-              disabled={isSavingMassDimensions}
-              className="w-full py-2.5 sm:py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm sm:text-base rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 disabled:opacity-80 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2"
+              variant="outline"
+              onClick={() => setShowStockModal(false)}
+              className="rounded-lg text-sm font-semibold"
             >
-              {isSavingMassDimensions ? (
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSaveStockChanges}
+              disabled={isSavingMassStock}
+              className="px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white text-sm font-bold rounded-lg"
+            >
+              {isSavingMassStock ? (
                 <>
-                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <Spinner className="size-3.5 text-white" />
                   <span>Guardando...</span>
                 </>
               ) : (
                 'Guardar'
               )}
-            </button>
-          </div>
-        </div>,
-        document.body
-      )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ========================================================
-          MODAL 3: ACTUALIZACIÓN MASIVA DE STOCK (image_f042a759.png)
+          MODAL 3: ACTUALIZACIÓN MASIVA POR PLANILLA
           ======================================================== */}
-      {showStockModal && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-2xl border border-slate-100 relative space-y-3 sm:space-y-4 animate-scale-in max-h-[90dvh] flex flex-col overflow-hidden">
-            {/* Header matching image_423ee134.png */}
-            <div className="flex items-center justify-between gap-2 shrink-0">
-              <h3 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight leading-snug">
-                Actualización masiva de stock
-              </h3>
-              <button
-                type="button"
-                aria-label="close"
-                onClick={() => setShowStockModal(false)}
-                className="icon-btn shrink-0 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 flex items-center justify-center cursor-pointer transition-colors -mr-1"
-                title="Cerrar"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
+      <Dialog
+        open={showPlanillaModal}
+        onOpenChange={(open) => {
+          if (!open && !isSavingPlanilla) {
+            setShowPlanillaModal(false);
+            setSelectedPlanillaFileName(null);
+            setPendingPlanillaProducts(null);
+            setPlanillaSummary(null);
+            setPlanillaError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto p-5 sm:p-6 gap-4">
+          <DialogHeader className="text-left pr-8">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Actualización masiva por planilla
+            </DialogTitle>
+          </DialogHeader>
 
-            {/* Search Input */}
-            <div className="relative shrink-0">
-              <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                placeholder="Buscar producto por nombre..."
-                value={stockSearchTerm}
-                onChange={(e) => setStockSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 md:text-sm border border-slate-200 rounded-lg outline-none text-slate-800 placeholder-slate-400 focus:border-emerald-600 transition-colors"
-              />
-            </div>
-
-            {/* Products count */}
-            <div className="text-xs sm:text-sm text-slate-500 font-medium shrink-0 tabular-nums">
-              {filteredStockProducts.length} {filteredStockProducts.length === 1 ? 'producto' : 'productos'}
-            </div>
-
-            {/* Products list scrollable area */}
-            <div className="space-y-2.5 sm:space-y-3 overflow-y-auto pr-1 flex-1">
-              {filteredStockProducts.length === 0 ? (
-                <div className="text-center py-8 text-sm text-slate-400">
-                  No se encontraron productos coincidentes.
-                </div>
-              ) : (
-                filteredStockProducts.map((prod) => {
-                  const item = stockEditItems[prod.id] || {
-                    productType: prod.productType || (prod.isAvailable ? 'Disponible:' : 'Sin stock:'),
-                    manageStock: prod.manageStock ?? false,
-                    stockQuantity: prod.stockQuantity ?? 0,
-                    price: prod.price !== undefined && prod.price !== null ? String(prod.price) : '',
-                    previousPrice: prod.previousPrice !== undefined && prod.previousPrice !== null ? String(prod.previousPrice) : '',
-                  };
-
-                  return (
-                    <div
-                      key={prod.id}
-                      className="border border-slate-200 rounded-lg p-3.5 sm:p-4 bg-white space-y-2.5 sm:space-y-3 shadow-2xs"
-                    >
-                      {/* Product Name bold */}
-                      <div className="font-bold text-sm sm:text-base text-slate-900">
-                        {prod.name}
-                      </div>
-
-                      {/* Tipo de producto */}
-                      <div className="space-y-1">
-                        <label className="block text-xs sm:text-sm text-slate-600 font-medium">
-                          Tipo de producto:
-                        </label>
-                        <div className="relative w-52 max-w-full sm:w-56">
-                          <select
-                            value={item.productType}
-                            onChange={(e) =>
-                              handleUpdateStockItem(prod.id, { productType: e.target.value })
-                            }
-                            className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 sm:py-2 md:text-sm text-slate-800 appearance-none outline-none focus:border-emerald-600 cursor-pointer pr-8"
-                          >
-                            <option value="Disponible:">Disponible:</option>
-                            <option value="Sin stock:">Sin stock:</option>
-                            <option value="Promocional:">Promocional:</option>
-                            <option value="A consultar:">A consultar:</option>
-                            <option value="Variante:">Variante:</option>
-                            <option value="Oculto:">Oculto:</option>
-                          </select>
-                          <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        </div>
-                      </div>
-
-                      {/* Campos de promoción cuando el tipo es Promocional: */}
-                      {item.productType === 'Promocional:' && (
-                        <div className="grid grid-cols-2 gap-3 pt-0.5 animate-fade-in">
-                          <div>
-                            <label className="block font-bold text-slate-800 text-xs mb-1">
-                              Precio <span className="text-emerald-600 font-bold">*</span>
-                            </label>
-                            <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                              <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
-                              <input
-                                type="number"
-                                step="any"
-                                min="0"
-                                value={item.price}
-                                onChange={(e) =>
-                                  handleUpdateStockItem(prod.id, { price: e.target.value })
-                                }
-                                placeholder="0"
-                                className="w-full bg-transparent md:text-sm text-slate-900 outline-none"
-                              />
-                            </div>
-                            <p className="mt-1 text-xs text-slate-500">Precio base</p>
-                          </div>
-
-                          <div>
-                            <label className="block font-bold text-slate-800 text-xs mb-1">
-                              Precio original <span className="text-emerald-600 font-bold">*</span>
-                            </label>
-                            <div className="flex items-center bg-[#edf2f7] rounded-md px-3 py-2 border border-transparent focus-within:border-slate-300 focus-within:bg-white">
-                              <span className="text-xs font-medium text-slate-500 mr-2">S/</span>
-                              <input
-                                type="number"
-                                step="any"
-                                min="0"
-                                value={item.previousPrice}
-                                onChange={(e) =>
-                                  handleUpdateStockItem(prod.id, { previousPrice: e.target.value })
-                                }
-                                placeholder="0"
-                                className="w-full bg-transparent md:text-sm text-slate-900 outline-none"
-                              />
-                            </div>
-                            <p className="mt-1 text-xs text-slate-500">Valor sin promoción</p>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Gestionar stock y Stock actual (ocultos en tipo "A consultar:") */}
-                      {item.productType !== 'A consultar:' && (
-                        <>
-                          <div className="flex items-center justify-start gap-3 pt-0.5">
-                            <div className="flex items-center gap-1.5 text-sm text-slate-700">
-                              <span>Gestionar stock</span>
-                              <IoHelpCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleUpdateStockItem(prod.id, { manageStock: !item.manageStock })
-                              }
-                              className={`w-11 h-6 flex items-center rounded-full p-0.5 cursor-pointer transition-colors shrink-0 ${
-                                item.manageStock ? 'bg-[#1b4d3e]' : 'bg-slate-300'
-                              }`}
-                            >
-                              <div
-                                className={`bg-white w-5 h-5 rounded-full shadow-md transform transition-transform ${
-                                  item.manageStock ? 'translate-x-5' : 'translate-x-0'
-                                }`}
-                              />
-                            </button>
-                          </div>
-
-                          <div className="flex items-center justify-start gap-3 pt-0.5">
-                            <span className="text-sm text-slate-700 font-medium">
-                              Stock actual:
-                            </span>
-                            <input
-                              type="number"
-                              min="0"
-                              value={item.stockQuantity}
-                              onChange={(e) =>
-                                handleUpdateStockItem(prod.id, {
-                                  stockQuantity: Math.max(0, parseInt(e.target.value) || 0),
-                                })
-                              }
-                              className="w-24 px-2.5 py-1.5 md:text-sm border border-slate-200 rounded-lg text-center text-slate-800 outline-none focus:border-emerald-600"
-                            />
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-
-            {/* Footer Buttons */}
-            <div className="flex items-center justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-100 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowStockModal(false)}
-                className="px-4 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 rounded-lg cursor-pointer transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleSaveStockChanges}
-                disabled={isSavingMassStock}
-                className="inline-flex items-center justify-center gap-2 px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white text-sm font-bold rounded-lg cursor-pointer shadow-xs transition-colors disabled:opacity-80 disabled:cursor-not-allowed"
-              >
-                {isSavingMassStock ? (
-                  <>
-                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Guardando...</span>
-                  </>
-                ) : (
-                  'Guardar'
-                )}
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
-
-      {/* ========================================================
-          MODAL 3: ACTUALIZACIÓN MASIVA POR PLANILLA (image_2b24d02a.png)
-          ======================================================== */}
-      {showPlanillaModal && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
-            <div className="flex items-center justify-between gap-3">
-              <h3 className="text-lg font-bold text-slate-900">
-                Actualización masiva por planilla
-              </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isSavingPlanilla) return;
-                  setShowPlanillaModal(false);
-                  setSelectedPlanillaFileName(null);
-                  setPendingPlanillaProducts(null);
-                  setPlanillaSummary(null);
-                  setPlanillaError(null);
-                }}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 -mr-1"
-                title="Cerrar"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
-              {/* Columna izquierda: Instrucciones */}
-              <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-2 text-xs text-slate-700 leading-relaxed">
-                <span className="font-bold text-slate-900 block">Instrucciones:</span>
-                <div className="flex items-start gap-2">
-                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Descargue la plantilla Excel (.xlsx) con sus productos actuales cada vez que vaya a editar.</span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Edite: Nombre, Categoría, Precio, Precio anterior, Stock, Gestionar stock y Disponibilidad (no cambie el ID).</span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Use las listas desplegables (&quot;Sí&quot;/&quot;No&quot; y &quot;Disponible&quot;/&quot;No disponible&quot;). Deje Precio anterior vacío para quitar oferta.</span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>Guarde el archivo (.xlsx) y súbalo en el panel derecho para aplicar los cambios.</span>
-                </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+            {/* Columna izquierda: Instrucciones */}
+            <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-2 text-xs text-slate-700 leading-relaxed">
+              <span className="font-bold text-slate-900 block">Instrucciones:</span>
+              <div className="flex items-start gap-2">
+                <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>Descargue la plantilla Excel (.xlsx) con sus productos actuales cada vez que vaya a editar.</span>
               </div>
-
-              {/* Columna derecha: Descargar y Subir planilla */}
-              <div className="border border-slate-200/80 rounded-xl p-4 flex flex-col justify-between gap-4 bg-white">
-                <div className="space-y-2">
-                  <span className="text-xs font-bold text-slate-900 block">
-                    1. Descargar planilla actual
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleDownloadProductsPlanilla}
-                    disabled={products.length === 0 || isDownloadingPlanilla}
-                    className="w-full px-4 py-2.5 bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold text-xs rounded-xl shadow-xs cursor-pointer flex items-center justify-center gap-2 transition-colors"
-                  >
-                    {isDownloadingPlanilla ? (
-                      <>
-                        <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        <span>Generando Excel...</span>
-                      </>
-                    ) : (
-                      <>
-                        <IoDownloadOutline className="w-4 h-4" />
-                        <span>Descargar plantilla Excel ({products.length})</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                <div className="border-t border-slate-200/80 pt-3.5 space-y-2.5">
-                  <span className="text-xs font-bold text-slate-900 block">
-                    2. Subir archivo editado
-                  </span>
-                  <input
-                    type="file"
-                    ref={planillaFileInputRef}
-                    accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
-                    className="hidden"
-                    onChange={handlePlanillaFileSelect}
-                  />
-                  <button
-                    type="button"
-                    disabled={isSavingPlanilla}
-                    onClick={() => planillaFileInputRef.current?.click()}
-                    className="w-full px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs rounded-xl cursor-pointer flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
-                  >
-                    <IoCloudUploadOutline className="w-4 h-4" />
-                    <span>Seleccionar archivo Excel / CSV</span>
-                  </button>
-
-                  {selectedPlanillaFileName && (
-                    <div className="text-xs font-semibold text-emerald-700 truncate">
-                      ✓ {selectedPlanillaFileName}
-                    </div>
-                  )}
-
-                  {planillaError && (
-                    <div className="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 font-medium flex items-start gap-2">
-                      <IoAlertCircleOutline className="w-4 h-4 shrink-0 mt-0.5" />
-                      <span>{planillaError}</span>
-                    </div>
-                  )}
-                </div>
+              <div className="flex items-start gap-2">
+                <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>Edite: Nombre, Categoría, Precio, Precio anterior, Stock, Gestionar stock y Disponibilidad (no cambie el ID).</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>Use las listas desplegables (&quot;Sí&quot;/&quot;No&quot; y &quot;Disponible&quot;/&quot;No disponible&quot;). Deje Precio anterior vacío para quitar oferta.</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>Guarde el archivo (.xlsx) y súbalo en el panel derecho para aplicar los cambios.</span>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                disabled={isSavingPlanilla}
-                onClick={() => {
-                  setShowPlanillaModal(false);
-                  setSelectedPlanillaFileName(null);
-                  setPendingPlanillaProducts(null);
-                  setPlanillaSummary(null);
-                  setPlanillaError(null);
-                }}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-60"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmPlanillaChanges}
-                disabled={!pendingPlanillaProducts || isSavingPlanilla}
-                className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed inline-flex items-center gap-2"
-              >
-                {isSavingPlanilla ? (
-                  <>
-                    <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Guardando...</span>
-                  </>
-                ) : (
-                  'Confirmar cambios'
+            {/* Columna derecha: Descargar y Subir planilla */}
+            <div className="border border-slate-200/80 rounded-xl p-4 flex flex-col justify-between gap-4 bg-white">
+              <div className="space-y-2">
+                <span className="text-xs font-bold text-slate-900 block">
+                  1. Descargar planilla actual
+                </span>
+                <Button
+                  type="button"
+                  onClick={handleDownloadProductsPlanilla}
+                  disabled={products.length === 0 || isDownloadingPlanilla}
+                  className="w-full h-10 bg-[#2563eb] hover:bg-blue-700 disabled:bg-slate-300 text-white font-bold text-xs rounded-xl"
+                >
+                  {isDownloadingPlanilla ? (
+                    <>
+                      <Spinner className="size-3.5 text-white" />
+                      <span>Generando Excel...</span>
+                    </>
+                  ) : (
+                    <>
+                      <IoDownloadOutline className="w-4 h-4" />
+                      <span>Descargar plantilla Excel ({products.length})</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+
+              <div className="border-t border-slate-200/80 pt-3.5 space-y-2.5">
+                <span className="text-xs font-bold text-slate-900 block">
+                  2. Subir archivo editado
+                </span>
+                <FileUpload
+                  accept=".xlsx,.xlsm,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                  multiple={false}
+                  maxFiles={1}
+                  maxSize={15 * 1024 * 1024}
+                  disabled={isSavingPlanilla}
+                  value={[]}
+                  title="Sube tu archivo Excel o CSV"
+                  description="Formatos .XLSX o .CSV · Máx. 15 MB"
+                  browseLabel="Seleccionar archivo Excel / CSV"
+                  onFilesAccepted={(files) => {
+                    const f = files[0];
+                    if (f) void handlePlanillaFileSelect(f);
+                  }}
+                />
+
+                {selectedPlanillaFileName && (
+                  <div className="text-xs font-semibold text-emerald-700 truncate">
+                    ✓ {selectedPlanillaFileName}
+                  </div>
                 )}
-              </button>
+
+                {planillaError && (
+                  <Alert variant="destructive" className="bg-rose-50 border-rose-200 text-rose-700 rounded-xl px-3 py-2">
+                    <IoAlertCircleOutline className="size-4" />
+                    <AlertDescription className="text-xs font-medium text-rose-700">
+                      {planillaError}
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </div>
             </div>
           </div>
-        </div>,
-        document.body
-      )}
 
-      {/* ========================================================
-          MODAL 4: IMPORTAR CATÁLOGO (image_970ebc8c.png)
-          ======================================================== */}
-      {showImportCatalogModal && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
-            <button
+          <DialogFooter className="pt-2 border-t border-slate-100 flex-row justify-end gap-3">
+            <Button
               type="button"
+              variant="outline"
+              disabled={isSavingPlanilla}
               onClick={() => {
-                if (isImportingCatalog) return;
-                setShowImportCatalogModal(false);
-                setImportCatalogError(null);
+                setShowPlanillaModal(false);
+                setSelectedPlanillaFileName(null);
+                setPendingPlanillaProducts(null);
+                setPlanillaSummary(null);
+                setPlanillaError(null);
               }}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
+              className="rounded-xl text-xs font-bold"
             >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-lg font-bold text-slate-900">
-              Importar catálogo
-            </h3>
-
-            <input
-              type="file"
-              ref={catalogFileInputRef}
-              accept=".csv,text/csv"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) handleImportCatalogFile(f);
-              }}
-            />
-
-            <div 
-              onClick={() => {
-                if (!isImportingCatalog) catalogFileInputRef.current?.click();
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                if (isImportingCatalog) return;
-                const f = e.dataTransfer.files?.[0];
-                if (f) handleImportCatalogFile(f);
-              }}
-              className="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center bg-[#f8fafc] hover:bg-slate-100 cursor-pointer transition-colors space-y-2"
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirmPlanillaChanges}
+              disabled={!pendingPlanillaProducts || isSavingPlanilla}
+              className="px-5 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
             >
-              {isImportingCatalog ? (
-                <div className="flex flex-col items-center gap-2 py-2">
-                  <span className="w-7 h-7 border-3 border-emerald-200 border-t-[#1b4d3e] rounded-full animate-spin" />
-                  <p className="text-xs text-slate-700 font-semibold">Importando productos al catálogo...</p>
-                </div>
-              ) : (
+              {isSavingPlanilla ? (
                 <>
-                  <IoCloudUploadOutline className="w-8 h-8 text-slate-400 mx-auto" />
-                  <p className="text-xs text-slate-600 font-medium">
-                    Arrastrá tu archivo CSV o{' '}
-                    <span className="text-emerald-700 font-bold underline">Seleccionalo desde tu computadora</span>
-                  </p>
+                  <Spinner className="size-3.5 text-white" />
+                  <span>Guardando...</span>
                 </>
+              ) : (
+                'Confirmar cambios'
               )}
-            </div>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-            {importCatalogError && (
-              <div className="text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-xl px-3 py-2 font-medium flex items-start gap-2">
-                <IoAlertCircleOutline className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{importCatalogError}</span>
-              </div>
-            )}
+      {/* ========================================================
+          MODAL 4: IMPORTAR CATÁLOGO
+          ======================================================== */}
+      <Dialog
+        open={showImportCatalogModal}
+        onOpenChange={(open) => {
+          if (!open && !isImportingCatalog) {
+            setShowImportCatalogModal(false);
+            setImportCatalogError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-6 gap-4">
+          <DialogHeader className="text-left pr-8">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Importar catálogo
+            </DialogTitle>
+          </DialogHeader>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
-              El archivo .CSV tiene que tener un formato particular. Si no sabés cual es{' '}
-              <button
+          <FileUpload
+            accept=".csv,text/csv"
+            multiple={false}
+            maxFiles={1}
+            maxSize={10 * 1024 * 1024}
+            disabled={isImportingCatalog}
+            value={[]}
+            title={isImportingCatalog ? 'Importando productos al catálogo...' : 'Arrastrá tu archivo CSV aquí'}
+            description="Archivo .CSV con columnas del catálogo · Máx. 10 MB"
+            browseLabel={isImportingCatalog ? 'Importando...' : 'Seleccionar desde computadora'}
+            onFilesAccepted={(files) => {
+              const f = files[0];
+              if (f && !isImportingCatalog) handleImportCatalogFile(f);
+            }}
+          />
+
+          {importCatalogError && (
+            <Alert variant="destructive" className="bg-rose-50 border-rose-200 text-rose-700 rounded-xl px-3 py-2">
+              <IoAlertCircleOutline className="size-4" />
+              <AlertDescription className="text-xs font-medium text-rose-700">
+                {importCatalogError}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <p className="text-xs text-slate-600 leading-relaxed">
+            El archivo .CSV tiene que tener un formato particular. Si no sabés cual es{' '}
+            <Button
+              type="button"
+              variant="link"
+              onClick={handleDownloadCatalogTemplate}
+              className="h-auto p-0 inline-flex items-center gap-1 text-emerald-700 font-bold underline text-xs align-baseline"
+            >
+              <IoDownloadOutline className="w-3.5 h-3.5" />
+              <span>bajá este archivo</span>
+            </Button>{' '}
+            para usarlo como referencia.
+          </p>
+
+          {products.length > 0 && (
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-3">
+              <span className="text-xs text-slate-500">
+                ¿Querés llevar tu catálogo a otra tienda?
+              </span>
+              <Button
                 type="button"
-                onClick={handleDownloadCatalogTemplate}
-                className="inline-flex items-center gap-1 text-emerald-700 font-bold underline cursor-pointer"
+                variant="secondary"
+                size="xs"
+                onClick={handleExportCatalogCsv}
+                className="bg-[#edf2f6] hover:bg-[#e2e8f0] text-slate-800 text-xs font-semibold shrink-0"
               >
                 <IoDownloadOutline className="w-3.5 h-3.5" />
-                <span>bajá este archivo</span>
-              </button>{' '}
-              para usarlo como referencia.
-            </p>
-
-            {products.length > 0 && (
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-3">
-                <span className="text-xs text-slate-500">
-                  ¿Querés llevar tu catálogo a otra tienda?
-                </span>
-                <button
-                  type="button"
-                  onClick={handleExportCatalogCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#edf2f6] hover:bg-[#e2e8f0] text-slate-800 text-xs font-semibold cursor-pointer shrink-0 transition-colors"
-                >
-                  <IoDownloadOutline className="w-3.5 h-3.5" />
-                  <span>Exportar catálogo ({products.length})</span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>,
-        document.body
-      )}
+                <span>Exportar catálogo ({products.length})</span>
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* ========================================================
-          MODAL 5: CAMBIAR NOMBRE DE CATEGORÍA (image_0ef1d753.png)
+          MODAL 5: CAMBIAR NOMBRE DE CATEGORÍA
           ======================================================== */}
-      {renameCategoryTarget && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
-            <button
-              onClick={() => setRenameCategoryTarget(null)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1"
-            >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-
-            <h3 className="text-lg font-bold text-slate-900">
+      <Dialog
+        open={Boolean(renameCategoryTarget)}
+        onOpenChange={(open) => {
+          if (!open) setRenameCategoryTarget(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-6 gap-4">
+          <DialogHeader className="text-left pr-8">
+            <DialogTitle className="text-lg font-bold text-slate-900">
               Cambiar nombre de categoría
-            </h3>
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-600">
+              Este cambio se aplicará a todos los productos asignados actualmente a{' '}
+              <strong className="text-slate-900">{renameCategoryTarget}</strong>.
+            </DialogDescription>
+          </DialogHeader>
 
-            <p className="text-xs text-slate-600">
-              Este cambio se aplicará a todos los productos asignados actualmente a <strong className="text-slate-900">{renameCategoryTarget}</strong>.
-            </p>
-
-            <div className="space-y-1">
-              <label className="block text-xs font-bold text-slate-700">
-                Nuevo nombre de la categoría <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={newCategoryName}
-                onChange={(e) => setNewCategoryName(e.target.value)}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg md:text-xs outline-none focus:border-blue-500"
-                autoFocus
-              />
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setRenameCategoryTarget(null)}
-                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200 cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmCategoryRename}
-                className="px-5 py-2 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034] transition-colors cursor-pointer"
-              >
-                Confirmar cambio
-              </button>
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="rename-category-input" className="block text-xs font-bold text-slate-700">
+              Nuevo nombre de la categoría <span className="text-rose-500">*</span>
+            </Label>
+            <Input
+              id="rename-category-input"
+              type="text"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              className="h-9 rounded-lg border-slate-300 md:text-xs"
+              autoFocus
+            />
           </div>
-        </div>,
-        document.body
-      )}
+
+          <DialogFooter className="pt-2 flex-row justify-end gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setRenameCategoryTarget(null)}
+              className="rounded-xl text-xs font-bold"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirmCategoryRename}
+              className="px-5 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
+            >
+              Confirmar cambio
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ========================================================
-          MODAL: CONFIRMAR ELIMINACIÓN DE PRODUCTO (image (3).png)
+          MODAL: CONFIRMAR ELIMINACIÓN DE PRODUCTO
           ======================================================== */}
-      {productToDelete && createPortal(
-        <div className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-4">
-            {/* Header: Title and Close button */}
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                ¿Eliminar este producto?
-              </h3>
-              <button
-                type="button"
-                onClick={() => setProductToDelete(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-md transition-colors"
-                title="Cerrar"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
+      <AlertDialog
+        open={Boolean(productToDelete)}
+        onOpenChange={(open) => {
+          if (!open && !isDeletingProduct) setProductToDelete(null);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-md p-6 gap-4">
+          <AlertDialogHeader className="text-left">
+            <AlertDialogTitle className="text-base font-bold text-slate-900">
+              ¿Eliminar este producto?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+              El producto va a desaparecer de tu tienda y no vas a poder recuperarlo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
 
-            {/* Product thumbnail & name */}
+          {productToDelete && (
             <div className="flex items-center gap-3 py-1">
               <div className="w-12 h-12 bg-slate-100 rounded-lg overflow-hidden shrink-0 flex items-center justify-center border border-slate-200">
-                {(productToDelete.images?.[0] || productToDelete.imageUrl) ? (
+                {productToDelete.images?.[0] || productToDelete.imageUrl ? (
                   <img
                     src={productToDelete.images?.[0] || productToDelete.imageUrl}
                     alt={productToDelete.name}
@@ -5115,598 +5613,554 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 {productToDelete.name}
               </div>
             </div>
+          )}
 
-            {/* Warning Message */}
-            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-              El producto va a desaparecer de tu tienda y no vas a poder recuperarlo.
-            </p>
-
-            {/* Action buttons */}
-            <div className="flex items-center justify-end gap-3 pt-3">
-              <button
-                type="button"
-                disabled={isDeletingProduct}
-                onClick={() => setProductToDelete(null)}
-                className="px-4 py-2 border border-slate-300 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isDeletingProduct}
-                onClick={async () => {
-                  try {
-                    setIsDeletingProduct(true);
-                    await onDeleteProduct(productToDelete.id);
-                  } catch (e) {
-                    console.error('Error al eliminar producto:', e);
-                  } finally {
-                    setIsDeletingProduct(false);
-                    setProductToDelete(null);
-                  }
-                }}
-                className="px-5 py-2 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold transition-colors shadow-xs cursor-pointer flex items-center gap-2 disabled:opacity-75"
-              >
-                {isDeletingProduct ? (
-                  <>
-                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Eliminando...</span>
-                  </>
-                ) : (
-                  <span>Sí, eliminar</span>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          <AlertDialogFooter className="pt-2 flex-row justify-end gap-3">
+            <AlertDialogCancel disabled={isDeletingProduct} className="rounded-lg text-xs sm:text-sm font-semibold">
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isDeletingProduct}
+              onClick={async (e) => {
+                e.preventDefault();
+                if (!productToDelete) return;
+                try {
+                  setIsDeletingProduct(true);
+                  await onDeleteProduct(productToDelete.id);
+                } catch (err) {
+                  console.error('Error al eliminar producto:', err);
+                } finally {
+                  setIsDeletingProduct(false);
+                  setProductToDelete(null);
+                }
+              }}
+              className="px-5 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold"
+            >
+              {isDeletingProduct ? (
+                <>
+                  <Spinner className="size-3.5 text-white" />
+                  <span>Eliminando...</span>
+                </>
+              ) : (
+                <span>Sí, eliminar</span>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Modal de Límite de Productos Alcanzado */}
-      {showLimitModal && createPortal(
-        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-5 animate-scale-in">
-            <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
-                <IoAlertCircleOutline className="w-7 h-7" />
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowLimitModal(false)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors"
-                title="Cerrar"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-lg font-bold text-slate-900">
-                Límite de productos alcanzado
-              </h3>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Tu <strong>{planDisplayName}</strong> permite publicar hasta <strong>{effectiveProductLimit} productos</strong> y ya cuentas con <strong>{products.length} productos</strong> registrados.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLimitModal(false);
-                  if (onOpenPlanModal) onOpenPlanModal();
-                }}
-                className="w-full sm:flex-1 py-2.5 px-4 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center text-center shadow-xs"
-              >
-                Mejorar mi Plan
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowLimitModal(false)}
-                className="w-full sm:w-auto py-2.5 px-4 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-center"
-              >
-                Entendido
-              </button>
-            </div>
+      <Dialog open={showLimitModal} onOpenChange={setShowLimitModal}>
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-6 gap-5">
+          <div className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
+            <IoAlertCircleOutline className="w-7 h-7" />
           </div>
-        </div>,
-        document.body
-      )}
+
+          <DialogHeader className="text-left space-y-2">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Límite de productos alcanzado
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-600 leading-relaxed">
+              Tu <strong>{planDisplayName}</strong> permite publicar hasta <strong>{effectiveProductLimit} productos</strong> y ya cuentas con <strong>{products.length} productos</strong> registrados.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-1">
+            <Button
+              type="button"
+              onClick={() => {
+                setShowLimitModal(false);
+                if (onOpenPlanModal) onOpenPlanModal();
+              }}
+              className="w-full sm:flex-1 h-10 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold"
+            >
+              Mejorar mi Plan
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowLimitModal(false)}
+              className="w-full sm:w-auto h-10 rounded-xl text-xs font-semibold"
+            >
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Producto archivado bloqueado */}
-      {lockedArchivedProduct && createPortal(
-        <div className="fixed inset-0 z-[120] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-scale-in">
-            <div className="flex items-start justify-between">
-              <div className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
-                <IoArchiveOutline className="w-7 h-7" />
-              </div>
-              <button
-                type="button"
-                onClick={() => setLockedArchivedProduct(null)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors"
-                title="Cerrar"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-lg font-bold text-slate-900">
-                Producto archivado por límite de plan
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                El producto <strong className="text-slate-900 font-semibold">"{lockedArchivedProduct.name}"</strong> fue archivado automáticamente porque supera la capacidad de <strong className="text-slate-900 font-semibold">{effectiveProductLimit ?? 15} productos</strong> de tu {planDisplayName}.
-              </p>
-
-            </div>
-
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-3 border-t border-slate-100">
-              {onOpenPlanModal && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLockedArchivedProduct(null);
-                    onOpenPlanModal();
-                  }}
-                  className="w-full sm:flex-1 py-2.5 px-4 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold transition-colors shadow-xs cursor-pointer flex items-center justify-center text-center"
-                >
-                  Mejorar mi Plan
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setLockedArchivedProduct(null)}
-                className="w-full sm:w-auto py-2.5 px-4 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-center"
-              >
-                Entendido
-              </button>
-            </div>
+      <Dialog
+        open={Boolean(lockedArchivedProduct)}
+        onOpenChange={(open) => {
+          if (!open) setLockedArchivedProduct(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-6 gap-4">
+          <div className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
+            <IoArchiveOutline className="w-7 h-7" />
           </div>
-        </div>,
-        document.body
-      )}
 
-      {/* Modal: Tu catálogo público (matching image_d2dc043c.png & image_033d8696.png with LIDINI green) */}
-      {showCatalogLinkModal && createPortal(
-        <div
-          onClick={() => setShowCatalogLinkModal(false)}
-          className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative text-center space-y-4 animate-scale-in"
-          >
-            <button
-              type="button"
-              onClick={() => setShowCatalogLinkModal(false)}
-              aria-label="Cerrar"
-              className="absolute top-4 right-4 w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer transition-colors"
-            >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
+          <DialogHeader className="text-left space-y-2">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Producto archivado por límite de plan
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-600 leading-relaxed">
+              El producto <strong className="text-slate-900 font-semibold">&quot;{lockedArchivedProduct?.name}&quot;</strong> fue archivado automáticamente porque supera la capacidad de <strong className="text-slate-900 font-semibold">{effectiveProductLimit ?? 15} productos</strong> de tu {planDisplayName}.
+            </DialogDescription>
+          </DialogHeader>
 
-            <div className="w-12 h-12 rounded-full bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center mx-auto">
-              <IoCheckmarkCircle className="w-7 h-7" />
-            </div>
-
-            <div className="space-y-1.5">
-              <h3 className="text-lg font-bold text-slate-900">Tu catálogo público</h3>
-              <p className="text-sm text-slate-500 leading-relaxed">
-                Comparte este enlace por WhatsApp o redes sociales para que tus clientes vean tus productos.
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 p-3 bg-slate-50/50 space-y-2.5 text-left">
-              <div className="text-xs sm:text-sm font-medium text-slate-800 break-all px-1">
-                {publicCatalogUrl}
-              </div>
-              <button
+          <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-3 border-t border-slate-100">
+            {onOpenPlanModal && (
+              <Button
                 type="button"
-                onClick={async () => {
-                  await copyTextToClipboard(publicCatalogUrl);
-                  setCopiedCatalogUrl(true);
-                  notifyAction('Enlace de catálogo copiado', 'success', { durationMs: 2000 });
-                  setTimeout(() => setCopiedCatalogUrl(false), 2000);
+                onClick={() => {
+                  setLockedArchivedProduct(null);
+                  onOpenPlanModal();
                 }}
-                className="w-full py-2.5 px-4 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                className="w-full sm:flex-1 h-10 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold"
               >
-                {copiedCatalogUrl ? (
-                  <>
-                    <IoCheckmarkOutline className="w-4 h-4" />
-                    <span>Enlace copiado</span>
-                  </>
-                ) : (
-                  <>
-                    <IoCopyOutline className="w-4 h-4" />
-                    <span>Copiar enlace</span>
-                  </>
-                )}
-              </button>
-            </div>
+                Mejorar mi Plan
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setLockedArchivedProduct(null)}
+              className="w-full sm:w-auto h-10 rounded-xl text-xs font-semibold"
+            >
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-2 pt-1">
+      {/* Modal: Tu catálogo público */}
+      <Dialog open={showCatalogLinkModal} onOpenChange={setShowCatalogLinkModal}>
+        <DialogContent className="sm:max-w-md p-6 text-center gap-4">
+          <div className="w-12 h-12 rounded-full bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center mx-auto">
+            <IoCheckmarkCircle className="w-7 h-7" />
+          </div>
+
+          <DialogHeader className="text-center sm:text-center space-y-1.5">
+            <DialogTitle className="text-lg font-bold text-slate-900">
+              Tu catálogo público
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-500 leading-relaxed">
+              Comparte este enlace por WhatsApp o redes sociales para que tus clientes vean tus productos.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="rounded-2xl border border-slate-200 p-3 bg-slate-50/50 space-y-2.5 text-left">
+            <div className="text-xs sm:text-sm font-medium text-slate-800 break-all px-1">
+              {publicCatalogUrl}
+            </div>
+            <Button
+              type="button"
+              onClick={async () => {
+                await copyTextToClipboard(publicCatalogUrl);
+                setCopiedCatalogUrl(true);
+                notifyAction('Enlace de catálogo copiado', 'success', { durationMs: 2000 });
+                setTimeout(() => setCopiedCatalogUrl(false), 2000);
+              }}
+              className="w-full h-10 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
+            >
+              {copiedCatalogUrl ? (
+                <>
+                  <IoCheckmarkOutline className="w-4 h-4" />
+                  <span>Enlace copiado</span>
+                </>
+              ) : (
+                <>
+                  <IoCopyOutline className="w-4 h-4" />
+                  <span>Copiar enlace</span>
+                </>
+              )}
+            </Button>
+          </div>
+
+          <DialogFooter className="flex-col sm:flex-row items-center justify-center gap-2 pt-1">
+            <Button
+              asChild
+              variant="outline"
+              className="w-full sm:flex-1 h-10 rounded-xl text-sm font-medium"
+            >
               <a
                 href={publicCatalogUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full sm:flex-1 py-2.5 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <IoOpenOutline className="w-4 h-4" />
                 <span>Abrir catálogo</span>
               </a>
-              <button
-                type="button"
-                onClick={() => setShowCatalogLinkModal(false)}
-                className="w-full sm:w-auto py-2.5 px-6 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold cursor-pointer transition-colors"
-              >
-                Ok
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+            </Button>
+            <Button
+              type="button"
+              onClick={() => setShowCatalogLinkModal(false)}
+              className="w-full sm:w-auto h-10 px-6 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
+            >
+              Ok
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* Modal: Mobile Actions Sheet (matching image_57cf82e6.png) */}
-      {showMobileActionsSheet && createPortal(
-        <div
-          onClick={() => setShowMobileActionsSheet(false)}
-          className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center animate-fade-in"
+      {/* Modal: Mobile Actions Sheet */}
+      <Sheet open={showMobileActionsSheet} onOpenChange={setShowMobileActionsSheet}>
+        <SheetContent
+          side="bottom"
+          className="md:max-w-md md:mx-auto rounded-t-3xl md:rounded-2xl md:mb-6 max-h-[85dvh] overflow-y-auto p-5 gap-3"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full md:max-w-md rounded-t-3xl md:rounded-2xl max-h-[85dvh] overflow-y-auto p-5 shadow-2xl space-y-3 animate-scale-in"
-          >
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-900">Acciones</h3>
-              <button
-                type="button"
-                onClick={() => setShowMobileActionsSheet(false)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
+          <SheetHeader className="text-left pb-2 border-b border-slate-100 pr-8">
+            <SheetTitle className="text-base font-bold text-slate-900">Acciones</SheetTitle>
+            <SheetDescription className="sr-only">
+              Acciones rápidas del catálogo de productos
+            </SheetDescription>
+          </SheetHeader>
 
-            <div className="divide-y divide-slate-100">
-              <button
+          <div className="divide-y divide-slate-100">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setShowMobileActionsSheet(false);
+                setShowImportCatalogModal(true);
+              }}
+              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+            >
+              <span className="flex items-center gap-3">
+                <TrayUploadIcon className="w-4 h-4 text-slate-500" />
+                <span>Importar desde CSV</span>
+              </span>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setShowMobileActionsSheet(false);
+                setShowPlanillaModal(true);
+              }}
+              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+            >
+              <span className="flex items-center gap-3">
+                <IoDocumentTextOutline className="w-4 h-4 text-slate-500" />
+                <span>Editar por planilla (Excel)</span>
+              </span>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setShowMobileActionsSheet(false);
+                setShowPriceModal(true);
+              }}
+              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+            >
+              <span className="flex items-center gap-3">
+                <IoPencilOutline className="w-4 h-4 text-slate-500" />
+                <span>Editar precios masivamente</span>
+              </span>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setShowMobileActionsSheet(false);
+                handleOpenStockModal();
+              }}
+              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+            >
+              <span className="flex items-center gap-3">
+                <IoCubeOutline className="w-4 h-4 text-slate-500" />
+                <span>Editar stocks masivamente</span>
+              </span>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setShowMobileActionsSheet(false);
+                setShowDimensionsModal(true);
+              }}
+              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+            >
+              <span className="flex items-center gap-3">
+                <SquarePenIcon className="w-4 h-4 text-slate-500" />
+                <span>Carga de dimensiones</span>
+              </span>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            </Button>
+
+            {moduleMayoristas && (
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => {
                   setShowMobileActionsSheet(false);
-                  setShowImportCatalogModal(true);
+                  setWholesaleTableSearch('');
+                  setShowWholesaleTableModal(true);
                 }}
-                className="w-full flex items-center justify-between py-3 text-left text-sm font-medium text-slate-800 hover:text-[#1b4d3e] cursor-pointer"
+                className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
               >
                 <span className="flex items-center gap-3">
-                  <TrayUploadIcon className="w-4 h-4 text-slate-500" />
-                  <span>Importar desde CSV</span>
+                  <IoTableRowsOutline className="w-4 h-4 text-slate-500" />
+                  <span>Tabla mayorista</span>
                 </span>
                 <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </button>
+              </Button>
+            )}
 
-              <button
+            {onAddCategory && (
+              <Button
                 type="button"
+                variant="ghost"
                 onClick={() => {
                   setShowMobileActionsSheet(false);
-                  setShowPlanillaModal(true);
+                  setNewCategoryInput('');
+                  setShowAddCategoryModal(true);
                 }}
-                className="w-full flex items-center justify-between py-3 text-left text-sm font-medium text-slate-800 hover:text-[#1b4d3e] cursor-pointer"
+                className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
               >
                 <span className="flex items-center gap-3">
-                  <IoDocumentTextOutline className="w-4 h-4 text-slate-500" />
-                  <span>Editar por planilla (Excel)</span>
+                  <IoAddOutline className="w-4 h-4 text-slate-500" />
+                  <span>Nueva categoría</span>
                 </span>
                 <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </button>
+              </Button>
+            )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileActionsSheet(false);
-                  setShowPriceModal(true);
-                }}
-                className="w-full flex items-center justify-between py-3 text-left text-sm font-medium text-slate-800 hover:text-[#1b4d3e] cursor-pointer"
-              >
-                <span className="flex items-center gap-3">
-                  <IoPencilOutline className="w-4 h-4 text-slate-500" />
-                  <span>Editar precios masivamente</span>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setShowMobileActionsSheet(false);
+                handleSortAlphabetically();
+              }}
+              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+            >
+              <span className="flex items-center gap-3">
+                <SortDescendingIcon className="w-4 h-4 text-slate-500" />
+                <span>Ordenar alfabéticamente</span>
+              </span>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            </Button>
+
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setShowMobileActionsSheet(false);
+                setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'));
+              }}
+              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+            >
+              <span className="flex items-center gap-3">
+                <IoReorderTwoOutline className="w-4 h-4 text-slate-500" />
+                <span>
+                  {sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}
                 </span>
-                <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </button>
+              </span>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            </Button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileActionsSheet(false);
-                  handleOpenStockModal();
-                }}
-                className="w-full flex items-center justify-between py-3 text-left text-sm font-medium text-slate-800 hover:text-[#1b4d3e] cursor-pointer"
-              >
-                <span className="flex items-center gap-3">
-                  <IoCubeOutline className="w-4 h-4 text-slate-500" />
-                  <span>Editar stocks masivamente</span>
-                </span>
-                <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileActionsSheet(false);
-                  setShowDimensionsModal(true);
-                }}
-                className="w-full flex items-center justify-between py-3 text-left text-sm font-medium text-slate-800 hover:text-[#1b4d3e] cursor-pointer"
-              >
-                <span className="flex items-center gap-3">
-                  <SquarePenIcon className="w-4 h-4 text-slate-500" />
-                  <span>Carga de dimensiones</span>
-                </span>
-                <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </button>
-
-              {onAddCategory && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMobileActionsSheet(false);
-                    setNewCategoryInput('');
-                    setShowAddCategoryModal(true);
-                  }}
-                  className="w-full flex items-center justify-between py-3 text-left text-sm font-medium text-slate-800 hover:text-[#1b4d3e] cursor-pointer"
-                >
-                  <span className="flex items-center gap-3">
-                    <IoAddOutline className="w-4 h-4 text-slate-500" />
-                    <span>Nueva categoría</span>
-                  </span>
-                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileActionsSheet(false);
-                  handleSortAlphabetically();
-                }}
-                className="w-full flex items-center justify-between py-3 text-left text-sm font-medium text-slate-800 hover:text-[#1b4d3e] cursor-pointer"
-              >
-                <span className="flex items-center gap-3">
-                  <SortDescendingIcon className="w-4 h-4 text-slate-500" />
-                  <span>Ordenar alfabéticamente</span>
-                </span>
-                <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileActionsSheet(false);
-                  setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'));
-                }}
-                className="w-full flex items-center justify-between py-3 text-left text-sm font-medium text-slate-800 hover:text-[#1b4d3e] cursor-pointer"
-              >
-                <span className="flex items-center gap-3">
-                  <IoReorderTwoOutline className="w-4 h-4 text-slate-500" />
-                  <span>
-                    {sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}
-                  </span>
-                </span>
-                <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowMobileActionsSheet(false);
-                  setShowHelpModal(true);
-                }}
-                className="w-full flex items-center justify-between py-3 text-left text-sm font-medium text-slate-800 hover:text-[#1b4d3e] cursor-pointer"
-              >
-                <span className="flex items-center gap-3">
-                  <IoBookOutline className="w-4 h-4 text-slate-500" />
-                  <span>Ver guía rápida</span>
-                </span>
-                <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </button>
-            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setShowMobileActionsSheet(false);
+                setShowHelpModal(true);
+              }}
+              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+            >
+              <span className="flex items-center gap-3">
+                <IoBookOutline className="w-4 h-4 text-slate-500" />
+                <span>Ver guía rápida</span>
+              </span>
+              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+            </Button>
           </div>
-        </div>,
-        document.body
-      )}
+        </SheetContent>
+      </Sheet>
 
       {/* Modal: Guía rápida de Productos */}
-      {showHelpModal && createPortal(
-        <div
-          onClick={() => setShowHelpModal(false)}
-          className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4 animate-scale-in"
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center">
-                  <IoBookOutline className="w-5 h-5" />
-                </div>
-                <h3 className="text-lg font-bold text-slate-900">Guía rápida de Productos</h3>
+      <Dialog open={showHelpModal} onOpenChange={setShowHelpModal}>
+        <DialogContent className="sm:max-w-md p-6 gap-4">
+          <DialogHeader className="text-left pr-8">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center shrink-0">
+                <IoBookOutline className="w-5 h-5" />
               </div>
-              <button
-                type="button"
-                onClick={() => setShowHelpModal(false)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
+              <DialogTitle className="text-lg font-bold text-slate-900">
+                Guía rápida de Productos
+              </DialogTitle>
             </div>
+          </DialogHeader>
 
-            <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
-              <li className="flex gap-2">
-                <span className="font-bold text-[#1b4d3e]">1.</span>
-                <span>
-                  Haz clic en <strong className="text-slate-800">+ Nuevo producto</strong> para cargar fotos, variantes (tallas o colores), stock y opciones avanzadas como SKU o peso.
-                </span>
-              </li>
-              <li className="flex gap-2">
-                <span className="font-bold text-[#1b4d3e]">2.</span>
-                <span>
-                  Cambia la disponibilidad (<strong className="text-slate-800">Disponible, Promocional, Sin stock, Oculto</strong>) directo desde la tabla o selecciona varios productos para editar en bloque.
-                </span>
-              </li>
-              <li className="flex gap-2">
-                <span className="font-bold text-[#1b4d3e]">3.</span>
-                <span>
-                  Usa el menú <strong className="text-slate-800">...</strong> para importar CSV, actualizar por planilla Excel o activar el <strong className="text-slate-800">Orden manual por categorías</strong>.
-                </span>
-              </li>
-            </ul>
+          <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+            <li className="flex gap-2">
+              <span className="font-bold text-[#1b4d3e]">1.</span>
+              <span>
+                Haz clic en <strong className="text-slate-800">+ Nuevo producto</strong> para cargar fotos, variantes (tallas o colores), stock y opciones avanzadas como SKU o peso.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="font-bold text-[#1b4d3e]">2.</span>
+              <span>
+                Cambia la disponibilidad (<strong className="text-slate-800">Disponible, Promocional, Sin stock, Oculto</strong>) directo desde la tabla o selecciona varios productos para editar en bloque.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="font-bold text-[#1b4d3e]">3.</span>
+              <span>
+                Usa el menú <strong className="text-slate-800">...</strong> para importar CSV, actualizar por planilla Excel o activar el <strong className="text-slate-800">Orden manual por categorías</strong>.
+              </span>
+            </li>
+          </ul>
 
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setShowHelpModal(false)}
-                className="px-5 py-2 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold cursor-pointer transition-colors"
-              >
-                Entendido
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          <DialogFooter className="pt-1">
+            <Button
+              type="button"
+              onClick={() => setShowHelpModal(false)}
+              className="px-5 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
+            >
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Nueva Categoría */}
-      {showAddCategoryModal && createPortal(
-        <div
-          onClick={() => !isAddingCategory && setShowAddCategoryModal(false)}
-          className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-100 space-y-4 animate-scale-in"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Nueva categoría</h3>
-              <button
-                type="button"
-                onClick={() => setShowAddCategoryModal(false)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
+      <Dialog
+        open={showAddCategoryModal}
+        onOpenChange={(open) => {
+          if (!open && !isAddingCategory) setShowAddCategoryModal(false);
+        }}
+      >
+        <DialogContent className="sm:max-w-sm p-5 gap-4">
+          <DialogHeader className="text-left pr-8">
+            <DialogTitle className="text-base font-bold text-slate-900">
+              Nueva categoría
+            </DialogTitle>
+          </DialogHeader>
 
-            <input
-              type="text"
-              placeholder="Ej: Poleras, Accesorios, Bebidas..."
-              value={newCategoryInput}
-              onChange={(e) => setNewCategoryInput(e.target.value)}
-              onKeyDown={async (e) => {
-                if (e.key === 'Enter' && newCategoryInput.trim() && onAddCategory && !isAddingCategory) {
-                  setIsAddingCategory(true);
-                  try {
-                    await Promise.resolve(onAddCategory(newCategoryInput.trim()));
-                    notifyAction('Categoría creada', 'success');
-                    setShowAddCategoryModal(false);
-                    setNewCategoryInput('');
-                  } finally {
-                    setIsAddingCategory(false);
-                  }
+          <Input
+            type="text"
+            placeholder="Ej: Poleras, Accesorios, Bebidas..."
+            value={newCategoryInput}
+            onChange={(e) => setNewCategoryInput(e.target.value)}
+            onKeyDown={async (e) => {
+              if (e.key === 'Enter' && newCategoryInput.trim() && onAddCategory && !isAddingCategory) {
+                setIsAddingCategory(true);
+                try {
+                  await Promise.resolve(onAddCategory(newCategoryInput.trim()));
+                  notifyAction('Categoría creada', 'success');
+                  setShowAddCategoryModal(false);
+                  setNewCategoryInput('');
+                } finally {
+                  setIsAddingCategory(false);
+                }
+              }
+            }}
+            className="h-10 rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] text-sm text-slate-900"
+          />
+
+          <DialogFooter className="flex-row justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowAddCategoryModal(false)}
+              className="rounded-xl text-sm font-medium"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={!newCategoryInput.trim() || isAddingCategory}
+              onClick={async () => {
+                if (!newCategoryInput.trim() || !onAddCategory) return;
+                setIsAddingCategory(true);
+                try {
+                  await Promise.resolve(onAddCategory(newCategoryInput.trim()));
+                  notifyAction('Categoría creada', 'success');
+                  setShowAddCategoryModal(false);
+                  setNewCategoryInput('');
+                } finally {
+                  setIsAddingCategory(false);
                 }
               }}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#1b4d3e] text-sm text-slate-900 outline-none"
-            />
-
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowAddCategoryModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={!newCategoryInput.trim() || isAddingCategory}
-                onClick={async () => {
-                  if (!newCategoryInput.trim() || !onAddCategory) return;
-                  setIsAddingCategory(true);
-                  try {
-                    await Promise.resolve(onAddCategory(newCategoryInput.trim()));
-                    notifyAction('Categoría creada', 'success');
-                    setShowAddCategoryModal(false);
-                    setNewCategoryInput('');
-                  } finally {
-                    setIsAddingCategory(false);
-                  }
-                }}
-                className="px-4 py-2 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
-              >
-                Crear
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+              className="rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
+            >
+              Crear
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Confirmación de Eliminación Masiva */}
-      {showBulkDeleteModal && createPortal(
-        <div
-          onClick={() => !isBulkProcessing && setShowBulkDeleteModal(false)}
-          className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4 animate-scale-in"
-          >
-            <h3 className="text-lg font-bold text-slate-900">
+      <AlertDialog
+        open={showBulkDeleteModal}
+        onOpenChange={(open) => {
+          if (!open && !isBulkProcessing) setShowBulkDeleteModal(false);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-md p-6 gap-4">
+          <AlertDialogHeader className="text-left">
+            <AlertDialogTitle className="text-lg font-bold text-slate-900">
               Eliminar {selectedIds.size} producto(s)
-            </h3>
-            <p className="text-sm text-slate-600 leading-relaxed">
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-sm text-slate-600 leading-relaxed">
               ¿Estás seguro de eliminar los productos seleccionados? Esta acción no se puede deshacer.
-            </p>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                disabled={isBulkProcessing}
-                onClick={() => setShowBulkDeleteModal(false)}
-                className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isBulkProcessing}
-                onClick={handleConfirmBulkDelete}
-                className="px-5 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-sm font-semibold cursor-pointer inline-flex items-center gap-2 disabled:opacity-70"
-              >
-                {isBulkProcessing ? (
-                  <>
-                    <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Eliminando...</span>
-                  </>
-                ) : (
-                  <span>Sí, eliminar</span>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="pt-2 flex-row justify-end gap-2.5">
+            <AlertDialogCancel disabled={isBulkProcessing} className="rounded-xl text-sm font-semibold">
+              Cancelar
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isBulkProcessing}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmBulkDelete();
+              }}
+              className="px-5 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-sm font-semibold"
+            >
+              {isBulkProcessing ? (
+                <>
+                  <Spinner className="size-3.5 text-white" />
+                  <span>Eliminando...</span>
+                </>
+              ) : (
+                <span>Sí, eliminar</span>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Native Mobile Bottom Sheet / Modal: Configurar precio promocional */}
-      {promoSheetProduct && createPortal(
-        <div
-          onClick={() => !isSavingPromo && setPromoSheetProduct(null)}
-          className="fixed inset-0 z-[140] bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center animate-fade-in"
+      <Sheet
+        open={Boolean(promoSheetProduct)}
+        onOpenChange={(open) => {
+          if (!open && !isSavingPromo) setPromoSheetProduct(null);
+        }}
+      >
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="md:max-w-md md:mx-auto rounded-t-3xl md:rounded-2xl md:mb-6 max-h-[88dvh] overflow-y-auto p-0 gap-0 z-[140]"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full md:max-w-md rounded-t-3xl md:rounded-2xl max-h-[88dvh] overflow-y-auto shadow-2xl animate-scale-in"
-          >
+          <SheetTitle className="sr-only">Precio promocional</SheetTitle>
+          <SheetDescription className="sr-only">
+            Configura el precio original tachado y el precio promocional del producto
+          </SheetDescription>
+          {promoSheetProduct && (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -5726,19 +6180,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     Precio promocional
                   </h3>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   disabled={isSavingPromo}
                   onClick={() => setPromoSheetProduct(null)}
-                  className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
+                  className="text-slate-400 hover:text-slate-600"
                 >
                   <IoCloseOutline className="w-5 h-5" />
-                </button>
+                </Button>
               </div>
 
               <div className="p-5 space-y-4">
                 {/* Product summary & live crossed-out price preview */}
-                <div className="rounded-2xl bg-[#f8fafc] border border-slate-200/80 p-3.5 flex items-center justify-between gap-3">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
                       {promoSheetProduct.images?.[0] || promoSheetProduct.imageUrl ? (
@@ -5772,12 +6228,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700 block">
+                    <Label className="text-xs font-semibold text-slate-700 block">
                       Precio original (tachado)
-                    </label>
-                    <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-3.5 py-3">
+                    </Label>
+                    <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-3.5 py-2.5">
                       <span className="text-sm font-medium text-slate-400 mr-2">S/</span>
-                      <input
+                      <Input
                         type="number"
                         step="any"
                         min="0"
@@ -5788,18 +6244,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           if (promoError) setPromoError(null);
                         }}
                         placeholder="Ej: 45.00"
-                        className="w-full bg-transparent text-base text-slate-900 outline-none tabular-nums"
+                        className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 text-base text-slate-900 tabular-nums"
                       />
                     </div>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-700 block">
+                    <Label className="text-xs font-semibold text-slate-700 block">
                       Precio promocional (nuevo)
-                    </label>
-                    <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-3.5 py-3">
+                    </Label>
+                    <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-3.5 py-2.5">
                       <span className="text-sm font-medium text-slate-400 mr-2">S/</span>
-                      <input
+                      <Input
                         type="number"
                         step="any"
                         min="0"
@@ -5811,48 +6267,536 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           if (promoError) setPromoError(null);
                         }}
                         placeholder="Ej: 35.00"
-                        className="w-full bg-transparent text-base text-slate-900 outline-none tabular-nums"
+                        className="w-full h-auto p-0 bg-transparent border-0 shadow-none focus-visible:ring-0 text-base text-slate-900 tabular-nums"
                       />
                     </div>
                   </div>
                 </div>
 
                 {promoError && (
-                  <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-medium text-rose-700">
-                    {promoError}
-                  </div>
+                  <Alert variant="destructive" className="rounded-xl bg-rose-50 border-rose-200 px-3 py-2 text-rose-700">
+                    <AlertDescription className="col-span-full text-xs font-medium text-rose-700">
+                      {promoError}
+                    </AlertDescription>
+                  </Alert>
                 )}
               </div>
 
               <div className="px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-100 flex items-center gap-2.5">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   disabled={isSavingPromo}
                   onClick={() => setPromoSheetProduct(null)}
-                  className="px-4 py-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                  className="px-4 h-11 rounded-xl text-sm font-semibold"
                 >
                   Cancelar
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
                   disabled={isSavingPromo}
-                  className="flex-1 py-3 px-4 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold cursor-pointer inline-flex items-center justify-center gap-2 disabled:opacity-70"
+                  className="flex-1 h-11 px-4 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
                 >
                   {isSavingPromo ? (
                     <>
-                      <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                      <Spinner className="size-4 text-white" />
                       <span>Guardando...</span>
                     </>
                   ) : (
                     <span>Aplicar promoción</span>
                   )}
-                </button>
+                </Button>
               </div>
             </form>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* Modal: Configurar precios al por mayor por producto */}
+      <Dialog
+        open={Boolean(wholesaleModalProduct)}
+        onOpenChange={(open) => {
+          if (!open && !isSavingWholesaleModal) setWholesaleModalProduct(null);
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="sm:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden p-0 gap-0 z-[145] max-sm:inset-x-0 max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-fade-in"
+        >
+          <div className="pt-2.5 pb-1 sm:hidden shrink-0">
+            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
           </div>
-        </div>,
-        document.body
-      )}
+
+          <DialogHeader className="px-5 sm:px-6 pt-2 sm:pt-4 pb-3.5 border-b border-slate-100 text-left flex-row items-start justify-between gap-3 space-y-0 shrink-0">
+            <div className="space-y-1 min-w-0">
+              <DialogTitle className="text-base font-bold text-slate-900">
+                Precios al por mayor
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Define pedido mínimo y tramos de precio unitario según la cantidad comprada.
+              </DialogDescription>
+            </div>
+            <button
+              type="button"
+              disabled={isSavingWholesaleModal}
+              onClick={() => setWholesaleModalProduct(null)}
+              aria-label="Cerrar"
+              className="rounded-lg p-1.5 -mr-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer shrink-0"
+            >
+              <IoCloseOutline className="w-5 h-5" />
+            </button>
+          </DialogHeader>
+
+          {wholesaleModalProduct && (
+            <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
+              {/* Resumen del producto */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-lg bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                    {wholesaleModalProduct.images?.[0] || wholesaleModalProduct.imageUrl ? (
+                      <img
+                        src={wholesaleModalProduct.images?.[0] || wholesaleModalProduct.imageUrl}
+                        alt={wholesaleModalProduct.name}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <IoCubeOutline className="w-5 h-5 text-slate-400" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-slate-900 truncate">
+                      {wholesaleModalProduct.name}
+                    </p>
+                    <p className="text-xs text-slate-500 truncate">
+                      {wholesaleModalProduct.category || 'General'}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="text-[11px] text-slate-400 block">Precio base</span>
+                  <span className="text-sm font-bold text-slate-900 tabular-nums">
+                    {currencySymbol} {Number(wholesaleModalProduct.price || 0).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Pedido mínimo de compra */}
+              <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">
+                      Pedido mínimo de compra
+                    </p>
+                    <p className="text-xs text-slate-500">Por defecto: 1 unidad (precio normal)</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-xs"
+                      onClick={() => setWholesaleModalMinQty((prev) => Math.max(1, prev - 1))}
+                      disabled={wholesaleModalMinQty <= 1}
+                      aria-label="Disminuir pedido mínimo"
+                      className="rounded-lg"
+                    >
+                      <IoRemoveOutline className="w-3.5 h-3.5" />
+                    </Button>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={wholesaleModalMinQty}
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10);
+                        setWholesaleModalMinQty(Number.isFinite(val) && val >= 1 ? val : 1);
+                      }}
+                      className="w-16 h-8 text-center text-sm font-semibold tabular-nums rounded-lg"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-xs"
+                      onClick={() => setWholesaleModalMinQty((prev) => prev + 1)}
+                      aria-label="Aumentar pedido mínimo"
+                      className="rounded-lg"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                </div>
+
+                {wholesaleModalMinQty > 1 && (
+                  <div className="space-y-1 pt-2 border-t border-slate-100">
+                    <Label className="text-xs font-medium text-slate-600">
+                      Mensaje para el cliente (opcional)
+                    </Label>
+                    <Input
+                      type="text"
+                      value={wholesaleModalMinMsg}
+                      onChange={(e) => setWholesaleModalMinMsg(e.target.value)}
+                      placeholder={`Ej: Nuestro pedido mínimo es ${wholesaleModalMinQty} unidades por modelo.`}
+                      className="h-9 rounded-xl text-xs sm:text-sm"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* Tramos de precio */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Tramos de precio
+                  </span>
+                  <span className="text-xs text-slate-400 tabular-nums">
+                    {wholesaleModalTiers.length} configurado{wholesaleModalTiers.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200/90 bg-white px-4 py-2.5 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-slate-900">Desde 1 unidad</p>
+                    <p className="text-[11px] text-slate-500">Precio normal</p>
+                  </div>
+                  <span className="text-xs font-medium text-slate-500 tabular-nums select-none">
+                    —
+                  </span>
+                </div>
+
+                {wholesaleModalTiers.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                    <Table noWrapper>
+                      <TableHeader className="bg-slate-50">
+                        <TableRow className="border-b border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-500">
+                          <TableHead className="py-2 px-3">Desde</TableHead>
+                          <TableHead className="py-2 px-3">Precio unitario</TableHead>
+                          <TableHead className="py-2 px-3">Ahorro</TableHead>
+                          <TableHead className="py-2 px-3 w-10 text-right" />
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {wholesaleModalTiers.map((tier) => {
+                          const basePrice = Number(wholesaleModalProduct.price || 0);
+                          const pct =
+                            basePrice > 0 && tier.unitPrice < basePrice
+                              ? Math.round(((basePrice - tier.unitPrice) / basePrice) * 100)
+                              : 0;
+                          return (
+                            <TableRow key={tier.id} className="text-xs">
+                              <TableCell className="py-2 px-3 font-semibold text-slate-900 tabular-nums">
+                                {tier.minQuantity} unidades
+                              </TableCell>
+                              <TableCell className="py-2 px-3 font-semibold text-slate-900 tabular-nums">
+                                {currencySymbol} {Number(tier.unitPrice || 0).toFixed(2)}
+                              </TableCell>
+                              <TableCell className="py-2 px-3 text-emerald-700 font-medium tabular-nums">
+                                {pct > 0 ? `-${pct}%` : '—'}
+                              </TableCell>
+                              <TableCell className="py-2 px-2 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setWholesaleModalTiers((prev) =>
+                                      prev.filter((t) => t.id !== tier.id)
+                                    )
+                                  }
+                                  className="p-1 text-slate-400 hover:text-rose-600 cursor-pointer"
+                                  aria-label={`Eliminar tramo desde ${tier.minQuantity}`}
+                                >
+                                  <IoTrashOutline className="w-4 h-4" />
+                                </button>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+
+                {/* Fila inline para agregar tramo */}
+                {(() => {
+                  const draftCheck = parseDraftTier(wholesaleDraftQty, wholesaleDraftPrice);
+                  return (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-2.5 flex items-center gap-2">
+                      <Input
+                        type="number"
+                        min={2}
+                        inputMode="numeric"
+                        value={wholesaleDraftQty}
+                        onChange={(e) => {
+                          setWholesaleDraftQty(e.target.value);
+                          if (wholesaleModalError) setWholesaleModalError(null);
+                        }}
+                        placeholder="Ej: 50"
+                        className="w-20 h-10 rounded-xl text-center text-sm font-medium tabular-nums"
+                      />
+                      <InputGroup className="flex-1 h-10 rounded-xl bg-white border-slate-200 shadow-none">
+                        <InputGroupAddon align="inline-start">
+                          <InputGroupText className="text-xs font-semibold text-slate-400">
+                            {currencyCode}
+                          </InputGroupText>
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          inputMode="decimal"
+                          value={wholesaleDraftPrice}
+                          onChange={(e) => {
+                            setWholesaleDraftPrice(e.target.value);
+                            if (wholesaleModalError) setWholesaleModalError(null);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddWholesaleModalTier();
+                            }
+                          }}
+                          placeholder="0,00"
+                          className="text-sm font-medium tabular-nums"
+                        />
+                      </InputGroup>
+                      <button
+                        type="button"
+                        onClick={handleAddWholesaleModalTier}
+                        aria-label="Confirmar tramo"
+                        className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                          draftCheck.isValid
+                            ? 'bg-[#1b4d3e] text-white hover:bg-[#153e32]'
+                            : 'bg-[#1b4d3e]/35 text-white/90 hover:bg-[#1b4d3e]/50'
+                        }`}
+                      >
+                        <IoCheckmarkOutline className="w-4 h-4" />
+                      </button>
+                      {(wholesaleDraftQty || wholesaleDraftPrice) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWholesaleDraftQty('');
+                            setWholesaleDraftPrice('');
+                            setWholesaleModalError(null);
+                          }}
+                          aria-label="Limpiar borrador de tramo"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                        >
+                          <IoTrashOutline className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Sumar variantes si el producto tiene variantes */}
+              {Array.isArray(wholesaleModalProduct.variants) &&
+                wholesaleModalProduct.variants.length > 0 && (
+                  <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900">
+                        Sumar cantidades de las variantes
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Las variantes del mismo producto cuentan juntas para alcanzar el tramo.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={wholesaleModalSumVariants}
+                      onCheckedChange={setWholesaleModalSumVariants}
+                    />
+                  </div>
+                )}
+
+              {wholesaleModalError && (
+                <Alert variant="destructive" className="rounded-xl bg-rose-50 border-rose-200 px-3 py-2 text-rose-700">
+                  <AlertDescription className="text-xs font-medium text-rose-700">
+                    {wholesaleModalError}
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
+          )}
+
+          <DialogFooter className="px-5 sm:px-6 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-100 flex-row justify-end gap-2.5 shrink-0 bg-white">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isSavingWholesaleModal}
+              onClick={() => setWholesaleModalProduct(null)}
+              className="flex-1 sm:flex-none h-11 sm:h-9 rounded-xl text-xs font-semibold"
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              disabled={isSavingWholesaleModal}
+              onClick={() => void handleSaveWholesaleModal()}
+              className="flex-1 sm:flex-none h-11 sm:h-9 px-5 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-semibold"
+            >
+              {isSavingWholesaleModal ? (
+                <>
+                  <Spinner className="size-3.5 text-white" />
+                  <span>Guardando...</span>
+                </>
+              ) : (
+                'Guardar'
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal: Tabla general de precios al por mayor */}
+      <Dialog open={showWholesaleTableModal} onOpenChange={setShowWholesaleTableModal}>
+        <DialogContent
+          showCloseButton={false}
+          className="sm:max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden p-0 gap-0 z-[135] max-sm:inset-x-0 max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-fade-in"
+        >
+          <div className="pt-2.5 pb-1 sm:hidden shrink-0">
+            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
+          </div>
+
+          <DialogHeader className="px-5 sm:px-6 pt-2 sm:pt-4 pb-3.5 border-b border-slate-100 text-left flex-row items-start justify-between gap-3 space-y-0 shrink-0">
+            <div className="space-y-1 min-w-0">
+              <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
+                Tabla de precios al por mayor
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Revisa pedidos mínimos, tramos de precio y configuración por variantes de todo tu catálogo.
+              </DialogDescription>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowWholesaleTableModal(false)}
+              aria-label="Cerrar"
+              className="rounded-lg p-1.5 -mr-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors cursor-pointer shrink-0"
+            >
+              <IoCloseOutline className="w-5 h-5" />
+            </button>
+          </DialogHeader>
+
+          <div className="px-6 py-3 border-b border-slate-100 bg-slate-50/50">
+            <InputGroup className="h-9 rounded-xl bg-white border-slate-200 shadow-none">
+              <InputGroupAddon align="inline-start" className="text-slate-400">
+                <IoSearchOutline className="w-4 h-4" />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="text"
+                value={wholesaleTableSearch}
+                onChange={(e) => setWholesaleTableSearch(e.target.value)}
+                placeholder="Buscar producto en la tabla mayorista..."
+              />
+            </InputGroup>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-auto">
+            <Table noWrapper>
+              <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
+                <TableRow className="border-b border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-500">
+                  <TableHead className="py-2.5 pl-6 pr-3">Producto</TableHead>
+                  <TableHead className="py-2.5 px-3">Precio base</TableHead>
+                  <TableHead className="py-2.5 px-3">Pedido mínimo</TableHead>
+                  <TableHead className="py-2.5 px-3">Tramos mayoristas</TableHead>
+                  <TableHead className="py-2.5 px-3">Variantes</TableHead>
+                  <TableHead className="py-2.5 pl-3 pr-6 text-right">Acción</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {products
+                  .filter((p) => !wholesaleTableSearch.trim() || matchesProductSearch(p, wholesaleTableSearch))
+                  .map((prod) => {
+                    const tiers = Array.isArray(prod.wholesaleTiers)
+                      ? [...prod.wholesaleTiers].sort((a, b) => a.minQuantity - b.minQuantity)
+                      : [];
+                    const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
+                    const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
+                    return (
+                      <TableRow key={prod.id} className="text-xs">
+                        <TableCell className="py-2.5 pl-6 pr-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                              {prod.images?.[0] || prod.imageUrl ? (
+                                <img
+                                  src={prod.images?.[0] || prod.imageUrl}
+                                  alt={prod.name}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <IoCubeOutline className="w-4 h-4 text-slate-400" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 truncate max-w-[200px]">
+                                {prod.name}
+                              </p>
+                              <p className="text-[11px] text-slate-400 truncate">
+                                {prod.category || 'General'}
+                              </p>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-2.5 px-3 font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                          {prod.productType === 'A consultar:'
+                            ? 'A consultar'
+                            : `${currencySymbol} ${Number(prod.price || 0).toFixed(2)}`}
+                        </TableCell>
+                        <TableCell className="py-2.5 px-3 text-slate-700 tabular-nums whitespace-nowrap">
+                          {minQty} {minQty === 1 ? 'unidad' : 'unidades'}
+                        </TableCell>
+                        <TableCell className="py-2.5 px-3 text-slate-700 tabular-nums">
+                          {tiers.length === 0 ? (
+                            <span className="text-slate-400">Sin tramos</span>
+                          ) : (
+                            <div className="space-y-0.5">
+                              {tiers.map((t) => (
+                                <div key={t.id} className="whitespace-nowrap">
+                                  Desde {t.minQuantity} →{' '}
+                                  <span className="font-semibold text-slate-900">
+                                    {currencySymbol} {Number(t.unitPrice || 0).toFixed(2)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                          {hasVariants
+                            ? prod.wholesaleSumVariants !== false
+                              ? 'Se suman juntas'
+                              : 'Individual por variante'
+                            : '—'}
+                        </TableCell>
+                        <TableCell className="py-2.5 pl-3 pr-6 text-right">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="xs"
+                            disabled={Boolean(prod.isArchived)}
+                            onClick={() => openWholesaleModal(prod)}
+                            className="rounded-lg text-xs font-semibold text-[#164e43] border-slate-200 hover:bg-[#ecfdf5]"
+                          >
+                            Configurar
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+              </TableBody>
+            </Table>
+          </div>
+
+          <DialogFooter className="px-5 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-slate-100 flex-row justify-end shrink-0 bg-white">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowWholesaleTableModal(false)}
+              className="w-full sm:w-auto h-11 sm:h-9 rounded-xl text-xs font-semibold"
+            >
+              Cerrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Add / Edit Product Drawer */}
       <AddProductDrawer
@@ -5904,6 +6848,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         isDuplicating={Boolean(duplicatingProduct && !editingProduct)}
         isLimitReached={isLimitReached}
         effectiveLimit={effectiveProductLimit}
+        moduleMayoristas={moduleMayoristas}
+        currency={currency}
       />
     </div>
   );

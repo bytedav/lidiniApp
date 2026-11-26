@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import mercadoPagoLogo from '../../assets/mercadopago-logo.jpg';
-import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { notifyAction } from '../../components/ActionToast';
 import {
   IoCheckmarkOutline,
@@ -20,18 +19,44 @@ import {
 import {
   DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS,
   loadWorkspaceConfig,
-  publishAgentSnapshot,
   saveWorkspaceConfigSection,
 } from '../../services/workspaceConfigService';
 import {
   ConfiguracionSubTab,
   ManualPaymentCategory,
   ManualPaymentMethod,
-  OnlinePaymentTiming,
   PaymentPageConfig,
   StoreSettings,
 } from '../../types';
 import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
+import { Button } from '../../components/ui/button';
+import { Field, FieldLabel } from '../../components/ui/field';
+import { FileUpload } from '../../components/ui/file-upload';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Textarea } from '../../components/ui/textarea';
+import { Switch } from '../../components/ui/switch';
+import { Badge } from '../../components/ui/badge';
+import { Spinner } from '../../components/ui/spinner';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '../../components/ui/collapsible';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
 
 export interface MercadoPagoStatusSyncPatch {
   mercadoPagoConnected: boolean;
@@ -71,55 +96,18 @@ const QUICK_METHOD_PRESETS: Array<{ name: string; category: ManualPaymentCategor
   { name: 'Scotiabank', category: 'Transferencia bancaria' },
 ];
 
-const PAYMENT_TIMING_OPTIONS: Array<{
-  id: OnlinePaymentTiming;
-  title: string;
-  description: string;
-}> = [
-  {
-    id: 'al_confirmar',
-    title: 'Al confirmar el pedido',
-    description: 'El asistente envía el enlace de pago ni bien el cliente confirma su carrito.',
-  },
-  {
-    id: 'antes_enviar',
-    title: 'Antes de despachar',
-    description: 'Se valida el stock primero y luego se comparte el enlace de cobro.',
-  },
-  {
-    id: 'contraentrega',
-    title: 'Permitir pagar al recibir',
-    description: 'El cliente elige si paga en línea por adelantado o al momento de la entrega.',
-  },
-];
-
 const GreenSwitch: React.FC<{
   checked: boolean;
   onChange: (next: boolean) => void;
   ariaLabel: string;
   disabled?: boolean;
 }> = ({ checked, onChange, ariaLabel, disabled = false }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={checked}
+  <Switch
+    checked={checked}
+    onCheckedChange={onChange}
     aria-label={ariaLabel}
-    aria-disabled={disabled}
-    onClick={() => onChange(!checked)}
-    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-      disabled
-        ? 'bg-slate-200 opacity-60 cursor-not-allowed'
-        : checked
-          ? 'bg-[#164e43] cursor-pointer'
-          : 'bg-slate-200 hover:bg-slate-300/80 cursor-pointer'
-    }`}
-  >
-    <span
-      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
-        checked ? 'translate-x-[22px]' : 'translate-x-[2px]'
-      }`}
-    />
-  </button>
+    disabled={disabled}
+  />
 );
 
 const PauseBarsIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
@@ -132,14 +120,6 @@ const PauseBarsIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4'
 const PlayResumeIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
     <polygon points="7 5 19 12 7 19 7 5" />
-  </svg>
-);
-
-const UploadTrayIcon: React.FC<{ className?: string }> = ({ className = 'w-6 h-6' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="17 8 12 3 7 8" />
-    <line x1="12" y1="3" x2="12" y2="15" />
   </svg>
 );
 
@@ -208,62 +188,20 @@ interface CategoryDropdownProps {
   onChange: (next: ManualPaymentCategory) => void;
 }
 
-const CategoryDropdown: React.FC<CategoryDropdownProps> = ({ value, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const anchorRef = useRef<HTMLButtonElement>(null);
-
-  return (
-    <div className="relative w-full">
-      <button
-        ref={anchorRef}
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border bg-white text-[13.5px] text-slate-900 transition-colors cursor-pointer ${
-          open ? 'border-[#164e43] ring-2 ring-[#164e43]/15' : 'border-slate-200 hover:border-slate-300'
-        }`}
-      >
-        <span>{value}</span>
-        {open ? (
-          <IoChevronUpOutline className="w-4 h-4 text-slate-400 shrink-0" />
-        ) : (
-          <IoChevronDownOutline className="w-4 h-4 text-slate-400 shrink-0" />
-        )}
-      </button>
-
-      <AnchoredPopover
-        open={open}
-        anchorRef={anchorRef}
-        onClose={() => setOpen(false)}
-        placement="bottom-start"
-        matchAnchorWidth
-        zIndex={150}
-        className="bg-white border border-slate-200/90 rounded-2xl shadow-xl p-1.5 text-[13.5px]"
-      >
-        {PAYMENT_CATEGORIES.map((cat) => {
-          const isSelected = cat === value;
-          return (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => {
-                onChange(cat);
-                setOpen(false);
-              }}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer ${
-                isSelected
-                  ? 'bg-[#ecfdf5] text-[#164e43] font-medium'
-                  : 'text-slate-800 hover:bg-slate-50 font-normal'
-              }`}
-            >
-              <span>{cat}</span>
-              {isSelected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43] shrink-0" />}
-            </button>
-          );
-        })}
-      </AnchoredPopover>
-    </div>
-  );
-};
+const CategoryDropdown: React.FC<CategoryDropdownProps> = ({ value, onChange }) => (
+  <Select value={value} onValueChange={(v) => onChange(v as ManualPaymentCategory)}>
+    <SelectTrigger className="h-10 rounded-xl border-slate-200 bg-white text-[13.5px] font-normal text-slate-900">
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent>
+      {PAYMENT_CATEGORIES.map((cat) => (
+        <SelectItem key={cat} value={cat}>
+          {cat}
+        </SelectItem>
+      ))}
+    </SelectContent>
+  </Select>
+);
 
 function isAllowedOAuthOrigin(origin: string): boolean {
   if (!origin) return false;
@@ -303,7 +241,6 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   const [mpError, setMpError] = useState<string | null>(null);
   const [mpNeedsReconnectBanner, setMpNeedsReconnectBanner] = useState<string | null>(null);
   const [blockedPopupAuthUrl, setBlockedPopupAuthUrl] = useState<string | null>(null);
-  const [timingModalOpen, setTimingModalOpen] = useState(false);
 
   const [onlinePaymentInstructions, setOnlinePaymentInstructions] = useState<string>(() => {
     const ws = loadWorkspaceConfig(settings.username);
@@ -315,9 +252,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
-  const [draggingQrMethodId, setDraggingQrMethodId] = useState<string | null>(null);
   const [uploadingQrByMethod, setUploadingQrByMethod] = useState<Record<string, boolean>>({});
-  const qrInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const popupRef = useRef<Window | null>(null);
   const popupPollTimerRef = useRef<number | null>(null);
@@ -491,9 +426,6 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
       });
     }
     await onPublish();
-    if (cleanSlug) {
-      await publishAgentSnapshot(cleanSlug, new Date().toISOString(), settings.id);
-    }
     hasEditedInstructionsRef.current = false;
   };
 
@@ -685,17 +617,15 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
     }));
     setExpandedIds((prev) => prev.filter((item) => item !== id));
     if (editingNameId === id) setEditingNameId(null);
-    if (draggingQrMethodId === id) setDraggingQrMethodId(null);
     setUploadingQrByMethod((prev) => {
       if (!(id in prev)) return prev;
       const next = { ...prev };
       delete next[id];
       return next;
     });
-    delete qrInputRefs.current[id];
   };
 
-  const handleMethodQrFiles = async (methodId: string, fileList: FileList | null) => {
+  const handleMethodQrFiles = async (methodId: string, fileList: FileList | File[] | null) => {
     if (!fileList || fileList.length === 0) return;
     const targetMethod = config.manualMethods.find((m) => m.id === methodId);
     if (!targetMethod) return;
@@ -794,7 +724,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   })();
 
   return (
-    <div className="max-w-[920px] space-y-7 animate-fade-in">
+    <div className="w-full space-y-5 animate-fade-in">
       <SellerPageHeader
         title="Métodos de pago"
         subtitle="Configura cómo cobra tu vendedor y qué instrucciones comparte con el cliente."
@@ -813,15 +743,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
         <div>
           <h2 className="text-[16px] font-bold text-slate-900">Pagos en línea</h2>
           <p className="mt-0.5 text-[13px] text-slate-500 leading-relaxed">
-            Tu cliente paga con un enlace y el proveedor confirma el pago. Define cuándo se cobra en{' '}
-            <button
-              type="button"
-              onClick={() => setTimingModalOpen(true)}
-              className="underline decoration-[#164e43]/60 text-[#164e43] hover:text-[#123e35] font-medium cursor-pointer"
-            >
-              Carrito y pago
-            </button>
-            .
+            Tu cliente paga con un enlace y el proveedor confirma el pago.
           </p>
         </div>
 
@@ -838,26 +760,32 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
             {mpNeedsReconnectBanner && !config.mercadoPagoConnected && (
               <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-[12.5px] text-amber-900 flex items-start justify-between gap-2">
                 <span>{mpNeedsReconnectBanner}</span>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   onClick={() => setMpNeedsReconnectBanner(null)}
-                  className="text-amber-700 hover:text-amber-900 p-0.5 cursor-pointer"
+                  aria-label="Cerrar aviso"
+                  className="text-amber-700 hover:text-amber-900 hover:bg-amber-100/60"
                 >
                   <IoCloseOutline className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
             )}
 
             {mpError && (
               <div className="rounded-xl border border-rose-200 bg-rose-50/80 px-3.5 py-2.5 text-[12.5px] text-rose-800 flex items-start justify-between gap-2">
                 <span>{mpError}</span>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   onClick={() => setMpError(null)}
-                  className="text-rose-700 hover:text-rose-900 p-0.5 cursor-pointer"
+                  aria-label="Cerrar error"
+                  className="text-rose-700 hover:text-rose-900 hover:bg-rose-100/60"
                 >
                   <IoCloseOutline className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
             )}
 
@@ -883,13 +811,16 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                     <IoLinkOutline className="w-4 h-4" />
                     <span>Abrir Mercado Pago</span>
                   </a>
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-sm"
                     onClick={() => setBlockedPopupAuthUrl(null)}
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
+                    aria-label="Cerrar aviso"
+                    className="size-7 rounded-lg text-slate-400 hover:text-slate-700"
                   >
                     <IoCloseOutline className="w-4 h-4" />
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -897,18 +828,20 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
             <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
               {mpConnecting ? (
                 <div className="min-h-[82px] px-4 py-6 flex flex-col sm:flex-row items-center justify-center gap-2.5 text-[13.5px] font-medium text-slate-700">
-                  <span className="w-4 h-4 border-2 border-slate-200 border-t-slate-600 rounded-full animate-spin" />
+                  <Spinner className="size-4 text-slate-600" />
                   <span>Esperando autorización en Mercado Pago...</span>
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
+                    size="xs"
                     onClick={() => {
                       cleanupOAuthWatchers();
                       setMpConnecting(false);
                     }}
-                    className="text-[12px] text-slate-500 underline hover:text-slate-800 cursor-pointer sm:ml-2"
+                    className="h-auto p-0 text-[12px] text-slate-500 underline hover:text-slate-800 sm:ml-2"
                   >
                     Cancelar
-                  </button>
+                  </Button>
                 </div>
               ) : config.mercadoPagoConnected ? (
                 <>
@@ -938,8 +871,10 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2.5 shrink-0">
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="xs"
                         onClick={(e) => {
                           e.stopPropagation();
                           updateConfig((prev) => ({
@@ -952,14 +887,14 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                             ? 'Pausar pagos en línea'
                             : 'Activar pagos en línea'
                         }
-                        className={`px-2.5 py-0.5 rounded-lg text-[12px] font-medium border transition-colors cursor-pointer ${
+                        className={`h-auto px-2.5 py-0.5 rounded-lg text-[12px] font-medium ${
                           config.onlinePaymentEnabled
-                            ? 'bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]/70 hover:bg-[#d1fae5]'
-                            : 'bg-slate-100 text-slate-500 border-slate-200/80 hover:bg-slate-200/70'
+                            ? 'bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]/70 hover:bg-[#d1fae5] hover:text-[#15803d]'
+                            : 'bg-slate-100 text-slate-500 border-slate-200/80 hover:bg-slate-200/70 hover:text-slate-600'
                         }`}
                       >
                         {config.onlinePaymentEnabled ? 'Activo' : 'Pausado'}
-                      </button>
+                      </Button>
 
                       <span className="p-1 text-slate-400">
                         {mpCardExpanded ? (
@@ -975,19 +910,19 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                   {mpCardExpanded && (
                     <>
                       <div className="border-t border-slate-100 px-4 sm:px-5 py-4 space-y-3">
-                        <label
+                        <Label
                           htmlFor="mp_online_instructions"
                           className="block text-[13px] font-semibold text-slate-900"
                         >
                           Instrucciones de pago
-                        </label>
-                        <textarea
+                        </Label>
+                        <Textarea
                           id="mp_online_instructions"
                           rows={3}
                           value={onlinePaymentInstructions}
                           onChange={(e) => handleOnlineInstructionsChange(e.target.value)}
                           placeholder={DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS}
-                          className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-800 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 resize-y"
+                          className="rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-800 resize-y"
                         />
                         <p className="text-[12px] text-slate-500 leading-snug">
                           Tu vendedor reemplaza{' '}
@@ -995,53 +930,69 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                           por el link de pago de Mercado Pago automáticamente.
                         </p>
 
-                        <div className="rounded-xl border border-slate-200/90 bg-slate-50/40 px-3.5 py-3">
-                          <p className="text-[12px] font-medium text-slate-400 mb-1">Vista previa</p>
-                          <div className="text-[13px] text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
-                            {renderPaymentInstructionsPreview(onlinePaymentInstructions)}
-                          </div>
-                        </div>
+                        <Collapsible defaultOpen={false} className="rounded-xl border border-slate-200/90 bg-slate-50/40 overflow-hidden">
+                          <CollapsibleTrigger asChild>
+                            <button
+                              type="button"
+                              className="group w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-[12.5px] font-medium text-slate-600 hover:bg-slate-100/60 transition-colors cursor-pointer"
+                            >
+                              <span>Ver vista previa del mensaje</span>
+                              <IoChevronDownOutline className="w-4 h-4 text-slate-400 transition-transform group-data-[state=open]:rotate-180" />
+                            </button>
+                          </CollapsibleTrigger>
+                          <CollapsibleContent className="px-3.5 pb-3 pt-1 border-t border-slate-200/70">
+                            <div className="text-[13px] text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
+                              {renderPaymentInstructionsPreview(onlinePaymentInstructions)}
+                            </div>
+                          </CollapsibleContent>
+                        </Collapsible>
                       </div>
 
-                      <div className="border-t border-slate-200/80">
-                        <button
-                          type="button"
-                          onClick={() => setMpDetailsOpen((v) => !v)}
-                          className="w-full px-4 sm:px-5 py-2.5 flex items-center justify-between text-[13px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-50/70 transition-colors cursor-pointer"
-                        >
-                          <span>Ver detalles</span>
-                          {mpDetailsOpen ? (
-                            <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
-                          ) : (
-                            <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
-                          )}
-                        </button>
+                      <Collapsible
+                        open={mpDetailsOpen}
+                        onOpenChange={setMpDetailsOpen}
+                        className="border-t border-slate-200/80"
+                      >
+                        <CollapsibleTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className="w-full h-auto rounded-none px-4 sm:px-5 py-2.5 flex items-center justify-between text-[13px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-50/70"
+                          >
+                            <span>Ver detalles</span>
+                            {mpDetailsOpen ? (
+                              <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                            ) : (
+                              <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
+                            )}
+                          </Button>
+                        </CollapsibleTrigger>
 
-                        {mpDetailsOpen && (
-                          <div className="px-4 sm:px-5 pb-4 pt-2 text-[12.5px] text-slate-600 space-y-1.5 border-t border-slate-100 bg-slate-50/40">
-                            <p>
-                              • Cuenta vinculada:{' '}
-                              <span className="font-semibold text-slate-800">
-                                {config.mercadoPagoAccountLabel || 'Mercado Pago'}
-                              </span>
-                              {formattedConnectedDate ? ` (conectada el ${formattedConnectedDate})` : ''}.
-                            </p>
-                            <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago (en soles PEN).</p>
-                            <p>• Confirmación automática del estado del pago sin necesidad de revisar capturas manualmente.</p>
-                            <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago Perú según sus comisiones vigentes.</p>
-                          </div>
-                        )}
-                      </div>
+                        <CollapsibleContent className="px-4 sm:px-5 pb-4 pt-2 text-[12.5px] text-slate-600 space-y-1.5 border-t border-slate-100 bg-slate-50/40">
+                          <p>
+                            • Cuenta vinculada:{' '}
+                            <span className="font-semibold text-slate-800">
+                              {config.mercadoPagoAccountLabel || 'Mercado Pago'}
+                            </span>
+                            {formattedConnectedDate ? ` (conectada el ${formattedConnectedDate})` : ''}.
+                          </p>
+                          <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago (en soles PEN).</p>
+                          <p>• Confirmación automática del estado del pago sin necesidad de revisar capturas manualmente.</p>
+                          <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago Perú según sus comisiones vigentes.</p>
+                        </CollapsibleContent>
+                      </Collapsible>
 
                       <div className="border-t border-slate-200/80 px-4 sm:px-5 py-2.5 flex items-center justify-end">
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="sm"
                           onClick={() => setMpManageModalOpen(true)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-[13px] font-medium transition-colors cursor-pointer"
+                          className="px-2.5 py-1.5 h-auto rounded-lg text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-[13px] font-medium"
                         >
                           <UnlinkChainIcon className="w-4 h-4 shrink-0" />
                           <span>Desconectar</span>
-                        </button>
+                        </Button>
                       </div>
                     </>
                   )}
@@ -1063,39 +1014,43 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                       </div>
                     </div>
 
-                    <button
+                    <Button
                       type="button"
                       disabled={mpConnecting}
                       onClick={() => void handleStartMpConnect()}
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-60 text-white text-[13px] font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
+                      className="w-full sm:w-auto h-auto px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shrink-0 shadow-2xs"
                     >
                       <IoLinkOutline className="w-4 h-4 shrink-0" />
                       <span>Conectar</span>
-                    </button>
+                    </Button>
                   </div>
 
-                  <div className="border-t border-slate-200/80">
-                    <button
-                      type="button"
-                      onClick={() => setMpDetailsOpen((v) => !v)}
-                      className="w-full px-4 py-2.5 flex items-center justify-between text-[13px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-50/70 transition-colors cursor-pointer"
-                    >
-                      <span>Ver detalles</span>
-                      {mpDetailsOpen ? (
-                        <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
-                      ) : (
-                        <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
-                      )}
-                    </button>
+                  <Collapsible
+                    open={mpDetailsOpen}
+                    onOpenChange={setMpDetailsOpen}
+                    className="border-t border-slate-200/80"
+                  >
+                    <CollapsibleTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="w-full h-auto rounded-none px-4 py-2.5 flex items-center justify-between text-[13px] font-medium text-slate-500 hover:text-slate-700 hover:bg-slate-50/70"
+                      >
+                        <span>Ver detalles</span>
+                        {mpDetailsOpen ? (
+                          <IoChevronUpOutline className="w-4 h-4 text-slate-400" />
+                        ) : (
+                          <IoChevronDownOutline className="w-4 h-4 text-slate-400" />
+                        )}
+                      </Button>
+                    </CollapsibleTrigger>
 
-                    {mpDetailsOpen && (
-                      <div className="px-4 pb-4 pt-1 text-[12.5px] text-slate-600 space-y-1.5 border-t border-slate-100 bg-slate-50/40">
-                        <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago (en soles PEN).</p>
-                        <p>• Confirmación automática del estado del pago sin necesidad de revisar capturas manualmente.</p>
-                        <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago Perú según sus comisiones vigentes.</p>
-                      </div>
-                    )}
-                  </div>
+                    <CollapsibleContent className="px-4 pb-4 pt-1 text-[12.5px] text-slate-600 space-y-1.5 border-t border-slate-100 bg-slate-50/40">
+                      <p>• Genera enlaces de pago únicos por pedido con tarjetas de crédito, débito y saldo Mercado Pago (en soles PEN).</p>
+                      <p>• Confirmación automática del estado del pago sin necesidad de revisar capturas manualmente.</p>
+                      <p>• Los fondos ingresan directo a tu cuenta vinculada de Mercado Pago Perú según sus comisiones vigentes.</p>
+                    </CollapsibleContent>
+                  </Collapsible>
                 </>
               )}
             </div>
@@ -1134,7 +1089,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                   className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 cursor-pointer select-none"
                 >
                   {isEditingName ? (
-                    <input
+                    <Input
                       type="text"
                       autoFocus
                       value={method.name}
@@ -1148,7 +1103,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                         }
                       }}
                       placeholder="Ej: Yape, BCP, Efectivo"
-                      className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border-2 border-[#164e43] bg-white text-[14px] font-medium text-slate-900 placeholder:text-slate-400 outline-none"
+                      className="flex-1 min-w-0 h-9 rounded-xl border-2 border-[#164e43] bg-white text-[14px] font-medium text-slate-900"
                     />
                   ) : (
                     <div className="min-w-0 flex-1">
@@ -1172,35 +1127,39 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
                   <div className="flex items-center gap-2.5 shrink-0">
                     {!isEditingName && (
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-sm"
                         onClick={(e) => {
                           e.stopPropagation();
                           ensureExpanded(method.id);
                           setEditingNameId(method.id);
                         }}
                         aria-label={`Renombrar ${method.name || 'forma de pago'}`}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                        className="size-7 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
                       >
                         <IoPencilOutline className="w-4 h-4" />
-                      </button>
+                      </Button>
                     )}
 
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="xs"
                       onClick={(e) => {
                         e.stopPropagation();
                         updateManualMethod(method.id, { isActive: !method.isActive });
                       }}
                       title={method.isActive ? 'Pausar forma de pago' : 'Activar forma de pago'}
-                      className={`px-2.5 py-0.5 rounded-lg text-[12px] font-medium border transition-colors cursor-pointer ${
+                      className={`h-auto px-2.5 py-0.5 rounded-lg text-[12px] font-medium ${
                         method.isActive
-                          ? 'bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]/70 hover:bg-[#d1fae5]'
-                          : 'bg-slate-100 text-slate-500 border-slate-200/80 hover:bg-slate-200/70'
+                          ? 'bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]/70 hover:bg-[#d1fae5] hover:text-[#15803d]'
+                          : 'bg-slate-100 text-slate-500 border-slate-200/80 hover:bg-slate-200/70 hover:text-slate-600'
                       }`}
                     >
                       {method.isActive ? 'Activo' : 'Pausado'}
-                    </button>
+                    </Button>
 
                     <span className="p-1 text-slate-400">
                       {isExpanded ? (
@@ -1215,38 +1174,37 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                 {/* Body */}
                 {isExpanded && (
                   <div className="border-t border-slate-100 px-4 sm:px-5 py-4 space-y-4">
-                    <div>
-                      <label className="block text-[13px] font-semibold text-slate-900">
+                    <Field className="gap-1.5">
+                      <FieldLabel className="text-[13px] font-semibold text-slate-900">
                         Instrucciones
-                      </label>
-                      <p className="text-[12.5px] text-slate-500 mt-0.5">
+                      </FieldLabel>
+                      <p className="text-[12.5px] text-slate-500">
                         Instrucciones que el asistente dará al cliente para completar el pago.
                       </p>
-                      <textarea
+                      <Textarea
                         value={method.instructions}
                         onChange={(e) => updateManualMethod(method.id, { instructions: e.target.value })}
                         placeholder="Ej: Yape al número 987-654-321 a nombre de Mi Tienda."
                         rows={3}
-                        className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[13.5px] text-slate-800 placeholder:text-slate-400 outline-none focus:border-[#164e43] focus:ring-2 focus:ring-[#164e43]/15 resize-y"
+                        className="mt-1 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-800 resize-y"
                       />
-                    </div>
+                    </Field>
 
-                    <div>
-                      <label className="block text-[13px] font-semibold text-slate-900 mb-1.5">
+                    <Field className="gap-1.5">
+                      <FieldLabel className="text-[13px] font-semibold text-slate-900">
                         Categoría
-                      </label>
+                      </FieldLabel>
                       <CategoryDropdown
                         value={method.category}
                         onChange={(nextCat) => updateManualMethod(method.id, { category: nextCat })}
                       />
-                    </div>
+                    </Field>
 
                     {/* Adjuntar QR o imagen (opcional) por forma de pago */}
                     {(() => {
                       const methodQrEnabled = Boolean(method.qrAttachmentEnabled);
                       const methodQrImages = Array.isArray(method.qrImages) ? method.qrImages : [];
                       const isMethodUploadingQr = Boolean(uploadingQrByMethod[method.id]);
-                      const isMethodDraggingQr = draggingQrMethodId === method.id;
                       const methodDisplayName = method.name.trim();
 
                       return (
@@ -1294,77 +1252,42 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                                         alt={`QR o referencia ${methodDisplayName || 'pago'} ${idx + 1}`}
                                         className="w-full h-full object-cover"
                                       />
-                                      <button
+                                      <Button
                                         type="button"
+                                        variant="ghost"
+                                        size="icon-sm"
                                         onClick={() => handleRemoveMethodQrImage(method.id, imgUrl)}
                                         aria-label="Eliminar imagen"
-                                        className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center opacity-95 hover:bg-rose-600 transition-colors cursor-pointer"
+                                        className="absolute top-1.5 right-1.5 size-6 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 hover:text-white opacity-95"
                                       >
                                         <IoCloseOutline className="w-3.5 h-3.5" />
-                                      </button>
+                                      </Button>
                                     </div>
                                   ))}
                                 </div>
                               )}
 
                               {methodQrImages.length < 5 && (
-                                <div
-                                  role="button"
-                                  tabIndex={0}
-                                  onClick={() => qrInputRefs.current[method.id]?.click()}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      qrInputRefs.current[method.id]?.click();
-                                    }
-                                  }}
-                                  onDragOver={(e) => {
-                                    e.preventDefault();
-                                    setDraggingQrMethodId(method.id);
-                                  }}
-                                  onDragLeave={() => {
-                                    if (draggingQrMethodId === method.id) {
-                                      setDraggingQrMethodId(null);
-                                    }
-                                  }}
-                                  onDrop={(e) => {
-                                    e.preventDefault();
-                                    setDraggingQrMethodId(null);
-                                    void handleMethodQrFiles(method.id, e.dataTransfer.files);
-                                  }}
-                                  className={`rounded-xl border border-dashed px-4 py-5 flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
-                                    isMethodDraggingQr
-                                      ? 'border-[#164e43] bg-[#ecfdf5]/50'
-                                      : 'border-slate-300 hover:border-[#164e43]/60 bg-white hover:bg-slate-50/70'
-                                  }`}
-                                >
-                                  {isMethodUploadingQr ? (
-                                    <span className="w-6 h-6 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
-                                  ) : (
-                                    <UploadTrayIcon className="w-6 h-6 text-slate-400" />
-                                  )}
-                                  <p className="mt-2 text-[13px] font-medium text-slate-600">
-                                    {isMethodUploadingQr
+                                <FileUpload
+                                  accept="image/png,image/jpeg,image/webp"
+                                  multiple
+                                  maxFiles={Math.max(1, 5 - methodQrImages.length)}
+                                  maxSize={5 * 1024 * 1024}
+                                  disabled={isMethodUploadingQr}
+                                  value={[]}
+                                  title={
+                                    isMethodUploadingQr
                                       ? 'Subiendo imágenes...'
-                                      : 'Sube tus imágenes de referencia'}
-                                  </p>
-                                  <p className="mt-0.5 text-[12px] text-slate-400">
-                                    PNG o JPG, hasta 5 archivos de 5MB
-                                  </p>
-                                  <input
-                                    ref={(el) => {
-                                      qrInputRefs.current[method.id] = el;
-                                    }}
-                                    type="file"
-                                    accept="image/png,image/jpeg,image/webp"
-                                    multiple
-                                    className="hidden"
-                                    onChange={(e) => {
-                                      void handleMethodQrFiles(method.id, e.target.files);
-                                      e.target.value = '';
-                                    }}
-                                  />
-                                </div>
+                                      : 'Sube tus imágenes de referencia'
+                                  }
+                                  description="PNG, JPG o WEBP · hasta 5 archivos de 5 MB"
+                                  browseLabel={
+                                    isMethodUploadingQr ? 'Subiendo...' : 'Seleccionar imágenes'
+                                  }
+                                  onFilesAccepted={(files) => {
+                                    void handleMethodQrFiles(method.id, files);
+                                  }}
+                                />
                               )}
                             </div>
                           )}
@@ -1373,10 +1296,12 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                     })()}
 
                     <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-4">
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="sm"
                         onClick={() => updateManualMethod(method.id, { isActive: !method.isActive })}
-                        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                        className="h-auto px-2 py-1 text-[13px] font-medium text-slate-500 hover:text-slate-800"
                       >
                         {method.isActive ? (
                           <>
@@ -1389,16 +1314,18 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                             <span className="text-[#164e43]">Activar</span>
                           </>
                         )}
-                      </button>
+                      </Button>
 
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-sm"
                         onClick={() => removeManualMethod(method.id)}
                         aria-label={`Eliminar ${method.name || 'forma de pago'}`}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        className="size-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                       >
                         <IoTrashOutline className="w-4 h-4" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -1409,24 +1336,26 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
 
         {/* Fila Agregar forma de pago + Presets rápidos */}
         <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={() => handleAddManualMethod()}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800 transition-colors cursor-pointer"
+            className="h-auto px-3.5 py-2 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
           >
             <PlusCircleIcon className="w-4 h-4 text-slate-600 shrink-0" />
             <span>Agregar forma de pago</span>
-          </button>
+          </Button>
 
           {availablePresets.map((preset) => (
-            <button
+            <Button
               key={preset.name}
               type="button"
+              variant="outline"
               onClick={() => handleAddManualMethod(preset)}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-[#bbf7d0] hover:text-[#164e43] text-[13px] font-medium text-slate-800 transition-colors cursor-pointer"
+              className="h-auto px-3.5 py-2 rounded-xl border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-[#bbf7d0] hover:text-[#164e43] text-[13px] font-medium text-slate-800"
             >
               {preset.name}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -1436,9 +1365,9 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
             <h3 className="text-[14.5px] font-bold text-slate-900">
               Validación de comprobantes
             </h3>
-            <span className="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11px] font-semibold">
+            <Badge className="bg-[#ecfdf5] text-[#164e43] border-transparent text-[11px] font-semibold">
               Nuevo
-            </span>
+            </Badge>
           </div>
 
           <div className="flex items-center justify-between gap-4">
@@ -1482,149 +1411,71 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
       </section>
 
       {/* ======================================================
-          MODAL: CARRITO Y PAGO (Cuándo se cobra)
-          ====================================================== */}
-      {timingModalOpen && (
-        <div
-          className="fixed inset-0 z-[160] bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => setTimingModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-[17px] font-bold text-slate-900">Carrito y pago</h3>
-                <p className="text-[12.5px] text-slate-500 mt-0.5">
-                  Elige en qué momento se solicita el pago al comprador.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTimingModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              {PAYMENT_TIMING_OPTIONS.map((opt) => {
-                const selected = (config.paymentTiming || 'al_confirmar') === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      updateConfig((prev) => ({ ...prev, paymentTiming: opt.id }));
-                      setTimingModalOpen(false);
-                    }}
-                    className={`w-full text-left p-3.5 rounded-xl border transition-colors cursor-pointer flex items-start gap-3 ${
-                      selected
-                        ? 'border-[#164e43] bg-[#f0fdf4]/70'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
-                        selected ? 'border-[#164e43]' : 'border-slate-300'
-                      }`}
-                    >
-                      {selected && <span className="w-2 h-2 rounded-full bg-[#164e43]" />}
-                    </span>
-                    <div>
-                      <p className="text-[13.5px] font-semibold text-slate-900">{opt.title}</p>
-                      <p className="text-[12px] text-slate-500 mt-0.5 leading-snug">{opt.description}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================
           MODAL: ADMINISTRAR CUENTA MERCADO PAGO (SOLO LECTURA + DESCONECTAR)
           ====================================================== */}
-      {mpManageModalOpen && config.mercadoPagoConnected && (
-        <div
-          className="fixed inset-0 z-[160] bg-slate-900/45 backdrop-blur-[1px] flex items-center justify-center p-4"
-          onClick={() => {
-            if (!mpDisconnecting) setMpManageModalOpen(false);
-          }}
-        >
-          <div
-            className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl p-5 sm:p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <MercadoPagoLogo className="w-10 h-10 shrink-0" />
-                <div>
-                  <h3 className="text-[17px] font-bold text-slate-900">
-                    Cuenta de Mercado Pago
-                  </h3>
-                  <p className="text-[12.5px] text-slate-500 mt-0.5">
-                    Conexión verificada mediante OAuth de Mercado Pago Perú.
-                  </p>
-                </div>
+      <Dialog
+        open={mpManageModalOpen && config.mercadoPagoConnected}
+        onOpenChange={(open) => {
+          if (!mpDisconnecting) setMpManageModalOpen(open);
+        }}
+      >
+        <DialogContent className="max-w-md p-5 sm:p-6" showCloseButton={!mpDisconnecting}>
+          <DialogHeader>
+            <div className="flex items-center gap-3 pr-6">
+              <MercadoPagoLogo className="w-10 h-10 shrink-0" />
+              <div>
+                <DialogTitle className="text-[17px]">Cuenta de Mercado Pago</DialogTitle>
+                <DialogDescription className="text-[12.5px] mt-0.5">
+                  Conexión verificada mediante OAuth de Mercado Pago Perú.
+                </DialogDescription>
               </div>
-              <button
-                type="button"
-                disabled={mpDisconnecting}
-                onClick={() => setMpManageModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                <IoCloseOutline className="w-5 h-5" />
-              </button>
             </div>
+          </DialogHeader>
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2 text-[13px]">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2 text-[13px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">Cuenta vinculada</span>
+              <span className="font-semibold text-slate-900 truncate">
+                {config.mercadoPagoAccountLabel || 'Mercado Pago'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-500">País / Moneda</span>
+              <span className="font-medium text-slate-800">Perú (PEN)</span>
+            </div>
+            {formattedConnectedDate && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500">Cuenta vinculada</span>
-                <span className="font-semibold text-slate-900 truncate">
-                  {config.mercadoPagoAccountLabel || 'Mercado Pago'}
-                </span>
+                <span className="text-slate-500">Conectada el</span>
+                <span className="font-medium text-slate-800">{formattedConnectedDate}</span>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-slate-500">País / Moneda</span>
-                <span className="font-medium text-slate-800">Perú (PEN)</span>
-              </div>
-              {formattedConnectedDate && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">Conectada el</span>
-                  <span className="font-medium text-slate-800">{formattedConnectedDate}</span>
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <button
-                type="button"
-                disabled={mpDisconnecting}
-                onClick={() => void handleDisconnectMp()}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-60 text-[13px] font-semibold cursor-pointer"
-              >
-                {mpDisconnecting && (
-                  <span className="w-3.5 h-3.5 border-2 border-rose-200 border-t-rose-600 rounded-full animate-spin" />
-                )}
-                <span>{mpDisconnecting ? 'Desconectando...' : 'Desconectar'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={mpDisconnecting}
-                onClick={() => setMpManageModalOpen(false)}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold cursor-pointer"
-              >
-                Cerrar
-              </button>
-            </div>
+            )}
           </div>
-        </div>
-      )}
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={mpDisconnecting}
+              onClick={() => void handleDisconnectMp()}
+              className="rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-[13px] font-semibold"
+            >
+              {mpDisconnecting && (
+                <Spinner className="size-3.5 text-rose-600" />
+              )}
+              <span>{mpDisconnecting ? 'Desconectando...' : 'Desconectar'}</span>
+            </Button>
+
+            <Button
+              type="button"
+              disabled={mpDisconnecting}
+              onClick={() => setMpManageModalOpen(false)}
+              className="rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold"
+            >
+              Cerrar
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

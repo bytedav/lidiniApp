@@ -1,4 +1,3 @@
-import ExcelJS from 'exceljs';
 import { Order, StoreSettings } from '../types';
 import {
   formatOrderDateShort,
@@ -70,6 +69,8 @@ export async function exportOrdersToExcel(
   orders: Order[],
   settings?: StoreSettings
 ): Promise<void> {
+  const ExcelJSModule = await import('exceljs');
+  const ExcelJS = (ExcelJSModule as any).default || ExcelJSModule;
   const workbook = new ExcelJS.Workbook();
   workbook.creator = settings?.businessName || 'Lidini';
   workbook.created = new Date();
@@ -105,7 +106,7 @@ export async function exportOrdersToExcel(
 
   const headerRow = sheet.getRow(1);
   headerRow.height = 24;
-  headerRow.eachCell((cell) => {
+  headerRow.eachCell((cell: any) => {
     cell.fill = {
       type: 'pattern',
       pattern: 'solid',

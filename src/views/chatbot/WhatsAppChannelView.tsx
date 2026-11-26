@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState } from 'react';
 import {
   IoAddCircleOutline,
   IoArrowBackOutline,
@@ -12,6 +11,28 @@ import {
   IoSparklesOutline,
   IoTimeOutline,
 } from '../../components/Icons';
+import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
+import { Badge } from '@/src/components/ui/badge';
+import { Spinner } from '@/src/components/ui/spinner';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/src/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/src/components/ui/alert-dialog';
 
 interface WhatsAppChannelViewProps {
   connectionStatus: 'disconnected' | 'connecting' | 'qr' | 'connected';
@@ -177,18 +198,6 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
   const [isDisconnectConfirmOpen, setIsDisconnectConfirmOpen] = useState(false);
   const [disconnectingNow, setDisconnectingNow] = useState(false);
 
-  useEffect(() => {
-    if (!isSoonModalOpen && !isDisconnectConfirmOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsSoonModalOpen(false);
-        if (!disconnectingNow) setIsDisconnectConfirmOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSoonModalOpen, isDisconnectConfirmOpen, disconnectingNow]);
-
   const phoneDigits = String(connectedPhone || '').split('@')[0].split(':')[0].replace(/\D/g, '');
   const formattedPhone = formatDisplayPhone(connectedPhone);
   const testWhatsAppHref = phoneDigits
@@ -207,11 +216,11 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
   };
 
   return (
-    <div className="w-full flex-1 flex flex-col min-h-0 overflow-y-auto px-4 sm:px-8 lg:px-10 pt-4 sm:pt-7 pb-24 md:pb-10">
+    <div className="w-full flex-1 flex flex-col min-h-0 overflow-y-auto px-3.5 sm:px-5 pt-3 pb-24 md:pb-10">
       {connectionStatus === 'connected' ? (
-        <div className="max-w-[920px] w-full mx-auto space-y-4 sm:space-y-5">
+        <div className="max-w-[1480px] w-full mx-auto space-y-4 sm:space-y-5">
           {/* Card superior: Canal conectado */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 sm:p-8 flex items-center justify-between gap-6 shadow-2xs">
+          <Card className="p-5 sm:p-8 flex items-center justify-between gap-6">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs sm:text-[13px]">
                 <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-600">
@@ -232,22 +241,20 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
 
               <div className="mt-5">
                 {testWhatsAppHref ? (
-                  <a
-                    href={testWhatsAppHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center w-full sm:w-auto px-6 py-2.5 sm:py-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
-                  >
-                    Probar tu vendedor en WhatsApp
-                  </a>
+                  <Button asChild size="lg" className="w-full sm:w-auto px-6">
+                    <a href={testWhatsAppHref} target="_blank" rel="noopener noreferrer">
+                      Probar tu vendedor en WhatsApp
+                    </a>
+                  </Button>
                 ) : (
-                  <button
+                  <Button
                     type="button"
+                    size="lg"
                     onClick={onOpenConversations}
-                    className="inline-flex items-center justify-center w-full sm:w-auto px-6 py-2.5 sm:py-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold shadow-2xs transition-colors cursor-pointer whitespace-nowrap"
+                    className="w-full sm:w-auto px-6"
                   >
                     Probar tu vendedor en WhatsApp
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -255,10 +262,10 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
             <div className="hidden sm:block shrink-0">
               <ChannelReadyIllustration />
             </div>
-          </div>
+          </Card>
 
           {/* Card inferior: Controles del canal */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 divide-y divide-slate-100 shadow-2xs overflow-hidden">
+          <Card className="divide-y divide-slate-100 overflow-hidden">
             {/* Fila 1: Conversaciones */}
             <div className="px-4 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-5">
               <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
@@ -275,13 +282,9 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                 </div>
               </div>
               <div className="pl-[54px] sm:pl-0 shrink-0">
-                <button
-                  type="button"
-                  onClick={onOpenConversations}
-                  className="px-4 py-2 rounded-xl border border-slate-200/90 bg-slate-50/70 sm:bg-white hover:bg-slate-50 text-slate-900 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                >
+                <Button type="button" variant="outline" onClick={onOpenConversations}>
                   Ver conversaciones
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -296,15 +299,13 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                     <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 leading-snug">
                       Vendedor IA
                     </h2>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${
-                        sellerActive
-                          ? 'bg-[#ecfdf5] text-[#164e43]'
-                          : 'bg-amber-50 text-amber-800'
-                      }`}
+                    <Badge
+                      variant={sellerActive ? 'primary' : 'warning'}
+                      appearance="light"
+                      size="xs"
                     >
                       {sellerActive ? 'Activo' : 'Pausado'}
-                    </span>
+                    </Badge>
                   </div>
                   <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5 leading-relaxed">
                     {sellerActive
@@ -314,17 +315,18 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                 </div>
               </div>
               <div className="pl-[54px] sm:pl-0 shrink-0">
-                <button
+                <Button
                   type="button"
+                  variant={sellerActive ? 'outline' : 'soft'}
                   onClick={onToggleSellerActive}
-                  className={`px-4 py-2 rounded-xl border text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={
                     sellerActive
-                      ? 'border-rose-200 bg-white hover:bg-rose-50 text-rose-700'
-                      : 'border-emerald-200 bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43]'
-                  }`}
+                      ? 'border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800'
+                      : ''
+                  }
                 >
                   {sellerActive ? 'Pausar vendedor' : 'Activar vendedor'}
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -344,13 +346,9 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                 </div>
               </div>
               <div className="pl-[54px] sm:pl-0 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsSoonModalOpen(true)}
-                  className="px-4 py-2 rounded-xl border border-slate-200/90 bg-slate-50/70 sm:bg-white hover:bg-slate-50 text-slate-900 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                >
+                <Button type="button" variant="outline" onClick={() => setIsSoonModalOpen(true)}>
                   Configurar
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -370,13 +368,9 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                 </div>
               </div>
               <div className="pl-[54px] sm:pl-0 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsSoonModalOpen(true)}
-                  className="px-4 py-2 rounded-xl border border-slate-200/90 bg-slate-50/70 sm:bg-white hover:bg-slate-50 text-slate-900 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                >
+                <Button type="button" variant="outline" onClick={() => setIsSoonModalOpen(true)}>
                   Configurar
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -396,30 +390,33 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                 </div>
               </div>
               <div className="pl-[54px] sm:pl-0 shrink-0">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => setIsDisconnectConfirmOpen(true)}
-                  className="px-4 py-2 rounded-xl border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs sm:text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
                 >
                   Desconectar WhatsApp
-                </button>
+                </Button>
               </div>
             </div>
-          </div>
+          </Card>
         </div>
       ) : connectionStatus === 'qr' ? (
         /* Pantalla QR dentro del canal */
         <div className="flex-1 flex flex-col items-center justify-center text-center w-full max-w-md mx-auto py-4">
           {onCancelQr && (
             <div className="w-full mb-3 flex justify-start">
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={onCancelQr}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                className="text-slate-500 hover:text-slate-800"
               >
                 <IoArrowBackOutline className="w-4 h-4" />
                 <span>Volver</span>
-              </button>
+              </Button>
             </div>
           )}
 
@@ -430,7 +427,7 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
             Abre WhatsApp Business en el teléfono de tu tienda para vincularlo.
           </p>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 inline-flex items-center justify-center mb-5 shadow-2xs">
+          <Card className="p-4 sm:p-5 inline-flex items-center justify-center mb-5">
             {qrImageUrl ? (
               <img
                 src={qrImageUrl}
@@ -439,10 +436,10 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
               />
             ) : (
               <div className="w-52 h-52 sm:w-56 sm:h-56 flex items-center justify-center">
-                <div className="w-7 h-7 border-[2.5px] border-slate-200 border-t-[#164e43] rounded-full animate-spin" />
+                <Spinner className="size-7 text-[#164e43]" />
               </div>
             )}
-          </div>
+          </Card>
 
           <ol className="text-left text-xs sm:text-sm text-slate-700 space-y-1.5 mb-5 w-full max-w-sm">
             <li>1. Abre WhatsApp en el teléfono de la tienda.</li>
@@ -454,14 +451,16 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
             Esperando el escaneo... el código se renueva solo.
           </p>
 
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="sm"
             onClick={onOpenChatbotGuide}
-            className="text-xs sm:text-sm font-medium text-[#164e43] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="text-[#164e43]"
           >
             <IoHelpCircleOutline className="w-4 h-4" />
             <span>Ver guía del chatbot</span>
-          </button>
+          </Button>
         </div>
       ) : (
         /* Pantalla cuando NO está conectado: "¿Qué tipo de conexión harás?" */
@@ -501,10 +500,7 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                 </span>
                 <span className="shrink-0 ml-1 flex items-center justify-center">
                   {connectingNow ? (
-                    <span
-                      className="w-5 h-5 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin block"
-                      aria-hidden="true"
-                    />
+                    <Spinner className="size-5 text-[#164e43]" />
                   ) : (
                     <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
                   )}
@@ -534,20 +530,22 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
               </button>
 
               {/* Card informativa de guía de desconexión */}
-              <div className="w-full rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 text-left space-y-2.5">
+              <Card className="p-4 sm:p-5 text-left space-y-2.5 shadow-none">
                 <p className="text-[12px] sm:text-[12.5px] text-slate-500 leading-relaxed">
                   ¿Tu número ya estaba conectado a otra plataforma? Desconéctalo allá para que la conexión no falle.
                 </p>
-                <button
+                <Button
                   type="button"
+                  variant="link"
+                  size="xs"
                   onClick={onOpenDisconnectGuide}
-                  className="inline-flex items-center gap-1.5 text-[12px] sm:text-[12.5px] font-semibold text-[#164e43] hover:text-[#123e35] hover:underline cursor-pointer transition-colors"
+                  className="px-0 h-auto text-[#164e43] hover:text-[#123e35]"
                 >
                   <IoBookOutline className="w-4 h-4 shrink-0" />
                   <span>Guía: cómo desconectar tu WhatsApp</span>
                   <IoOpenOutline className="w-3.5 h-3.5 shrink-0 opacity-85" />
-                </button>
-              </div>
+                </Button>
+              </Card>
             </div>
 
             {onOpenTerms && (
@@ -573,86 +571,52 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
         </div>
       )}
 
-      {/* Modal "¡Pronto disponible!" (matching reference without purple) */}
-      {isSoonModalOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="channel-soon-title"
-            onClick={() => setIsSoonModalOpen(false)}
-            className="fixed inset-0 z-[9999] bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[460px] rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 animate-scale-in"
-            >
-              <h3 id="channel-soon-title" className="text-lg font-bold text-slate-950">
-                ¡Pronto disponible!
-              </h3>
-              <p className="text-sm text-slate-500 mt-2 leading-relaxed">
-                Estamos trabajando en esta función. Gracias por tu interés, la tendremos lista muy pronto.
-              </p>
-              <div className="mt-6 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setIsSoonModalOpen(false)}
-                  className="px-6 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  Entendido
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      {/* Modal "¡Pronto disponible!" */}
+      <Dialog open={isSoonModalOpen} onOpenChange={setIsSoonModalOpen}>
+        <DialogContent className="sm:max-w-[460px]">
+          <DialogHeader>
+            <DialogTitle>¡Pronto disponible!</DialogTitle>
+            <DialogDescription className="text-sm pt-1">
+              Estamos trabajando en esta función. Gracias por tu interés, la tendremos lista muy pronto.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" onClick={() => setIsSoonModalOpen(false)}>
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal de confirmación para desconectar WhatsApp */}
-      {isDisconnectConfirmOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="disconnect-wa-title"
-            onClick={() => {
-              if (!disconnectingNow) setIsDisconnectConfirmOpen(false);
-            }}
-            className="fixed inset-0 z-[9999] bg-black/45 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[440px] rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 animate-scale-in"
+      <AlertDialog
+        open={isDisconnectConfirmOpen}
+        onOpenChange={(open) => {
+          if (!disconnectingNow) setIsDisconnectConfirmOpen(open);
+        }}
+      >
+        <AlertDialogContent className="sm:max-w-[440px]">
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Desconectar WhatsApp?</AlertDialogTitle>
+            <AlertDialogDescription className="text-sm">
+              Se eliminará la conexión con tu número de WhatsApp y tu vendedor dejará de responder mensajes automáticamente hasta que vuelvas a vincularlo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={disconnectingNow}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={disconnectingNow}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmDisconnect();
+              }}
+              className="bg-rose-600 hover:bg-rose-700 text-white"
             >
-              <h3 id="disconnect-wa-title" className="text-lg font-bold text-slate-950">
-                ¿Desconectar WhatsApp?
-              </h3>
-              <p className="text-sm text-slate-500 mt-2 leading-relaxed">
-                Se eliminará la conexión con tu número de WhatsApp y tu vendedor dejará de responder mensajes automáticamente hasta que vuelvas a vincularlo.
-              </p>
-              <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5">
-                <button
-                  type="button"
-                  disabled={disconnectingNow}
-                  onClick={() => setIsDisconnectConfirmOpen(false)}
-                  className="px-5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={disconnectingNow}
-                  onClick={() => void handleConfirmDisconnect()}
-                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {disconnectingNow ? 'Desconectando...' : 'Sí, desconectar'}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+              {disconnectingNow ? 'Desconectando...' : 'Sí, desconectar'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

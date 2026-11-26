@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChatbotAnalysisResult,
   ChatbotConversationDTO,
@@ -8,16 +7,31 @@ import {
 import {
   IoBanOutline,
   IoCallOutline,
-  IoCheckmarkOutline,
   IoChevronBackOutline,
   IoChevronForwardOutline,
-  IoCloseOutline,
   IoPricetagOutline,
   IoSparklesOutline,
 } from '../../components/Icons';
 import { InboxTagItem } from './InboxFiltersBar';
-import { AnchoredPopover } from '../../components/AnchoredPopover';
 import { Skeleton } from '../../components/Skeleton';
+import { Button } from '@/src/components/ui/button';
+import { Badge } from '@/src/components/ui/badge';
+import { Card } from '@/src/components/ui/card';
+import { Checkbox } from '@/src/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/src/components/ui/dialog';
+import {
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+} from '@/src/components/ui/popover';
+import { Sheet, SheetContent, SheetTitle } from '@/src/components/ui/sheet';
 
 function getPauseHeadline(reason?: ChatbotPauseReasonType | null): string {
   switch (reason) {
@@ -69,131 +83,144 @@ export const DesktopThreadMoreMenu: React.FC<DesktopThreadMoreMenuProps> = ({
   onToggleComplete,
 }) => {
   const [view, setView] = useState<'main' | 'tags'>('main');
+  const fallbackAnchorRef = useRef<HTMLElement | null>(anchorEl ?? null);
+  fallbackAnchorRef.current = anchorEl ?? null;
+  const resolvedAnchorRef = anchorRef ?? fallbackAnchorRef;
 
   useEffect(() => {
     if (isOpen) setView('main');
   }, [isOpen]);
 
   return (
-    <AnchoredPopover
+    <Popover
       open={isOpen}
-      anchorRef={anchorRef}
-      anchorEl={anchorEl}
-      onClose={onClose}
-      placement="bottom-end"
-      zIndex={130}
-      className="w-60 bg-white rounded-2xl border border-slate-200/90 shadow-xl py-1.5 animate-scale-in"
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
     >
-      {view === 'main' ? (
-        <div className="divide-y divide-slate-100/80">
-          <div className="py-1">
-            <button
-              type="button"
-              onClick={() => setView('tags')}
-              className="w-full px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer transition-colors"
-            >
-              <span>Etiquetar conversación</span>
-              <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
-            </button>
+      <PopoverAnchor virtualRef={resolvedAnchorRef as React.RefObject<HTMLElement>} />
+      <PopoverContent
+        align="end"
+        side="bottom"
+        sideOffset={6}
+        onPointerDownOutside={(e) => {
+          if (resolvedAnchorRef.current?.contains(e.target as Node)) {
+            e.preventDefault();
+          }
+        }}
+        className="w-60 rounded-2xl border-slate-200/90 p-0 py-1.5 shadow-xl z-[130]"
+      >
+        {view === 'main' ? (
+          <div className="divide-y divide-slate-100/80">
+            <div className="py-1">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setView('tags')}
+                className="w-full h-auto justify-between rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+              >
+                <span>Etiquetar conversación</span>
+                <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400" />
+              </Button>
+            </div>
+            <div className="py-1">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  onClose();
+                  onCopyLink();
+                }}
+                className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50 leading-snug whitespace-normal"
+              >
+                Copiar enlace de la conversación
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  onClose();
+                  onAnalyzeWithMaya();
+                }}
+                className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+              >
+                Analizar este chat con Maya
+              </Button>
+            </div>
+            <div className="py-1">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  onClose();
+                  onOpenContactDrawer();
+                }}
+                className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+              >
+                Ver ficha del contacto
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  onClose();
+                  onToggleNeverReply();
+                }}
+                className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+              >
+                {isExcluded ? 'Permitir respuestas de IA' : 'Nunca responderle'}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  onClose();
+                  onToggleComplete();
+                }}
+                className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50"
+              >
+                {conversation.completed ? 'Reabrir chat' : 'Marcar como completado'}
+              </Button>
+            </div>
           </div>
+        ) : (
           <div className="py-1">
-            <button
+            <Button
               type="button"
-              onClick={() => {
-                onClose();
-                onCopyLink();
-              }}
-              className="w-full px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer transition-colors leading-snug"
+              variant="ghost"
+              onClick={() => setView('main')}
+              className="w-full h-auto justify-start gap-2 rounded-none px-3 py-2 text-left text-[13px] font-bold text-slate-900 hover:bg-slate-50 border-b border-slate-100"
             >
-              Copiar enlace de la conversación
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onAnalyzeWithMaya();
-              }}
-              className="w-full px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer transition-colors"
-            >
-              Analizar este chat con Maya
-            </button>
-          </div>
-          <div className="py-1">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenContactDrawer();
-              }}
-              className="w-full px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer transition-colors"
-            >
-              Ver ficha del contacto
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onToggleNeverReply();
-              }}
-              className="w-full px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer transition-colors"
-            >
-              {isExcluded ? 'Permitir respuestas de IA' : 'Nunca responderle'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onToggleComplete();
-              }}
-              className="w-full px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
-            >
-              {conversation.completed ? 'Reabrir chat' : 'Marcar como completado'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="py-1">
-          <button
-            type="button"
-            onClick={() => setView('main')}
-            className="w-full px-3 py-2 text-left text-[13px] font-bold text-slate-900 hover:bg-slate-50 flex items-center gap-2 border-b border-slate-100 cursor-pointer"
-          >
-            <IoChevronBackOutline className="w-3.5 h-3.5 text-slate-500" />
-            <span>Etiquetas disponibles</span>
-          </button>
-          <div className="py-1.5 max-h-52 overflow-y-auto">
-            {allTags.length === 0 ? (
-              <p className="px-3.5 py-3 text-xs text-slate-400">
-                Crea etiquetas desde la barra lateral de filtros.
-              </p>
-            ) : (
-              allTags.map((t) => {
-                const checked = (conversation.tagIds || []).includes(t.id);
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => onToggleTag(conversation.id, t.id)}
-                    className="w-full px-3.5 py-2 text-left text-[13px] text-slate-800 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <span
-                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
-                        checked
-                          ? 'bg-[#164e43] border-[#164e43] text-white'
-                          : 'border-emerald-300 bg-white'
-                      }`}
+              <IoChevronBackOutline className="w-3.5 h-3.5 text-slate-500" />
+              <span>Etiquetas disponibles</span>
+            </Button>
+            <div className="py-1.5 max-h-52 overflow-y-auto">
+              {allTags.length === 0 ? (
+                <p className="px-3.5 py-3 text-xs text-slate-400">
+                  Crea etiquetas desde la barra lateral de filtros.
+                </p>
+              ) : (
+                allTags.map((t) => {
+                  const checked = (conversation.tagIds || []).includes(t.id);
+                  return (
+                    <label
+                      key={t.id}
+                      className="w-full px-3.5 py-2 text-left text-[13px] text-slate-800 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
                     >
-                      {checked && <IoCheckmarkOutline className="w-3 h-3" />}
-                    </span>
-                    <span className="truncate font-medium">{t.label}</span>
-                  </button>
-                );
-              })
-            )}
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() => onToggleTag(conversation.id, t.id)}
+                      />
+                      <span className="truncate font-medium">{t.label}</span>
+                    </label>
+                  );
+                })
+              )}
+            </div>
           </div>
-        </div>
-      )}
-    </AnchoredPopover>
+        )}
+      </PopoverContent>
+    </Popover>
   );
 };
 
@@ -247,22 +274,17 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
     }
   }, [isOpen]);
 
-  if (!isOpen || typeof document === 'undefined') return null;
-
   const assignedCount = (conversation.tagIds || []).length;
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-      className="fixed inset-0 z-[115] bg-black/45 flex items-end animate-fade-in"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full bg-white rounded-t-3xl px-4 pt-2.5 pb-5 shadow-2xl max-h-[88dvh] overflow-y-auto"
+  return (
+    <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        className="px-4 pt-2.5 pb-5 max-h-[88dvh] overflow-y-auto gap-0"
       >
-        <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-3" />
+        <SheetTitle className="sr-only">Acciones de conversación</SheetTitle>
+        <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-3 shrink-0" />
 
         {view === 'main' ? (
           <>
@@ -277,7 +299,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-100 divide-y divide-slate-100 overflow-hidden">
+            <Card className="rounded-2xl border-slate-100 divide-y divide-slate-100 overflow-hidden shadow-none">
               <button
                 type="button"
                 onClick={() => {
@@ -318,14 +340,16 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                   <IoBanOutline className="w-5 h-5 text-slate-600 shrink-0" />
                   <span>{isExcluded ? 'Permitir respuestas de IA' : 'Nunca responderle'}</span>
                 </button>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-xs"
                   onClick={() => setShowNeverReplyInfo((v) => !v)}
                   aria-label="Información sobre Nunca responderle"
-                  className="w-6 h-6 rounded-full border border-slate-300 text-slate-500 text-xs font-bold flex items-center justify-center cursor-pointer"
+                  className="w-6 h-6 rounded-full text-xs font-bold"
                 >
                   i
-                </button>
+                </Button>
               </div>
               {showNeverReplyInfo && (
                 <p className="px-3.5 py-2 text-xs text-slate-500 bg-slate-50">
@@ -409,15 +433,17 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
               >
                 <span>{conversation.completed ? 'Reabrir chat' : 'Marcar como completado'}</span>
               </button>
-            </div>
+            </Card>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="lg"
               onClick={onClose}
-              className="mt-3 w-full py-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-800 cursor-pointer"
+              className="mt-3 w-full rounded-2xl"
             >
               Cerrar
-            </button>
+            </Button>
           </>
         ) : (
           <>
@@ -431,44 +457,39 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                 allTags.map((t) => {
                   const checked = (conversation.tagIds || []).includes(t.id);
                   return (
-                    <button
+                    <label
                       key={t.id}
-                      type="button"
-                      onClick={() => onToggleTag(conversation.id, t.id)}
                       className="w-full px-2 py-2.5 rounded-xl hover:bg-slate-50 flex items-center gap-3 text-left cursor-pointer"
                     >
-                      <span
-                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${
-                          checked
-                            ? 'bg-[#164e43] border-[#164e43] text-white'
-                            : 'border-emerald-300 bg-white'
-                        }`}
-                      >
-                        {checked && <IoCheckmarkOutline className="w-3.5 h-3.5" />}
-                      </span>
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() => onToggleTag(conversation.id, t.id)}
+                        className="size-5 rounded-md"
+                      />
                       <span className="text-sm font-medium text-slate-800">{t.label}</span>
-                    </button>
+                    </label>
                   );
                 })
               )}
             </div>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="lg"
               onClick={() => setView('main')}
-              className="mt-3 w-full py-3 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-800 cursor-pointer"
+              className="mt-3 w-full rounded-2xl"
             >
               Volver
-            </button>
+            </Button>
           </>
         )}
-      </div>
-    </div>,
-    document.body
+      </SheetContent>
+    </Sheet>
   );
 };
 
 /* ============================================================================
-   3. PAUSE STATUS SHEET / MODAL (matching image_ed82f286.png in emerald)
+   3. PAUSE STATUS SHEET / MODAL
    ============================================================================ */
 interface PauseStatusSheetProps {
   isOpen: boolean;
@@ -493,22 +514,13 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
   onReactivate,
   onOpenContactDrawer,
 }) => {
-  if (!isOpen || !conversation || typeof document === 'undefined') return null;
+  if (!conversation) return null;
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-      className="fixed inset-0 z-[115] bg-black/45 flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-[400px] max-h-[90dvh] overflow-y-auto bg-white rounded-t-3xl md:rounded-2xl px-5 pt-3 pb-6 shadow-2xl"
-      >
-        <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mb-3" />
-
-        <div className="flex items-center justify-between gap-2 pb-4">
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-[400px] max-h-[90dvh] overflow-y-auto px-5 py-5 gap-0">
+        <DialogTitle className="sr-only">Estado de pausa del vendedor</DialogTitle>
+        <div className="flex items-center justify-between gap-2 pb-4 pr-8">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center shrink-0">
               {title.charAt(0).toUpperCase() || '#'}
@@ -518,28 +530,16 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
               <p className="text-xs text-slate-500 truncate">{subtitle}</p>
             </div>
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {phoneDigits && (
-              <a
-                href={`tel:+${phoneDigits}`}
-                title="Llamar"
-                className="w-8 h-8 rounded-full text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center transition-colors"
-              >
+          {phoneDigits && (
+            <Button asChild variant="ghost" size="icon-sm" className="rounded-full text-[#164e43] hover:bg-[#ecfdf5] shrink-0">
+              <a href={`tel:+${phoneDigits}`} title="Llamar">
                 <IoCallOutline className="w-4 h-4" />
               </a>
-            )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar"
-              className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center cursor-pointer"
-            >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-          </div>
+            </Button>
+          )}
         </div>
 
-        <div className="rounded-2xl border border-slate-200/90 p-4 space-y-3 bg-white">
+        <Card className="p-4 space-y-3 shadow-none">
           <div>
             <p className="text-sm font-bold text-slate-900">
               {getPauseHeadline(conversation.pauseReason)}
@@ -547,17 +547,18 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
             <p className="text-xs text-slate-500 mt-0.5">Se reactiva solo manualmente</p>
           </div>
 
-          <button
+          <Button
             type="button"
+            size="lg"
             onClick={() => {
               onClose();
               onReactivate();
             }}
-            className="w-full py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold cursor-pointer transition-colors shadow-2xs"
+            className="w-full"
           >
             Reactivar
-          </button>
-        </div>
+          </Button>
+        </Card>
 
         <p className="text-xs text-slate-500 mt-4 px-1">
           {ordersCount === 0
@@ -565,13 +566,15 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
             : `${ordersCount} ${ordersCount === 1 ? 'pedido registrado' : 'pedidos registrados'}`}
         </p>
 
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="lg"
           onClick={() => {
             onClose();
             onOpenContactDrawer();
           }}
-          className="mt-2.5 w-full px-4 py-3 rounded-2xl border border-slate-200/90 bg-white hover:bg-slate-50 flex items-center justify-between text-sm font-semibold text-slate-900 cursor-pointer transition-colors"
+          className="mt-2.5 w-full rounded-2xl justify-between px-4"
         >
           <span className="flex items-center gap-2.5">
             <span className="w-5 h-5 rounded-full bg-[#ecfdf5] text-[#164e43] text-xs font-bold flex items-center justify-center">
@@ -580,10 +583,9 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
             <span>Ver ficha del contacto</span>
           </span>
           <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-        </button>
-      </div>
-    </div>,
-    document.body
+        </Button>
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -607,40 +609,24 @@ export const AnalyzeChatModal: React.FC<AnalyzeChatModalProps> = ({
   error,
   onUseSuggestedReply,
 }) => {
-  if (!isOpen || typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-      className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-[460px] max-h-[90dvh] flex flex-col bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
-      >
-        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-[460px] max-h-[90dvh] flex flex-col p-0 gap-0 overflow-hidden">
+        <DialogHeader className="px-5 py-3.5 pr-12 border-b border-slate-100 shrink-0">
           <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center">
+            <span className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
               <IoSparklesOutline className="w-4 h-4" />
             </span>
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">
+              <DialogTitle className="text-sm sm:text-base">
                 Análisis del chat con Maya
-              </h3>
-              <p className="text-[11px] text-slate-500">Resumen e intención de compra</p>
+              </DialogTitle>
+              <DialogDescription className="text-[11px]">
+                Resumen e intención de compra
+              </DialogDescription>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar análisis"
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
+        </DialogHeader>
 
         <div className="p-5 space-y-3.5 text-sm flex-1 min-h-0 overflow-y-auto">
           {loading ? (
@@ -667,37 +653,37 @@ export const AnalyzeChatModal: React.FC<AnalyzeChatModalProps> = ({
             <>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-slate-500">Temperatura sugerida</span>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200 text-xs font-bold capitalize">
+                <Badge variant="primary" appearance="light" size="md" className="capitalize font-bold">
                   {result.recommendedTemp}
-                </span>
+                </Badge>
               </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-1">
+              <Card className="rounded-xl bg-slate-50 p-3 space-y-1 shadow-none">
                 <p className="text-[11px] font-bold uppercase text-slate-500">Resumen</p>
                 <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">{result.summary}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-1">
+              </Card>
+              <Card className="rounded-xl bg-slate-50 p-3 space-y-1 shadow-none">
                 <p className="text-[11px] font-bold uppercase text-slate-500">Intención del cliente</p>
                 <p className="text-xs sm:text-sm text-slate-800">{result.intent}</p>
-              </div>
+              </Card>
               {result.suggestedReply && (
-                <div className="rounded-xl bg-[#f0fdf4] border border-emerald-200 p-3 space-y-2">
+                <Card className="rounded-xl bg-[#f0fdf4] border-emerald-200 p-3 space-y-2 shadow-none">
                   <p className="text-[11px] font-bold uppercase text-[#164e43]">
                     Respuesta sugerida
                   </p>
                   <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">
                     {result.suggestedReply}
                   </p>
-                  <button
+                  <Button
                     type="button"
+                    size="sm"
                     onClick={() => {
                       onUseSuggestedReply(result.suggestedReply);
                       onClose();
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold cursor-pointer transition-colors"
                   >
                     Insertar en el chat
-                  </button>
-                </div>
+                  </Button>
+                </Card>
               )}
               {result.nextSteps?.length > 0 && (
                 <div>
@@ -717,9 +703,8 @@ export const AnalyzeChatModal: React.FC<AnalyzeChatModalProps> = ({
             </>
           ) : null}
         </div>
-      </div>
-    </div>,
-    document.body
+      </DialogContent>
+    </Dialog>
   );
 };
 
@@ -737,62 +722,38 @@ export const Window24hInfoModal: React.FC<Window24hInfoModalProps> = ({
   onClose,
   onEnableQrOverride,
 }) => {
-  if (!isOpen || typeof document === 'undefined') return null;
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-      className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full md:max-w-[420px] max-h-[90dvh] overflow-y-auto bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 p-5 space-y-4"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="text-base font-bold text-slate-900">
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="sm:max-w-[420px] max-h-[90dvh] overflow-y-auto p-5 gap-4">
+        <DialogHeader className="pr-6">
+          <DialogTitle className="text-base">
             ¿Por qué aparece esta ventana de 24 h?
-          </h3>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="p-1 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
-
-        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-          Pasaron más de 24 horas desde el último mensaje del cliente. En conexiones oficiales de WhatsApp API solo puedes volver a escribir cuando el cliente responde primero.
-        </p>
+          </DialogTitle>
+          <DialogDescription className="text-xs sm:text-sm text-slate-600 pt-1">
+            Pasaron más de 24 horas desde el último mensaje del cliente. En conexiones oficiales de WhatsApp API solo puedes volver a escribir cuando el cliente responde primero.
+          </DialogDescription>
+        </DialogHeader>
 
         <p className="text-xs text-slate-500 leading-relaxed">
           Si estás vinculado por código QR con tu WhatsApp Business, puedes habilitar el envío directo igualmente.
         </p>
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
+        <DialogFooter>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Entendido
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
             onClick={() => {
               onEnableQrOverride();
               onClose();
             }}
-            className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold cursor-pointer"
           >
             Responder igual (WhatsApp QR)
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };

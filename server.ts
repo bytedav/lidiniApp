@@ -25,6 +25,7 @@ import {
   getVerifiedAdminUser as getVerifiedAdminUserFromModule,
   getVerifiedAuth as getVerifiedAuthFromModule,
   invalidateUserCache,
+  invalidateUserCacheForUsersOrEmails,
   isStoreAdminSuspended,
   isStoreOwnerOrAdmin,
 } from './server/modules/auth';
@@ -510,6 +511,8 @@ app.use(
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     invalidateUserCache,
+    invalidateUserCacheForUsersOrEmails: (targets) =>
+      invalidateUserCacheForUsersOrEmails(prisma, targets),
     invalidateRubrosCache,
     cleanupChatbotStoreState: (storeId) => chatbotModule.cleanupStoreState(storeId),
     deleteFromStorage,

@@ -26,6 +26,12 @@ export class MercadoPagoOrderError extends Error {
   }
 }
 
+export function isMercadoPagoOrderPaymentMethod(paymentMethod: unknown): boolean {
+  const clean = String(paymentMethod || '').trim();
+  if (!clean) return false;
+  return /mercado\s*pago|mercadopago|mercado_pago/i.test(clean);
+}
+
 export interface MpOrderPaymentLinkResult {
   paymentId: string;
   orderId: string;
@@ -137,12 +143,13 @@ function resolveRequestOriginForUrls(req?: Request): string | undefined {
   return `${proto}://${host}`;
 }
 
-function resolvePublicWebhookCallbackUrl(req?: Request): string | undefined {
+function resolvePublicWebhookCallbackUrl(req?: Request, baseUrl?: string): string | undefined {
   const candidates = [
     process.env.WEBHOOK_BASE_URL,
     process.env.APP_URL,
     process.env.PUBLIC_APP_URL,
     resolveRequestOriginForUrls(req),
+    baseUrl,
   ];
 
   for (const raw of candidates) {
@@ -298,6 +305,7 @@ async function createPaymentLinkLocked(params: {
     currency: string;
     status: string;
     workflowStage: string;
+    paymentMethod?: string | null;
     paymentCondition: string;
     pendingPaymentAmount: any;
     shippingCost: any;
@@ -321,6 +329,7 @@ async function createPaymentLinkLocked(params: {
     };
   };
   req?: Request;
+  baseUrl?: string;
   invalidateStoreLookupCache?: (keyOrId?: string) => void;
   skipExistingPaymentsCheck?: boolean;
   prefetchedCredential?: PrefetchedMpCredentialRow | null;
@@ -330,6 +339,7 @@ async function createPaymentLinkLocked(params: {
     prisma,
     order,
     req,
+    baseUrl,
     invalidateStoreLookupCache,
     skipExistingPaymentsCheck,
     prefetchedCredential,
@@ -349,6 +359,14 @@ async function createPaymentLinkLocked(params: {
       'ORDER_ALREADY_PAID',
       'Este pedido ya figura con pago completo.',
       409
+    );
+  }
+
+  if (!isMercadoPagoOrderPaymentMethod(order.paymentMethod)) {
+    throw new MercadoPagoOrderError(
+      'PAYMENT_METHOD_NOT_MERCADOPAGO',
+      'El link de pago de Mercado Pago solo se puede generar cuando el método de pago elegido es Mercado Pago.',
+      400
     );
   }
 
@@ -489,11 +507,12 @@ async function createPaymentLinkLocked(params: {
     rawItems: order.items,
   });
 
-  const trackingUrl = buildOrderTrackingUrl(order.id, resolveRequestOriginForUrls(req));
+  const effectiveOrigin = resolveRequestOriginForUrls(req) || baseUrl;
+  const trackingUrl = buildOrderTrackingUrl(order.id, effectiveOrigin);
   const successUrl = appendMpStatusParam(trackingUrl, 'approved');
   const failureUrl = appendMpStatusParam(trackingUrl, 'failure');
   const pendingUrl = appendMpStatusParam(trackingUrl, 'pending');
-  const callbackUrl = resolvePublicWebhookCallbackUrl(req);
+  const callbackUrl = resolvePublicWebhookCallbackUrl(req, baseUrl);
 
   const onlineConfig: Record<string, any> = {
     success_url: successUrl,
@@ -698,6 +717,7 @@ export async function createMercadoPagoOrderPaymentLink(params: {
   prisma: PrismaClient;
   order: Parameters<typeof createPaymentLinkLocked>[0]['order'];
   req?: Request;
+  baseUrl?: string;
   invalidateStoreLookupCache?: (keyOrId?: string) => void;
   skipExistingPaymentsCheck?: boolean;
   prefetchedCredential?: PrefetchedMpCredentialRow | null;

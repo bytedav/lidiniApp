@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useVirtualizer } from '@tanstack/react-virtual';
 import QRCode from 'qrcode';
 import { playNotificationSound } from '../utils/notificationSound';
 import {
@@ -33,10 +33,39 @@ import {
 } from '../components/Icons';
 import { Order, Product, StoreCustomer, StoreSettings } from '../types';
 import { notifyAction } from '../components/ActionToast';
-import { AnchoredPopover } from '../components/AnchoredPopover';
 import { ChatbotSplitSkeleton, Skeleton } from '../components/Skeleton';
 import { TypingDotsBubble } from '../components/TypingDotsBubble';
+import { VideoPlayerBox } from '../components/MediaPlayers';
 import { useLiveSync } from '../hooks/useLiveSync';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Checkbox } from '../components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
+import { Input } from '../components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
+import { Spinner } from '../components/ui/spinner';
+import {
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '../components/ui/sheet';
+import { Switch } from '../components/ui/switch';
 import {
   analyzeConversationApi,
   ChatbotAnalysisResult,
@@ -256,11 +285,11 @@ const ChatbotMessageMedia: React.FC<{
   if (msg.mediaType === 'video') {
     return (
       <div className={msg.text ? 'mb-2' : ''}>
-        <video
-          controls
-          preload="metadata"
+        <VideoPlayerBox
           src={resolvedUrl}
-          className="max-w-[240px] sm:max-w-[300px] max-h-[280px] rounded-lg bg-black"
+          preload="metadata"
+          className="max-w-[240px] sm:max-w-[300px]"
+          mediaClassName="max-h-[280px]"
         />
       </div>
     );
@@ -304,6 +333,85 @@ const ChatbotMessageMedia: React.FC<{
     </a>
   );
 };
+
+const renderDeliveryTickStatic = (status: string) => {
+  if (status === 'read') {
+    return <IoCheckmarkDoneOutline className="w-3.5 h-3.5 text-[#38bdf8]" title="Leído" />;
+  }
+  if (status === 'delivered') {
+    return <IoCheckmarkDoneOutline className="w-3.5 h-3.5 text-slate-400" title="Entregado" />;
+  }
+  if (status === 'failed') {
+    return <IoAlertCircleOutline className="w-3.5 h-3.5 text-rose-500" title="Error de envío" />;
+  }
+  return <IoCheckmarkOutline className="w-3.5 h-3.5 text-slate-400" title="Enviado" />;
+};
+
+const ChatbotMessageRow = React.memo<{
+  msg: ChatbotMessageDTO;
+  showDateSep: boolean;
+  onOpenLightbox: (url: string) => void;
+}>(({ msg, showDateSep, onOpenLightbox }) => {
+  const hasText = Boolean(msg.text && msg.text.trim());
+  const isClient = msg.sender === 'client';
+
+  return (
+    <>
+      {showDateSep && (
+        <div className="flex justify-center py-1.5">
+          <span className="px-3 py-0.5 rounded-full bg-slate-200/80 text-slate-600 text-[11px] font-semibold uppercase tracking-wide">
+            {formatDateSeparatorLabel(msg.createdAt)}
+          </span>
+        </div>
+      )}
+
+      {isClient ? (
+        <div className="flex justify-start">
+          <div className="bg-white border border-slate-200/80 rounded-2xl px-3.5 py-2 shadow-2xs max-w-[85%] sm:max-w-[72%]">
+            {msg.mediaUrl && msg.mediaType && (
+              <ChatbotMessageMedia msg={msg} isDarkBubble={false} onOpenLightbox={onOpenLightbox} />
+            )}
+            {hasText && (
+              <p
+                className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed ${
+                  msg.mediaType === 'audio' && msg.mediaUrl
+                    ? 'text-xs text-slate-500 italic'
+                    : 'text-sm text-slate-900'
+                }`}
+              >
+                {msg.text}
+              </p>
+            )}
+            <div className="text-[10.5px] text-slate-400 text-right mt-0.5 tabular-nums">
+              {formatTime12h(msg.createdAt)}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col items-end">
+          <div className="text-[11px] font-medium text-slate-500 flex items-center gap-1 mb-0.5 px-1">
+            <span aria-hidden="true">{msg.sender === 'bot' ? '🤖' : '🏪'}</span>
+            <span>{msg.sender === 'bot' ? 'Bot' : 'Tú'}</span>
+          </div>
+          <div className="bg-[#164e43] text-white rounded-2xl px-3.5 py-2 shadow-2xs max-w-[85%] sm:max-w-[72%]">
+            {msg.mediaUrl && msg.mediaType && (
+              <ChatbotMessageMedia msg={msg} isDarkBubble={true} onOpenLightbox={onOpenLightbox} />
+            )}
+            {hasText && (
+              <p className="text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
+                {msg.text}
+              </p>
+            )}
+            <div className="text-[10.5px] text-emerald-100/80 text-right mt-0.5 flex items-center justify-end gap-1 tabular-nums">
+              <span>{formatTime12h(msg.createdAt)}</span>
+              {renderDeliveryTickStatic(msg.deliveryStatus)}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+});
 
 function formatListDate(iso: string): string {
   const d = new Date(iso);
@@ -387,22 +495,22 @@ function isConversationPhoneExcluded(
 function StatusTag({ mode, completed }: { mode: 'IA' | 'PERSONAL'; completed: boolean }) {
   if (completed) {
     return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#bbf7d0] text-[#15803d] text-[10px] font-bold uppercase tracking-wide shrink-0">
+      <Badge variant="success" appearance="light" size="xs" className="uppercase tracking-wide shrink-0">
         COMPLETADO
-      </span>
+      </Badge>
     );
   }
   if (mode === 'IA') {
     return (
-      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#e0f2fe] text-[#0369a1] text-[10px] font-bold uppercase tracking-wide shrink-0">
+      <Badge variant="info" appearance="light" size="xs" className="uppercase tracking-wide shrink-0">
         IA
-      </span>
+      </Badge>
     );
   }
   return (
-    <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-[#fef3c7] text-[#b45309] text-[10px] font-bold uppercase tracking-wide shrink-0">
+    <Badge variant="warning" appearance="light" size="xs" className="uppercase tracking-wide shrink-0">
       PERSONAL
-    </span>
+    </Badge>
   );
 }
 
@@ -420,7 +528,7 @@ const chatbotViewSwrCache = new Map<
 export async function prefetchChatbotInbox(storeSlug: string, storeId: string): Promise<void> {
   const key = storeId || storeSlug || 'default';
   if (chatbotViewSwrCache.has(key)) return;
-  const res = await fetchChatbotStatus(storeSlug, storeId, { messagesLimit: 25 });
+  const res = await fetchChatbotStatus(storeSlug, storeId, { messagesLimit: 1 });
   if (res && res.success && !chatbotViewSwrCache.has(key)) {
     chatbotViewSwrCache.set(key, {
       evolutionConfigured: Boolean(res.evolutionConfigured),
@@ -536,6 +644,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     [storeTags]
   );
 
+  const inboxTagMap = useMemo(() => {
+    const map = new Map<string, InboxTagItem>();
+    for (const t of inboxTags) map.set(t.id, t);
+    return map;
+  }, [inboxTags]);
+
   const sellerConfigState: SellerConfigState = useMemo(
     () => ({
       sellerActive: config?.sellerActive ?? DEFAULT_SELLER_CONFIG.sellerActive,
@@ -607,13 +721,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     [conversations]
   );
 
-  const orderPhoneSet = useMemo(() => {
+  const { orderPhoneSet, orderCountByPhone } = useMemo(() => {
     const set = new Set<string>();
+    const counts = new Map<string, number>();
     for (const o of orders) {
       const digits = String(o.customerPhone || '').replace(/\D/g, '');
-      if (digits.length >= 7) set.add(digits.slice(-9));
+      if (digits.length >= 7) {
+        const tail = digits.slice(-9);
+        set.add(tail);
+        counts.set(tail, (counts.get(tail) || 0) + 1);
+      }
     }
-    return set;
+    return { orderPhoneSet: set, orderCountByPhone: counts };
   }, [orders]);
 
   const isConvSale = useCallback(
@@ -751,11 +870,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const [isPauseSheetOpen, setIsPauseSheetOpen] = useState(false);
   const [isAttachMenuOpen, setIsAttachMenuOpen] = useState(false);
   const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
-  const [rowMenuConvId, setRowMenuConvId] = useState<string | null>(null);
-  const [rowMenuAnchorEl, setRowMenuAnchorEl] = useState<HTMLElement | null>(null);
   const desktopMoreBtnRef = useRef<HTMLButtonElement | null>(null);
-  const attachBtnRef = useRef<HTMLButtonElement | null>(null);
-  const emojiBtnRef = useRef<HTMLButtonElement | null>(null);
   const [showScrollDownBtn, setShowScrollDownBtn] = useState(false);
   const [is24hModalOpen, setIs24hModalOpen] = useState(false);
   const [override24hByConv, setOverride24hByConv] = useState<Record<string, boolean>>({});
@@ -788,8 +903,22 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     }
   }, [termsStorageKey]);
 
+  const convListParentRef = useRef<HTMLDivElement | null>(null);
+  const convRowVirtualizer = useVirtualizer({
+    count: displayedConversations.length,
+    getScrollElement: () => convListParentRef.current,
+    estimateSize: () => 74,
+    overscan: 8,
+    getItemKey: (index) => displayedConversations[index]?.id ?? index,
+  });
+
+  const handleOpenLightbox = useCallback((url: string) => {
+    setLightboxImageUrl(url || null);
+  }, []);
+
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
   const isPinnedToBottomRef = useRef<boolean>(true);
   const prevScrolledConvIdRef = useRef<string | null>(null);
   const initialPinUntilRef = useRef<number>(0);
@@ -923,20 +1052,23 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     async (conv: ChatbotConversationDTO) => {
       if (!conv?.id) return;
       if (loadedFullMessagesRef.current.has(conv.id)) return;
-      if ((conv.messages?.length || 0) < 25) {
+      if ((conv.messages?.length || 0) === 0 && !conv.lastMessagePreview) {
         loadedFullMessagesRef.current.add(conv.id);
         return;
       }
       loadedFullMessagesRef.current.add(conv.id);
       const res = await fetchConversationMessages(conv.id, storeSlug, storeId, 120);
-      if (res?.success && Array.isArray(res.messages) && res.messages.length > 0) {
+      if (!res?.success) {
+        loadedFullMessagesRef.current.delete(conv.id);
+        return;
+      }
+      if (Array.isArray(res.messages) && res.messages.length > 0) {
         setConversations((prev) =>
           prev.map((c) => {
             if (c.id !== conv.id) return c;
-            const seenIds = new Set(c.messages.map((m) => m.id));
-            const extra = res.messages!.filter((m) => !seenIds.has(m.id));
-            if (extra.length === 0) return c;
-            const merged = [...extra, ...c.messages].sort(
+            const seenIds = new Set(res.messages!.map((m) => m.id));
+            const extraFromLive = c.messages.filter((m) => !seenIds.has(m.id));
+            const merged = [...res.messages!, ...extraFromLive].sort(
               (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
             );
             return { ...c, messages: merged };
@@ -952,7 +1084,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       const reqSeq = ++statusSyncSeqRef.current;
       const typingReqSeq = ++typingStatusSyncSeqRef.current;
       if (!silent) setLoading(true);
-      const res = await fetchChatbotStatus(storeSlug, storeId, { messagesLimit: 25 });
+      const res = await fetchChatbotStatus(storeSlug, storeId, { messagesLimit: 1 });
       if (res && res.success) {
         setEvolutionConfigured(Boolean(res.evolutionConfigured));
         setConversations((prev) => {
@@ -962,7 +1094,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             if (
               existing &&
               loadedFullMessagesRef.current.has(incoming.id) &&
-              existing.messages.length > (incoming.messages?.length || 0)
+              existing.messages.length >= (incoming.messages?.length || 0)
             ) {
               const seenIds = new Set(incoming.messages.map((m) => m.id));
               const older = existing.messages.filter((m) => !seenIds.has(m.id));
@@ -1085,7 +1217,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  // Global click-outside dismissal handled by AnchoredPopover for inline composer / header / row popovers
+  // Global click-outside dismissal handled by shadcn Popover / DropdownMenu for inline composer / header / row popovers
 
   // Clear stale typing indicators after safety TTL
   const hasActiveTypingEntries = Object.keys(typingByConvId).length > 0;
@@ -1227,37 +1359,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     debounceMs: 300,
   });
 
-  useEffect(() => {
-    if (
-      !isGuideOpen &&
-      !isDisconnectGuideOpen &&
-      !isTermsOpen &&
-      !isExcludedModalOpen &&
-      !isSellerConfigOpen &&
-      !lightboxImageUrl
-    ) {
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsGuideOpen(false);
-        setIsDisconnectGuideOpen(false);
-        setIsTermsOpen(false);
-        setIsExcludedModalOpen(false);
-        setIsSellerConfigOpen(false);
-        setLightboxImageUrl(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    isGuideOpen,
-    isDisconnectGuideOpen,
-    isTermsOpen,
-    isExcludedModalOpen,
-    isSellerConfigOpen,
-    lightboxImageUrl,
-  ]);
+  // Escape handling is managed natively by Radix Dialog/Sheet primitives.
 
   // Render QR from base64 or QR string whenever config.lastQrCode updates
   useEffect(() => {
@@ -1389,14 +1491,27 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   }, []);
 
   const handleMessagesScroll = useCallback(() => {
-    const el = messagesContainerRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    isPinnedToBottomRef.current = distanceFromBottom <= 100;
-    setShowScrollDownBtn(distanceFromBottom > 140);
-    if (distanceFromBottom > 120) {
-      initialPinUntilRef.current = 0;
-    }
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      const el = messagesContainerRef.current;
+      if (!el) return;
+      const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      isPinnedToBottomRef.current = distanceFromBottom <= 100;
+      const shouldShowBtn = distanceFromBottom > 140;
+      setShowScrollDownBtn((prev) => (prev === shouldShowBtn ? prev : shouldShowBtn));
+      if (distanceFromBottom > 120) {
+        initialPinUntilRef.current = 0;
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+      }
+    };
   }, []);
 
   useLayoutEffect(() => {
@@ -2134,30 +2249,6 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     await persistExcludedPhones(nextList, 'Número eliminado de excluidos');
   };
 
-  const renderDeliveryTick = (status: string) => {
-    if (status === 'read') {
-      return <IoCheckmarkDoneOutline className="w-3.5 h-3.5 text-[#38bdf8]" title="Leído" />;
-    }
-    if (status === 'delivered') {
-      return <IoCheckmarkDoneOutline className="w-3.5 h-3.5 text-slate-400" title="Entregado" />;
-    }
-    if (status === 'failed') {
-      return <IoAlertCircleOutline className="w-3.5 h-3.5 text-rose-500" title="Error de envío" />;
-    }
-    return <IoCheckmarkOutline className="w-3.5 h-3.5 text-slate-400" title="Enviado" />;
-  };
-
-  const renderMessageMedia = (msg: ChatbotMessageDTO, isDarkBubble: boolean) => {
-    if (!msg.mediaUrl || !msg.mediaType) return null;
-    return (
-      <ChatbotMessageMedia
-        msg={msg}
-        isDarkBubble={isDarkBubble}
-        onOpenLightbox={(url) => setLightboxImageUrl(url || null)}
-      />
-    );
-  };
-
   const formatRecordingTime = (secs: number): string => {
     const mins = Math.floor(secs / 60);
     const rem = secs % 60;
@@ -2677,13 +2768,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               <span className="text-[11px] font-semibold text-[#164e43]">
                 Filtro activo: {localInboxFilter === 'sales' ? 'Ventas' : 'No atendidas'}
               </span>
-              <button
+              <Button
                 type="button"
+                variant="link"
+                size="xs"
                 onClick={() => handleChangeInboxFilter('all')}
-                className="text-[11px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                className="h-auto p-0 text-[11px]"
               >
                 Ver todas
-              </button>
+              </Button>
             </div>
           )}
 
@@ -2699,8 +2792,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   No enviará respuestas automáticas hasta reactivarlo.
                 </p>
               </div>
-              <button
+              <Button
                 type="button"
+                size="xs"
                 onClick={() =>
                   void handleUpdateSellerConfig((prev) =>
                     !prev.sellerActive
@@ -2708,15 +2802,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                       : { ...prev, channels: { ...prev.channels, whatsapp: true } }
                   )
                 }
-                className="px-2.5 py-1 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11px] font-semibold shrink-0 cursor-pointer transition-colors"
+                className="shrink-0"
               >
                 Activar
-              </button>
+              </Button>
             </div>
           )}
 
           {/* Cuerpo de la columna izquierda */}
-          <div className="flex-1 min-h-0 overflow-y-auto md:rounded-bl-2xl pb-20 md:pb-0">
+          <div ref={convListParentRef} className="flex-1 min-h-0 overflow-y-auto md:rounded-bl-2xl pb-20 md:pb-0">
             {isLinkingScreen ? (
               isQrMode ? (
                 <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
@@ -2741,13 +2835,13 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   <p className="text-xs text-slate-500 mt-1 max-w-[230px] leading-relaxed">
                     Conéctalo para recibir y responder aquí los mensajes de tus clientes.
                   </p>
-                  <button
+                  <Button
                     type="button"
                     onClick={() => setShowConnectionFlow(true)}
-                    className="w-full max-w-[250px] mt-4 py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs sm:text-[13px] font-semibold shadow-2xs transition-colors cursor-pointer"
+                    className="w-full max-w-[250px] mt-4 rounded-xl text-xs sm:text-[13px]"
                   >
                     Conectar WhatsApp
-                  </button>
+                  </Button>
                 </div>
               )
             ) : displayedConversations.length === 0 ? (
@@ -2758,209 +2852,200 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     : 'Aún no hay conversaciones. Cuando un cliente escriba a tu WhatsApp aparecerá aquí.'}
                 </p>
                 {conversations.length > 0 && (
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={handleResetAllFilters}
-                    className="mt-3 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    className="mt-3"
                   >
                     Reiniciar filtros
-                  </button>
+                  </Button>
                 )}
               </div>
             ) : (
-              displayedConversations.map((conv) => {
-                const isSelected = selectedConversation?.id === conv.id;
-                const unreadCount = !conv.completed ? conv.unreadCount || 0 : 0;
-                const isPaused = !conv.completed && conv.mode === 'PERSONAL';
-                const isRowBotTyping = Boolean(
-                  !conv.completed &&
-                    conv.mode === 'IA' &&
-                    sellerConfigState.sellerActive &&
-                    sellerConfigState.channels.whatsapp &&
-                    typingByConvId[conv.id] &&
-                    typingByConvId[conv.id] > Date.now()
-                );
-                const assignedTags = (conv.tagIds || [])
-                  .map((tid) => inboxTags.find((t) => t.id === tid))
-                  .filter((t): t is InboxTagItem => Boolean(t));
-                const isRowMenuOpen = rowMenuConvId === conv.id;
+              <div
+                style={{
+                  height: `${convRowVirtualizer.getTotalSize()}px`,
+                  width: '100%',
+                  position: 'relative',
+                }}
+              >
+                {convRowVirtualizer.getVirtualItems().map((virtualRow) => {
+                  const conv = displayedConversations[virtualRow.index];
+                  if (!conv) return null;
+                  const isSelected = selectedConversation?.id === conv.id;
+                  const unreadCount = !conv.completed ? conv.unreadCount || 0 : 0;
+                  const isPaused = !conv.completed && conv.mode === 'PERSONAL';
+                  const isRowBotTyping = Boolean(
+                    !conv.completed &&
+                      conv.mode === 'IA' &&
+                      sellerConfigState.sellerActive &&
+                      sellerConfigState.channels.whatsapp &&
+                      typingByConvId[conv.id] &&
+                      typingByConvId[conv.id] > nowTick
+                  );
+                  const assignedTags = (conv.tagIds || [])
+                    .map((tid) => inboxTagMap.get(tid))
+                    .filter((t): t is InboxTagItem => Boolean(t));
 
-                return (
-                  <div
-                    key={conv.id}
-                    className={`relative border-b border-slate-100 transition-colors ${
-                      isSelected ? 'bg-[#f0fdf4]' : 'bg-white hover:bg-slate-50/70'
-                    }`}
-                  >
-                    <div className="flex items-stretch">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsTagMenuOpen(false);
-                          setIsTempMenuOpen(false);
-                          setRowMenuConvId(null);
-                          void handleSelectConversation(conv);
-                        }}
-                        className="flex-1 min-w-0 text-left px-4 py-3 cursor-pointer"
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                            <span className="md:hidden shrink-0">
-                              {renderChannelGlyph(conv.channel, 'w-4 h-4')}
-                            </span>
-                            <span className="text-sm font-semibold text-slate-900 tabular-nums truncate">
-                              {formatCustomerDisplayTitle(conv)}
-                            </span>
-                          </div>
-                          <span
-                            className={`text-xs tabular-nums shrink-0 ${
-                              unreadCount > 0 || isSelected
-                                ? 'text-[#164e43] font-semibold'
-                                : 'text-slate-400'
-                            }`}
-                          >
-                            {formatListDate(conv.lastMessageAt)}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs truncate flex-1">
-                            {isRowBotTyping ? (
-                              <span className="text-[#164e43] font-semibold">
-                                Escribiendo...
-                              </span>
-                            ) : (
-                              <span className="text-slate-500">
-                                {conv.lastMessagePreview || 'Sin mensajes'}
-                              </span>
-                            )}
-                          </span>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {unreadCount > 0 && (
-                              <span className="min-w-[20px] h-[20px] px-1 rounded-full bg-[#164e43] text-white text-[10px] font-bold inline-flex items-center justify-center tabular-nums">
-                                {unreadCount}
-                              </span>
-                            )}
-                            {isPaused && (
-                              <span
-                                title="Vendedor IA pausado"
-                                className="w-[20px] h-[20px] rounded-full bg-[#164e43] text-white inline-flex items-center justify-center shrink-0"
-                              >
-                                <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 fill-current">
-                                  <rect x="7" y="6" width="3.5" height="12" rx="1" />
-                                  <rect x="13.5" y="6" width="3.5" height="12" rx="1" />
-                                </svg>
-                              </span>
-                            )}
-                            <span className="hidden md:inline-flex">
-                              {renderChannelGlyph(conv.channel, 'w-[18px] h-[18px]')}
-                            </span>
-                          </div>
-                        </div>
-
-                        {assignedTags.length > 0 && (
-                          <div className="flex flex-wrap gap-1 mt-1.5">
-                            {assignedTags.map((t) => (
-                              <span
-                                key={t.id}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${resolveTagBadgeClass(t.color)}`}
-                              >
-                                {t.label}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const btn = e.currentTarget;
-                          setRowMenuAnchorEl(btn);
-                          setRowMenuConvId((curr) => (curr === conv.id ? null : conv.id));
-                        }}
-                        aria-label="Opciones de conversación"
-                        className="px-2.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100/70 flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                      >
-                        <IoEllipsisVerticalOutline className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    <AnchoredPopover
-                      open={isRowMenuOpen}
-                      anchorEl={rowMenuAnchorEl}
-                      onClose={() => setRowMenuConvId(null)}
-                      placement="bottom-end"
-                      zIndex={130}
-                      className="w-52 bg-white rounded-2xl border border-slate-200/90 shadow-xl py-1.5 animate-scale-in"
+                  return (
+                    <div
+                      key={conv.id}
+                      data-index={virtualRow.index}
+                      ref={convRowVirtualizer.measureElement}
+                      style={{
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                        width: '100%',
+                        transform: `translateY(${virtualRow.start}px)`,
+                      }}
+                      className={`border-b border-slate-100 transition-colors ${
+                        isSelected ? 'bg-[#f0fdf4]' : 'bg-white hover:bg-slate-50/70'
+                      }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRowMenuConvId(null);
-                          setSelectedConvId(conv.id);
-                          setIsContactDrawerOpen(true);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
-                      >
-                        Ver ficha del contacto
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRowMenuConvId(null);
-                          void handleMarkAsUnattended(conv);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
-                      >
-                        Marcar como no atendido
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRowMenuConvId(null);
-                          void handleToggleSale(conv);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
-                      >
-                        {isConvSale(conv) ? 'Quitar marca de venta' : 'Marcar como venta'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRowMenuConvId(null);
-                          void handleSwitchMode(conv, conv.mode === 'IA' ? 'PERSONAL' : 'IA');
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
-                      >
-                        {conv.mode === 'IA' ? 'Pausar vendedor IA' : 'Activar vendedor IA'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRowMenuConvId(null);
-                          void handleCopyConversationLink(conv);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
-                      >
-                        Copiar enlace
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRowMenuConvId(null);
-                          if (conv.completed) void handleReopen(conv);
-                          else void handleComplete(conv);
-                        }}
-                        className="w-full px-3.5 py-2 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer border-t border-slate-100 mt-1 pt-2"
-                      >
-                        {conv.completed ? 'Reabrir chat' : 'Marcar como completado'}
-                      </button>
-                    </AnchoredPopover>
-                  </div>
-                );
-              })
+                      <div className="flex items-stretch">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsTagMenuOpen(false);
+                            setIsTempMenuOpen(false);
+                            void handleSelectConversation(conv);
+                          }}
+                          className="flex-1 min-w-0 text-left px-4 py-3 cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                              <span className="md:hidden shrink-0">
+                                {renderChannelGlyph(conv.channel, 'w-4 h-4')}
+                              </span>
+                              <span className="text-sm font-semibold text-slate-900 tabular-nums truncate">
+                                {formatCustomerDisplayTitle(conv)}
+                              </span>
+                            </div>
+                            <span
+                              className={`text-xs tabular-nums shrink-0 ${
+                                unreadCount > 0 || isSelected
+                                  ? 'text-[#164e43] font-semibold'
+                                  : 'text-slate-400'
+                              }`}
+                            >
+                              {formatListDate(conv.lastMessageAt)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs truncate flex-1">
+                              {isRowBotTyping ? (
+                                <span className="text-[#164e43] font-semibold">
+                                  Escribiendo...
+                                </span>
+                              ) : (
+                                <span className="text-slate-500">
+                                  {conv.lastMessagePreview || 'Sin mensajes'}
+                                </span>
+                              )}
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {unreadCount > 0 && (
+                                <Badge
+                                  variant="primary"
+                                  size="xs"
+                                  className="min-w-[20px] h-[20px] px-1 rounded-full tabular-nums justify-center"
+                                >
+                                  {unreadCount}
+                                </Badge>
+                              )}
+                              {isPaused && (
+                                <span
+                                  title="Vendedor IA pausado"
+                                  className="w-[20px] h-[20px] rounded-full bg-[#164e43] text-white inline-flex items-center justify-center shrink-0"
+                                >
+                                  <svg viewBox="0 0 24 24" className="w-2.5 h-2.5 fill-current">
+                                    <rect x="7" y="6" width="3.5" height="12" rx="1" />
+                                    <rect x="13.5" y="6" width="3.5" height="12" rx="1" />
+                                  </svg>
+                                </span>
+                              )}
+                              <span className="hidden md:inline-flex">
+                                {renderChannelGlyph(conv.channel, 'w-[18px] h-[18px]')}
+                              </span>
+                            </div>
+                          </div>
+
+                          {assignedTags.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {assignedTags.map((t) => (
+                                <span
+                                  key={t.id}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold ${resolveTagBadgeClass(t.color)}`}
+                                >
+                                  {t.label}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </button>
+
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              onClick={(e) => e.stopPropagation()}
+                              aria-label="Opciones de conversación"
+                              className="px-2.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100/70 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                            >
+                              <IoEllipsisVerticalOutline className="w-4 h-4" />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-52">
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                setSelectedConvId(conv.id);
+                                setIsContactDrawerOpen(true);
+                              }}
+                            >
+                              Ver ficha del contacto
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => void handleMarkAsUnattended(conv)}
+                            >
+                              Marcar como no atendido
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => void handleToggleSale(conv)}
+                            >
+                              {isConvSale(conv) ? 'Quitar marca de venta' : 'Marcar como venta'}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                void handleSwitchMode(conv, conv.mode === 'IA' ? 'PERSONAL' : 'IA')
+                              }
+                            >
+                              {conv.mode === 'IA' ? 'Pausar vendedor IA' : 'Activar vendedor IA'}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => void handleCopyConversationLink(conv)}
+                            >
+                              Copiar enlace
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              onSelect={() => {
+                                if (conv.completed) void handleReopen(conv);
+                                else void handleComplete(conv);
+                              }}
+                            >
+                              {conv.completed ? 'Reabrir chat' : 'Marcar como completado'}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         </aside>
@@ -2991,10 +3076,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               const isAiActive = isChatAiMode && !isGloballyPaused;
               const isPaused = !selectedConversation.completed && selectedConversation.mode === 'PERSONAL';
               const isSaleActive = isConvSale(selectedConversation);
-              const matchedOrdersCount = orders.filter((o) => {
-                const od = String(o.customerPhone || '').replace(/\D/g, '');
-                return od.length >= 7 && rawPhoneDigits.length >= 7 && od.slice(-9) === rawPhoneDigits.slice(-9);
-              }).length;
+              const matchedOrdersCount =
+                rawPhoneDigits.length >= 7
+                  ? orderCountByPhone.get(rawPhoneDigits.slice(-9)) || 0
+                  : 0;
 
               const clientMsgs = selectedConversation.messages.filter((m) => m.sender === 'client');
               const lastClientMsg = clientMsgs.length > 0 ? clientMsgs[clientMsgs.length - 1] : null;
@@ -3034,14 +3119,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   {/* CABECERA MÓVIL (< md) — Referencia image_a6251d2f / image_22e34d94 */}
                   <div className="md:hidden sticky top-0 z-10 px-3 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
                     <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-sm"
                         onClick={() => setSelectedConvId(null)}
-                        className="p-1.5 -ml-1 rounded-full text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                        className="-ml-1 rounded-full shrink-0 text-slate-700"
                         title="Volver a conversaciones"
                       >
                         <IoArrowBackOutline className="w-5 h-5" />
-                      </button>
+                      </Button>
                       <button
                         type="button"
                         onClick={() => setIsContactDrawerOpen(true)}
@@ -3096,55 +3183,58 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
                     <div className="flex items-center gap-2 shrink-0">
                       {rawPhoneDigits && (
-                        <a
-                          href={`https://wa.me/${rawPhoneDigits}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Abrir chat en WhatsApp"
-                          className="relative w-8 h-8 rounded-full bg-[#ecfdf5] text-[#16a34a] flex items-center justify-center shrink-0"
+                        <Button
+                          asChild
+                          variant="soft"
+                          size="icon-sm"
+                          className="rounded-full text-[#16a34a] shrink-0"
                         >
-                          <IoLogoWhatsapp className="w-5 h-5" />
-                        </a>
+                          <a
+                            href={`https://wa.me/${rawPhoneDigits}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Abrir chat en WhatsApp"
+                          >
+                            <IoLogoWhatsapp className="w-5 h-5" />
+                          </a>
+                        </Button>
                       )}
                       {selectedConversation.completed ? (
-                        <button
+                        <Button
                           type="button"
+                          size="xs"
                           onClick={() => void handleReopen(selectedConversation)}
-                          className="px-2.5 py-1 rounded-full bg-[#164e43] text-white text-[11px] font-semibold cursor-pointer"
+                          className="rounded-full px-2.5"
                         >
                           Reabrir
-                        </button>
+                        </Button>
                       ) : (
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={isChatAiMode}
+                        <Switch
+                          checked={isChatAiMode}
                           aria-label={isChatAiMode ? 'Pausar vendedor IA' : 'Activar vendedor IA'}
-                          onClick={() =>
+                          onCheckedChange={(checked) =>
                             void handleSwitchMode(
                               selectedConversation,
-                              isChatAiMode ? 'PERSONAL' : 'IA'
+                              checked ? 'IA' : 'PERSONAL'
                             )
                           }
-                          className={`w-10 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 flex items-center ${
-                            isAiActive
-                              ? 'bg-[#164e43] justify-end'
-                              : isChatAiMode
-                                ? 'bg-amber-400 justify-end'
-                                : 'bg-slate-200 justify-start'
-                          }`}
-                        >
-                          <span className="w-5 h-5 rounded-full bg-white shadow-2xs block" />
-                        </button>
+                          className={
+                            isChatAiMode && !isAiActive
+                              ? 'data-[state=checked]:bg-amber-400'
+                              : undefined
+                          }
+                        />
                       )}
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-sm"
                         onClick={() => setIsMobileMoreOpen(true)}
                         aria-label="Más opciones"
-                        className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-full cursor-pointer"
+                        className="rounded-full text-slate-600"
                       >
                         <IoEllipsisVerticalOutline className="w-5 h-5" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -3172,15 +3262,17 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setIsPauseSheetOpen(true)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-rose-200 bg-rose-50/80 text-rose-700 text-[11px] font-semibold cursor-pointer hover:bg-rose-100/80 transition-colors"
+                              className="cursor-pointer"
                             >
-                              <span>⏸ Pausado</span>
+                              <Badge variant="destructive" appearance="light" size="xs" className="hover:bg-rose-100/80">
+                                ⏸ Pausado
+                              </Badge>
                             </button>
                           )}
                           {selectedConversation.completed && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-[#164e43] border border-emerald-200 text-[11px] font-semibold">
+                            <Badge variant="success" appearance="light" size="xs">
                               Completado
-                            </span>
+                            </Badge>
                           )}
                         </div>
                         <p className="text-[11.5px] text-slate-400 truncate tabular-nums">
@@ -3195,68 +3287,77 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
                     <div className="flex items-center flex-wrap gap-1.5 max-w-full relative">
                       {rawPhoneDigits && (
-                        <a
-                          href={`https://wa.me/${rawPhoneDigits}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title="Abrir en WhatsApp"
-                          className="w-8 h-8 rounded-full bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#16a34a] inline-flex items-center justify-center transition-colors shrink-0"
+                        <Button
+                          asChild
+                          variant="soft"
+                          size="icon-sm"
+                          className="rounded-full text-[#16a34a] shrink-0"
                         >
-                          <IoLogoWhatsapp className="w-4 h-4" />
-                        </a>
+                          <a
+                            href={`https://wa.me/${rawPhoneDigits}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Abrir en WhatsApp"
+                          >
+                            <IoLogoWhatsapp className="w-4 h-4" />
+                          </a>
+                        </Button>
                       )}
 
-                      <button
+                      <Button
                         type="button"
+                        variant={isSaleActive ? 'soft' : 'outline'}
+                        size="sm"
                         onClick={() => void handleToggleSale(selectedConversation)}
-                        className={`h-8 px-3 rounded-lg border text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                          isSaleActive
-                            ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43]'
-                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                        }`}
+                        className={isSaleActive ? 'border border-[#164e43]' : undefined}
                       >
                         Venta
-                      </button>
+                      </Button>
 
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => void handleMarkAsUnattended(selectedConversation)}
-                        className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer transition-colors whitespace-nowrap"
                       >
                         No atendido
-                      </button>
+                      </Button>
 
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="icon-sm"
                         onClick={() => setIsOrderDrawerOpen(true)}
                         title="Crear pedido desde esta conversación"
                         aria-label="Crear pedido"
-                        className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-300 text-slate-700 hover:text-[#164e43] inline-flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                        className="hover:bg-[#f0fdf4] hover:border-emerald-300 hover:text-[#164e43] shrink-0"
                       >
                         <IoAddOutline className="w-4 h-4" />
-                      </button>
+                      </Button>
 
                       {selectedConversation.completed ? (
-                        <button
+                        <Button
                           type="button"
+                          size="sm"
                           onClick={() => void handleReopen(selectedConversation)}
-                          className="h-8 px-3 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
                         >
                           Reabrir
-                        </button>
+                        </Button>
                       ) : (
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() =>
                             void handleSwitchMode(
                               selectedConversation,
                               isChatAiMode ? 'PERSONAL' : 'IA'
                             )
                           }
-                          className={`h-8 pl-2.5 pr-2 rounded-lg border inline-flex items-center gap-2 text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                          className={`pl-2.5 pr-2 gap-2 ${
                             isAiActive
-                              ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43]'
-                              : 'bg-amber-50/70 border-amber-200 text-amber-800'
+                              ? 'bg-[#ecfdf5] border-emerald-300 text-[#164e43] hover:bg-[#d1fae5]/70'
+                              : 'bg-amber-50/70 border-amber-200 text-amber-800 hover:bg-amber-100/70'
                           }`}
                         >
                           <span>
@@ -3279,22 +3380,24 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           >
                             <span className="w-3.5 h-3.5 rounded-full bg-white block shadow-2xs" />
                           </span>
-                        </button>
+                        </Button>
                       )}
 
                       <div className="relative">
-                        <button
+                        <Button
                           ref={desktopMoreBtnRef}
                           type="button"
+                          variant="ghost"
+                          size="icon-sm"
                           onClick={(e) => {
                             e.stopPropagation();
                             setIsDesktopMoreOpen((v) => !v);
                           }}
                           aria-label="Más opciones"
-                          className="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 inline-flex items-center justify-center cursor-pointer transition-colors"
+                          className="text-slate-500 hover:text-slate-800"
                         >
                           <IoEllipsisVerticalOutline className="w-4 h-4" />
-                        </button>
+                        </Button>
 
                         <DesktopThreadMoreMenu
                           isOpen={isDesktopMoreOpen}
@@ -3344,68 +3447,21 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           scrollContainerToBottom(false);
                         }
                       }}
-                      className="flex-1 min-h-0 w-full overflow-y-auto px-3 sm:px-5 py-3 sm:py-4 space-y-2.5"
+                      className="flex-1 min-h-0 w-full overflow-y-auto px-3 sm:px-5 py-2.5 space-y-2"
                     >
                       {selectedConversation.messages.map((msg, idx) => {
                         const prevMsg = idx > 0 ? selectedConversation.messages[idx - 1] : null;
                         const currDay = toLocalYmdKey(msg.createdAt);
                         const prevDay = prevMsg ? toLocalYmdKey(prevMsg.createdAt) : '';
                         const showDateSep = Boolean(currDay && currDay !== prevDay);
-                        const hasText = Boolean(msg.text && msg.text.trim());
 
                         return (
-                          <React.Fragment key={msg.id}>
-                            {showDateSep && (
-                              <div className="flex justify-center py-1.5">
-                                <span className="px-3 py-0.5 rounded-full bg-slate-200/80 text-slate-600 text-[11px] font-semibold uppercase tracking-wide">
-                                  {formatDateSeparatorLabel(msg.createdAt)}
-                                </span>
-                              </div>
-                            )}
-
-                            {msg.sender === 'client' ? (
-                              <div className="flex justify-start">
-                                <div className="bg-white border border-slate-200/80 rounded-2xl px-3.5 py-2 shadow-2xs max-w-[85%] sm:max-w-[72%]">
-                                  {renderMessageMedia(msg, false)}
-                                  {hasText && (
-                                    <p
-                                      className={`whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed ${
-                                        msg.mediaType === 'audio' && msg.mediaUrl
-                                          ? 'text-xs text-slate-500 italic'
-                                          : 'text-sm text-slate-900'
-                                      }`}
-                                    >
-                                      {msg.text}
-                                    </p>
-                                  )}
-                                  <div className="text-[10.5px] text-slate-400 text-right mt-0.5 tabular-nums">
-                                    {formatTime12h(msg.createdAt)}
-                                  </div>
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="flex flex-col items-end">
-                                <div className="text-[11px] font-medium text-slate-500 flex items-center gap-1 mb-0.5 px-1">
-                                  <span aria-hidden="true">
-                                    {msg.sender === 'bot' ? '🤖' : '🏪'}
-                                  </span>
-                                  <span>{msg.sender === 'bot' ? 'Bot' : 'Tú'}</span>
-                                </div>
-                                <div className="bg-[#164e43] text-white rounded-2xl px-3.5 py-2 shadow-2xs max-w-[85%] sm:max-w-[72%]">
-                                  {renderMessageMedia(msg, true)}
-                                  {hasText && (
-                                    <p className="text-sm text-white whitespace-pre-wrap break-words [overflow-wrap:anywhere] leading-relaxed">
-                                      {msg.text}
-                                    </p>
-                                  )}
-                                  <div className="text-[10.5px] text-emerald-100/80 text-right mt-0.5 flex items-center justify-end gap-1 tabular-nums">
-                                    <span>{formatTime12h(msg.createdAt)}</span>
-                                    {renderDeliveryTick(msg.deliveryStatus)}
-                                  </div>
-                                </div>
-                              </div>
-                            )}
-                          </React.Fragment>
+                          <ChatbotMessageRow
+                            key={msg.id}
+                            msg={msg}
+                            showDateSep={showDateSep}
+                            onOpenLightbox={handleOpenLightbox}
+                          />
                         );
                       })}
                       {isSelectedBotTyping && (
@@ -3424,32 +3480,34 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     </div>
 
                     {showScrollDownBtn && (
-                      <button
+                      <Button
                         type="button"
+                        size="icon"
                         onClick={() => {
                           isPinnedToBottomRef.current = true;
                           setShowScrollDownBtn(false);
                           scrollContainerToBottom(true);
                         }}
                         aria-label="Ir al final del chat"
-                        className="absolute right-4 bottom-4 z-20 w-10 h-10 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shadow-lg flex items-center justify-center cursor-pointer transition-all"
+                        className="absolute right-4 bottom-4 z-20 w-10 h-10 rounded-full shadow-lg"
                       >
                         <IoChevronDownOutline className="w-5 h-5" />
-                      </button>
+                      </Button>
                     )}
                   </div>
 
                   {/* BARRA INFERIOR: Aviso sin respuesta + Composer */}
                   {selectedConversation.completed ? (
-                    <div className="px-4 py-3.5 border-t border-slate-200 bg-white flex items-center justify-between gap-2 text-xs sm:text-sm text-slate-500 shrink-0">
+                    <div className="px-4 py-2.5 border-t border-slate-200 bg-white flex items-center justify-between gap-2 text-xs sm:text-sm text-slate-500 shrink-0">
                       <span>Este chat está completado. Reábrelo para volver a responder.</span>
-                      <button
+                      <Button
                         type="button"
+                        size="sm"
                         onClick={() => void handleReopen(selectedConversation)}
-                        className="px-3 py-1.5 rounded-lg bg-[#164e43] text-white text-xs font-semibold cursor-pointer shrink-0"
+                        className="shrink-0"
                       >
                         Reabrir
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <div className="bg-white border-t border-slate-200 shrink-0 relative">
@@ -3459,13 +3517,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           <span className="text-xs font-medium text-slate-600 truncate">
                             Sin respuesta hace {unansweredElapsedLabel}
                           </span>
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
                             onClick={() => void handleSwitchMode(selectedConversation, 'IA')}
-                            className="px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold cursor-pointer transition-colors shrink-0 shadow-2xs"
+                            className="rounded-xl shrink-0"
                           >
                             Activar IA y responder
-                          </button>
+                          </Button>
                         </div>
                       )}
 
@@ -3491,32 +3550,36 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                               {pendingAttachment.fileName}
                             </span>
                           </div>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-xs"
                             onClick={clearPendingAttachment}
                             aria-label="Quitar archivo"
-                            className="p-1 text-slate-400 hover:text-slate-700 rounded-md hover:bg-slate-200/70 cursor-pointer shrink-0"
+                            className="text-slate-400 hover:text-slate-700 shrink-0"
                           >
                             <IoCloseOutline className="w-5 h-5" />
-                          </button>
+                          </Button>
                         </div>
                       )}
 
                       {isOutside24hWindow ? (
-                        <div className="px-4 py-3.5 text-center space-y-0.5 bg-white">
+                        <div className="px-4 py-2.5 text-center space-y-0.5 bg-white">
                           <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-900">
                             <span aria-hidden="true">🕒</span>
                             <span>No puedes escribirle aún</span>
                           </div>
                           <p className="text-xs text-slate-500">
                             Podrás cuando el cliente te vuelva a escribir.{' '}
-                            <button
+                            <Button
                               type="button"
+                              variant="link"
+                              size="xs"
                               onClick={() => setIs24hModalOpen(true)}
-                              className="text-[#164e43] font-semibold hover:underline cursor-pointer"
+                              className="h-auto p-0 text-xs"
                             >
                               ¿Por qué?
-                            </button>
+                            </Button>
                           </p>
                         </div>
                       ) : isRecordingAudio ? (
@@ -3528,22 +3591,25 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                             </span>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <button
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="icon-sm"
                               onClick={() => handleStopVoiceRecording(false)}
                               aria-label="Cancelar grabación"
-                              className="p-2 rounded-md border border-slate-200 text-slate-500 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                              className="text-slate-500 hover:text-rose-600 hover:bg-rose-50"
                             >
                               <IoTrashOutline className="w-5 h-5" />
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                               type="button"
+                              size="sm"
                               onClick={() => handleStopVoiceRecording(true)}
-                              className="px-3.5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+                              className="rounded-xl"
                             >
                               <IoSend className="w-3.5 h-3.5" />
                               <span>Enviar audio</span>
-                            </button>
+                            </Button>
                           </div>
                         </div>
                       ) : (
@@ -3556,104 +3622,87 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                             className="hidden"
                           />
 
-                          {/* Popover "+" ("Fotos y videos" / "Documentos") */}
-                          <AnchoredPopover
-                            open={isAttachMenuOpen}
-                            anchorRef={attachBtnRef}
-                            onClose={() => setIsAttachMenuOpen(false)}
-                            placement="top-start"
-                            zIndex={130}
-                            className="w-52 bg-white rounded-2xl border border-slate-200/90 shadow-xl py-1.5 animate-scale-in"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsAttachMenuOpen(false);
-                                if (fileInputRef.current) {
-                                  fileInputRef.current.accept = 'image/*,video/*';
-                                  fileInputRef.current.click();
-                                }
-                              }}
-                              className="w-full px-3.5 py-2.5 text-left text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
-                            >
-                              <span aria-hidden="true">🖼️</span>
-                              <span>Fotos y videos</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsAttachMenuOpen(false);
-                                if (fileInputRef.current) {
-                                  fileInputRef.current.accept =
-                                    '.pdf,.doc,.docx,.xls,.xlsx,.txt,application/pdf';
-                                  fileInputRef.current.click();
-                                }
-                              }}
-                              className="w-full px-3.5 py-2.5 text-left text-xs sm:text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer"
-                            >
-                              <IoDocumentOutline className="w-4 h-4 text-slate-600" />
-                              <span>Documentos</span>
-                            </button>
-                          </AnchoredPopover>
-
-                          {/* Popover Emoji Picker */}
-                          <AnchoredPopover
-                            open={isEmojiPickerOpen}
-                            anchorRef={emojiBtnRef}
-                            onClose={() => setIsEmojiPickerOpen(false)}
-                            placement="top-start"
-                            zIndex={130}
-                          >
-                            <EmojiPickerPopover
-                              onSelectEmoji={(emoji) =>
-                                setReplyDraft((prev) => `${prev}${emoji}`)
-                              }
-                            />
-                          </AnchoredPopover>
-
                           <div className="flex items-center gap-1 sm:gap-2 md:border-2 md:border-[#164e43]/25 md:focus-within:border-[#164e43] md:rounded-2xl md:px-2.5 md:py-1.5 bg-white transition-colors">
-                            <button
-                              ref={attachBtnRef}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setIsEmojiPickerOpen(false);
-                                setIsAttachMenuOpen((v) => !v);
-                              }}
-                              title="Adjuntar"
-                              aria-label="Adjuntar archivo"
-                              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                            >
-                              <IoAddOutline className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
-                            </button>
+                            <DropdownMenu open={isAttachMenuOpen} onOpenChange={setIsAttachMenuOpen}>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  title="Adjuntar"
+                                  aria-label="Adjuntar archivo"
+                                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] shrink-0"
+                                >
+                                  <IoAddOutline className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent side="top" align="start" className="w-52">
+                                <DropdownMenuItem
+                                  onSelect={() => {
+                                    if (fileInputRef.current) {
+                                      fileInputRef.current.accept = 'image/*,video/*';
+                                      fileInputRef.current.click();
+                                    }
+                                  }}
+                                  className="text-xs sm:text-sm py-2.5 gap-2.5"
+                                >
+                                  <span aria-hidden="true">🖼️</span>
+                                  <span>Fotos y videos</span>
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onSelect={() => {
+                                    if (fileInputRef.current) {
+                                      fileInputRef.current.accept =
+                                        '.pdf,.doc,.docx,.xls,.xlsx,.txt,application/pdf';
+                                      fileInputRef.current.click();
+                                    }
+                                  }}
+                                  className="text-xs sm:text-sm py-2.5 gap-2.5"
+                                >
+                                  <IoDocumentOutline className="w-4 h-4 text-slate-600" />
+                                  <span>Documentos</span>
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
 
-                            <button
-                              ref={emojiBtnRef}
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setIsAttachMenuOpen(false);
-                                setIsEmojiPickerOpen((v) => !v);
-                              }}
-                              title="Emojis"
-                              aria-label="Insertar emoji"
-                              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                            >
-                              <svg
-                                viewBox="0 0 24 24"
-                                className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
+                            <Popover open={isEmojiPickerOpen} onOpenChange={setIsEmojiPickerOpen}>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  title="Emojis"
+                                  aria-label="Insertar emoji"
+                                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] shrink-0"
+                                >
+                                  <svg
+                                    viewBox="0 0 24 24"
+                                    className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px]"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.8"
+                                  >
+                                    <circle cx="12" cy="12" r="9" />
+                                    <path d="M8.5 14.5a4 4 0 0 0 7 0" strokeLinecap="round" />
+                                    <circle cx="9.2" cy="10" r="1" fill="currentColor" stroke="none" />
+                                    <circle cx="14.8" cy="10" r="1" fill="currentColor" stroke="none" />
+                                  </svg>
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent
+                                side="top"
+                                align="start"
+                                className="w-auto p-0 border-0 bg-transparent shadow-none"
                               >
-                                <circle cx="12" cy="12" r="9" />
-                                <path d="M8.5 14.5a4 4 0 0 0 7 0" strokeLinecap="round" />
-                                <circle cx="9.2" cy="10" r="1" fill="currentColor" stroke="none" />
-                                <circle cx="14.8" cy="10" r="1" fill="currentColor" stroke="none" />
-                              </svg>
-                            </button>
+                                <EmojiPickerPopover
+                                  onSelectEmoji={(emoji) =>
+                                    setReplyDraft((prev) => `${prev}${emoji}`)
+                                  }
+                                />
+                              </PopoverContent>
+                            </Popover>
 
-                            <input
+                            <Input
                               type="text"
                               value={replyDraft}
                               onChange={(e) => setReplyDraft(e.target.value)}
@@ -3662,45 +3711,46 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                                   ? 'Agrega un texto opcional...'
                                   : 'Escribe un mensaje...'
                               }
-                              className="flex-1 min-w-0 h-9 px-2.5 sm:px-3 md:px-1.5 rounded-full md:rounded-none bg-slate-100/80 md:bg-transparent text-sm text-slate-900 placeholder-slate-400 outline-none"
+                              className="flex-1 min-w-0 h-9 border-0 shadow-none px-2.5 sm:px-3 md:px-1.5 rounded-full md:rounded-none bg-slate-100/80 md:bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
                             />
 
                             {lastClientMsg && (
-                              <button
+                              <Button
                                 type="button"
+                                variant="ghost"
+                                size="xs"
                                 onClick={() => setIs24hModalOpen(true)}
                                 title={`Quedan ${hoursLeft24} horas de ventana activa`}
-                                className="inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-1.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold text-[#164e43] hover:bg-[#ecfdf5] tabular-nums shrink-0 cursor-pointer"
+                                className="px-1 sm:px-1.5 text-[11px] sm:text-xs font-semibold text-[#164e43] hover:bg-[#ecfdf5] tabular-nums shrink-0"
                               >
                                 <span aria-hidden="true">🕒</span>
                                 <span>{hoursLeft24}h</span>
-                              </button>
+                              </Button>
                             )}
 
                             {!pendingAttachment && (
-                              <button
+                              <Button
                                 type="button"
+                                variant="ghost"
+                                size="icon-sm"
                                 onClick={() => void handleStartVoiceRecording()}
                                 title="Grabar nota de voz"
                                 aria-label="Grabar nota de voz"
-                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                                className="w-7 h-7 sm:w-8 sm:h-8 rounded-full text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5] shrink-0"
                               >
                                 <IoMicOutline className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
-                              </button>
+                              </Button>
                             )}
 
-                            <button
+                            <Button
                               type="submit"
+                              size="icon-sm"
                               disabled={!replyDraft.trim() && !pendingAttachment}
                               aria-label="Enviar mensaje"
-                              className={`w-8 h-8 sm:w-9 sm:h-9 rounded-full text-white flex items-center justify-center transition-colors shrink-0 ${
-                                replyDraft.trim() || pendingAttachment
-                                  ? 'bg-[#164e43] hover:bg-[#123e35] cursor-pointer shadow-2xs'
-                                  : 'bg-[#9db2ac] cursor-not-allowed'
-                              }`}
+                              className="w-8 h-8 sm:w-9 sm:h-9 rounded-full shrink-0"
                             >
                               <IoSend className="w-4 h-4 ml-0.5" />
-                            </button>
+                            </Button>
                           </div>
                         </form>
                       )}
@@ -3710,18 +3760,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               );
             })()
           ) : showRightConnectionView ? (
-            <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:px-8 overflow-y-auto">
+            <div className="flex-1 flex flex-col items-center justify-center px-4 py-5 sm:px-8 overflow-y-auto">
               {isQrMode ? (
                 <div className="flex flex-col items-center text-center w-full max-w-md mx-auto">
-                  <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-2">
+                  <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-1.5">
                     Escanea el código QR
                   </h2>
 
-                  <p className="text-xs sm:text-sm text-slate-500 max-w-sm leading-relaxed mb-5">
+                  <p className="text-xs sm:text-sm text-slate-500 max-w-sm leading-normal mb-4">
                     Abre WhatsApp Business en el teléfono de tu tienda para vincularlo.
                   </p>
 
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 inline-flex items-center justify-center mb-5 shadow-2xs">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-4 inline-flex items-center justify-center mb-4 shadow-2xs">
                     {qrImageUrl ? (
                       <img
                         src={qrImageUrl}
@@ -3763,37 +3813,41 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     Esperando el escaneo... el código se renueva solo.
                   </p>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
+                    size="sm"
                     onClick={() => setIsGuideOpen(true)}
-                    className="text-xs sm:text-sm font-medium text-[#164e43] hover:underline inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    className="whitespace-nowrap"
                   >
                     <IoHelpCircleOutline className="w-4 h-4" />
                     <span>Ver guía del chatbot</span>
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <div className="w-full max-w-[540px] mx-auto flex flex-col items-center">
                   <div className="w-full mb-3 flex justify-start">
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="xs"
                       onClick={() => setShowConnectionFlow(false)}
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer transition-colors"
+                      className="text-slate-500 hover:text-slate-800 px-1"
                     >
                       <IoArrowBackOutline className="w-4 h-4" />
                       <span>Volver</span>
-                    </button>
+                    </Button>
                   </div>
 
                   <h2 className="text-[22px] sm:text-[26px] font-bold text-slate-950 tracking-tight text-center leading-tight">
                     ¿Qué tipo de conexión harás?
                   </h2>
 
-                  <p className="hidden sm:block text-[13.5px] text-slate-500 text-center mt-2 leading-relaxed">
+                  <p className="hidden sm:block text-[13.5px] text-slate-500 text-center mt-1.5 leading-normal">
                     Elige cómo quieres conectar tu WhatsApp para empezar a automatizar tus ventas.
                   </p>
 
-                  <div className="w-full mt-5 sm:mt-7 space-y-3">
+                  <div className="w-full mt-4 space-y-2.5">
                     {/* Opción 1: WhatsApp Business actual (Coexistence / QR) */}
                     <button
                       type="button"
@@ -3822,10 +3876,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
                       <span className="shrink-0 ml-1 flex items-center justify-center">
                         {connectingNow ? (
-                          <span
-                            className="w-5 h-5 border-2 border-slate-200 border-t-[#164e43] rounded-full animate-spin block"
-                            aria-hidden="true"
-                          />
+                          <Spinner className="size-5 text-[#164e43]" />
                         ) : (
                           <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
                         )}
@@ -3860,14 +3911,14 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         </span>
                       </span>
 
-                      <span className="shrink-0 ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 leading-none">
+                      <Badge variant="primary" appearance="light" size="xs" className="shrink-0 ml-1">
                         Pronto
-                      </span>
+                      </Badge>
                     </button>
 
                     {/* Bloque informativo de desconexión previa */}
-                    <div
-                      className={`w-full rounded-2xl border border-slate-200/80 bg-white p-4 text-left space-y-2.5 ${
+                    <Card
+                      className={`w-full rounded-2xl p-4 text-left space-y-2.5 shadow-none ${
                         connectingNow ? 'opacity-80' : ''
                       }`}
                     >
@@ -3875,16 +3926,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         ¿Tu número ya estaba conectado a otra plataforma? Desconéctalo allá para que la conexión no falle.
                       </p>
 
-                      <button
+                      <Button
                         type="button"
+                        variant="link"
+                        size="xs"
                         onClick={() => setIsDisconnectGuideOpen(true)}
-                        className="inline-flex items-center gap-1.5 text-[12px] sm:text-[12.5px] font-semibold text-[#164e43] hover:text-[#123e35] hover:underline cursor-pointer transition-colors"
+                        className="h-auto p-0 text-[12px] sm:text-[12.5px]"
                       >
                         <IoBookOutline className="w-4 h-4 shrink-0" />
                         <span>Guía: cómo desconectar tu WhatsApp</span>
                         <IoOpenOutline className="w-3.5 h-3.5 shrink-0 opacity-85" />
-                      </button>
-                    </div>
+                      </Button>
+                    </Card>
                   </div>
 
                   <div className="mt-5 flex items-center justify-center gap-2.5 text-[11.5px] text-slate-400">
@@ -3929,23 +3982,25 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
               {conversations.length === 0 && (
                 <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mt-7">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={() => onNavigateToProducts?.()}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-200 text-slate-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+                    className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
                   >
                     <IoCubeOutline className="w-4 h-4 text-slate-700" />
                     <span>Añadir productos</span>
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={() => setIsSellerConfigOpen(true)}
-                    className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-200 text-slate-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+                    className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
                   >
                     <IoSettingsOutline className="w-4 h-4 text-slate-700" />
                     <span>Configurar vendedor</span>
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -3966,23 +4021,25 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               </p>
 
               <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => onNavigateToProducts?.()}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-200 text-slate-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+                  className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
                 >
                   <IoCubeOutline className="w-4 h-4 text-slate-700" />
                   <span>Añadir productos</span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => setIsSellerConfigOpen(true)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-200 text-slate-800 text-xs sm:text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+                  className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
                 >
                   <IoSettingsOutline className="w-4 h-4 text-slate-700" />
                   <span>Configurar vendedor</span>
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -4008,478 +4065,378 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       />
 
       {/* =================================================================
-          MODAL GUÍA DEL CHATBOT (Portal en document.body por encima de todo)
+          MODAL GUÍA DEL CHATBOT
          ================================================================= */}
-      {isGuideOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="chatbot-guide-title"
-            onClick={() => setIsGuideOpen(false)}
-            className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[480px] w-full max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+      <Dialog open={isGuideOpen} onOpenChange={setIsGuideOpen}>
+        <DialogContent className="z-[125] max-w-[480px] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
+          <DialogHeader className="flex-row items-center gap-2.5 space-y-0 px-5 py-3.5 border-b border-slate-100 pr-12">
+            <span className="w-8 h-8 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
+              <IoLogoWhatsapp className="w-5 h-5" />
+            </span>
+            <DialogTitle className="text-lg font-bold text-slate-900 leading-tight">
+              ¿Cómo funciona?
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="p-4 sm:p-5 space-y-3.5">
+            <Card className="rounded-xl bg-slate-50/75 p-3.5 flex-row items-start gap-3.5 shadow-none">
+              <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0 mt-0.5" fill="none" aria-hidden="true">
+                <rect width="44" height="44" rx="11" fill="#EDF7F1" />
+                <path
+                  d="M12 18.5L14 13H30L32 18.5H12Z"
+                  fill="#1E5144"
+                  fillOpacity="0.16"
+                  stroke="#1E5144"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+                <path d="M14 18.5V31C14 31.8 14.7 32.5 15.5 32.5H28.5C29.3 32.5 30 31.8 30 31V18.5" stroke="#1E5144" strokeWidth="1.8" strokeLinecap="round" />
+                <rect x="19" y="24" width="6" height="8.5" rx="1.2" fill="#1E5144" fillOpacity="0.22" stroke="#1E5144" strokeWidth="1.6" />
+                <circle cx="33" cy="13" r="5" fill="#1E5144" />
+                <path d="M31 13L32.4 14.4L35 11.8" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm sm:text-[15px] font-bold text-slate-900">Usa tu catálogo real</p>
+                <p className="text-sm text-slate-600 leading-relaxed mt-1">
+                  Responde con tus productos, opciones, horarios y campos del checkout. Entiende texto, audios e imágenes y guarda pedidos en curso por 24 h.
+                </p>
+              </div>
+            </Card>
+
+            <Card className="rounded-xl bg-white p-3.5 space-y-2.5 shadow-none">
+              <p className="text-sm sm:text-[15px] font-bold text-slate-900 px-0.5">¿Quién responde?</p>
+              <div className="space-y-2">
+                <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-sky-50/70 px-3 py-2">
+                  <Badge variant="info" appearance="light" size="xs" className="uppercase shrink-0 mt-0.5 sm:mt-0">
+                    IA
+                  </Badge>
+                  <p className="text-sm text-slate-700 leading-snug">
+                    El bot atiende, arma el pedido y lo crea tras confirmar con "sí".
+                  </p>
+                </div>
+                <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-amber-50/70 px-3 py-2">
+                  <Badge variant="warning" appearance="light" size="xs" className="uppercase shrink-0 mt-0.5 sm:mt-0">
+                    PERSONAL
+                  </Badge>
+                  <p className="text-sm text-slate-700 leading-snug">
+                    Respondes tú (al escribir, tocar <strong>Atender yo</strong> o si el bot deriva).
+                  </p>
+                </div>
+                <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-emerald-50/70 px-3 py-2">
+                  <Badge variant="success" appearance="light" size="xs" className="uppercase shrink-0 mt-0.5 sm:mt-0">
+                    COMPLETADO
+                  </Badge>
+                  <p className="text-sm text-slate-700 leading-snug">
+                    Chat cerrado. Vuelve a IA si el cliente escribe de nuevo.
+                  </p>
+                </div>
+              </div>
+            </Card>
+
+            <Card className="rounded-xl bg-slate-50/75 p-3.5 flex-row items-start gap-3.5 shadow-none">
+              <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0 mt-0.5" fill="none" aria-hidden="true">
+                <rect width="44" height="44" rx="11" fill="#E0F2FE" />
+                <path
+                  d="M22 12C18.1 12 15 15.1 15 19V24.5L12.5 27.5H31.5L29 24.5V19C29 15.1 25.9 12 22 12Z"
+                  fill="#0369A1"
+                  fillOpacity="0.16"
+                  stroke="#0369A1"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                />
+                <path d="M19.3 27.5C19.6 29.1 20.7 30.2 22 30.2C23.3 30.2 24.4 29.1 24.7 27.5" stroke="#0369A1" strokeWidth="1.8" strokeLinecap="round" />
+                <circle cx="30" cy="14" r="4" fill="#15803D" />
+              </svg>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm sm:text-[15px] font-bold text-slate-900">Avisos automáticos</p>
+                <p className="text-sm text-slate-600 leading-relaxed mt-1">
+                  Notifica por WhatsApp al confirmar, cobrar, enviar, entregar o cancelar un pedido.
+                </p>
+              </div>
+            </Card>
+          </div>
+
+          <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl">
+            <Button
+              type="button"
+              onClick={() => setIsGuideOpen(false)}
+              className="w-full sm:w-auto px-6"
             >
-              {/* Cabecera */}
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
-                    <IoLogoWhatsapp className="w-5 h-5" />
-                  </span>
-                  <h3 id="chatbot-guide-title" className="text-lg font-bold text-slate-900 leading-tight">
-                    ¿Cómo funciona?
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsGuideOpen(false)}
-                  aria-label="Cerrar guía"
-                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
-                >
-                  <IoCloseOutline className="w-6 h-6" />
-                </button>
-              </div>
-
-              <div className="p-4 sm:p-5 space-y-3.5">
-                {/* 1. Info real */}
-                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-3.5 flex items-start gap-3.5">
-                  <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0 mt-0.5" fill="none" aria-hidden="true">
-                    <rect width="44" height="44" rx="11" fill="#EDF7F1" />
-                    <path
-                      d="M12 18.5L14 13H30L32 18.5H12Z"
-                      fill="#1E5144"
-                      fillOpacity="0.16"
-                      stroke="#1E5144"
-                      strokeWidth="1.8"
-                      strokeLinejoin="round"
-                    />
-                    <path d="M14 18.5V31C14 31.8 14.7 32.5 15.5 32.5H28.5C29.3 32.5 30 31.8 30 31V18.5" stroke="#1E5144" strokeWidth="1.8" strokeLinecap="round" />
-                    <rect x="19" y="24" width="6" height="8.5" rx="1.2" fill="#1E5144" fillOpacity="0.22" stroke="#1E5144" strokeWidth="1.6" />
-                    <circle cx="33" cy="13" r="5" fill="#1E5144" />
-                    <path d="M31 13L32.4 14.4L35 11.8" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm sm:text-[15px] font-bold text-slate-900">Usa tu catálogo real</p>
-                    <p className="text-sm text-slate-600 leading-relaxed mt-1">
-                      Responde con tus productos, opciones, horarios y campos del checkout. Entiende texto, audios e imágenes y guarda pedidos en curso por 24 h.
-                    </p>
-                  </div>
-                </div>
-
-                {/* 2. Estados */}
-                <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
-                  <p className="text-sm sm:text-[15px] font-bold text-slate-900 px-0.5">¿Quién responde?</p>
-                  <div className="space-y-2">
-                    <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-sky-50/70 px-3 py-2">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#e0f2fe] text-[#0369a1] text-xs font-bold uppercase shrink-0 mt-0.5 sm:mt-0">
-                        IA
-                      </span>
-                      <p className="text-sm text-slate-700 leading-snug">
-                        El bot atiende, arma el pedido y lo crea tras confirmar con "sí".
-                      </p>
-                    </div>
-                    <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-amber-50/70 px-3 py-2">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#fef3c7] text-[#b45309] text-xs font-bold uppercase shrink-0 mt-0.5 sm:mt-0">
-                        PERSONAL
-                      </span>
-                      <p className="text-sm text-slate-700 leading-snug">
-                        Respondes tú (al escribir, tocar <strong>Atender yo</strong> o si el bot deriva).
-                      </p>
-                    </div>
-                    <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-emerald-50/70 px-3 py-2">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-[#bbf7d0] text-[#15803d] text-xs font-bold uppercase shrink-0 mt-0.5 sm:mt-0">
-                        COMPLETADO
-                      </span>
-                      <p className="text-sm text-slate-700 leading-snug">
-                        Chat cerrado. Vuelve a IA si el cliente escribe de nuevo.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Avisos */}
-                <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-3.5 flex items-start gap-3.5">
-                  <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0 mt-0.5" fill="none" aria-hidden="true">
-                    <rect width="44" height="44" rx="11" fill="#E0F2FE" />
-                    <path
-                      d="M22 12C18.1 12 15 15.1 15 19V24.5L12.5 27.5H31.5L29 24.5V19C29 15.1 25.9 12 22 12Z"
-                      fill="#0369A1"
-                      fillOpacity="0.16"
-                      stroke="#0369A1"
-                      strokeWidth="1.8"
-                      strokeLinejoin="round"
-                    />
-                    <path d="M19.3 27.5C19.6 29.1 20.7 30.2 22 30.2C23.3 30.2 24.4 29.1 24.7 27.5" stroke="#0369A1" strokeWidth="1.8" strokeLinecap="round" />
-                    <circle cx="30" cy="14" r="4" fill="#15803D" />
-                  </svg>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm sm:text-[15px] font-bold text-slate-900">Avisos automáticos</p>
-                    <p className="text-sm text-slate-600 leading-relaxed mt-1">
-                      Notifica por WhatsApp al confirmar, cobrar, enviar, entregar o cancelar un pedido.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setIsGuideOpen(false)}
-                  className="w-full sm:w-auto px-6 py-2.5 bg-[#1e5144] hover:bg-[#163d33] text-white text-sm font-semibold rounded-lg cursor-pointer transition-colors"
-                >
-                  Entendido
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* =================================================================
           MODAL TÉRMINOS Y CONDICIONES DE VINCULACIÓN QR (NO OFICIAL DE META)
          ================================================================= */}
-      {isTermsOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="chatbot-terms-title"
-            onClick={() => setIsTermsOpen(false)}
-            className="fixed inset-0 z-[125] bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[390px] w-full max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
-            >
-              {/* Cabecera */}
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-                    <IoShieldCheckmarkOutline className="w-4 h-4" />
-                  </span>
-                  <h3 id="chatbot-terms-title" className="text-[13px] font-bold text-slate-900 leading-tight">
-                    Términos de vinculación por QR
-                  </h3>
-                </div>
-                <button
+      <Dialog open={isTermsOpen} onOpenChange={setIsTermsOpen}>
+        <DialogContent className="z-[125] max-w-[390px] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
+          <DialogHeader className="flex-row items-center gap-2 space-y-0 px-4 py-2.5 border-b border-slate-100 pr-12">
+            <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+              <IoShieldCheckmarkOutline className="w-4 h-4" />
+            </span>
+            <DialogTitle className="text-[13px] font-bold text-slate-900 leading-tight">
+              Términos de vinculación por QR
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="px-4 py-3 space-y-2.5">
+            <p className="text-[11px] text-slate-500 leading-snug">
+              Antes de vincular tu WhatsApp, ten en cuenta:
+            </p>
+
+            <ol className="divide-y divide-slate-100 text-[11px] text-slate-600 leading-snug">
+              <li className="pb-1.5">
+                <strong className="text-slate-800 font-semibold">1. Conexión por QR (no oficial de Meta):</strong>{' '}
+                Vincula tu número como dispositivo conectado y no usa la API oficial de WhatsApp Business.
+              </li>
+              <li className="py-1.5">
+                <strong className="text-slate-800 font-semibold">2. Riesgo de bloqueo:</strong>{' '}
+                WhatsApp puede restringir líneas si detecta spam, envíos masivos o reportes. Úsalo solo para atender clientes.
+              </li>
+              <li className="py-1.5">
+                <strong className="text-slate-800 font-semibold">3. Continuidad:</strong>{' '}
+                Si cierras sesión en tu teléfono, el bot dejará de responder hasta volver a escanear el QR.
+              </li>
+              <li className="pt-1.5">
+                <strong className="text-slate-800 font-semibold">4. Responsabilidad:</strong>{' '}
+                Precios, stock y pedidos son responsabilidad de tu tienda; LIDINI ofrece la herramienta gratuita sin garantía frente a cambios de WhatsApp/Meta.
+              </li>
+            </ol>
+
+            {!termsReadOnly && (
+              <label className="flex items-center gap-2 pt-2 border-t border-slate-100 cursor-pointer select-none min-h-[40px]">
+                <Checkbox
+                  checked={termsCheckbox}
+                  onCheckedChange={(checked) => setTermsCheckbox(Boolean(checked))}
+                />
+                <span className="text-[11px] text-slate-800 leading-tight">
+                  Acepto los términos de vinculación por código QR.
+                </span>
+              </label>
+            )}
+          </div>
+
+          <DialogFooter className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl gap-2">
+            {termsReadOnly ? (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setIsTermsOpen(false)}
+                className="w-full sm:w-auto"
+              >
+                Entendido
+              </Button>
+            ) : (
+              <>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setIsTermsOpen(false)}
-                  aria-label="Cerrar términos y condiciones"
-                  className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
+                  className="w-full sm:w-auto"
                 >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Contenido */}
-              <div className="px-4 py-3 space-y-2.5">
-                <p className="text-[11px] text-slate-500 leading-snug">
-                  Antes de vincular tu WhatsApp, ten en cuenta:
-                </p>
-
-                <ol className="divide-y divide-slate-100 text-[11px] text-slate-600 leading-snug">
-                  <li className="pb-1.5">
-                    <strong className="text-slate-800 font-semibold">1. Conexión por QR (no oficial de Meta):</strong>{' '}
-                    Vincula tu número como dispositivo conectado y no usa la API oficial de WhatsApp Business.
-                  </li>
-                  <li className="py-1.5">
-                    <strong className="text-slate-800 font-semibold">2. Riesgo de bloqueo:</strong>{' '}
-                    WhatsApp puede restringir líneas si detecta spam, envíos masivos o reportes. Úsalo solo para atender clientes.
-                  </li>
-                  <li className="py-1.5">
-                    <strong className="text-slate-800 font-semibold">3. Continuidad:</strong>{' '}
-                    Si cierras sesión en tu teléfono, el bot dejará de responder hasta volver a escanear el QR.
-                  </li>
-                  <li className="pt-1.5">
-                    <strong className="text-slate-800 font-semibold">4. Responsabilidad:</strong>{' '}
-                    Precios, stock y pedidos son responsabilidad de tu tienda; LIDINI ofrece la herramienta gratuita sin garantía frente a cambios de WhatsApp/Meta.
-                  </li>
-                </ol>
-
-                {!termsReadOnly && (
-                  <label className="flex items-center gap-2 pt-2 border-t border-slate-100 cursor-pointer select-none min-h-[40px]">
-                    <input
-                      type="checkbox"
-                      checked={termsCheckbox}
-                      onChange={(e) => setTermsCheckbox(e.target.checked)}
-                      className="w-4 h-4 rounded border-slate-300 text-[#1d4e3e] focus:ring-[#1d4e3e] accent-[#1d4e3e] cursor-pointer shrink-0"
-                    />
-                    <span className="text-[11px] text-slate-800 leading-tight">
-                      Acepto los términos de vinculación por código QR.
-                    </span>
-                  </label>
-                )}
-              </div>
-
-              {/* Acciones */}
-              <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
-                {termsReadOnly ? (
-                  <button
-                    type="button"
-                    onClick={() => setIsTermsOpen(false)}
-                    className="w-full sm:w-auto px-4 py-1.5 bg-[#1e5144] hover:bg-[#163d33] text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap"
-                  >
-                    Entendido
-                  </button>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setIsTermsOpen(false)}
-                      className="w-full sm:w-auto px-3.5 py-1.5 border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!termsCheckbox}
-                      onClick={handleAcceptTermsAndConnect}
-                      className="w-full sm:w-auto px-4 py-1.5 bg-[#1d4e3e] hover:bg-[#163d33] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-semibold rounded-lg cursor-pointer transition-colors whitespace-nowrap"
-                    >
-                      Aceptar y vincular
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+                  Cancelar
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!termsCheckbox}
+                  onClick={handleAcceptTermsAndConnect}
+                  className="w-full sm:w-auto"
+                >
+                  Aceptar y vincular
+                </Button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* =================================================================
           PANEL LATERAL NÚMEROS EXCLUIDOS DEL BOT
          ================================================================= */}
-      {isExcludedModalOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="chatbot-excluded-title"
-            onClick={() => setIsExcludedModalOpen(false)}
-            className="fixed inset-0 z-[125] overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden text-slate-700"
+      <Sheet open={isExcludedModalOpen} onOpenChange={setIsExcludedModalOpen}>
+        <SheetContent side="right" className="z-[125] w-full sm:max-w-xl p-0 gap-0 overflow-y-auto overflow-x-hidden text-slate-700">
+          <SheetHeader className="p-4 sm:p-6 pr-12 border-b border-slate-200 sticky top-0 bg-white z-20 shrink-0">
+            <SheetTitle className="text-lg md:text-xl font-bold text-slate-900">
+              Números sin bot
+            </SheetTitle>
+          </SheetHeader>
+
+          <div className="p-4 sm:p-6 space-y-5 flex-1">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleAddExcludedPhone();
+              }}
+              className="flex items-center gap-2.5"
             >
-              {/* Header */}
-              <div className="p-4 sm:p-6 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-20 shrink-0">
-                <h2 id="chatbot-excluded-title" className="text-lg md:text-xl font-bold text-slate-900">
-                  Números sin bot
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setIsExcludedModalOpen(false)}
-                  aria-label="Cerrar"
-                  className="text-slate-400 hover:text-slate-700 cursor-pointer p-1 rounded-md hover:bg-slate-100 transition-colors"
-                >
-                  <IoCloseOutline className="w-6 h-6" />
-                </button>
-              </div>
+              <Input
+                type="tel"
+                value={excludedPhoneInput}
+                onChange={(e) => setExcludedPhoneInput(e.target.value)}
+                placeholder="+51 987 654 321"
+                className="flex-1 min-w-0 h-10"
+              />
+              <Button
+                type="submit"
+                disabled={savingExcludedPhones || !excludedPhoneInput.trim()}
+                className="h-10 px-4 font-bold shrink-0"
+              >
+                <IoAddOutline className="w-4 h-4 stroke-[2.5]" />
+                <span>Agregar</span>
+              </Button>
+            </form>
 
-              {/* Body */}
-              <div className="p-4 sm:p-6 space-y-5 flex-1">
-                {/* Agregar número */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void handleAddExcludedPhone();
-                  }}
-                  className="flex items-center gap-2.5"
-                >
-                  <input
-                    type="tel"
-                    value={excludedPhoneInput}
-                    onChange={(e) => setExcludedPhoneInput(e.target.value)}
-                    placeholder="+51 987 654 321"
-                    className="flex-1 min-w-0 px-3.5 py-2.5 bg-white rounded-md border border-slate-300 focus:border-[#1b4d3e] text-sm text-slate-900 placeholder-slate-400 outline-none shadow-2xs transition-colors"
-                  />
-                  <button
-                    type="submit"
-                    disabled={savingExcludedPhones || !excludedPhoneInput.trim()}
-                    className="px-4 py-2.5 bg-[#1b4d3e] hover:bg-[#164034] disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold text-sm rounded-md inline-flex items-center gap-1.5 cursor-pointer transition-colors shrink-0 whitespace-nowrap"
-                  >
-                    <IoAddOutline className="w-4 h-4 stroke-[2.5]" />
-                    <span>Agregar</span>
-                  </button>
-                </form>
+            {selectedConversation && selectedConvExcludablePhone && !isSelectedConvExcluded && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingExcludedPhones}
+                onClick={() => void handleAddExcludedPhone(selectedConvExcludablePhone)}
+                className="w-full justify-between bg-slate-50 hover:bg-slate-100 h-auto py-2.5 px-3.5 font-normal"
+              >
+                <span className="truncate font-medium tabular-nums text-slate-800">+{selectedConvExcludablePhone}</span>
+                <span className="text-[#1b4d3e] font-bold shrink-0">+ Excluir</span>
+              </Button>
+            )}
 
-                {/* Acceso rápido al chat actual */}
-                {selectedConversation && selectedConvExcludablePhone && !isSelectedConvExcluded && (
-                  <button
-                    type="button"
-                    disabled={savingExcludedPhones}
-                    onClick={() => void handleAddExcludedPhone(selectedConvExcludablePhone)}
-                    className="w-full text-left px-3.5 py-2.5 rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-sm text-slate-800 flex items-center justify-between gap-3 cursor-pointer transition-colors disabled:opacity-50"
-                  >
-                    <span className="truncate font-medium tabular-nums">+{selectedConvExcludablePhone}</span>
-                    <span className="text-[#1b4d3e] font-bold shrink-0">+ Excluir</span>
-                  </button>
-                )}
-
-                {/* Lista */}
-                <div className="border border-slate-200 rounded-lg overflow-hidden">
-                  {excludedPhones.length === 0 ? (
-                    <div className="py-10 px-4 text-center text-sm text-slate-400">
-                      Sin números excluidos
-                    </div>
-                  ) : (
-                    <ul className="divide-y divide-slate-100">
-                      {excludedPhones.map((phone) => (
-                        <li
-                          key={phone}
-                          className="px-4 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/70 transition-colors"
-                        >
-                          <span className="text-sm sm:text-base font-medium text-slate-800 tabular-nums">
-                            +{phone}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={savingExcludedPhones}
-                            onClick={() => void handleRemoveExcludedPhone(phone)}
-                            aria-label={`Quitar +${phone}`}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 rounded-md hover:bg-rose-50 cursor-pointer transition-colors disabled:opacity-45"
-                          >
-                            <IoTrashOutline className="w-5 h-5" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+            <div className="border border-slate-200 rounded-lg overflow-hidden">
+              {excludedPhones.length === 0 ? (
+                <div className="py-10 px-4 text-center text-sm text-slate-400">
+                  Sin números excluidos
                 </div>
-              </div>
-
-              {/* Footer */}
-              <div className="p-4 sm:p-6 border-t border-slate-100 bg-white sticky bottom-0 z-20 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setIsExcludedModalOpen(false)}
-                  className="w-full py-3 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm rounded-md transition-colors shadow-sm cursor-pointer"
-                >
-                  Listo
-                </button>
-              </div>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {excludedPhones.map((phone) => (
+                    <li
+                      key={phone}
+                      className="px-4 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/70 transition-colors"
+                    >
+                      <span className="text-sm sm:text-base font-medium text-slate-800 tabular-nums">
+                        +{phone}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        disabled={savingExcludedPhones}
+                        onClick={() => void handleRemoveExcludedPhone(phone)}
+                        aria-label={`Quitar +${phone}`}
+                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                      >
+                        <IoTrashOutline className="w-5 h-5" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-          </div>,
-          document.body
-        )}
+          </div>
+
+          <SheetFooter className="p-4 sm:p-6 border-t border-slate-100 bg-white sticky bottom-0 z-20 shrink-0">
+            <Button
+              type="button"
+              onClick={() => setIsExcludedModalOpen(false)}
+              className="w-full py-3 h-auto font-bold"
+            >
+              Listo
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
 
       {/* =================================================================
           VISOR DE IMÁGENES EN PANTALLA COMPLETA
          ================================================================= */}
-      {lightboxImageUrl &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
+      <Dialog
+        open={Boolean(lightboxImageUrl)}
+        onOpenChange={(open) => {
+          if (!open) setLightboxImageUrl(null);
+        }}
+      >
+        <DialogContent
+          showCloseButton={false}
+          className="z-[150] max-w-[95vw] w-auto bg-transparent border-0 shadow-none p-0 flex items-center justify-center"
+        >
+          <DialogTitle className="sr-only">Vista ampliada de imagen</DialogTitle>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
             onClick={() => setLightboxImageUrl(null)}
-            className="fixed inset-0 z-[150] bg-black/85 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+            aria-label="Cerrar imagen"
+            className="fixed top-4 right-4 rounded-full bg-white/15 hover:bg-white/25 text-white hover:text-white"
           >
-            <button
-              type="button"
-              onClick={() => setLightboxImageUrl(null)}
-              aria-label="Cerrar imagen"
-              className="absolute top-4 right-4 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors"
-            >
-              <IoCloseOutline className="w-6 h-6" />
-            </button>
-            {resolvedLightboxUrl || !isPrivateMediaUrl(lightboxImageUrl) ? (
-              <img
-                src={resolvedLightboxUrl || lightboxImageUrl}
-                alt="Vista ampliada"
-                onClick={(e) => e.stopPropagation()}
-                className="max-w-full max-h-[90dvh] object-contain rounded-lg shadow-2xl"
-              />
-            ) : (
-              <div className="text-sm text-white/80">
-                {lightboxStatus === 'expired'
-                  ? 'Archivo expirado, consúltalo en tu WhatsApp'
-                  : lightboxStatus === 'error'
-                    ? 'No se pudo cargar la imagen'
-                    : 'Cargando imagen...'}
-              </div>
-            )}
-          </div>,
-          document.body
-        )}
+            <IoCloseOutline className="w-6 h-6" />
+          </Button>
+          {resolvedLightboxUrl || (lightboxImageUrl && !isPrivateMediaUrl(lightboxImageUrl)) ? (
+            <img
+              src={resolvedLightboxUrl || lightboxImageUrl || ''}
+              alt="Vista ampliada"
+              className="max-w-full max-h-[90dvh] object-contain rounded-lg shadow-2xl"
+            />
+          ) : (
+            <div className="text-sm text-white/90 bg-slate-900/80 px-4 py-2 rounded-lg">
+              {lightboxStatus === 'expired'
+                ? 'Archivo expirado, consúltalo en tu WhatsApp'
+                : lightboxStatus === 'error'
+                  ? 'No se pudo cargar la imagen'
+                  : 'Cargando imagen...'}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* =================================================================
           MODAL GUÍA: CÓMO DESCONECTAR TU WHATSAPP
          ================================================================= */}
-      {isDisconnectGuideOpen &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="disconnect-guide-title"
-            onClick={() => setIsDisconnectGuideOpen(false)}
-            className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="bg-white rounded-2xl max-w-[460px] w-full max-h-[90dvh] overflow-y-auto shadow-2xl border border-slate-200 text-slate-700 my-auto"
+      <Dialog open={isDisconnectGuideOpen} onOpenChange={setIsDisconnectGuideOpen}>
+        <DialogContent className="z-[125] max-w-[460px] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
+          <DialogHeader className="flex-row items-center gap-2.5 space-y-0 px-5 py-3.5 border-b border-slate-100 pr-12">
+            <span className="w-8 h-8 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+              <IoBookOutline className="w-4 h-4" />
+            </span>
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+              Cómo desconectar tu WhatsApp
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="p-4 sm:p-5 space-y-3.5">
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              Si tu número estuvo conectado anteriormente a otra herramienta o sesión web, cierra esa vinculación primero para evitar errores:
+            </p>
+
+            <ol className="space-y-2.5 text-xs sm:text-sm text-slate-700">
+              <li className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-3 leading-relaxed">
+                <span className="font-bold text-slate-900">1. Dispositivos vinculados:</span>{' '}
+                Abre WhatsApp o WhatsApp Business en tu celular, entra a <strong>Ajustes / Menú → Dispositivos vinculados</strong> y cierra cualquier sesión anterior que no reconozcas.
+              </li>
+              <li className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-3 leading-relaxed">
+                <span className="font-bold text-slate-900">2. Si usabas otra plataforma API:</span>{' '}
+                Desvincula el número desde el panel de ese proveedor o desde Meta Business Manager antes de iniciar aquí.
+              </li>
+              <li className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-3 leading-relaxed">
+                <span className="font-bold text-slate-900">3. Vuelve a conectar:</span>{' '}
+                Regresa a esta pantalla y toca <strong>Conectar mi WhatsApp Business actual</strong> para escanear el código QR.
+              </li>
+            </ol>
+          </div>
+
+          <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl">
+            <Button
+              type="button"
+              onClick={() => setIsDisconnectGuideOpen(false)}
+              className="w-full sm:w-auto px-5"
             >
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-8 h-8 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-                    <IoBookOutline className="w-4 h-4" />
-                  </span>
-                  <h3 id="disconnect-guide-title" className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
-                    Cómo desconectar tu WhatsApp
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsDisconnectGuideOpen(false)}
-                  aria-label="Cerrar guía de desconexión"
-                  className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer transition-colors"
-                >
-                  <IoCloseOutline className="w-6 h-6" />
-                </button>
-              </div>
-
-              <div className="p-4 sm:p-5 space-y-3.5">
-                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  Si tu número estuvo conectado anteriormente a otra herramienta o sesión web, cierra esa vinculación primero para evitar errores:
-                </p>
-
-                <ol className="space-y-2.5 text-xs sm:text-sm text-slate-700">
-                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
-                    <span className="font-bold text-slate-900">1. Dispositivos vinculados:</span>{' '}
-                    Abre WhatsApp o WhatsApp Business en tu celular, entra a <strong>Ajustes / Menú → Dispositivos vinculados</strong> y cierra cualquier sesión anterior que no reconozcas.
-                  </li>
-                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
-                    <span className="font-bold text-slate-900">2. Si usabas otra plataforma API:</span>{' '}
-                    Desvincula el número desde el panel de ese proveedor o desde Meta Business Manager antes de iniciar aquí.
-                  </li>
-                  <li className="rounded-xl border border-slate-200/80 bg-[#f8fafc] p-3 leading-relaxed">
-                    <span className="font-bold text-slate-900">3. Vuelve a conectar:</span>{' '}
-                    Regresa a esta pantalla y toca <strong>Conectar mi WhatsApp Business actual</strong> para escanear el código QR.
-                  </li>
-                </ol>
-              </div>
-
-              <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsDisconnectGuideOpen(false)}
-                  className="w-full sm:w-auto px-5 py-2 bg-[#164e43] hover:bg-[#123e35] text-white text-sm font-semibold rounded-lg cursor-pointer transition-colors"
-                >
-                  Entendido
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* =================================================================
           DRAWERS, SHEETS & MODALES DE CONVERSACIÓN

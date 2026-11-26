@@ -21,6 +21,7 @@ import {
   autoResumeExpiredConversations,
   getAgentConfigForStore,
   getOrCreateChatbotConfig,
+  isPhoneExcludedFromBot,
   listConversationsForStore,
   listTagsForStore,
   normalizeExcludedPhonesList,
@@ -87,7 +88,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
 
       const rawLimit = Number(req.query.messagesLimit);
       const messagesLimit =
-        Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.max(Math.trunc(rawLimit), 1), 150) : undefined;
+        Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.max(Math.trunc(rawLimit), 1), 150) : 1;
 
       let [cfg, conversations, tags] = await Promise.all([
         getOrCreateChatbotConfig(prisma, store.id),
@@ -95,27 +96,38 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         listTagsForStore(prisma, store.id),
       ]);
 
-      // Ambas operaciones son independientes: se ejecutan en paralelo para no sumar latencias.
       const shouldAutoResume = cfg.isEnabled && cfg.sellerActive && cfg.channels.whatsapp;
-      const [autoResumedIds, syncedIds] = await Promise.all([
-        shouldAutoResume
-          ? autoResumeExpiredConversations(prisma, store.id, cfg.excludedPhones)
-          : Promise.resolve([] as string[]),
-        cfg.excludedPhones.length > 0
-          ? syncExcludedConversationsToPersonal(prisma, store.id, cfg.excludedPhones)
-          : Promise.resolve([] as string[]),
-      ]);
-      if (autoResumedIds.length > 0) {
-        const resumedSet = new Set(autoResumedIds);
-        conversations = conversations.map((c) =>
-          resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
-        );
+      const nowMs = Date.now();
+      const normalizedExcluded = normalizeExcludedPhonesList(cfg.excludedPhones);
+
+      // Persistir auto-resume y exclusiones en segundo plano sin bloquear la respuesta GET del inbox.
+      if (shouldAutoResume) {
+        void autoResumeExpiredConversations(prisma, store.id, cfg.excludedPhones).catch(() => {});
       }
-      if (syncedIds.length > 0) {
-        const syncedSet = new Set(syncedIds);
-        conversations = conversations.map((c) =>
-          syncedSet.has(c.id) ? { ...c, mode: 'PERSONAL' } : c
-        );
+      if (normalizedExcluded.length > 0) {
+        void syncExcludedConversationsToPersonal(prisma, store.id, normalizedExcluded).catch(() => {});
+      }
+
+      if (shouldAutoResume || normalizedExcluded.length > 0) {
+        conversations = conversations.map((c) => {
+          if (c.completed) return c;
+          const isExcluded =
+            normalizedExcluded.length > 0 &&
+            isPhoneExcludedFromBot(normalizedExcluded, c.customerPhone, c.realPhone);
+          if (isExcluded && c.mode !== 'PERSONAL') {
+            return { ...c, mode: 'PERSONAL' };
+          }
+          if (
+            shouldAutoResume &&
+            !isExcluded &&
+            c.mode === 'PERSONAL' &&
+            c.autoResumeAt &&
+            new Date(c.autoResumeAt).getTime() <= nowMs
+          ) {
+            return { ...c, mode: 'IA', autoResumeAt: null };
+          }
+          return c;
+        });
       }
 
       if (
@@ -562,13 +574,19 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
       const nextCfg: ChatbotConfigRecord = await updateSellerConfig(prisma, store.id, patchInput);
       if (typeof patchInput.rules?.handoffWhenOccurs === 'string') {
         try {
-          const currentBundle = await getAgentConfigForStore(prisma, store.id, store.businessName);
+          const currentBundle = await getAgentConfigForStore(
+            prisma,
+            store.id,
+            store.businessName,
+            store.username
+          );
           const nextPause = !patchInput.rules.handoffWhenOccurs
             .toLowerCase()
             .includes('no se pausa');
           if (currentBundle.messages.pauseOnTransfer !== nextPause) {
             await saveAgentConfigForStore(prisma, store.id, {
               storeName: store.businessName,
+              storeSlug: store.username,
               patch: {
                 messages: {
                   ...currentBundle.messages,

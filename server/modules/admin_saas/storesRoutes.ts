@@ -4,7 +4,10 @@ import {
   deleteAdminStore,
   getAdminSaasMetrics,
   getAdminStoreHistory,
+  grantOrUpdateAdminStoreMember,
+  listAdminStoreMembers,
   listAdminStores,
+  revokeAdminStoreMember,
   toggleAdminStoreStatus,
   updateAdminStoreNotes,
   updateAdminStoreSubscription,
@@ -15,6 +18,7 @@ import {
   toggleAdminStoreStatusRequestSchema,
   updateAdminStoreNotesRequestSchema,
   updateAdminStoreSubscriptionRequestSchema,
+  upsertAdminStoreMemberRequestSchema,
 } from './adminSaasSchemas';
 import type { AdminSubRouterContext } from './adminSaasRouter';
 
@@ -25,6 +29,7 @@ export function registerAdminStoresRoutes(router: express.Router, ctx: AdminSubR
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     invalidateUserCache,
+    invalidateUserCacheForUsersOrEmails,
     cleanupChatbotStoreState,
     deleteFromStorage,
     buildAuditContext,
@@ -77,6 +82,98 @@ export function registerAdminStoresRoutes(router: express.Router, ctx: AdminSubR
     } catch (err: any) {
       console.error('Error in GET /api/admin/stores/:storeId/history:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al obtener historial' });
+    }
+  });
+
+  router.get('/api/admin/stores/:storeId/members', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+
+      const result = await listAdminStoreMembers(prisma, req.params.storeId);
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, owner: result.owner, members: result.members });
+    } catch (err: any) {
+      console.error('Error in GET /api/admin/stores/:storeId/members:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al cargar miembros' });
+    }
+  });
+
+  router.post('/api/admin/stores/:storeId/members', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+
+      const parsed = upsertAdminStoreMemberRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Datos inválidos para el miembro',
+        });
+      }
+
+      const result = await grantOrUpdateAdminStoreMember(
+        prisma,
+        {
+          invalidateStoreLookupCache,
+          invalidateUserCache,
+          invalidateUserCacheForUsersOrEmails,
+        },
+        {
+          storeId: req.params.storeId,
+          email: parsed.data.email,
+          name: parsed.data.name,
+          phone: parsed.data.phone,
+          role: parsed.data.role,
+          status: parsed.data.status,
+          audit: buildAuditContext(req, adminCheck.user),
+        }
+      );
+
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, member: result.member, members: result.members });
+    } catch (err: any) {
+      console.error('Error in POST /api/admin/stores/:storeId/members:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al asignar acceso a la tienda' });
+    }
+  });
+
+  router.delete('/api/admin/stores/:storeId/members/:memberId', async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+
+      const result = await revokeAdminStoreMember(
+        prisma,
+        {
+          invalidateStoreLookupCache,
+          invalidateUserCache,
+          invalidateUserCacheForUsersOrEmails,
+        },
+        {
+          storeId: req.params.storeId,
+          memberId: req.params.memberId,
+          audit: buildAuditContext(req, adminCheck.user),
+        }
+      );
+
+      if (!result.ok) {
+        return res.status(result.status).json({ success: false, error: result.error });
+      }
+      return res.json({ success: true, members: result.members });
+    } catch (err: any) {
+      console.error('Error in DELETE /api/admin/stores/:storeId/members/:memberId:', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Error al revocar acceso' });
     }
   });
 

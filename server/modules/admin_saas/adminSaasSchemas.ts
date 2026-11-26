@@ -102,3 +102,12 @@ export const runDbOrphansAuditRequestSchema = z.object({
 export const adminSaasGetMetricsToolArgsSchema = z.object({});
 
 export const adminSaasListPendingRechargesToolArgsSchema = z.object({});
+
+export const upsertAdminStoreMemberRequestSchema = z.object({
+  email: z.string().trim().email('Ingresa un correo electrónico válido'),
+  name: z.string().trim().max(120).optional().nullable(),
+  phone: z.string().trim().max(40).optional().nullable(),
+  role: z.enum(['Admin', 'Usuario']).optional().default('Admin'),
+  status: z.enum(['active', 'pending']).optional().default('active'),
+});
+

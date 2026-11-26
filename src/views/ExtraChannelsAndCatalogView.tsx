@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Product, StoreSettings } from '../types';
 import {
   IoAddOutline,
@@ -14,6 +14,20 @@ import {
   IoTrashOutline,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
+import { Empty, EmptyHeader, EmptyTitle } from '../components/ui/empty';
+import { FileUpload } from '../components/ui/file-upload';
+import { Input } from '../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from '../components/ui/input-group';
+import { Popover, PopoverContent, PopoverTrigger } from '../components/ui/popover';
+import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
 import {
   loadWorkspaceConfig,
   markSellerDraftDirty,
@@ -56,11 +70,6 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   const [saveState, setSaveState] = useState<'saved' | 'unsaved' | 'saving'>('saved');
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
-  const [isDraggingOverDropzone, setIsDraggingOverDropzone] = useState(false);
-
-  const howItWorksRef = useRef<HTMLDivElement>(null);
-  const pdfInputRef = useRef<HTMLInputElement>(null);
-  const imageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const sync = () => {
@@ -73,17 +82,6 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     return () => window.removeEventListener('lidini:workspace-cfg-changed', sync);
   }, [slug]);
 
-  useEffect(() => {
-    if (!isHowItWorksOpen) return;
-    const handleOutside = (e: MouseEvent) => {
-      if (howItWorksRef.current && !howItWorksRef.current.contains(e.target as Node)) {
-        setIsHowItWorksOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, [isHowItWorksOpen]);
-
   const hasUnpublishedChanges =
     JSON.stringify(items) !== JSON.stringify(catalogConfig.publishedItems);
 
@@ -93,6 +91,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     const nextCfg = {
       draftItems: nextItems,
       publishedItems: publishedList,
+      customized: true,
       lastPublishedAt: nextPublished ? new Date().toISOString() : catalogConfig.lastPublishedAt,
     };
     setItems(nextItems);
@@ -160,7 +159,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  const handleFilesAdded = async (files: FileList | null, expectedType: 'pdf' | 'image') => {
+  const handleFilesAdded = async (files: FileList | File[] | null, expectedType: 'pdf' | 'image') => {
     if (!files || files.length === 0) return;
     const created: VisualCatalogItem[] = [];
 
@@ -250,30 +249,35 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     type === 'pdf' ? 'PDF' : type === 'image' ? 'Imagen' : 'Enlace';
 
   return (
-    <div className="w-full max-w-[920px] mx-auto px-3.5 sm:px-6 pt-3 sm:pt-5 pb-20 space-y-5">
+    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-16 space-y-5">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
         <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-3 relative" ref={howItWorksRef}>
+          <div className="flex flex-wrap items-center gap-3 relative">
             <h1 className="text-[24px] sm:text-[26px] font-bold tracking-tight text-slate-900">
               Catálogo visual
             </h1>
 
-            <button
-              type="button"
-              onClick={() => setIsHowItWorksOpen((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer ${
-                isHowItWorksOpen
-                  ? 'bg-slate-100 text-slate-900'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
-              }`}
-            >
-              <IoHelpCircleOutline className="w-4 h-4 text-slate-500" />
-              <span>¿Cómo funciona?</span>
-            </button>
-
-            {isHowItWorksOpen && (
-              <div className="absolute top-full left-0 sm:left-32 mt-2 z-40 w-[340px] max-w-[calc(100vw-28px)] bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-5 space-y-4 animate-scale-in">
+            <Popover open={isHowItWorksOpen} onOpenChange={setIsHowItWorksOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={`px-3 rounded-xl text-[13px] font-medium ${
+                    isHowItWorksOpen
+                      ? 'bg-slate-100 text-slate-900'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
+                  }`}
+                >
+                  <IoHelpCircleOutline className="w-4 h-4 text-slate-500" />
+                  <span>¿Cómo funciona?</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-[340px] max-w-[calc(100vw-28px)] rounded-2xl border-slate-200/90 shadow-2xl p-5 space-y-4"
+              >
                 <div>
                   <h3 className="text-[15px] font-bold text-slate-900">
                     Así usa tu vendedor IA este catálogo
@@ -299,8 +303,8 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                     <span>PDF de hasta 10 MB. Imágenes JPG, PNG o WEBP de hasta 5 MB.</span>
                   </div>
                 </div>
-              </div>
-            )}
+              </PopoverContent>
+            </Popover>
           </div>
 
           <p className="text-[13.5px] text-slate-500">
@@ -316,33 +320,37 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                 ? 'Cambios sin publicar'
                 : 'Guardado'}
           </span>
-          <button
+          <Button
             type="button"
             onClick={handlePublish}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs transition-colors cursor-pointer"
+            className="px-4 py-2 h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs"
           >
             <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
             <span>Publicar</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Main Container Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/85 overflow-hidden shadow-2xs">
+      <Card className="rounded-2xl border-slate-200/85 overflow-hidden shadow-2xs">
         {/* Card Header */}
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
           <h2 className="text-[15px] font-bold text-slate-900">Archivos del catálogo</h2>
-          <span className="px-2.5 py-0.5 rounded-full border border-slate-200 bg-slate-50 text-[12px] font-medium text-slate-600 tabular-nums">
+          <Badge variant="outline" size="sm" className="rounded-full bg-slate-50 text-slate-600 tabular-nums">
             {items.length} {items.length === 1 ? 'archivo' : 'archivos'}
-          </span>
+          </Badge>
         </div>
 
         {/* Ordered Items List */}
         <div className="p-5 space-y-3">
           {items.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 py-10 px-4 text-center text-[13.5px] text-slate-400">
-              Arrastra o agrega archivos a tu catálogo.
-            </div>
+            <Empty className="rounded-xl border border-dashed border-slate-200 py-10 px-4 gap-2">
+              <EmptyHeader>
+                <EmptyTitle className="text-[13.5px] font-normal text-slate-400">
+                  Arrastra o agrega archivos a tu catálogo.
+                </EmptyTitle>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <div className="space-y-3">
               {items.map((item, idx) => {
@@ -393,9 +401,9 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                     {/* Details + Inline Description */}
                     <div className="flex-1 min-w-0 space-y-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold shrink-0">
+                        <Badge variant="secondary" size="xs" className="rounded-full shrink-0">
                           {itemTypeLabel(item.type)}
-                        </span>
+                        </Badge>
                         <span className="text-[12.5px] text-slate-500 truncate">
                           {item.type === 'link' ? item.url : item.title}
                         </span>
@@ -406,46 +414,52 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                         )}
                       </div>
 
-                      <input
+                      <Input
                         type="text"
                         value={item.description}
                         onChange={(e) => handleDescriptionChange(item.id, e.target.value)}
                         placeholder="Describe este archivo"
-                        className="w-full px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200/75 focus:bg-white focus:border-[#164e43] outline-none text-[13px] text-slate-800 placeholder:text-slate-400 transition-colors"
+                        className="h-8 px-3 rounded-lg bg-slate-50 border-slate-200/75 focus-visible:bg-white text-[13px] text-slate-800 placeholder:text-slate-400"
                       />
                     </div>
 
                     {/* Up / Down Arrows & Delete */}
                     <div className="flex items-center gap-1.5 shrink-0 pl-1">
                       <div className="flex flex-col items-center">
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => handleMoveItem(idx, -1)}
                           disabled={idx === 0}
                           aria-label="Subir"
-                          className="p-0.5 text-slate-400 hover:text-slate-800 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
+                          className="h-5 w-5 text-slate-400 hover:text-slate-800"
                         >
                           <IoChevronUpOutline className="w-3.5 h-3.5" />
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => handleMoveItem(idx, 1)}
                           disabled={idx === items.length - 1}
                           aria-label="Bajar"
-                          className="p-0.5 text-slate-400 hover:text-slate-800 disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
+                          className="h-5 w-5 text-slate-400 hover:text-slate-800"
                         >
                           <IoChevronDownOutline className="w-3.5 h-3.5" />
-                        </button>
+                        </Button>
                       </div>
 
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         onClick={() => handleDeleteItem(item.id)}
                         aria-label="Eliminar archivo"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                       >
                         <IoTrashOutline className="w-4 h-4" />
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 );
@@ -454,176 +468,117 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
           )}
 
           {/* Add File Collapsible Box */}
-          <div className="rounded-xl border border-slate-200/85 overflow-hidden bg-white mt-3">
-            <button
-              type="button"
-              onClick={() => setIsAddSectionOpen((v) => !v)}
-              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
-            >
-              <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-slate-900">
-                <IoAddOutline className="w-4 h-4 text-slate-600" />
-                <span>Agregar archivo</span>
-              </span>
-              <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-slate-500">
-                <span>{isAddSectionOpen ? 'Cerrar' : 'Abrir'}</span>
-                {isAddSectionOpen ? (
-                  <IoChevronUpOutline className="w-3.5 h-3.5" />
-                ) : (
-                  <IoChevronDownOutline className="w-3.5 h-3.5" />
-                )}
-              </span>
-            </button>
+          <Collapsible
+            open={isAddSectionOpen}
+            onOpenChange={setIsAddSectionOpen}
+            className="rounded-xl border border-slate-200/85 overflow-hidden bg-white mt-3"
+          >
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full h-auto px-4 py-3 flex items-center justify-between rounded-none text-left hover:bg-slate-50/70"
+              >
+                <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-slate-900">
+                  <IoAddOutline className="w-4 h-4 text-slate-600" />
+                  <span>Agregar archivo</span>
+                </span>
+                <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-slate-500">
+                  <span>{isAddSectionOpen ? 'Cerrar' : 'Abrir'}</span>
+                  {isAddSectionOpen ? (
+                    <IoChevronUpOutline className="w-3.5 h-3.5" />
+                  ) : (
+                    <IoChevronDownOutline className="w-3.5 h-3.5" />
+                  )}
+                </span>
+              </Button>
+            </CollapsibleTrigger>
 
-            {isAddSectionOpen && (
-              <div className="border-t border-slate-100">
+            <CollapsibleContent className="border-t border-slate-100">
                 {/* Tabs: PDF | Imagen | Enlace */}
-                <div className="px-4 flex items-center gap-4 border-b border-slate-100">
-                  {(
-                    [
-                      { id: 'pdf', label: 'PDF', icon: <IoDocumentTextOutline className="w-4 h-4" /> },
-                      { id: 'image', label: 'Imagen', icon: <IoImageOutline className="w-4 h-4" /> },
-                      { id: 'link', label: 'Enlace', icon: <IoLinkOutline className="w-4 h-4" /> },
-                    ] as Array<{ id: VisualCatalogItemType; label: string; icon: React.ReactNode }>
-                  ).map((tab) => {
-                    const active = activeAddTab === tab.id;
-                    return (
-                      <button
+                <Tabs
+                  value={activeAddTab}
+                  onValueChange={(v) => setActiveAddTab(v as VisualCatalogItemType)}
+                  className="px-4 border-b border-slate-100"
+                >
+                  <TabsList className="h-auto bg-transparent p-0 gap-4 rounded-none">
+                    {(
+                      [
+                        { id: 'pdf', label: 'PDF', icon: <IoDocumentTextOutline className="w-4 h-4" /> },
+                        { id: 'image', label: 'Imagen', icon: <IoImageOutline className="w-4 h-4" /> },
+                        { id: 'link', label: 'Enlace', icon: <IoLinkOutline className="w-4 h-4" /> },
+                      ] as Array<{ id: VisualCatalogItemType; label: string; icon: React.ReactNode }>
+                    ).map((tab) => (
+                      <TabsTrigger
                         key={tab.id}
-                        type="button"
-                        onClick={() => setActiveAddTab(tab.id)}
-                        className={`inline-flex items-center gap-1.5 py-2.5 px-1 text-[13px] font-semibold border-b-2 transition-colors cursor-pointer ${
-                          active
-                            ? 'border-[#164e43] text-slate-900'
-                            : 'border-transparent text-slate-500 hover:text-slate-800'
-                        }`}
+                        value={tab.id}
+                        className="inline-flex items-center gap-1.5 py-2.5 px-1 rounded-none border-b-2 border-transparent text-[13px] font-semibold text-slate-500 hover:text-slate-800 data-[state=active]:border-[#164e43] data-[state=active]:text-slate-900 data-[state=active]:shadow-none bg-transparent"
                       >
                         {tab.icon}
                         <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </Tabs>
 
                 {/* Tab Body */}
                 <div className="p-4">
                   {activeAddTab === 'pdf' && (
-                    <>
-                      <input
-                        ref={pdfInputRef}
-                        type="file"
-                        accept=".pdf,application/pdf"
-                        multiple
-                        className="hidden"
-                        onChange={(e) => {
-                          void handleFilesAdded(e.target.files, 'pdf');
-                          e.target.value = '';
-                        }}
-                      />
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => pdfInputRef.current?.click()}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') pdfInputRef.current?.click();
-                        }}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setIsDraggingOverDropzone(true);
-                        }}
-                        onDragLeave={() => setIsDraggingOverDropzone(false)}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setIsDraggingOverDropzone(false);
-                          void handleFilesAdded(e.dataTransfer.files, 'pdf');
-                        }}
-                        className={`rounded-xl border border-dashed py-10 px-4 text-center cursor-pointer transition-colors ${
-                          isDraggingOverDropzone
-                            ? 'border-[#164e43] bg-[#ecfdf5]/60'
-                            : 'border-slate-200 hover:border-[#164e43]/60 hover:bg-slate-50/70'
-                        }`}
-                      >
-                        <IoCloudUploadOutline className="w-7 h-7 text-slate-400 mx-auto mb-2" />
-                        <p className="text-[14px] font-semibold text-slate-800">
-                          Arrastra uno o más PDF
-                        </p>
-                        <p className="text-[12.5px] text-slate-400 mt-1">
-                          PDF de hasta 100 MB cada uno.
-                        </p>
-                      </div>
-                    </>
+                    <FileUpload
+                      accept=".pdf,application/pdf"
+                      multiple
+                      maxFiles={10}
+                      maxSize={10 * 1024 * 1024}
+                      value={[]}
+                      title="Arrastra uno o más PDF"
+                      description="PDF de hasta 10 MB cada uno."
+                      browseLabel="Elegir PDFs"
+                      onFilesAccepted={(accepted) => void handleFilesAdded(accepted, 'pdf')}
+                    />
                   )}
 
                   {activeAddTab === 'image' && (
-                    <>
-                      <input
-                        ref={imageInputRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/*"
-                        multiple
-                        className="hidden"
-                        onChange={(e) => {
-                          void handleFilesAdded(e.target.files, 'image');
-                          e.target.value = '';
-                        }}
-                      />
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => imageInputRef.current?.click()}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') imageInputRef.current?.click();
-                        }}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setIsDraggingOverDropzone(true);
-                        }}
-                        onDragLeave={() => setIsDraggingOverDropzone(false)}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setIsDraggingOverDropzone(false);
-                          void handleFilesAdded(e.dataTransfer.files, 'image');
-                        }}
-                        className={`rounded-xl border border-dashed py-10 px-4 text-center cursor-pointer transition-colors ${
-                          isDraggingOverDropzone
-                            ? 'border-[#164e43] bg-[#ecfdf5]/60'
-                            : 'border-slate-200 hover:border-[#164e43]/60 hover:bg-slate-50/70'
-                        }`}
-                      >
-                        <IoImageOutline className="w-7 h-7 text-slate-400 mx-auto mb-2" />
-                        <p className="text-[14px] font-semibold text-slate-800">
-                          Arrastra una o más imágenes
-                        </p>
-                        <p className="text-[12.5px] text-slate-400 mt-1">
-                          Imágenes JPG, PNG o WEBP de hasta 5 MB cada una.
-                        </p>
-                      </div>
-                    </>
+                    <FileUpload
+                      accept="image/png,image/jpeg,image/webp,image/*"
+                      multiple
+                      maxFiles={15}
+                      maxSize={5 * 1024 * 1024}
+                      value={[]}
+                      title="Arrastra una o más imágenes"
+                      description="Imágenes JPG, PNG o WEBP de hasta 5 MB cada una."
+                      browseLabel="Elegir imágenes"
+                      onFilesAccepted={(accepted) => void handleFilesAdded(accepted, 'image')}
+                    />
                   )}
 
                   {activeAddTab === 'link' && (
                     <form onSubmit={handleAddLink} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                      <input
-                        type="text"
-                        value={linkInput}
-                        onChange={(e) => setLinkInput(e.target.value)}
-                        placeholder="https://..."
-                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 focus:border-[#164e43] focus:ring-2 focus:ring-[#10b981]/20 outline-none text-[13.5px] text-slate-900 placeholder:text-slate-400"
-                      />
-                      <button
+                      <InputGroup className="flex-1 h-10 rounded-xl bg-white border-slate-200 shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+                        <InputGroupAddon align="inline-start" className="pl-3.5 text-slate-400">
+                          <IoLinkOutline className="w-4 h-4" />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                          type="text"
+                          value={linkInput}
+                          onChange={(e) => setLinkInput(e.target.value)}
+                          placeholder="https://..."
+                          className="text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                        />
+                      </InputGroup>
+                      <Button
                         type="submit"
                         disabled={!linkInput.trim()}
-                        className="px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-50 text-white text-[13px] font-semibold transition-colors cursor-pointer shrink-0"
+                        className="h-10 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shrink-0"
                       >
                         Agregar enlace
-                      </button>
+                      </Button>
                     </form>
                   )}
                 </div>
-              </div>
-            )}
-          </div>
+              </CollapsibleContent>
+            </Collapsible>
         </div>
-      </div>
+      </Card>
     </div>
   );
 };

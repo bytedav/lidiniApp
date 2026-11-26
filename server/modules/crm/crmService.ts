@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient, ContactOptInStatus } from '@prisma/client';
 import { domainEventBus } from '../../core';
+import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   countStoreCustomFieldsInRepo,
   createCustomerEventInRepo,
@@ -135,13 +136,17 @@ export function slugifyFieldKey(label: string): string {
     .slice(0, 48);
 }
 
+const crmUnlinkedSyncAt = new Map<string, number>();
+const crmUnlinkedSyncInFlight = new Map<string, Promise<boolean>>();
+const CRM_UNLINKED_SYNC_COOLDOWN_MS = 60_000;
+
 export async function ensureUnlinkedConversationsSynced(
   prisma: PrismaClient,
   storeId: string
-) {
+): Promise<boolean> {
   try {
     const unlinkedConvs = await findUnlinkedConversationsInRepo(prisma, storeId);
-    if (unlinkedConvs.length === 0) return;
+    if (unlinkedConvs.length === 0) return false;
 
     const existingCustomers = await findStoreCustomersPhonesInRepo(prisma, storeId);
     const byExactDigits = new Map<string, string>();
@@ -231,9 +236,32 @@ export async function ensureUnlinkedConversationsSynced(
         ? createCustomerTagsManyInRepo(prisma, tagPairs).catch(() => {})
         : Promise.resolve(),
     ]);
+    return customersToCreate.length > 0 || conversationLinks.length > 0 || tagPairs.length > 0;
   } catch (err) {
     console.warn('[CRM] No se pudieron sincronizar conversaciones no vinculadas:', err);
+    return false;
   }
+}
+
+function scheduleUnlinkedConversationsSync(prisma: PrismaClient, storeId: string) {
+  const now = Date.now();
+  const lastAt = crmUnlinkedSyncAt.get(storeId) || 0;
+  if (now - lastAt < CRM_UNLINKED_SYNC_COOLDOWN_MS || crmUnlinkedSyncInFlight.has(storeId)) {
+    return;
+  }
+  crmUnlinkedSyncAt.set(storeId, now);
+  const task = ensureUnlinkedConversationsSynced(prisma, storeId)
+    .then((changed) => {
+      if (changed) {
+        publishStoreInvalidate(storeId, ['contacts']);
+      }
+      return changed;
+    })
+    .catch(() => false)
+    .finally(() => {
+      crmUnlinkedSyncInFlight.delete(storeId);
+    });
+  crmUnlinkedSyncInFlight.set(storeId, task);
 }
 
 async function resolveOrCreateTagsMap(
@@ -349,7 +377,7 @@ async function syncBulkCustomerTagsToConversations(
 }
 
 export async function buildEnrichedContactPayload(prisma: PrismaClient, storeId: string) {
-  await ensureUnlinkedConversationsSynced(prisma, storeId);
+  scheduleUnlinkedConversationsSync(prisma, storeId);
 
   const [storeRecord, rawCustomers, rawOrders, tags, customFields, segments, chatbotConfig] =
     await loadEnrichedContactsSnapshotInRepo(prisma, storeId);

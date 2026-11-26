@@ -429,13 +429,17 @@ export async function runR2AndMediaAudit(
   }
 
   // 1. Collect all DB media references
-  const [stores, products, transactions, chatbotMessages, paymentConfigs, manualPaymentMethods] =
+  const [stores, products, variantOptions, transactions, chatbotMessages, paymentConfigs, manualPaymentMethods] =
     await Promise.all([
       deps.prisma.store.findMany({
         select: { id: true, logoUrl: true, bannerUrl: true, mobileBannerUrl: true },
       }),
       deps.prisma.product.findMany({
         select: { id: true, images: true },
+      }),
+      deps.prisma.productVariantOption.findMany({
+        where: { imageUrl: { not: null } },
+        select: { id: true, imageUrl: true },
       }),
       deps.prisma.balanceTransaction.findMany({
         where: { receiptUrl: { not: null } },
@@ -524,6 +528,19 @@ export async function runR2AndMediaAudit(
   for (const p of products) {
     for (const img of p.images || []) {
       registerUrl('products', p.id, 'images', img);
+    }
+  }
+
+  for (const vo of variantOptions) {
+    if (vo.imageUrl) {
+      const voClean = vo.imageUrl.trim();
+      if (voClean) {
+        report.summary.totalDbMediaUrlsScanned += 1;
+        const ownedKey = !isInvalidDbMediaReference(voClean)
+          ? extractOwnedStorageKey(voClean, deps.r2Config)
+          : null;
+        if (ownedKey) referencedKeys.add(ownedKey);
+      }
     }
   }
 
@@ -1768,6 +1785,14 @@ export async function runDatabaseOrphansAudit(
       );
 
       rowsDeleted += await tx.$executeRawUnsafe(
+        `DELETE FROM public.product_wholesale_tiers pwt
+         WHERE NOT EXISTS (SELECT 1 FROM public.products p WHERE p.id = pwt."productId")
+            OR EXISTS (
+              SELECT 1 FROM public.products p WHERE p.id = pwt."productId" AND ${remainingStoreCheck('p')}
+            )`,
+        ...paramArr
+      );
+      rowsDeleted += await tx.$executeRawUnsafe(
         `DELETE FROM public.product_variant_options pvo
          WHERE NOT EXISTS (SELECT 1 FROM public.product_variants pv WHERE pv.id = pvo."variantId")
             OR EXISTS (
@@ -2077,7 +2102,7 @@ export async function runDatabaseOrphansAudit(
 
   // 5. Cleanup storage media belonging to deleted orphan rows (only if not referenced by any remaining row)
   if (candidateMediaUrls.length > 0 && deps.deleteStorageUrl) {
-    const [keptStores, keptProducts, keptTxs, keptChatMsgs, keptPayConfigs, keptManualMethods] =
+    const [keptStores, keptProducts, keptVarOpts, keptTxs, keptChatMsgs, keptPayConfigs, keptManualMethods] =
       await Promise.all([
         deps.prisma.store.findMany({
           where: {
@@ -2092,6 +2117,10 @@ export async function runDatabaseOrphansAudit(
         deps.prisma.product.findMany({
           where: { images: { hasSome: candidateMediaUrls } },
           select: { images: true },
+        }),
+        deps.prisma.productVariantOption.findMany({
+          where: { imageUrl: { in: candidateMediaUrls } },
+          select: { imageUrl: true },
         }),
         deps.prisma.balanceTransaction.findMany({
           where: { receiptUrl: { in: candidateMediaUrls } },
@@ -2119,6 +2148,9 @@ export async function runDatabaseOrphansAudit(
     }
     for (const p of keptProducts) {
       for (const img of p.images || []) if (img) stillReferenced.add(img.trim());
+    }
+    for (const vo of keptVarOpts) {
+      if (vo.imageUrl) stillReferenced.add(vo.imageUrl.trim());
     }
     for (const t of keptTxs) if (t.receiptUrl) stillReferenced.add(t.receiptUrl.trim());
     for (const cm of keptChatMsgs) if (cm.mediaUrl) stillReferenced.add(cm.mediaUrl.trim());

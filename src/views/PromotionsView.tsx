@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Product,
   Promotion,
@@ -16,7 +15,6 @@ import {
   IoChevronBackOutline,
   IoChevronDownOutline,
   IoChevronForwardOutline,
-  IoCloseOutline,
   IoCopyOutline,
   IoCubeOutline,
   IoGiftOutline,
@@ -28,7 +26,46 @@ import {
   MenuPromocionesIcon,
 } from '../components/Icons';
 import { notifyAction } from '../components/ActionToast';
-import { AnchoredPopover } from '../components/AnchoredPopover';
+import { StepRail, StepRailItem } from '../components/dashboardblocks/checklist';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Badge } from '../components/ui/badge';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
+import { Input } from '../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+} from '../components/ui/input-group';
+import { Label } from '../components/ui/label';
+import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
+import { Switch } from '../components/ui/switch';
+import { Checkbox } from '../components/ui/checkbox';
+import { Spinner } from '../components/ui/spinner';
+import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
 import {
   deletePromotion,
   fetchPromotions,
@@ -139,31 +176,6 @@ const VerticalDotsIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h
   </svg>
 );
 
-const ToggleSwitch: React.FC<{
-  checked: boolean;
-  onChange: (next: boolean) => void;
-  ariaLabel: string;
-  disabled?: boolean;
-}> = ({ checked, onChange, ariaLabel, disabled }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={checked}
-    aria-label={ariaLabel}
-    disabled={disabled}
-    onClick={() => onChange(!checked)}
-    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-50 ${
-      checked ? 'bg-[#164e43]' : 'bg-slate-200'
-    }`}
-  >
-    <span
-      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ${
-        checked ? 'translate-x-5' : 'translate-x-0'
-      }`}
-    />
-  </button>
-);
-
 function getPromotionComputedStatus(promo: Promotion): 'activas' | 'programadas' | 'pausadas' {
   if (!promo.isActive) return 'pausadas';
   if (promo.startDate) {
@@ -244,19 +256,12 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<PromotionType | 'todos'>('todos');
   const [sortMode, setSortMode] = useState<SortMode>('recent');
-  const [isTypeDropdownOpen, setIsTypeDropdownOpen] = useState<boolean>(false);
-  const [isSortDropdownOpen, setIsSortDropdownOpen] = useState<boolean>(false);
-  const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
-  const [rowMenuAnchorEl, setRowMenuAnchorEl] = useState<HTMLElement | null>(null);
 
   // Step 2 collapsible states (all collapsed by default, matching screenshot)
   const [showTagsSection, setShowTagsSection] = useState<boolean>(false);
   const [showMoreOptions, setShowMoreOptions] = useState<boolean>(false);
   const [showPreviewSection, setShowPreviewSection] = useState<boolean>(false);
   const [productPickerQuery, setProductPickerQuery] = useState<string>('');
-
-  const typeDropdownRef = useRef<HTMLDivElement>(null);
-  const sortDropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -483,7 +488,6 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const openEditPromotion = (promo: Promotion, opts?: { skipRouteSync?: boolean }) => {
-    setOpenRowMenuId(null);
     resetFormState(
       {
         id: promo.id,
@@ -664,7 +668,6 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const handleDuplicate = async (promo: Promotion) => {
-    setOpenRowMenuId(null);
     const nowIso = new Date().toISOString();
     const duplicated: Promotion = {
       ...promo,
@@ -689,7 +692,6 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const handleDelete = async (promo: Promotion) => {
-    setOpenRowMenuId(null);
     const res = await deletePromotion(storeSlug, promo.id, `Eliminada: ${promo.name}`);
     if (!res.success) {
       notifyAction(res.error || 'No se pudo eliminar la promoción.', 'error');
@@ -784,67 +786,91 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     return <MenuPromocionesIcon className={className} />;
   };
 
-  const renderWizardTopBar = (subtitleText: string, showSaveBtn = false) => (
-    <div className="sticky top-12 z-20 bg-white/95 backdrop-blur-xs border-b border-slate-100 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
-      <div className="flex items-center gap-3 min-w-0">
-        <button
-          type="button"
-          onClick={() => {
-            if (step === 'review') setStep('step2');
-            else if (step === 'step2' && !editingPromoId) setStep('step1');
-            else {
-              closeToList();
-            }
-          }}
-          className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-950 transition-colors cursor-pointer shrink-0"
-        >
-          <IoChevronBackOutline className="w-4 h-4" />
-          <span>Volver</span>
-        </button>
+  const renderWizardTopBar = (subtitleText: string, showSaveBtn = false) => {
+    const stepOrder: Record<'step1' | 'step2' | 'review', number> = {
+      step1: 1,
+      step2: 2,
+      review: 3,
+    };
+    const activeNum = step === 'list' ? 1 : stepOrder[step];
+    const getState = (idx: number) =>
+      activeNum > idx ? 'done' : activeNum === idx ? 'current' : 'todo';
 
-        <span className="h-4 w-px bg-slate-200 shrink-0" />
+    return (
+      <div className="space-y-4">
+        <div className="sticky top-12 z-20 bg-white border-b border-slate-100 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                if (step === 'review') setStep('step2');
+                else if (step === 'step2' && !editingPromoId) setStep('step1');
+                else {
+                  closeToList();
+                }
+              }}
+              className="px-2 text-slate-600 hover:text-slate-950 shrink-0"
+            >
+              <IoChevronBackOutline className="w-4 h-4" />
+              <span>Volver</span>
+            </Button>
 
-        <div className="flex items-center gap-2 min-w-0 text-sm">
-          <span className="font-bold text-slate-900 truncate">
-            {editingPromoId ? 'Editar promoción' : 'Nueva promoción'}
-          </span>
-          <span className="text-slate-400 hidden sm:inline truncate">{subtitleText}</span>
+            <span className="h-4 w-px bg-slate-200 shrink-0" />
+
+            <div className="flex items-center gap-2 min-w-0 text-sm">
+              <span className="font-bold text-slate-900 truncate">
+                {editingPromoId ? 'Editar promoción' : 'Nueva promoción'}
+              </span>
+              <span className="text-slate-400 hidden sm:inline truncate">{subtitleText}</span>
+            </div>
+          </div>
+
+          {showSaveBtn && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleGoToReview}
+              className="shrink-0"
+            >
+              Guardar promoción
+            </Button>
+          )}
+        </div>
+
+        <div className="@container max-w-4xl mx-auto pt-2">
+          <StepRail row="md">
+            <StepRailItem index={1} state={getState(1)} title="Tipo de promoción" />
+            <StepRailItem index={2} state={getState(2)} title="Configuración" />
+            <StepRailItem index={3} state={getState(3)} title="Revisar y guardar" />
+          </StepRail>
         </div>
       </div>
-
-      {showSaveBtn && (
-        <button
-          type="button"
-          onClick={handleGoToReview}
-          className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#113d34] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer shrink-0 shadow-2xs"
-        >
-          Guardar promoción
-        </button>
-      )}
-    </div>
-  );
+    );
+  };
 
   // =========================================================================
   // STEP 1: TIPO DE PROMOCIÓN
   // =========================================================================
   if (step === 'step1') {
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-12 animate-fade-in">
+      <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-4 animate-fade-in">
         {renderWizardTopBar('Paso 1 de 2 · Tipo de promoción')}
 
-        <div className="max-w-3xl mx-auto mt-8 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-2xs">
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80">
+        <Card className="max-w-4xl mx-auto mt-3 rounded-2xl py-4 px-5 sm:px-6 shadow-2xs">
+          <Badge variant="success" className="w-fit px-3 py-1">
             Paso 1 de 2
-          </span>
+          </Badge>
 
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mt-3.5 tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mt-2.5 tracking-tight">
             ¿Qué tipo de promoción quieres crear?
           </h2>
           <p className="text-sm text-slate-500 mt-1">
             Cada tipo funciona distinto: elige cómo se aplica el beneficio en los pedidos de tus clientes.
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 mt-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
             <button
               type="button"
               onClick={() => resetFormState(createEmptyDraft('descuento'), 'step2')}
@@ -907,9 +933,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     Pack / Combo
                   </span>
                 </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80 shrink-0">
+                <Badge variant="success" className="text-[10px] shrink-0">
                   Pronto
-                </span>
+                </Badge>
               </div>
               <p className="text-xs text-slate-400 mt-2.5 leading-relaxed">
                 Combina productos con un precio especial
@@ -917,16 +943,17 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             </button>
           </div>
 
-          <div className="mt-7 pt-5 border-t border-slate-100">
-            <button
+          <div className="mt-4 pt-3.5 border-t border-slate-100">
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => closeToList()}
-              className="text-sm font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
             >
               Cancelar
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -945,24 +972,26 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     });
 
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 animate-fade-in">
+      <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-4 animate-fade-in">
         {renderWizardTopBar('Paso 2 de 2 · Configurar promoción', true)}
 
-        <div className="max-w-2xl mx-auto mt-6 rounded-2xl border border-slate-200 bg-white p-6 sm:p-7 shadow-2xs space-y-5">
+        <Card className="max-w-4xl mx-auto mt-3 rounded-2xl py-4 px-5 sm:px-6 shadow-2xs space-y-3.5">
           {/* Type pill + switch link */}
           <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#f0fdf4] text-[#164e43] border border-emerald-200/80">
+            <Badge variant="success" className="gap-1.5 px-3 py-1 text-xs">
               {renderTypeIcon(draft.type, 'w-3.5 h-3.5')}
               <span>{TYPE_LABELS[draft.type]}</span>
-            </span>
+            </Badge>
             {!editingPromoId && (
-              <button
+              <Button
                 type="button"
+                variant="link"
+                size="xs"
                 onClick={() => setStep('step1')}
-                className="text-xs font-semibold text-[#164e43] hover:underline cursor-pointer"
+                className="px-0 h-auto"
               >
                 Elegir otro tipo de promoción
-              </button>
+              </Button>
             )}
           </div>
 
@@ -970,16 +999,17 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
           {/* Name */}
           <div>
-            <label className="block text-sm font-semibold text-slate-900 mb-2">
+            <Label htmlFor="promo-draft-name" className="block text-sm font-semibold text-slate-900 mb-2">
               Nombre de la promoción{' '}
               <span className="font-normal text-slate-400">(opcional)</span>
-            </label>
-            <input
+            </Label>
+            <Input
+              id="promo-draft-name"
               type="text"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               placeholder={computedAutoName}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none transition-colors"
+              className="bg-slate-50/60 focus:bg-white"
             />
             <p className="text-xs text-slate-400 mt-1.5">
               Se guardará como “{resolvedPromoName}” — escribe si prefieres otro nombre.
@@ -996,70 +1026,63 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
             {draft.type === 'descuento' && (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setDraft({ ...draft, discountMode: 'porcentaje' })}
+                <RadioGroup
+                  value={draft.discountMode}
+                  onValueChange={(val) =>
+                    setDraft({ ...draft, discountMode: val as PromotionDiscountMode })
+                  }
+                  className="grid grid-cols-2 gap-3"
+                >
+                  <label
                     className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
                       draft.discountMode === 'porcentaje'
                         ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <span
-                      className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                        draft.discountMode === 'porcentaje'
-                          ? 'border-[#164e43] bg-[#164e43]'
-                          : 'border-slate-300'
-                      }`}
-                    >
-                      {draft.discountMode === 'porcentaje' && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      )}
-                    </span>
+                    <RadioGroupItem value="porcentaje" />
                     <span>Porcentaje</span>
-                  </button>
+                  </label>
 
-                  <button
-                    type="button"
-                    onClick={() => setDraft({ ...draft, discountMode: 'monto_fijo' })}
+                  <label
                     className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
                       draft.discountMode === 'monto_fijo'
                         ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                     }`}
                   >
-                    <span
-                      className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
-                        draft.discountMode === 'monto_fijo'
-                          ? 'border-[#164e43] bg-[#164e43]'
-                          : 'border-slate-300'
-                      }`}
-                    >
-                      {draft.discountMode === 'monto_fijo' && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                      )}
-                    </span>
+                    <RadioGroupItem value="monto_fijo" />
                     <span>Monto fijo</span>
-                  </button>
-                </div>
+                  </label>
+                </RadioGroup>
 
                 <div>
-                  <label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                  <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
                     {draft.discountMode === 'porcentaje'
                       ? 'Porcentaje del descuento'
-                      : 'Monto del descuento (S/)'}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step={draft.discountMode === 'porcentaje' ? '1' : '0.5'}
-                    max={draft.discountMode === 'porcentaje' ? '100' : undefined}
-                    value={draft.discountValue}
-                    onChange={(e) => setDraft({ ...draft, discountValue: e.target.value })}
-                    placeholder={draft.discountMode === 'porcentaje' ? '15' : '20'}
-                    className="w-full sm:w-64 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none"
-                  />
+                      : 'Monto del descuento'}
+                  </Label>
+                  <InputGroup className="w-full sm:w-64 bg-slate-50/60 focus-within:bg-white">
+                    {draft.discountMode === 'monto_fijo' && (
+                      <InputGroupAddon align="inline-start">
+                        <InputGroupText className="font-mono text-xs">S/</InputGroupText>
+                      </InputGroupAddon>
+                    )}
+                    <InputGroupInput
+                      type="number"
+                      min="0"
+                      step={draft.discountMode === 'porcentaje' ? '1' : '0.5'}
+                      max={draft.discountMode === 'porcentaje' ? '100' : undefined}
+                      value={draft.discountValue}
+                      onChange={(e) => setDraft({ ...draft, discountValue: e.target.value })}
+                      placeholder={draft.discountMode === 'porcentaje' ? '15' : '20'}
+                    />
+                    {draft.discountMode === 'porcentaje' && (
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupText className="font-mono text-xs">%</InputGroupText>
+                      </InputGroupAddon>
+                    )}
+                  </InputGroup>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-4">
@@ -1098,33 +1121,33 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     {draft.showMinPurchase && (
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        <Label className="block text-xs font-semibold text-slate-700 mb-1">
                           Compra mínima (S/)
-                        </label>
-                        <input
+                        </Label>
+                        <Input
                           type="number"
                           min="0"
                           step="1"
                           value={draft.minPurchase}
                           onChange={(e) => setDraft({ ...draft, minPurchase: e.target.value })}
                           placeholder="Ej: 100"
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                          className="h-9 bg-slate-50/60 focus:bg-white"
                         />
                       </div>
                     )}
                     {draft.showMaxCap && draft.discountMode === 'porcentaje' && (
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        <Label className="block text-xs font-semibold text-slate-700 mb-1">
                           Tope máximo de descuento (S/)
-                        </label>
-                        <input
+                        </Label>
+                        <Input
                           type="number"
                           min="0"
                           step="1"
                           value={draft.maxDiscountCap}
                           onChange={(e) => setDraft({ ...draft, maxDiscountCap: e.target.value })}
                           placeholder="Ej: 50"
-                          className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                          className="h-9 bg-slate-50/60 focus:bg-white"
                         />
                       </div>
                     )}
@@ -1144,47 +1167,45 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     const isMatch =
                       draft.buyQuantity === preset.buy && draft.payQuantity === preset.pay;
                     return (
-                      <button
+                      <Button
                         key={preset.label}
                         type="button"
+                        variant={isMatch ? 'default' : 'outline'}
+                        size="sm"
                         onClick={() =>
                           setDraft({ ...draft, buyQuantity: preset.buy, payQuantity: preset.pay })
                         }
-                        className={`px-3.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
-                          isMatch
-                            ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
-                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                        }`}
+                        className={isMatch ? 'bg-[#f0fdf4] text-[#164e43] border border-[#164e43] hover:bg-[#f0fdf4]' : ''}
                       >
                         {preset.label}
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-800 mb-1.5">
+                    <Label className="block text-xs font-semibold text-slate-800 mb-1.5">
                       Llevas (unidades)
-                    </label>
-                    <input
+                    </Label>
+                    <Input
                       type="number"
                       min="2"
                       value={draft.buyQuantity}
                       onChange={(e) => setDraft({ ...draft, buyQuantity: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                      className="bg-slate-50/60 focus:bg-white"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-800 mb-1.5">
+                    <Label className="block text-xs font-semibold text-slate-800 mb-1.5">
                       Pagas (unidades)
-                    </label>
-                    <input
+                    </Label>
+                    <Input
                       type="number"
                       min="1"
                       value={draft.payQuantity}
                       onChange={(e) => setDraft({ ...draft, payQuantity: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                      className="bg-slate-50/60 focus:bg-white"
                     />
                   </div>
                 </div>
@@ -1194,28 +1215,28 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             {draft.type === 'regalo_compra' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                  <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
                     Pedido mínimo (S/)
-                  </label>
-                  <input
+                  </Label>
+                  <Input
                     type="number"
                     min="0"
                     value={draft.minPurchase}
                     onChange={(e) => setDraft({ ...draft, minPurchase: e.target.value })}
                     placeholder="150"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                    className="bg-slate-50/60 focus:bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                  <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
                     Regalo incluido
-                  </label>
-                  <input
+                  </Label>
+                  <Input
                     type="text"
                     value={draft.giftDescription}
                     onChange={(e) => setDraft({ ...draft, giftDescription: e.target.value })}
                     placeholder="Ej: Tote bag o accesorio de regalo"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none"
+                    className="bg-slate-50/60 focus:bg-white"
                   />
                 </div>
               </div>
@@ -1255,16 +1276,18 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             {draft.scope === 'productos_especificos' && (
               <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="relative flex-1">
-                    <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
+                  <InputGroup className="flex-1 h-8 bg-white">
+                    <InputGroupAddon align="inline-start">
+                      <IoSearchOutline className="w-4 h-4 text-slate-400" />
+                    </InputGroupAddon>
+                    <InputGroupInput
                       type="text"
                       value={productPickerQuery}
                       onChange={(e) => setProductPickerQuery(e.target.value)}
                       placeholder="Buscar producto..."
-                      className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 outline-none focus:border-[#164e43]"
+                      className="h-8 text-xs"
                     />
-                  </div>
+                  </InputGroup>
                   <span className="text-xs font-semibold text-[#164e43] shrink-0">
                     {draft.productIds.length} seleccionados
                   </span>
@@ -1284,16 +1307,15 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                           className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50 cursor-pointer text-xs"
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               checked={checked}
-                              onChange={(e) => {
-                                const nextIds = e.target.checked
+                              onCheckedChange={(val) => {
+                                const isChecked = Boolean(val);
+                                const nextIds = isChecked
                                   ? [...draft.productIds, prod.id]
                                   : draft.productIds.filter((id) => id !== prod.id);
                                 setDraft({ ...draft, productIds: nextIds });
                               }}
-                              className="w-4 h-4 rounded accent-[#164e43] cursor-pointer"
                             />
                             <span className="font-medium text-slate-800 truncate">
                               {prod.name}
@@ -1316,40 +1338,48 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             )}
 
             {/* Etiquetas y exclusiones */}
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setShowTagsSection((v) => !v)}
-                className="w-full px-4 py-3 flex items-center gap-2 text-sm font-medium text-slate-800 hover:bg-slate-50/70 transition-colors cursor-pointer text-left"
-              >
-                {showTagsSection ? (
-                  <IoChevronDownOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                ) : (
-                  <IoChevronForwardOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                )}
-                <span>Etiquetas y exclusiones</span>
-              </button>
+            <Collapsible
+              open={showTagsSection}
+              onOpenChange={setShowTagsSection}
+              className="rounded-xl border border-slate-200 bg-white overflow-hidden"
+            >
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="w-full px-4 py-3 flex items-center gap-2 text-sm font-medium text-slate-800 hover:bg-slate-50/70 transition-colors cursor-pointer text-left"
+                >
+                  {showTagsSection ? (
+                    <IoChevronDownOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                  ) : (
+                    <IoChevronForwardOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                  )}
+                  <span>Etiquetas y exclusiones</span>
+                </button>
+              </CollapsibleTrigger>
 
-              {showTagsSection && (
-                <div className="px-4 pb-4 pt-1 space-y-3 border-t border-slate-100">
+              <CollapsibleContent className="px-4 pb-4 pt-1 space-y-3 border-t border-slate-100">
                   <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1.5">
+                    <Label className="block text-xs font-medium text-slate-600 mb-1.5">
                       Aplicar promoción a
-                    </label>
-                    <select
+                    </Label>
+                    <Select
                       value={draft.tagFilterMode}
-                      onChange={(e) =>
+                      onValueChange={(value) =>
                         setDraft({
                           ...draft,
-                          tagFilterMode: e.target.value as PromotionTagFilter,
+                          tagFilterMode: value as PromotionTagFilter,
                         })
                       }
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none cursor-pointer"
                     >
-                      <option value="todos">Todos los productos</option>
-                      <option value="por_categoria">Por categoría</option>
-                      <option value="excluir_productos">Excluir productos</option>
-                    </select>
+                      <SelectTrigger className="w-full bg-slate-50/60 focus:bg-white">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="todos">Todos los productos</SelectItem>
+                        <SelectItem value="por_categoria">Por categoría</SelectItem>
+                        <SelectItem value="excluir_productos">Excluir productos</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
 
                   {draft.tagFilterMode === 'por_categoria' && (
@@ -1360,23 +1390,25 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                         categories.map((cat) => {
                           const selected = draft.categoryNames.includes(cat);
                           return (
-                            <button
+                            <Button
                               key={cat}
                               type="button"
+                              variant={selected ? 'default' : 'outline'}
+                              size="sm"
                               onClick={() => {
                                 const next = selected
                                   ? draft.categoryNames.filter((c) => c !== cat)
                                   : [...draft.categoryNames, cat];
                                 setDraft({ ...draft, categoryNames: next });
                               }}
-                              className={`px-3 py-1.5 rounded-xl border text-xs font-medium transition-colors cursor-pointer ${
+                              className={
                                 selected
-                                  ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43] font-semibold'
-                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                              }`}
+                                  ? 'border border-[#164e43] bg-[#f0fdf4] text-[#164e43] hover:bg-[#dcfce7] font-semibold'
+                                  : 'text-slate-600'
+                              }
                             >
                               {cat}
-                            </button>
+                            </Button>
                           );
                         })
                       )}
@@ -1393,16 +1425,15 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                             className="flex items-center justify-between px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
                           >
                             <span className="flex items-center gap-2 min-w-0">
-                              <input
-                                type="checkbox"
+                              <Checkbox
                                 checked={excluded}
-                                onChange={(e) => {
-                                  const next = e.target.checked
+                                onCheckedChange={(val) => {
+                                  const isChecked = Boolean(val);
+                                  const next = isChecked
                                     ? [...draft.excludedProductIds, prod.id]
                                     : draft.excludedProductIds.filter((id) => id !== prod.id);
                                   setDraft({ ...draft, excludedProductIds: next });
                                 }}
-                                className="w-4 h-4 accent-[#164e43]"
                               />
                               <span className="truncate text-slate-800">{prod.name}</span>
                             </span>
@@ -1412,208 +1443,211 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                       })}
                     </div>
                   )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Solo para la primera compra */}
-          <div className="flex items-center justify-between gap-4 pt-1">
-            <div>
-              <div className="text-sm font-semibold text-slate-900">
-                Solo para la primera compra
-              </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Solo la ve y la usa quien nunca te compró.
-              </p>
-            </div>
-            <ToggleSwitch
-              checked={draft.firstPurchaseOnly}
-              onChange={(next) => setDraft({ ...draft, firstPurchaseOnly: next })}
-              ariaLabel="Solo para la primera compra"
-            />
-          </div>
-
-          {/* Código de descuento */}
-          <div>
-            <label className="block text-sm font-semibold text-slate-900 mb-1.5">
-              Código de descuento{' '}
-              <span className="font-normal text-slate-400">(opcional)</span>
-            </label>
-            <input
-              type="text"
-              value={draft.code}
-              onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })}
-              placeholder="Ej: VERANO20"
-              className="w-full sm:w-64 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none uppercase"
-            />
-            <p className="text-xs text-slate-400 mt-1.5">
-              Aplica solo cuando el cliente ingresa o menciona el código.
-            </p>
+                </CollapsibleContent>
+              </Collapsible>
           </div>
 
           <div className="border-t border-slate-100" />
 
-          {/* Más opciones */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowMoreOptions((v) => !v)}
-              className="w-full flex items-center justify-between gap-3 py-1 text-left cursor-pointer"
-            >
-              <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                {showMoreOptions ? (
-                  <IoChevronDownOutline className="w-4 h-4 text-slate-500" />
-                ) : (
-                  <IoChevronForwardOutline className="w-4 h-4 text-slate-500" />
-                )}
-                <span>Más opciones</span>
-              </span>
-              <span className="text-xs text-slate-400 truncate">
-                {draft.startDate || draft.endDate ? 'con fechas' : 'sin fecha límite'} ·{' '}
-                {draft.maxTotalUses || draft.maxUsesPerCustomer ? 'con límite de usos' : 'límite de usos'}
-              </span>
-            </button>
+          {/* Más opciones (código, primera compra, vigencia y límite de usos) */}
+          <Collapsible open={showMoreOptions} onOpenChange={setShowMoreOptions}>
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="w-full flex items-center justify-between gap-3 py-1 text-left cursor-pointer"
+              >
+                <span className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  {showMoreOptions ? (
+                    <IoChevronDownOutline className="w-4 h-4 text-slate-500" />
+                  ) : (
+                    <IoChevronForwardOutline className="w-4 h-4 text-slate-500" />
+                  )}
+                  <span>Más opciones</span>
+                </span>
+                <span className="text-xs text-slate-400 truncate">
+                  {[
+                    draft.code.trim() ? `código ${draft.code.trim()}` : 'código',
+                    draft.firstPurchaseOnly ? 'primera compra' : null,
+                    draft.startDate || draft.endDate ? 'con fechas' : 'vigencia',
+                    draft.maxTotalUses || draft.maxUsesPerCustomer ? 'con límite' : 'límites',
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </button>
+            </CollapsibleTrigger>
 
-            {showMoreOptions && (
-              <div className="mt-4 space-y-4 animate-fade-in">
+            <CollapsibleContent className="mt-4 space-y-4 animate-fade-in">
+              {/* Solo para la primera compra */}
+              <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50/70 border border-slate-200/70 px-3.5 py-2.5">
                 <div>
-                  <div className="text-sm font-semibold text-slate-900 mb-2">
-                    Vigencia <span className="font-normal text-slate-400">(opcional)</span>
+                  <div className="text-sm font-semibold text-slate-900">
+                    Solo para la primera compra
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-500 mb-1">
-                        Fecha de inicio
-                      </label>
-                      <div className="relative">
-                        <IoCalendarOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="date"
-                          value={draft.startDate}
-                          onChange={(e) => setDraft({ ...draft, startDate: e.target.value })}
-                          className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#164e43] text-sm text-slate-800 outline-none"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-500 mb-1">
-                        Fecha de fin
-                      </label>
-                      <div className="relative">
-                        <IoCalendarOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          type="date"
-                          value={draft.endDate}
-                          onChange={(e) => setDraft({ ...draft, endDate: e.target.value })}
-                          className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#164e43] text-sm text-slate-800 outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-2">
-                    Al elegir fechas, el inicio es a las 00:00 y el fin a las 23:59, según la zona horaria de tu dispositivo.
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Solo la ve y la usa quien nunca te compró.
                   </p>
                 </div>
+                <Switch
+                  checked={draft.firstPurchaseOnly}
+                  onCheckedChange={(next) => setDraft({ ...draft, firstPurchaseOnly: next })}
+                  aria-label="Solo para la primera compra"
+                />
+              </div>
 
+              {/* Código de descuento */}
+              <div>
+                <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                  Código de descuento{' '}
+                  <span className="font-normal text-slate-400">(opcional)</span>
+                </Label>
+                <Input
+                  type="text"
+                  value={draft.code}
+                  onChange={(e) => setDraft({ ...draft, code: e.target.value.toUpperCase() })}
+                  placeholder="Ej: VERANO20"
+                  className="w-full sm:w-64 bg-white uppercase"
+                />
+                <p className="text-xs text-slate-400 mt-1.5">
+                  Aplica solo cuando el cliente ingresa o menciona el código.
+                </p>
+              </div>
+
+              <div>
+                <div className="text-sm font-semibold text-slate-900 mb-2">
+                  Vigencia <span className="font-normal text-slate-400">(opcional)</span>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-sm font-semibold text-slate-900 mb-1.5">
-                      Usos máximos totales
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={draft.maxTotalUses}
-                      onChange={(e) => setDraft({ ...draft, maxTotalUses: e.target.value })}
-                      placeholder="Ilimitados"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none"
-                    />
+                    <Label className="block text-xs font-medium text-slate-500 mb-1">
+                      Fecha de inicio
+                    </Label>
+                    <div className="relative">
+                      <IoCalendarOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+                      <Input
+                        type="date"
+                        value={draft.startDate}
+                        onChange={(e) => setDraft({ ...draft, startDate: e.target.value })}
+                        className="pl-9 bg-white"
+                      />
+                    </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-semibold text-slate-900 mb-1.5">
-                      Usos máximos por cliente
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      value={draft.maxUsesPerCustomer}
-                      onChange={(e) => setDraft({ ...draft, maxUsesPerCustomer: e.target.value })}
-                      placeholder="Ilimitados"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none"
-                    />
+                    <Label className="block text-xs font-medium text-slate-500 mb-1">
+                      Fecha de fin
+                    </Label>
+                    <div className="relative">
+                      <IoCalendarOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
+                      <Input
+                        type="date"
+                        value={draft.endDate}
+                        onChange={(e) => setDraft({ ...draft, endDate: e.target.value })}
+                        className="pl-9 bg-white"
+                      />
+                    </div>
                   </div>
                 </div>
+                <p className="text-xs text-slate-400 mt-2">
+                  Al elegir fechas, el inicio es a las 00:00 y el fin a las 23:59, según la zona horaria de tu dispositivo.
+                </p>
               </div>
-            )}
-          </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                    Usos máximos totales
+                  </Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={draft.maxTotalUses}
+                    onChange={(e) => setDraft({ ...draft, maxTotalUses: e.target.value })}
+                    placeholder="Ilimitados"
+                    className="bg-white"
+                  />
+                </div>
+                <div>
+                  <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                    Usos máximos por cliente
+                  </Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={draft.maxUsesPerCustomer}
+                    onChange={(e) => setDraft({ ...draft, maxUsesPerCustomer: e.target.value })}
+                    placeholder="Ilimitados"
+                    className="bg-white"
+                  />
+                </div>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
 
           <div className="border-t border-slate-100" />
 
           {/* Vista previa del mensaje */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setShowPreviewSection((v) => !v)}
-              className="w-full flex items-center justify-between gap-3 py-1 text-left cursor-pointer"
-            >
-              <span
-                className={`flex items-center gap-2 text-sm font-semibold ${
-                  showPreviewSection ? 'text-[#164e43]' : 'text-slate-900'
-                }`}
+          <Collapsible open={showPreviewSection} onOpenChange={setShowPreviewSection}>
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="w-full flex items-center justify-between gap-3 py-1 text-left cursor-pointer"
               >
-                {showPreviewSection ? (
-                  <IoChevronDownOutline className="w-4 h-4" />
-                ) : (
-                  <IoChevronForwardOutline className="w-4 h-4" />
+                <span
+                  className={`flex items-center gap-2 text-sm font-semibold ${
+                    showPreviewSection ? 'text-[#164e43]' : 'text-slate-900'
+                  }`}
+                >
+                  {showPreviewSection ? (
+                    <IoChevronDownOutline className="w-4 h-4" />
+                  ) : (
+                    <IoChevronForwardOutline className="w-4 h-4" />
+                  )}
+                  <span>Ver cómo se presentará la promoción</span>
+                </span>
+                {!showPreviewSection && (
+                  <span className="text-xs text-slate-400">vista previa del mensaje</span>
                 )}
-                <span>Ver cómo se presentará la promoción</span>
-              </span>
-              {!showPreviewSection && (
-                <span className="text-xs text-slate-400">vista previa del mensaje</span>
-              )}
-            </button>
+              </button>
+            </CollapsibleTrigger>
 
-            {showPreviewSection && (
-              <div className="mt-3 rounded-2xl bg-[#efeae2]/65 border border-slate-200/80 p-4 space-y-3 animate-fade-in">
-                <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-300/40">
-                  <span className="w-8 h-8 rounded-full bg-[#164e43] text-white text-xs font-bold flex items-center justify-center shrink-0">
-                    {storeInitials}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-slate-900 truncate">
-                      {settings.businessName || 'Tu tienda'}
-                    </div>
-                    <div className="text-[11px] font-semibold text-[#10b981]">en línea</div>
+            <CollapsibleContent className="mt-3 rounded-2xl bg-[#efeae2]/65 border border-slate-200/80 p-4 space-y-3 animate-fade-in">
+              <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-300/40">
+                <span className="w-8 h-8 rounded-full bg-[#164e43] text-white text-xs font-bold flex items-center justify-center shrink-0">
+                  {storeInitials}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-slate-900 truncate">
+                    {settings.businessName || 'Tu tienda'}
                   </div>
-                </div>
-
-                <div className="ml-auto max-w-md rounded-2xl bg-[#dcf8c6] px-4 py-3 text-[13.5px] text-slate-900 shadow-2xs whitespace-pre-line leading-relaxed">
-                  {previewMessageText}
-                  <div className="text-[10px] text-slate-500 text-right mt-1">11:03 ✓✓</div>
+                  <div className="text-[11px] font-semibold text-[#10b981]">en línea</div>
                 </div>
               </div>
-            )}
-          </div>
+
+              <div className="ml-auto max-w-md rounded-2xl bg-[#dcf8c6] px-4 py-3 text-[13.5px] text-slate-900 shadow-2xs whitespace-pre-line leading-relaxed">
+                {previewMessageText}
+                <div className="text-[10px] text-slate-500 text-right mt-1">11:03 ✓✓</div>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
 
           <div className="border-t border-slate-100 pt-4 flex items-center justify-between gap-3">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => closeToList()}
-              className="text-sm font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
             >
               Cancelar
-            </button>
+            </Button>
 
-            <button
+            <Button
               type="button"
               onClick={handleGoToReview}
-              className="px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#113d34] text-white text-sm font-semibold transition-colors cursor-pointer shadow-2xs"
+              className="px-5"
             >
               Guardar promoción
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -1659,10 +1693,10 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     })();
 
     return (
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pb-16 animate-fade-in">
+      <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-12 animate-fade-in">
         {renderWizardTopBar('Paso 2 de 2 · Configurar promoción')}
 
-        <div className="max-w-3xl mx-auto mt-8 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-2xs space-y-5">
+        <Card className="max-w-4xl mx-auto mt-4 rounded-2xl border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-5">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
               Revisa antes de guardar
@@ -1672,7 +1706,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             </h2>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+          <Card className="rounded-2xl border-slate-200 p-5 space-y-4 shadow-none">
             <div className="text-sm">
               <span className="font-bold text-slate-900">{resolvedPromoName}</span>
               <span className="text-slate-400"> · {editingPromoId ? 'editada' : 'nueva'}</span>
@@ -1742,7 +1776,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 </div>
               </div>
             )}
-          </div>
+          </Card>
 
           <div className="text-xs text-slate-500 flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-slate-400 shrink-0" />
@@ -1754,33 +1788,33 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           </div>
 
           <div className="border-t border-slate-100 pt-5 flex flex-wrap items-center justify-between gap-3">
-            <button
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => closeToList()}
-              className="text-sm font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
             >
               Cancelar
-            </button>
+            </Button>
 
             <div className="flex items-center gap-2.5">
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => setStep('step2')}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold transition-colors cursor-pointer"
               >
                 Volver a editar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
                 disabled={isSaving}
                 onClick={handleConfirmSave}
-                className="px-5 py-2 rounded-xl bg-[#164e43] hover:bg-[#113d34] text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 shadow-2xs"
+                className="px-5"
               >
                 {isSaving ? 'Guardando...' : 'Confirmar y guardar'}
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -1789,7 +1823,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   // MAIN LIST / EMPTY STATE
   // =========================================================================
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12 animate-fade-in">
+    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-10 animate-fade-in">
       {/* Header row */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
         <div>
@@ -1802,31 +1836,32 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
-          <button
+          <Button
             type="button"
+            variant="outline"
             onClick={() => setIsGuideOpen(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+            className="text-xs sm:text-sm"
           >
             <MenuPreguntasIcon className="w-4 h-4 text-slate-500" />
             <span>Ver guía</span>
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             onClick={() => resetFormState(createEmptyDraft('descuento'), 'step1')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#113d34] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer shadow-2xs"
+            className="text-xs sm:text-sm"
           >
             <span>Nueva promoción</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       {isLoading ? (
         <div className="py-16 flex items-center justify-center">
-          <div className="w-8 h-8 rounded-full border-3 border-[#164e43]/20 border-t-[#164e43] animate-spin" />
+          <Spinner className="size-8 text-[#164e43]" />
         </div>
       ) : promotions.length === 0 ? (
         /* Empty state matching screenshot */
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 sm:px-8 py-12 text-center">
+        <Card className="rounded-2xl border-dashed border-slate-300 px-5 sm:px-8 py-12 text-center shadow-none">
           <h2 className="text-base sm:text-lg font-semibold text-slate-900">
             Empieza con una que ya funciona
           </h2>
@@ -1834,7 +1869,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             Elige una plantilla y ajústala, o crea la tuya desde cero.
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 max-w-4xl mx-auto mt-7 text-left">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 max-w-5xl mx-auto mt-7 text-left">
             <button
               type="button"
               onClick={() => openTemplate('first_10')}
@@ -1875,88 +1910,84 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             </button>
           </div>
 
-          <button
+          <Button
             type="button"
+            variant="link"
             onClick={() => resetFormState(createEmptyDraft('descuento'), 'step1')}
-            className="mt-7 text-sm font-semibold text-slate-900 hover:text-[#164e43] cursor-pointer"
+            className="mt-7 text-sm font-semibold text-slate-900 hover:text-[#164e43]"
           >
             Crear desde cero
-          </button>
-        </div>
+          </Button>
+        </Card>
       ) : (
         /* Populated Management View matching screenshots */
         <div className="space-y-4">
           {/* Segmented filter tabs */}
-          <div className="inline-flex flex-wrap items-center bg-slate-100/90 p-1 rounded-xl gap-1">
-            {(
-              [
-                { id: 'todas', label: 'Todas', count: counts.todas },
-                { id: 'activas', label: 'Activas', count: counts.activas },
-                { id: 'programadas', label: 'Programadas', count: counts.programadas },
-                { id: 'pausadas', label: 'Pausadas', count: counts.pausadas },
-              ] as const
-            ).map((t) => {
-              const active = statusTab === t.id;
-              return (
-                <a
+          <Tabs
+            value={statusTab}
+            onValueChange={(val) => setStatusTab(val as StatusFilterTab)}
+          >
+            <TabsList className="inline-flex flex-wrap items-center bg-slate-100/90 p-1 rounded-xl gap-1 h-auto">
+              {(
+                [
+                  { id: 'todas', label: 'Todas', count: counts.todas },
+                  { id: 'activas', label: 'Activas', count: counts.activas },
+                  { id: 'programadas', label: 'Programadas', count: counts.programadas },
+                  { id: 'pausadas', label: 'Pausadas', count: counts.pausadas },
+                ] as const
+              ).map((t) => (
+                <TabsTrigger
                   key={t.id}
-                  href={pathFromState({ tab: 'promociones', promoFilter: t.id })}
-                  onClick={(e) => {
-                    if (!isPlainLeftClick(e)) return;
-                    e.preventDefault();
-                    setStatusTab(t.id);
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-[13px] transition-all cursor-pointer flex items-center gap-1.5 ${
-                    active
-                      ? 'bg-white text-slate-900 font-semibold shadow-2xs'
-                      : 'text-slate-500 hover:text-slate-800 font-medium'
-                  }`}
+                  value={t.id}
+                  asChild
+                  className="px-3 py-1.5 rounded-lg text-xs sm:text-[13px] gap-1.5 data-[state=active]:text-slate-900 data-[state=active]:font-semibold"
                 >
-                  <span>{t.label}</span>
-                  <span className="text-[11px] text-slate-400 tabular-nums">{t.count}</span>
-                </a>
-              );
-            })}
-          </div>
+                  <a
+                    href={pathFromState({ tab: 'promociones', promoFilter: t.id })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
+                      setStatusTab(t.id);
+                    }}
+                  >
+                    <span>{t.label}</span>
+                    <span className="text-[11px] text-slate-400 tabular-nums">{t.count}</span>
+                  </a>
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
 
           {/* Search + Tipo + Ordenar */}
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 min-w-[220px]">
-              <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
+            <InputGroup className="flex-1 min-w-[220px] bg-slate-50/60 focus-within:bg-white">
+              <InputGroupAddon align="inline-start">
+                <IoSearchOutline className="w-4 h-4 text-slate-400" />
+              </InputGroupAddon>
+              <InputGroupInput
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar promociones por nombre..."
-                className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#164e43] text-sm text-slate-900 outline-none transition-colors"
               />
-            </div>
+            </InputGroup>
 
             {/* Tipo dropdown */}
-            <div ref={typeDropdownRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsSortDropdownOpen(false);
-                  setIsTypeDropdownOpen((v) => !v);
-                }}
-                className={`px-3.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center gap-1.5 ${
-                  typeFilter !== 'todos'
-                    ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43]'
-                    : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <span>{typeFilter === 'todos' ? 'Tipo' : TYPE_LABELS[typeFilter]}</span>
-              </button>
-
-              <AnchoredPopover
-                open={isTypeDropdownOpen}
-                anchorRef={typeDropdownRef}
-                onClose={() => setIsTypeDropdownOpen(false)}
-                placement="bottom-end"
-                zIndex={130}
-                className="w-48 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 animate-scale-in"
-              >
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={
+                    typeFilter !== 'todos'
+                      ? 'border-[#164e43] bg-[#f0fdf4] text-[#164e43] hover:bg-[#dcfce7] hover:text-[#164e43] text-xs sm:text-sm'
+                      : 'text-slate-700 text-xs sm:text-sm'
+                  }
+                >
+                  <span>{typeFilter === 'todos' ? 'Tipo' : TYPE_LABELS[typeFilter]}</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
                 {(
                   [
                     { id: 'todos', label: 'Todos los tipos' },
@@ -1969,56 +2000,43 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 ).map((opt) => {
                   const selected = typeFilter === opt.id;
                   return (
-                    <button
+                    <DropdownMenuItem
                       key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setTypeFilter(opt.id);
-                        setIsTypeDropdownOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] text-left transition-colors cursor-pointer ${
+                      onSelect={() => setTypeFilter(opt.id)}
+                      className={
                         selected
-                          ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                          : 'text-slate-700 hover:bg-slate-50 font-medium'
-                      }`}
+                          ? 'justify-between bg-[#f0fdf4] text-[#164e43] font-semibold'
+                          : 'justify-between'
+                      }
                     >
                       <span>{opt.label}</span>
                       {selected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />}
-                    </button>
+                    </DropdownMenuItem>
                   );
                 })}
-              </AnchoredPopover>
-            </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
 
             {/* Ordenar dropdown */}
-            <div ref={sortDropdownRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsTypeDropdownOpen(false);
-                  setIsSortDropdownOpen((v) => !v);
-                }}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-medium transition-colors cursor-pointer flex items-center gap-2"
-              >
-                <span className="text-slate-400">Ordenar:</span>
-                <span className="font-semibold text-slate-900">
-                  {sortMode === 'recent'
-                    ? 'Más recientes'
-                    : sortMode === 'name_asc'
-                      ? 'Nombre: A a Z'
-                      : 'Nombre: Z a A'}
-                </span>
-                <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
-              </button>
-
-              <AnchoredPopover
-                open={isSortDropdownOpen}
-                anchorRef={sortDropdownRef}
-                onClose={() => setIsSortDropdownOpen(false)}
-                placement="bottom-end"
-                zIndex={130}
-                className="w-48 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 animate-scale-in"
-              >
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="text-slate-700 text-xs sm:text-sm font-medium gap-2"
+                >
+                  <span className="text-slate-400">Ordenar:</span>
+                  <span className="font-semibold text-slate-900">
+                    {sortMode === 'recent'
+                      ? 'Más recientes'
+                      : sortMode === 'name_asc'
+                        ? 'Nombre: A a Z'
+                        : 'Nombre: Z a A'}
+                  </span>
+                  <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
                 {(
                   [
                     { id: 'recent', label: 'Más recientes' },
@@ -2028,48 +2046,44 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 ).map((opt) => {
                   const selected = sortMode === opt.id;
                   return (
-                    <button
+                    <DropdownMenuItem
                       key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setSortMode(opt.id);
-                        setIsSortDropdownOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs sm:text-[13px] text-left transition-colors cursor-pointer ${
+                      onSelect={() => setSortMode(opt.id)}
+                      className={
                         selected
-                          ? 'bg-[#f0fdf4] text-[#164e43] font-semibold'
-                          : 'text-slate-700 hover:bg-slate-50 font-medium'
-                      }`}
+                          ? 'justify-between bg-[#f0fdf4] text-[#164e43] font-semibold'
+                          : 'justify-between'
+                      }
                     >
                       <span>{opt.label}</span>
                       {selected && <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />}
-                    </button>
+                    </DropdownMenuItem>
                   );
                 })}
-              </AnchoredPopover>
-            </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
           {/* Promotion cards */}
           {filteredPromotions.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white py-10 px-4 text-center text-sm text-slate-500">
+            <Card className="rounded-2xl border-slate-200 py-10 px-4 text-center text-sm text-slate-500 shadow-none">
               No se encontraron promociones con los filtros seleccionados.
-            </div>
+            </Card>
           ) : (
             <div className="space-y-2.5">
               {filteredPromotions.map((promo) => {
                 const status = getPromotionComputedStatus(promo);
                 const statusBadge =
                   status === 'activas'
-                    ? { label: 'Activa', cls: 'bg-[#f0fdf4] text-[#164e43]' }
+                    ? { label: 'Activa', cls: 'bg-[#f0fdf4] text-[#164e43] border-emerald-200/70' }
                     : status === 'programadas'
-                      ? { label: 'Programada', cls: 'bg-amber-50 text-amber-700' }
-                      : { label: 'Pausada', cls: 'bg-slate-100 text-slate-600' };
+                      ? { label: 'Programada', cls: 'bg-amber-50 text-amber-700 border-amber-200/70' }
+                      : { label: 'Pausada', cls: 'bg-slate-100 text-slate-600 border-slate-200' };
 
                 return (
-                  <div
+                  <Card
                     key={promo.id}
-                    className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:border-slate-300 transition-colors"
+                    className="rounded-2xl border-slate-200 px-4 py-3.5 flex flex-row flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:border-slate-300 transition-colors shadow-none"
                   >
                     <button
                       type="button"
@@ -2085,9 +2099,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                             {promo.name}
                           </span>
                           {promo.code && (
-                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                            <Badge variant="secondary" className="rounded-md text-[11px]">
                               {promo.code}
-                            </span>
+                            </Badge>
                           )}
                         </div>
                         <div className="text-xs text-slate-400 mt-0.5 truncate">
@@ -2101,91 +2115,70 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                         {getRowValidityLabel(promo)}
                       </span>
 
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${statusBadge.cls}`}
-                      >
+                      <Badge variant="outline" className={`text-[11px] font-semibold ${statusBadge.cls}`}>
                         {statusBadge.label}
-                      </span>
+                      </Badge>
 
-                      <ToggleSwitch
+                      <Switch
                         checked={promo.isActive}
-                        onChange={(next) => handleToggleActive(promo, next)}
-                        ariaLabel={`Activar o pausar ${promo.name}`}
+                        onCheckedChange={(next) => handleToggleActive(promo, next)}
+                        aria-label={`Activar o pausar ${promo.name}`}
                       />
 
-                      <div className="relative">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            setRowMenuAnchorEl(e.currentTarget);
-                            setOpenRowMenuId((prev) => (prev === promo.id ? null : promo.id));
-                          }}
-                          aria-label="Más acciones"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                        >
-                          <VerticalDotsIcon className="w-4 h-4" />
-                        </button>
-                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label="Más acciones"
+                            className="text-slate-400 hover:text-slate-700"
+                          >
+                            <VerticalDotsIcon className="w-4 h-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-40">
+                          <DropdownMenuItem onSelect={() => openEditPromotion(promo)}>
+                            <IoPencilOutline className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Editar</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => handleDuplicate(promo)}>
+                            <IoCopyOutline className="w-3.5 h-3.5 text-slate-500" />
+                            <span>Duplicar</span>
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-rose-600 focus:text-rose-600 focus:bg-rose-50"
+                            onSelect={() => handleDelete(promo)}
+                          >
+                            <IoTrashOutline className="w-3.5 h-3.5" />
+                            <span>Eliminar</span>
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
-                  </div>
+                  </Card>
                 );
               })}
-              {(() => {
-                const activeRowPromo = openRowMenuId
-                  ? filteredPromotions.find((p) => p.id === openRowMenuId) || null
-                  : null;
-                return (
-                  <AnchoredPopover
-                    open={Boolean(activeRowPromo)}
-                    anchorEl={rowMenuAnchorEl}
-                    onClose={() => setOpenRowMenuId(null)}
-                    placement="bottom-end"
-                    zIndex={130}
-                    className="w-40 bg-white rounded-2xl border border-slate-200/90 shadow-xl p-1.5 animate-scale-in"
-                  >
-                    {activeRowPromo && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => openEditPromotion(activeRowPromo)}
-                          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                        >
-                          <IoPencilOutline className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Editar</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDuplicate(activeRowPromo)}
-                          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer text-left"
-                        >
-                          <IoCopyOutline className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Duplicar</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(activeRowPromo)}
-                          className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 cursor-pointer text-left"
-                        >
-                          <IoTrashOutline className="w-3.5 h-3.5" />
-                          <span>Eliminar</span>
-                        </button>
-                      </>
-                    )}
-                  </AnchoredPopover>
-                );
-              })()}
             </div>
           )}
 
-          {/* Cambios recientes */}
+          {/* Cambios recientes (Collapsible) */}
           {history.length > 0 && (
-            <div className="pt-4 space-y-2.5">
-              <h3 className="text-sm font-bold text-slate-900">Cambios recientes</h3>
-              <div className="space-y-2">
+            <Collapsible defaultOpen={false} className="pt-2">
+              <CollapsibleTrigger asChild>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer py-1"
+                >
+                  <IoChevronForwardOutline className="w-3.5 h-3.5 text-slate-400 transition-transform [[data-state=open]_&]:rotate-90" />
+                  <span>Cambios recientes ({Math.min(history.length, 3)})</span>
+                </button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="pt-2.5 space-y-2 animate-fade-in">
                 {history.slice(0, 3).map((entry) => (
-                  <div
+                  <Card
                     key={entry.id}
-                    className="rounded-2xl border border-slate-200 bg-white px-4 py-3.5 flex items-center justify-between gap-3"
+                    className="rounded-2xl border-slate-200/85 px-4 py-3 flex flex-row items-center justify-between gap-3 shadow-none"
                   >
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-slate-900 truncate">
@@ -2196,90 +2189,85 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                       </div>
                     </div>
 
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={() => handleUndoHistory(entry)}
-                      className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors cursor-pointer shrink-0"
+                      className="shrink-0"
                     >
                       Deshacer
-                    </button>
-                  </div>
+                    </Button>
+                  </Card>
                 ))}
-              </div>
-            </div>
+              </CollapsibleContent>
+            </Collapsible>
           )}
         </div>
       )}
 
       {/* Guía modal */}
-      {isGuideOpen && createPortal(
-        <div className="fixed inset-0 z-[110] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in">
-            <button
-              type="button"
-              onClick={() => setIsGuideOpen(false)}
-              aria-label="Cerrar guía"
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-700 p-1.5 rounded-xl hover:bg-slate-100 cursor-pointer"
-            >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-[#f0fdf4] text-[#164e43] flex items-center justify-center">
+      <Dialog open={isGuideOpen} onOpenChange={setIsGuideOpen}>
+        <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto p-6 space-y-4">
+          <DialogHeader>
+            <div className="flex items-center gap-2.5 pr-6">
+              <span className="w-9 h-9 rounded-xl bg-[#f0fdf4] text-[#164e43] flex items-center justify-center shrink-0">
                 <MenuPreguntasIcon className="w-5 h-5" />
               </span>
               <div>
-                <h3 className="text-base font-bold text-slate-900">Guía rápida de Promociones</h3>
-                <p className="text-xs text-slate-500">
+                <DialogTitle className="text-base font-bold text-slate-900">
+                  Guía rápida de Promociones
+                </DialogTitle>
+                <DialogDescription className="text-xs text-slate-500 mt-0.5">
                   Elige el formato ideal para aumentar tu ticket promedio
-                </p>
+                </DialogDescription>
               </div>
             </div>
+          </DialogHeader>
 
-            <div className="space-y-2.5 text-xs">
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                <div className="font-bold text-slate-900">Descuento (% o monto fijo)</div>
-                <p className="text-slate-600 mt-0.5">
-                  Ideal para campañas rápidas, liquidaciones o primera compra con código promocional.
-                </p>
-              </div>
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                <div className="font-bold text-slate-900">Por cantidad (2x1, 3x2)</div>
-                <p className="text-slate-600 mt-0.5">
-                  Incentiva a que tus clientes lleven más unidades de tus productos clave.
-                </p>
-              </div>
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
-                <div className="font-bold text-slate-900">Regalo con compra</div>
-                <p className="text-slate-600 mt-0.5">
-                  Premia los pedidos que superan un monto mínimo para elevar el valor por compra.
-                </p>
-              </div>
+          <div className="space-y-2.5 text-xs">
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div className="font-bold text-slate-900">Descuento (% o monto fijo)</div>
+              <p className="text-slate-600 mt-0.5">
+                Ideal para campañas rápidas, liquidaciones o primera compra con código promocional.
+              </p>
             </div>
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsGuideOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-              >
-                Cerrar
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsGuideOpen(false);
-                  resetFormState(createEmptyDraft('descuento'), 'step1');
-                }}
-                className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#113d34] text-white text-xs font-semibold cursor-pointer"
-              >
-                Crear promoción
-              </button>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div className="font-bold text-slate-900">Por cantidad (2x1, 3x2)</div>
+              <p className="text-slate-600 mt-0.5">
+                Incentiva a que tus clientes lleven más unidades de tus productos clave.
+              </p>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <div className="font-bold text-slate-900">Regalo con compra</div>
+              <p className="text-slate-600 mt-0.5">
+                Premia los pedidos que superan un monto mínimo para elevar el valor por compra.
+              </p>
             </div>
           </div>
-        </div>,
-        document.body
-      )}
+
+          <DialogFooter className="pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsGuideOpen(false)}
+            >
+              Cerrar
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                setIsGuideOpen(false);
+                resetFormState(createEmptyDraft('descuento'), 'step1');
+              }}
+            >
+              Crear promoción
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

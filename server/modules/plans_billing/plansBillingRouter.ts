@@ -21,6 +21,7 @@ export interface PlansBillingRouterDeps {
     user: { id: string; email?: string; role?: string } | null;
     dbUser?: { id: string } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
   getCachedStoreSummary: (slug: string) => Promise<{
     id: string;
@@ -29,7 +30,8 @@ export interface PlansBillingRouterDeps {
     isDisabled?: boolean;
     disabledReason?: string | null;
   } | null>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   isValidPrivateMediaUrl: (url: string) => boolean;
 }
@@ -40,6 +42,7 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     isValidPrivateMediaUrl,
   } = deps;
@@ -50,7 +53,7 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
     req: Request,
     res: Response,
     rawSlug: unknown,
-    options: { checkSuspension?: boolean; unauthMsg?: string } = {}
+    options: { checkSuspension?: boolean; unauthMsg?: string; requireManager?: boolean } = {}
   ) {
     const cleanSlug = String(rawSlug || '').toLowerCase().trim();
     const [auth, store] = await Promise.all([
@@ -71,8 +74,16 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
       res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       return null;
     }
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-      res.status(403).json({ success: false, error: 'Acceso denegado' });
+    const checkFn = options.requireManager
+      ? isStoreManagerOrAdmin || isStoreOwnerOrAdmin
+      : isStoreOwnerOrAdmin;
+    if (!checkFn(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: options.requireManager
+          ? 'Acceso denegado: Solo propietarios o administradores pueden gestionar planes o pagos'
+          : 'Acceso denegado',
+      });
       return null;
     }
     if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended(store)) {
@@ -114,7 +125,7 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
 
-      if (!isStoreOwnerOrAdmin(auth, row.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, row.userId, row.storeId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 
@@ -152,8 +163,11 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!(isStoreManagerOrAdmin || isStoreOwnerOrAdmin)(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden registrar transacciones',
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(store)) {
         return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
@@ -197,14 +211,18 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!(isStoreManagerOrAdmin || isStoreOwnerOrAdmin)(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden activar planes',
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(store)) {
         return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
       }
 
-      const verifiedCallerId = auth.dbUser?.id || auth.user.id;
+      const isDirectOwner = store.userId === auth.user.id || store.userId === auth.dbUser?.id;
+      const verifiedCallerId = isDirectOwner ? auth.dbUser?.id || auth.user.id : store.userId;
       const result = await payPlanWithBalance(prisma, {
         storeId: store.id,
         storeUsername: store.username,
@@ -237,10 +255,16 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Datos inválidos' });
       }
-      const ctx = await resolveStoreAndAuth(req, res, parsed.data.storeSlug);
+      const ctx = await resolveStoreAndAuth(req, res, parsed.data.storeSlug, {
+        requireManager: true,
+      });
       if (!ctx) return;
 
-      const verifiedCallerId = ctx.auth.dbUser?.id || ctx.auth.user!.id;
+      const isDirectOwner =
+        ctx.store.userId === ctx.auth.user!.id || ctx.store.userId === ctx.auth.dbUser?.id;
+      const verifiedCallerId = isDirectOwner
+        ? ctx.auth.dbUser?.id || ctx.auth.user!.id
+        : ctx.store.userId;
       const subscription = await cancelSubscriptionToFreePlan(
         prisma,
         ctx.store.id,

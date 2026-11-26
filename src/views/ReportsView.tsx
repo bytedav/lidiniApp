@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -12,12 +11,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { es } from 'date-fns/locale';
 import { Order, Product, StoreVisit } from '../types';
 import {
   IoAddOutline,
   IoCalendarOutline,
   IoCheckmarkOutline,
-  IoCheckmarkSharp,
   IoChevronDownOutline,
   IoCloseOutline,
   IoCreateOutline,
@@ -25,15 +24,52 @@ import {
   IoEllipsisHorizontal,
   IoFunnelOutline,
   IoHelpCircleOutline,
-  IoTrashOutline,
 } from '../components/Icons';
-import { AnchoredPopover } from '../components/AnchoredPopover';
 import { notifyAction } from '../components/ActionToast';
 import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
 } from '../components/ui/chart';
+import { Button } from '../components/ui/button';
+import { Calendar } from '../components/ui/calendar';
+import { Card } from '../components/ui/card';
+import { Badge } from '../components/ui/badge';
+import { Checkbox } from '../components/ui/checkbox';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
+import { AnimatedNumber } from '../components/dashboardblocks/animated-number';
+import { FunnelBar } from '../components/dashboardblocks/funnel';
+import { HeatmapGrid, HeatmapLegend } from '../components/dashboardblocks/heatmap';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '../components/ui/sheet';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '../components/ui/popover';
 import {
   DEFAULT_WIDGET_IDS,
   loadWorkspaceConfig,
@@ -186,6 +222,13 @@ function formatShortDateEs(ymd: string): string {
   return `${Number(m[3])} ${monthName}`;
 }
 
+function parseYmdLocal(ymd: string | undefined): Date | undefined {
+  if (!ymd) return undefined;
+  const parts = ymd.split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return undefined;
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+}
+
 export const ReportsView: React.FC<ReportsViewProps> = ({
   orders = [],
   visits = [],
@@ -218,19 +261,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   const [topProductsView, setTopProductsView] = useState<'chart' | 'list'>('chart');
 
   // Popovers & Modals
-  const [panelDropdownOpen, setPanelDropdownOpen] = useState(false);
-  const panelDropdownRef = useRef<HTMLDivElement>(null);
   const [newPanelModalOpen, setNewPanelModalOpen] = useState(false);
   const [newPanelName, setNewPanelName] = useState('');
 
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
-  const filterAnchorRef = useRef<HTMLDivElement>(null);
-
-  const [granularityPopoverOpen, setGranularityPopoverOpen] = useState(false);
-  const granularityAnchorRef = useRef<HTMLDivElement>(null);
-
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
-  const dateAnchorRef = useRef<HTMLDivElement>(null);
 
   const [addWidgetOpen, setAddWidgetOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -551,7 +586,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     updateMetrics({ panels: nextPanels, activePanelId: id });
     setNewPanelName('');
     setNewPanelModalOpen(false);
-    setPanelDropdownOpen(false);
     notifyAction(`Panel "${clean}" creado`, 'success');
   };
 
@@ -622,66 +656,49 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   }, [funnelIncoming, funnelReplied, funnelSales, funnelRepliedPct, funnelSalesPct]);
 
   return (
-    <div className="w-full max-w-[1180px] mx-auto px-3.5 sm:px-6 pt-3 pb-12 space-y-5">
+    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-4 space-y-3">
       {/* Header & Controls */}
-      <div className="flex flex-col gap-3.5">
+      <div className="flex flex-col gap-2.5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="relative inline-block" ref={panelDropdownRef}>
-                  <button
-                    type="button"
-                    onClick={() => setPanelDropdownOpen((v) => !v)}
-                    className="inline-flex items-center gap-2 text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900 hover:text-[#164e43] transition-colors cursor-pointer"
-                  >
-                    <span>{activePanel?.name || 'Panel principal'}</span>
-                    <IoChevronDownOutline className="w-5 h-5 text-slate-500 mt-0.5" />
-                  </button>
-
-                  <AnchoredPopover
-                    open={panelDropdownOpen}
-                    anchorRef={panelDropdownRef}
-                    onClose={() => setPanelDropdownOpen(false)}
-                    placement="bottom-start"
-                    className="w-64 bg-white rounded-2xl border border-slate-200 shadow-xl p-1.5"
-                  >
-                    <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Tus paneles
-                    </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-auto px-0 py-0 hover:bg-transparent inline-flex items-center gap-2 text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900 hover:text-[#164e43] transition-colors"
+                    >
+                      <span>{activePanel?.name || 'Panel principal'}</span>
+                      <IoChevronDownOutline className="w-5 h-5 text-slate-500 mt-0.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-64">
+                    <DropdownMenuLabel>Tus paneles</DropdownMenuLabel>
                     {metricsCfg.panels.map((p) => {
                       const isSel = p.id === activePanel?.id;
                       return (
-                        <button
+                        <DropdownMenuItem
                           key={p.id}
-                          type="button"
-                          onClick={() => {
-                            updateMetrics({ activePanelId: p.id });
-                            setPanelDropdownOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium cursor-pointer transition-colors ${
-                            isSel
-                              ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                              : 'text-slate-700 hover:bg-slate-50'
+                          onSelect={() => updateMetrics({ activePanelId: p.id })}
+                          className={`justify-between text-[13px] ${
+                            isSel ? 'bg-[#ecfdf5] text-[#164e43] font-semibold' : 'text-slate-700'
                           }`}
                         >
                           <span className="truncate">{p.name}</span>
                           {isSel && <IoCheckmarkOutline className="w-4 h-4 shrink-0" />}
-                        </button>
+                        </DropdownMenuItem>
                       );
                     })}
-                    <div className="my-1 border-t border-slate-100" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPanelDropdownOpen(false);
-                        setNewPanelModalOpen(true);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-[13px] font-semibold text-[#164e43] hover:bg-[#ecfdf5]/60 cursor-pointer"
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={() => setNewPanelModalOpen(true)}
+                      className="text-[13px] font-semibold text-[#164e43]"
                     >
                       <IoAddOutline className="w-4 h-4" />
                       <span>Crear nuevo panel</span>
-                    </button>
-                  </AnchoredPopover>
-                </div>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
 
                 <p className="text-[13px] sm:text-[13.5px] text-slate-600 mt-0.5">
                   Tu panel de métricas, a tu medida.
@@ -692,47 +709,47 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               </div>
 
               {/* Mobile Overflow Menu Button */}
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="icon"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Opciones del panel"
-                className="md:hidden w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600 cursor-pointer shrink-0"
+                className="md:hidden shrink-0"
               >
                 <IoEllipsisHorizontal className="w-4 h-4" />
-              </button>
+              </Button>
             </div>
 
             {/* Filter & Action Toolbar */}
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 {/* Agregar filtro */}
-                <div className="relative" ref={filterAnchorRef}>
-                  <button
-                    type="button"
-                    onClick={() => setFilterPopoverOpen((v) => !v)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[12.5px] font-medium transition-colors cursor-pointer ${
-                      selectedStatuses.length < STATUS_OPTIONS.length ||
-                      selectedChannels.length < CHANNEL_OPTIONS.length
-                        ? 'bg-[#ecfdf5] border-[#164e43]/30 text-[#164e43]'
-                        : 'bg-white border-slate-200/90 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <IoFunnelOutline className="w-3.5 h-3.5" />
-                    <span>Agregar filtro</span>
-                  </button>
-
-                  <AnchoredPopover
-                    open={filterPopoverOpen}
-                    anchorRef={filterAnchorRef}
-                    onClose={() => setFilterPopoverOpen(false)}
-                    placement="bottom-start"
-                    className="w-80 bg-white rounded-2xl border border-slate-200 shadow-xl p-4 space-y-4"
-                  >
+                <Popover open={filterPopoverOpen} onOpenChange={setFilterPopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className={`h-8 px-3 text-[12.5px] font-medium ${
+                        selectedStatuses.length < STATUS_OPTIONS.length ||
+                        selectedChannels.length < CHANNEL_OPTIONS.length
+                          ? 'bg-[#ecfdf5] border-[#164e43]/30 text-[#164e43] hover:bg-[#ecfdf5]'
+                          : 'text-slate-600'
+                      }`}
+                    >
+                      <IoFunnelOutline className="w-3.5 h-3.5" />
+                      <span>Agregar filtro</span>
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-80 p-4 space-y-4">
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-[12px] font-bold text-slate-800">Estado del pedido</span>
-                        <button
+                        <Button
                           type="button"
+                          variant="link"
+                          size="xs"
                           onClick={() =>
                             setSelectedStatuses(
                               selectedStatuses.length === STATUS_OPTIONS.length
@@ -740,38 +757,33 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                 : [...STATUS_OPTIONS]
                             )
                           }
-                          className="text-[11px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                          className="h-auto p-0 text-[11px] font-semibold text-[#164e43]"
                         >
                           {selectedStatuses.length === STATUS_OPTIONS.length ? 'Limpiar' : 'Todos'}
-                        </button>
+                        </Button>
                       </div>
                       <div className="grid grid-cols-2 gap-1.5">
                         {STATUS_OPTIONS.map((st) => {
                           const checked = selectedStatuses.includes(st);
                           return (
-                            <button
+                            <Label
                               key={st}
-                              type="button"
-                              onClick={() =>
-                                setSelectedStatuses((prev) =>
-                                  prev.includes(st) ? prev.filter((s) => s !== st) : [...prev, st]
-                                )
-                              }
-                              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[12px] cursor-pointer ${
+                              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[12px] font-normal cursor-pointer transition-colors ${
                                 checked
                                   ? 'bg-[#ecfdf5] border-[#bbf7d0] text-[#164e43] font-medium'
-                                  : 'bg-white border-slate-200 text-slate-600'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                               }`}
                             >
-                              <span
-                                className={`w-3.5 h-3.5 rounded flex items-center justify-center ${
-                                  checked ? 'bg-[#164e43] text-white' : 'border border-slate-300'
-                                }`}
-                              >
-                                {checked && <IoCheckmarkSharp className="w-2.5 h-2.5" />}
-                              </span>
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={() =>
+                                  setSelectedStatuses((prev) =>
+                                    prev.includes(st) ? prev.filter((s) => s !== st) : [...prev, st]
+                                  )
+                                }
+                              />
                               <span className="truncate">{st}</span>
-                            </button>
+                            </Label>
                           );
                         })}
                       </div>
@@ -783,55 +795,46 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         {CHANNEL_OPTIONS.map((ch) => {
                           const checked = selectedChannels.includes(ch);
                           return (
-                            <button
+                            <Label
                               key={ch}
-                              type="button"
-                              onClick={() =>
-                                setSelectedChannels((prev) =>
-                                  prev.includes(ch) ? prev.filter((c) => c !== ch) : [...prev, ch]
-                                )
-                              }
-                              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[12px] cursor-pointer ${
+                              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[12px] font-normal cursor-pointer transition-colors ${
                                 checked
                                   ? 'bg-[#ecfdf5] border-[#bbf7d0] text-[#164e43] font-medium'
-                                  : 'bg-white border-slate-200 text-slate-600'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                               }`}
                             >
-                              <span
-                                className={`w-3.5 h-3.5 rounded flex items-center justify-center ${
-                                  checked ? 'bg-[#164e43] text-white' : 'border border-slate-300'
-                                }`}
-                              >
-                                {checked && <IoCheckmarkSharp className="w-2.5 h-2.5" />}
-                              </span>
+                              <Checkbox
+                                checked={checked}
+                                onCheckedChange={() =>
+                                  setSelectedChannels((prev) =>
+                                    prev.includes(ch) ? prev.filter((c) => c !== ch) : [...prev, ch]
+                                  )
+                                }
+                              />
                               <span className="truncate">{ch}</span>
-                            </button>
+                            </Label>
                           );
                         })}
                       </div>
                     </div>
-                  </AnchoredPopover>
-                </div>
+                  </PopoverContent>
+                </Popover>
 
                 {/* Granularity Dropdown */}
-                <div className="relative" ref={granularityAnchorRef}>
-                  <button
-                    type="button"
-                    onClick={() => setGranularityPopoverOpen((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] text-[12.5px] font-semibold cursor-pointer"
-                  >
-                    <IoCalendarOutline className="w-3.5 h-3.5" />
-                    <span>{granularityLabel}</span>
-                    <IoChevronDownOutline className="w-3.5 h-3.5" />
-                  </button>
-
-                  <AnchoredPopover
-                    open={granularityPopoverOpen}
-                    anchorRef={granularityAnchorRef}
-                    onClose={() => setGranularityPopoverOpen(false)}
-                    placement="bottom-start"
-                    className="w-40 bg-white rounded-2xl border border-slate-200 shadow-xl p-1.5"
-                  >
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 px-3 bg-[#ecfdf5] border-[#bbf7d0] text-[#164e43] hover:bg-[#d1fae5]/70 hover:text-[#164e43] text-[12.5px] font-semibold"
+                    >
+                      <IoCalendarOutline className="w-3.5 h-3.5" />
+                      <span>{granularityLabel}</span>
+                      <IoChevronDownOutline className="w-3.5 h-3.5" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-40 min-w-0">
                     {(
                       [
                         { id: 'diario', label: 'Diario' },
@@ -839,159 +842,176 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         { id: 'mensual', label: 'Mensual' },
                       ] as Array<{ id: GranularityKey; label: string }>
                     ).map((opt) => (
-                      <button
+                      <DropdownMenuItem
                         key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          updateMetrics({ granularity: opt.id });
-                          setGranularityPopoverOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] cursor-pointer ${
+                        onSelect={() => updateMetrics({ granularity: opt.id })}
+                        className={`justify-between text-[13px] ${
                           metricsCfg.granularity === opt.id
                             ? 'text-[#164e43] font-semibold bg-[#ecfdf5]/70'
-                            : 'text-slate-700 hover:bg-slate-50'
+                            : 'text-slate-700'
                         }`}
                       >
                         <span>{opt.label}</span>
                         {metricsCfg.granularity === opt.id && (
                           <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />
                         )}
-                      </button>
+                      </DropdownMenuItem>
                     ))}
-                  </AnchoredPopover>
-                </div>
+                  </DropdownMenuContent>
+                </DropdownMenu>
 
                 {/* Date Preset Dropdown */}
-                <div className="relative" ref={dateAnchorRef}>
-                  <button
-                    type="button"
-                    onClick={() => setDatePopoverOpen((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 text-[12.5px] font-medium cursor-pointer"
+                <Popover open={datePopoverOpen} onOpenChange={setDatePopoverOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 px-3 text-slate-800 text-[12.5px] font-medium"
+                    >
+                      <IoCalendarOutline className="w-3.5 h-3.5 text-slate-500" />
+                      <span>{dateBounds.label}</span>
+                      <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="start"
+                    className={
+                      metricsCfg.dateRange === 'custom'
+                        ? 'w-auto max-w-[calc(100vw-1.5rem)] p-2.5 space-y-2'
+                        : 'w-64 p-2 space-y-1'
+                    }
                   >
-                    <IoCalendarOutline className="w-3.5 h-3.5 text-slate-500" />
-                    <span>{dateBounds.label}</span>
-                    <IoChevronDownOutline className="w-3.5 h-3.5 text-slate-400" />
-                  </button>
-
-                  <AnchoredPopover
-                    open={datePopoverOpen}
-                    anchorRef={dateAnchorRef}
-                    onClose={() => setDatePopoverOpen(false)}
-                    placement="bottom-start"
-                    className="w-64 bg-white rounded-2xl border border-slate-200 shadow-xl p-2 space-y-1"
-                  >
-                    {(
-                      [
-                        { id: '7d', label: 'Últimos 7 días' },
-                        { id: '30d', label: 'Últimos 30 días' },
-                        { id: 'month', label: 'Este mes' },
-                        { id: 'custom', label: 'Rango personalizado' },
-                      ] as Array<{ id: DateRangeKey; label: string }>
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => {
-                          updateMetrics({ dateRange: opt.id });
-                          if (opt.id !== 'custom') setDatePopoverOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] cursor-pointer ${
-                          metricsCfg.dateRange === opt.id
-                            ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <span>{opt.label}</span>
-                        {metricsCfg.dateRange === opt.id && (
-                          <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />
-                        )}
-                      </button>
-                    ))}
+                    <div className="space-y-1">
+                      {(
+                        [
+                          { id: '7d', label: 'Últimos 7 días' },
+                          { id: '30d', label: 'Últimos 30 días' },
+                          { id: 'month', label: 'Este mes' },
+                          { id: 'custom', label: 'Rango personalizado' },
+                        ] as Array<{ id: DateRangeKey; label: string }>
+                      ).map((opt) => (
+                        <Button
+                          key={opt.id}
+                          type="button"
+                          variant="ghost"
+                          onClick={() => {
+                            updateMetrics({ dateRange: opt.id });
+                            if (opt.id !== 'custom') setDatePopoverOpen(false);
+                          }}
+                          className={`w-full h-auto justify-between px-3 py-2 rounded-xl text-[13px] font-normal ${
+                            metricsCfg.dateRange === opt.id
+                              ? 'bg-[#ecfdf5] text-[#164e43] font-semibold hover:bg-[#ecfdf5] hover:text-[#164e43]'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          {metricsCfg.dateRange === opt.id && (
+                            <IoCheckmarkOutline className="w-4 h-4 text-[#164e43]" />
+                          )}
+                        </Button>
+                      ))}
+                    </div>
                     {metricsCfg.dateRange === 'custom' && (
-                      <div className="pt-2 px-1 space-y-2 border-t border-slate-100">
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                            Desde
-                          </label>
-                          <input
-                            type="date"
-                            value={dateBounds.from}
-                            onChange={(e) => updateMetrics({ customFrom: e.target.value })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
-                            Hasta
-                          </label>
-                          <input
-                            type="date"
-                            value={dateBounds.to}
-                            onChange={(e) => updateMetrics({ customTo: e.target.value })}
-                            className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
-                          />
+                      <div className="pt-2 border-t border-slate-100 space-y-2">
+                        <Calendar
+                          mode="range"
+                          numberOfMonths={1}
+                          locale={es}
+                          weekStartsOn={1}
+                          selected={{
+                            from: parseYmdLocal(dateBounds.from),
+                            to: parseYmdLocal(dateBounds.to),
+                          }}
+                          onSelect={(range) => {
+                            if (!range?.from) return;
+                            const nextFrom = toYMD(range.from);
+                            const nextTo = range.to ? toYMD(range.to) : nextFrom;
+                            updateMetrics({
+                              dateRange: 'custom',
+                              customFrom: nextFrom,
+                              customTo: nextTo,
+                            });
+                          }}
+                          className="p-0"
+                        />
+                        <div className="flex justify-end pt-1">
+                          <Button
+                            type="button"
+                            size="xs"
+                            onClick={() => setDatePopoverOpen(false)}
+                            className="bg-[#164e43] hover:bg-[#123e35] text-white"
+                          >
+                            Aplicar
+                          </Button>
                         </div>
                       </div>
                     )}
-                  </AnchoredPopover>
-                </div>
+                  </PopoverContent>
+                </Popover>
 
                 {/* Compare with previous period */}
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => updateMetrics({ comparePrevious: !metricsCfg.comparePrevious })}
-                  className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[12.5px] font-medium transition-colors cursor-pointer ${
+                  className={`hidden sm:inline-flex h-8 px-3 text-[12.5px] ${
                     metricsCfg.comparePrevious
-                      ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43] font-semibold'
-                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43] hover:bg-[#ecfdf5] font-semibold'
+                      : 'text-slate-700 font-medium'
                   }`}
                 >
                   <span>⇄</span>
                   <span>Comparar con el período anterior</span>
-                </button>
+                </Button>
               </div>
 
               {/* Right Toolbar Buttons (Desktop) */}
               <div className="hidden md:flex items-center gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setAddWidgetOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer transition-colors"
+                  className="h-8 px-3 text-[12.5px] font-semibold text-slate-800"
                 >
                   <IoAddOutline className="w-4 h-4" />
                   <span>Agregar widget</span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={handleExportCsv}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800 cursor-pointer transition-colors"
+                  className="h-8 px-3 text-[12.5px] font-semibold text-slate-800"
                 >
                   <IoDownloadOutline className="w-4 h-4" />
                   <span>Exportar</span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant={isEditingWidgets ? 'default' : 'outline'}
+                  size="sm"
                   onClick={() => setIsEditingWidgets((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[12.5px] font-semibold cursor-pointer transition-colors ${
-                    isEditingWidgets
-                      ? 'bg-[#164e43] border-[#164e43] text-white'
-                      : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-800'
-                  }`}
+                  className="h-8 px-3 text-[12.5px] font-semibold"
                 >
                   <IoCreateOutline className="w-4 h-4" />
                   <span>{isEditingWidgets ? 'Listo' : 'Editar'}</span>
-                </button>
+                </Button>
 
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   onClick={() => setHelpOpen(true)}
                   aria-label="Guía de métricas"
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-100 cursor-pointer transition-colors"
+                  className="rounded-full text-slate-500"
                 >
                   <IoHelpCircleOutline className="w-5 h-5" />
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -1002,8 +1022,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 Modo edición activo: oculta widgets o agrega nuevas métricas a "{activePanel?.name}".
               </span>
               <div className="flex items-center gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => {
                     const nextPanels = metricsCfg.panels.map((p) =>
                       p.id === activePanel.id ? { ...p, widgetIds: [...DEFAULT_WIDGET_IDS] } : p
@@ -1011,17 +1033,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     updateMetrics({ panels: nextPanels });
                     notifyAction('Widgets restablecidos', 'success');
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-[#bbf7d0] font-semibold cursor-pointer hover:bg-emerald-50"
+                  className="border-[#bbf7d0] bg-white hover:bg-emerald-50 text-[#164e43]"
                 >
                   Restablecer vista
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  size="xs"
                   onClick={() => setIsEditingWidgets(false)}
-                  className="px-3 py-1 rounded-lg bg-[#164e43] text-white font-semibold cursor-pointer"
                 >
                   Finalizar
-                </button>
+                </Button>
               </div>
             </div>
           )}
@@ -1033,26 +1055,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 if (wId === 'monto_pedidos') {
                   const delta = computeDelta(totalOrderAmount, prevOrderAmount);
                   return (
-                    <div
+                    <Card
                       key={wId}
-                      className="relative rounded-2xl bg-[#164e43] text-white p-5 shadow-xs flex flex-col justify-between min-h-[112px]"
+                      className="relative rounded-2xl bg-[#164e43] border-[#164e43] text-white py-3.5 px-5 shadow-xs flex flex-col justify-between min-h-[88px]"
                     >
                       {isEditingWidgets && (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => toggleWidgetInPanel(wId)}
-                          className="absolute top-3 right-3 p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                          className="absolute top-3 right-3 h-auto w-auto p-1 rounded-lg bg-white/15 hover:bg-white/25 text-white hover:text-white"
                           title="Quitar widget"
                         >
                           <IoCloseOutline className="w-4 h-4" />
-                        </button>
+                        </Button>
                       )}
                       <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-100/90">
                         MONTO EN PEDIDOS
                       </span>
                       <div className="mt-2 flex items-baseline gap-2">
                         <span className="text-[28px] sm:text-[32px] font-bold tabular-nums leading-none">
-                          {formatMoney(totalOrderAmount)}
+                          <AnimatedNumber value={totalOrderAmount} formatter={formatMoney} />
                         </span>
                         <span className="text-emerald-200 text-sm">*</span>
                       </div>
@@ -1061,38 +1085,53 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           {delta.label}
                         </span>
                       )}
-                    </div>
+                    </Card>
                   );
                 }
 
                 const cardMeta: Record<
                   string,
-                  { label: string; value: string; hasStar?: boolean; delta: ReturnType<typeof computeDelta> }
+                  {
+                    label: string;
+                    renderValue: () => React.ReactNode;
+                    hasStar?: boolean;
+                    delta: ReturnType<typeof computeDelta>;
+                  }
                 > = {
                   ventas: {
                     label: 'VENTAS',
-                    value: String(ventasCount),
+                    renderValue: () => (
+                      <AnimatedNumber value={ventasCount} formatter={(v) => Math.round(v)} />
+                    ),
                     delta: computeDelta(ventasCount, prevValidOrders.length),
                   },
                   pedidos: {
                     label: 'PEDIDOS',
-                    value: String(pedidosCount),
+                    renderValue: () => (
+                      <AnimatedNumber value={pedidosCount} formatter={(v) => Math.round(v)} />
+                    ),
                     hasStar: true,
                     delta: computeDelta(pedidosCount, prevValidOrders.length),
                   },
                   conversaciones: {
                     label: 'CONVERSACIONES',
-                    value: String(conversacionesCount),
+                    renderValue: () => (
+                      <AnimatedNumber value={conversacionesCount} formatter={(v) => Math.round(v)} />
+                    ),
                     delta: computeDelta(conversacionesCount, prevVisitsCount),
                   },
                   tasa_conversion: {
                     label: 'TASA DE CONVERSIÓN',
-                    value: `${conversionPct.toFixed(1)}%`,
+                    renderValue: () => (
+                      <AnimatedNumber value={conversionPct} formatter={(v) => `${v.toFixed(1)}%`} />
+                    ),
                     delta: computeDelta(conversionPct, prevVisitsCount > 0 ? (prevValidOrders.length / prevVisitsCount) * 100 : 0),
                   },
                   ticket_promedio: {
                     label: 'TICKET PROMEDIO POR PEDIDO',
-                    value: formatMoney(avgTicket),
+                    renderValue: () => (
+                      <AnimatedNumber value={avgTicket} formatter={formatMoney} />
+                    ),
                     delta: computeDelta(
                       avgTicket,
                       prevValidOrders.length > 0 ? prevOrderAmount / prevValidOrders.length : 0
@@ -1104,26 +1143,28 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 if (!meta) return null;
 
                 return (
-                  <div
+                  <Card
                     key={wId}
-                    className="relative rounded-2xl bg-white border border-slate-200/85 p-5 flex flex-col justify-between min-h-[112px]"
+                    className="relative rounded-2xl py-3.5 px-5 flex flex-col justify-between min-h-[88px]"
                   >
                     {isEditingWidgets && (
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         onClick={() => toggleWidgetInPanel(wId)}
-                        className="absolute top-3 right-3 p-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 cursor-pointer"
+                        className="absolute top-3 right-3 h-auto w-auto p-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600"
                         title="Quitar widget"
                       >
                         <IoCloseOutline className="w-4 h-4" />
-                      </button>
+                      </Button>
                     )}
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       {meta.label}
                     </span>
                     <div className="mt-2 flex items-baseline gap-1.5">
                       <span className="text-[28px] sm:text-[32px] font-bold tabular-nums text-[#164e43] leading-none">
-                        {meta.value}
+                        {meta.renderValue()}
                       </span>
                       {meta.hasStar && <span className="text-[#10b981] text-sm font-bold">*</span>}
                     </div>
@@ -1136,7 +1177,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         {meta.delta.label}
                       </span>
                     )}
-                  </div>
+                  </Card>
                 );
               })}
             </div>
@@ -1146,15 +1187,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Funnel de conversión */}
             {activeWidgetIds.includes('funnel_conversion') && (
-              <div className="relative bg-white rounded-2xl border border-slate-200/85 p-5 space-y-4">
+              <Card className="relative rounded-2xl p-5 space-y-4">
                 {isEditingWidgets && (
-                  <button
+                  <Button
                     type="button"
+                    variant="ghost"
+                    size="icon-xs"
                     onClick={() => toggleWidgetInPanel('funnel_conversion')}
-                    className="absolute top-4 right-4 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer"
+                    className="absolute top-4 right-4 h-auto w-auto p-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600"
                   >
                     <IoCloseOutline className="w-4 h-4" />
-                  </button>
+                  </Button>
                 )}
                 <div>
                   <h3 className="text-[15.5px] font-bold text-slate-900">Funnel de conversión</h3>
@@ -1207,35 +1250,38 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </FunnelChart>
                   </ChartContainer>
 
-                  <div className="space-y-5 text-[12.5px]">
-                    <div>
+                  <div className="space-y-4 text-[12.5px]">
+                    <div className="space-y-1">
                       <div className="text-slate-500">Entrantes</div>
                       <div className="font-bold text-slate-900 tabular-nums">
                         {funnelIncoming} <span className="font-normal text-slate-500">100%</span>
                       </div>
+                      <FunnelBar value={100} color="#062019" className="h-1.5" />
                     </div>
-                    <div>
+                    <div className="space-y-1">
                       <div className="text-slate-500">Respondidas</div>
                       <div className="font-bold text-slate-900 tabular-nums">
                         {funnelReplied}{' '}
                         <span className="font-normal text-slate-500">{funnelRepliedPct}%</span>
                       </div>
+                      <FunnelBar value={funnelRepliedPct} color="#94a3b8" delay={120} className="h-1.5" />
                     </div>
-                    <div>
+                    <div className="space-y-1">
                       <div className="text-slate-500">Con venta</div>
                       <div className="font-bold text-slate-900 tabular-nums">
                         {funnelSales}{' '}
                         <span className="font-normal text-slate-500">{funnelSalesPct}%</span>
                       </div>
+                      <FunnelBar value={funnelSalesPct} color="#164e43" delay={240} className="h-1.5" />
                     </div>
                   </div>
                 </div>
-              </div>
+              </Card>
             )}
 
             {/* Ventas por período */}
             {activeWidgetIds.includes('ventas_periodo') && (
-              <div className="relative bg-white rounded-2xl border border-slate-200/85 p-5 space-y-4">
+              <Card className="relative rounded-2xl p-5 space-y-4">
                 {isEditingWidgets && (
                   <button
                     type="button"
@@ -1247,7 +1293,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 )}
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[15.5px] font-bold text-slate-900">Ventas por período</h3>
-                  <span className="text-[11.5px] text-slate-400 font-medium">{granularityLabel}</span>
+                  <Badge variant="outline" className="text-[11px] text-slate-500 font-medium">
+                    {granularityLabel}
+                  </Badge>
                 </div>
 
                 <ChartContainer
@@ -1316,12 +1364,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     />
                   </AreaChart>
                 </ChartContainer>
-              </div>
+              </Card>
             )}
 
             {/* Clientes y ventas */}
             {activeWidgetIds.includes('clientes_ventas') && (
-              <div className="relative bg-white rounded-2xl border border-slate-200/85 p-5 space-y-3">
+              <Card className="relative rounded-2xl p-5 space-y-3">
                 {isEditingWidgets && (
                   <button
                     type="button"
@@ -1470,12 +1518,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </AreaChart>
                   </ChartContainer>
                 </div>
-              </div>
+              </Card>
             )}
 
             {/* Horarios de mayor actividad y de mayor venta */}
             {activeWidgetIds.includes('horarios_actividad') && (
-              <div className="relative bg-white rounded-2xl border border-slate-200/85 p-5 space-y-4">
+              <Card className="relative rounded-2xl p-5 space-y-4">
                 {isEditingWidgets && (
                   <button
                     type="button"
@@ -1489,81 +1537,44 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <h3 className="text-[15.5px] font-bold text-slate-900">
                     Horarios de mayor actividad y de mayor venta
                   </h3>
-                  <div className="inline-flex items-center rounded-xl bg-slate-100 p-0.5 text-[11.5px]">
-                    <button
-                      type="button"
-                      onClick={() => updateMetrics({ heatmapMetric: 'actividad' })}
-                      className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
-                        metricsCfg.heatmapMetric === 'actividad'
-                          ? 'bg-[#ecfdf5] text-[#164e43] shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      Actividad
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => updateMetrics({ heatmapMetric: 'ventas' })}
-                      className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
-                        metricsCfg.heatmapMetric === 'ventas'
-                          ? 'bg-[#ecfdf5] text-[#164e43] shadow-2xs'
-                          : 'text-slate-500 hover:text-slate-800'
-                      }`}
-                    >
-                      Ventas
-                    </button>
-                  </div>
+                  <Tabs
+                    value={metricsCfg.heatmapMetric}
+                    onValueChange={(val) => updateMetrics({ heatmapMetric: val as 'actividad' | 'ventas' })}
+                  >
+                    <TabsList className="h-7 p-0.5">
+                      <TabsTrigger value="actividad" className="h-6 px-2.5 text-[11.5px] data-[state=active]:bg-[#ecfdf5] data-[state=active]:text-[#164e43]">
+                        Actividad
+                      </TabsTrigger>
+                      <TabsTrigger value="ventas" className="h-6 px-2.5 text-[11.5px] data-[state=active]:bg-[#ecfdf5] data-[state=active]:text-[#164e43]">
+                        Ventas
+                      </TabsTrigger>
+                    </TabsList>
+                  </Tabs>
                 </div>
 
-                <div className="space-y-1.5 pt-1">
-                  {heatmapData.hourRows.map((hr, rIdx) => (
-                    <div key={hr} className="grid grid-cols-[24px_repeat(6,1fr)] gap-1 items-center">
-                      <span className="text-[10.5px] text-slate-400 text-right pr-1 tabular-nums">
-                        {hr}
-                      </span>
-                      {heatmapData.grid[rIdx].map((val, cIdx) => {
-                        const ratio = val / heatmapData.maxVal;
-                        const bg =
-                          val === 0
-                            ? '#f1f5f9'
-                            : ratio > 0.75
-                            ? '#164e43'
-                            : ratio > 0.45
-                            ? '#1b4d3e'
-                            : ratio > 0.2
-                            ? '#6ee7b7'
-                            : '#d1fae5';
-                        return (
-                          <div
-                            key={cIdx}
-                            title={`${hr}:00h · ${val} ${
-                              metricsCfg.heatmapMetric === 'ventas' ? 'ventas' : 'interacciones'
-                            }`}
-                            className="h-5 rounded-[3px] transition-colors"
-                            style={{ backgroundColor: bg }}
-                          />
-                        );
-                      })}
-                    </div>
-                  ))}
-                  <div className="grid grid-cols-[24px_repeat(6,1fr)] gap-1 pt-0.5 text-[10px] text-slate-400 text-center">
-                    <span />
-                    {[1, 2, 3, 4, 5, 6].map((n) => (
-                      <span key={n}>{n}</span>
-                    ))}
-                  </div>
-                  <div className="flex items-center justify-center gap-2 pt-2 text-[10.5px] text-slate-400">
-                    <span>0</span>
-                    <div className="w-24 h-1.5 rounded-full bg-gradient-to-r from-[#d1fae5] via-[#10b981] to-[#164e43]" />
-                    <span>{Math.max(1, heatmapData.maxVal)}</span>
-                  </div>
+                <div className="pt-1">
+                  <HeatmapGrid
+                    columns={['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']}
+                    rows={heatmapData.hourRows.map((h) => `${h}h`)}
+                    values={heatmapData.grid}
+                    max={heatmapData.maxVal}
+                    color="#164e43"
+                    rowHeader="Hora"
+                    label="Horarios de mayor actividad y de mayor venta"
+                    valueName={metricsCfg.heatmapMetric === 'ventas' ? 'Ventas' : 'Interacciones'}
+                    cellName={({ row, column }) =>
+                      `${['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'][column] ?? ''} · ${heatmapData.hourRows[row]}:00h`
+                    }
+                    cellClassName="h-5"
+                    footer={<HeatmapLegend color="#164e43" low="Menos" high="Más" />}
+                  />
                 </div>
-              </div>
+              </Card>
             )}
 
             {/* Top productos vendidos */}
             {activeWidgetIds.includes('top_productos') && (
-              <div className="relative bg-white rounded-2xl border border-slate-200/85 p-5 space-y-4">
+              <Card className="relative rounded-2xl p-5 space-y-4">
                 {isEditingWidgets && (
                   <button
                     type="button"
@@ -1576,35 +1587,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
                   <h3 className="text-[15.5px] font-bold text-slate-900">Top productos vendidos</h3>
                   {topProducts.length > 0 && (
-                    <div className="inline-flex items-center rounded-xl bg-slate-100 p-0.5 text-[11.5px]">
-                      <button
-                        type="button"
-                        onClick={() => setTopProductsView('chart')}
-                        className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
-                          topProductsView === 'chart'
-                            ? 'bg-white text-[#164e43] shadow-2xs'
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        Gráfico
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTopProductsView('list')}
-                        className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
-                          topProductsView === 'list'
-                            ? 'bg-white text-[#164e43] shadow-2xs'
-                            : 'text-slate-500 hover:text-slate-800'
-                        }`}
-                      >
-                        Lista
-                      </button>
-                    </div>
+                    <Tabs
+                      value={topProductsView}
+                      onValueChange={(val) => setTopProductsView(val as 'chart' | 'list')}
+                    >
+                      <TabsList className="h-7 p-0.5">
+                        <TabsTrigger value="chart" className="h-6 px-2.5 text-[11.5px]">
+                          Gráfico
+                        </TabsTrigger>
+                        <TabsTrigger value="list" className="h-6 px-2.5 text-[11.5px]">
+                          Lista
+                        </TabsTrigger>
+                      </TabsList>
+                    </Tabs>
                   )}
                 </div>
 
                 {topProducts.length === 0 ? (
-                  <div className="py-10 text-center text-[13px] text-slate-400">
+                  <div className="py-6 text-center text-[13px] text-slate-400">
                     Aún no hay productos vendidos en el rango seleccionado.
                   </div>
                 ) : topProductsView === 'chart' ? (
@@ -1696,194 +1696,169 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     ))}
                   </div>
                 )}
-              </div>
+              </Card>
             )}
           </div>
 
       {/* Modal: Agregar widget */}
-      {addWidgetOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in">
-            <div className="bg-white rounded-3xl max-w-xl w-full max-h-[85dvh] flex flex-col overflow-hidden shadow-2xl border border-slate-200 animate-scale-in">
-              <div className="px-6 pt-5 pb-3.5 border-b border-slate-100 flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-[18px] font-bold text-slate-900">Agregar widget</h3>
-                  <p className="text-[12.5px] text-slate-500 mt-0.5">
-                    Elige una métrica para sumarla o quitarla de tu panel.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAddWidgetOpen(false)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
+      <Dialog open={addWidgetOpen} onOpenChange={setAddWidgetOpen}>
+        <DialogContent className="max-w-xl max-h-[85dvh] p-0 flex flex-col overflow-hidden rounded-3xl">
+          <DialogHeader className="px-6 pt-5 pb-3.5 border-b border-slate-100 shrink-0 pr-12">
+            <DialogTitle className="text-[18px]">Agregar widget</DialogTitle>
+            <DialogDescription className="text-[12.5px]">
+              Elige una métrica para sumarla o quitarla de tu panel.
+            </DialogDescription>
+          </DialogHeader>
 
-              <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
-                {ALL_WIDGET_DEFS.map((w) => {
-                  const isSelected = activeWidgetIds.includes(w.id);
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => toggleWidgetInPanel(w.id)}
-                      className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
-                        isSelected
-                          ? 'border-[#164e43] bg-[#ecfdf5]/40'
-                          : 'border-slate-200 hover:border-slate-300 bg-white'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 flex flex-col items-start justify-center px-2 gap-1 shrink-0">
-                          <span className="w-3 h-1 rounded-full bg-slate-300" />
-                          <span className="w-6 h-1.5 rounded-full bg-[#164e43]" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-[13.5px] font-bold text-slate-900">{w.title}</p>
-                          <p className="text-[12px] text-slate-500 line-clamp-2 mt-0.5">
-                            {w.description}
-                          </p>
-                        </div>
-                      </div>
-                      <span className="px-2.5 py-1 rounded-full border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 shrink-0">
-                        {w.kind}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+          <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
+            {ALL_WIDGET_DEFS.map((w) => {
+              const isSelected = activeWidgetIds.includes(w.id);
+              return (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => toggleWidgetInPanel(w.id)}
+                  className={`w-full flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer ${
+                    isSelected
+                      ? 'border-[#164e43] bg-[#ecfdf5]/40'
+                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                  }`}
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 flex flex-col items-start justify-center px-2 gap-1 shrink-0">
+                      <span className="w-3 h-1 rounded-full bg-slate-300" />
+                      <span className="w-6 h-1.5 rounded-full bg-[#164e43]" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] font-bold text-slate-900">{w.title}</p>
+                      <p className="text-[12px] text-slate-500 line-clamp-2 mt-0.5">
+                        {w.description}
+                      </p>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="shrink-0 bg-white text-slate-600">
+                    {w.kind}
+                  </Badge>
+                </button>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Crear nuevo panel */}
-      {newPanelModalOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4 animate-fade-in">
-            <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[16px] font-bold text-slate-900">Crear nuevo panel</h3>
-                <button
-                  type="button"
-                  onClick={() => setNewPanelModalOpen(false)}
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-              <input
-                type="text"
-                value={newPanelName}
-                onChange={(e) => setNewPanelName(e.target.value)}
-                placeholder="Ej: Resumen semanal de ventas"
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 focus:border-[#164e43] outline-none text-[13px]"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setNewPanelModalOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCreatePanel}
-                  className="px-4 py-2 rounded-xl bg-[#164e43] text-white text-[12.5px] font-semibold cursor-pointer"
-                >
-                  Crear panel
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <Dialog open={newPanelModalOpen} onOpenChange={setNewPanelModalOpen}>
+        <DialogContent className="max-w-sm p-5">
+          <DialogHeader>
+            <DialogTitle className="text-[16px]">Crear nuevo panel</DialogTitle>
+            <DialogDescription className="sr-only">
+              Ingresa un nombre para el nuevo panel personalizado de métricas.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="reports-new-panel-name" className="sr-only">
+              Nombre del panel
+            </Label>
+            <Input
+              id="reports-new-panel-name"
+              type="text"
+              value={newPanelName}
+              onChange={(e) => setNewPanelName(e.target.value)}
+              placeholder="Ej: Resumen semanal de ventas"
+            />
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setNewPanelModalOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button type="button" onClick={handleCreatePanel}>
+              Crear panel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Modal: Ayuda de métricas */}
-      {helpOpen &&
-        createPortal(
-          <div className="fixed inset-0 z-[120] bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[16px] font-bold text-slate-900">Sobre tus métricas</h3>
-                <button
-                  type="button"
-                  onClick={() => setHelpOpen(false)}
-                  className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                >
-                  <IoCloseOutline className="w-5 h-5" />
-                </button>
-              </div>
-              <ul className="text-[12.5px] text-slate-600 space-y-2 leading-relaxed">
-                <li>
-                  <strong className="text-slate-900">* Pedidos:</strong> excluye pedidos cancelados o rechazados en el monto acumulado.
-                </li>
-                <li>
-                  <strong className="text-slate-900">Tasa de conversión:</strong> compara las ventas cerradas frente a las visitas y conversaciones del mismo rango.
-                </li>
-                <li>
-                  <strong className="text-slate-900">Personalización:</strong> puedes agregar o quitar widgets en cualquier momento desde "Agregar widget" o "Editar".
-                </li>
-              </ul>
-            </div>
-          </div>,
-          document.body
-        )}
+      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+        <DialogContent className="max-w-md p-6">
+          <DialogHeader>
+            <DialogTitle className="text-[16px]">Sobre tus métricas</DialogTitle>
+            <DialogDescription className="sr-only">
+              Detalles sobre cómo se calculan las métricas y filtros de tu panel.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="text-[12.5px] text-slate-600 space-y-2 leading-relaxed">
+            <li>
+              <strong className="text-slate-900">* Pedidos:</strong> excluye pedidos cancelados o rechazados en el monto acumulado.
+            </li>
+            <li>
+              <strong className="text-slate-900">Tasa de conversión:</strong> compara las ventas cerradas frente a las visitas y conversaciones del mismo rango.
+            </li>
+            <li>
+              <strong className="text-slate-900">Personalización:</strong> puedes agregar o quitar widgets en cualquier momento desde "Agregar widget" o "Editar".
+            </li>
+          </ul>
+        </DialogContent>
+      </Dialog>
 
       {/* Mobile Bottom Sheet for Toolbar Actions */}
-      {mobileMenuOpen &&
-        createPortal(
-          <div className="md:hidden fixed inset-0 z-[120] bg-black/45 flex flex-col justify-end">
-            <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
-            <div className="bg-white rounded-t-3xl p-4 space-y-2 border-t border-slate-200">
-              <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-2" />
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  updateMetrics({ comparePrevious: !metricsCfg.comparePrevious });
-                }}
-                className="w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-slate-50 text-[14px] font-medium text-slate-800 cursor-pointer"
-              >
-                {metricsCfg.comparePrevious ? '✓ Comparando con período anterior' : 'Comparar con período anterior'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setAddWidgetOpen(true);
-                }}
-                className="w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-slate-50 text-[14px] font-medium text-slate-800 cursor-pointer"
-              >
-                + Agregar widget
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  handleExportCsv();
-                }}
-                className="w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-slate-50 text-[14px] font-medium text-slate-800 cursor-pointer"
-              >
-                Exportar CSV
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setIsEditingWidgets((v) => !v);
-                }}
-                className="w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-slate-50 text-[14px] font-medium text-slate-800 cursor-pointer"
-              >
-                {isEditingWidgets ? 'Terminar edición' : 'Editar widgets'}
-              </button>
-            </div>
-          </div>,
-          document.body
-        )}
+      <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <SheetContent side="bottom" showCloseButton={false} className="md:hidden rounded-t-3xl p-4 space-y-2">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Opciones del panel</SheetTitle>
+            <SheetDescription>Acciones rápidas para personalizar y exportar el panel</SheetDescription>
+          </SheetHeader>
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-2" />
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              updateMetrics({ comparePrevious: !metricsCfg.comparePrevious });
+            }}
+            className="w-full justify-start h-10 px-3.5 text-[14px] font-medium text-slate-800"
+          >
+            {metricsCfg.comparePrevious ? '✓ Comparando con período anterior' : 'Comparar con período anterior'}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setAddWidgetOpen(true);
+            }}
+            className="w-full justify-start h-10 px-3.5 text-[14px] font-medium text-slate-800"
+          >
+            + Agregar widget
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              handleExportCsv();
+            }}
+            className="w-full justify-start h-10 px-3.5 text-[14px] font-medium text-slate-800"
+          >
+            Exportar CSV
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setIsEditingWidgets((v) => !v);
+            }}
+            className="w-full justify-start h-10 px-3.5 text-[14px] font-medium text-slate-800"
+          >
+            {isEditingWidgets ? 'Terminar edición' : 'Editar widgets'}
+          </Button>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

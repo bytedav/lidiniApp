@@ -36,6 +36,11 @@ export const teamModulesPatchSchema = z.object({
   showMiWebModule: z.boolean().optional(),
 });
 
+export const createStoreInvitationSchema = z.object({
+  email: z.string().trim().email('Ingresa un correo electrónico válido.').max(180),
+  role: z.enum(['Admin', 'Usuario']).default('Admin'),
+});
+
 export const storeSettingsGetSummaryToolArgsSchema = z.object({});
 
 export const storeSettingsUpdateProfileToolArgsSchema = z.object({

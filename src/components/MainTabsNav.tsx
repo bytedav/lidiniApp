@@ -10,6 +10,8 @@ import {
 } from './Icons';
 
 import { isPlainLeftClick } from '../routing/dashboardRoutes';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
 
 export interface MainSubTabItem {
   id: string;
@@ -62,9 +64,13 @@ export const MainTabsNav: React.FC<MainTabsNavProps> = ({
   getTabHref,
 }) => {
   return (
-    <div className={`bg-[#f0fdf4]/50 border-t border-slate-100 ${className}`}>
-      <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
-        <nav className="flex space-x-1 sm:space-x-3 overflow-x-auto pt-1 pb-1.5 md:py-1">
+    <div className={`bg-background border-t border-slate-200/70 ${className}`}>
+      <div className="max-w-[1480px] mx-auto px-3.5 sm:px-5">
+        <nav
+          role="tablist"
+          aria-label="Navegación principal"
+          className="flex space-x-1 sm:space-x-2 overflow-x-auto pt-1 pb-1.5 md:py-1"
+        >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             const href = tab.href ?? getTabHref?.(tab.id);
@@ -82,9 +88,9 @@ export const MainTabsNav: React.FC<MainTabsNavProps> = ({
                   {tab.label}
                 </span>
                 {typeof tab.badge === 'number' && tab.badge > 0 && (
-                  <span className="px-1.5 py-0.5 text-xs font-bold bg-amber-500 text-white rounded-full leading-none">
+                  <Badge variant="warning" size="xs" className="rounded-full leading-none">
                     {tab.badge}
-                  </span>
+                  </Badge>
                 )}
               </>
             );
@@ -92,6 +98,8 @@ export const MainTabsNav: React.FC<MainTabsNavProps> = ({
               return (
                 <a
                   key={tab.id}
+                  role="tab"
+                  aria-selected={isActive}
                   href={href}
                   onClick={(e) => {
                     if (!isPlainLeftClick(e)) return;
@@ -105,13 +113,17 @@ export const MainTabsNav: React.FC<MainTabsNavProps> = ({
               );
             }
             return (
-              <button
+              <Button
                 key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                variant="ghost"
                 onClick={() => onTabChange(tab.id)}
-                className={itemClassName}
+                className={`${itemClassName} h-auto`}
               >
                 {content}
-              </button>
+              </Button>
             );
           })}
         </nav>

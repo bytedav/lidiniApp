@@ -11,6 +11,7 @@ import {
 import {
   buildStoreContextFromFullStore,
   evaluateOfflineSchedule,
+  formatMoney,
   generateOrderCode,
   getCachedStoreContext,
   setCachedStoreContext,
@@ -18,8 +19,10 @@ import {
 import {
   createEmptyCartState,
   detectStorefrontOnlineOrder,
+  formatConfiguredOnlinePaymentMessage,
   preserveSessionMediaHistory,
   runChatbotAiTurn,
+  type ExistingOnlineOrderInfo,
   type OrderLookupResult,
   type OutboundMediaItem,
   type OutboundTurnMessage,
@@ -33,12 +36,13 @@ import type {
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import { dispatchPaymentReceiptPush } from '../../push/pushService';
 import { createFullOrder } from '../orders';
+import { createMercadoPagoOrderPaymentLink } from '../shipping_payments/mercadoPagoOrdersService';
 import {
   appendChatMessage,
   computeAutoResumeAt,
   findCustomerContextForChatbotInRepo,
   findOrderForChatbotLookupInRepo,
-  findOrderStatusOnlyForChatbotInRepo,
+  findOrderForOnlineIntakeInRepo,
   formatChatbotMessagePreview,
   getAgentConfigForStore,
   getConversationById,
@@ -862,7 +866,12 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     const customerPhoneDigits = String(conv.realPhone || conv.customerPhone || '').replace(/\D/g, '');
     const [resolvedFullStore, agentBundle, customerContext] = await Promise.all([
       providedFullStore ? Promise.resolve(providedFullStore) : getCachedFullStoreForChatbot(storeId),
-      getAgentConfigForStore(prisma, storeId, providedFullStore?.businessName || 'Tu Tienda'),
+      getAgentConfigForStore(
+        prisma,
+        storeId,
+        providedFullStore?.businessName || 'Tu Tienda',
+        providedFullStore?.username
+      ),
       findCustomerContextForChatbotInRepo(
         prisma,
         storeId,
@@ -882,7 +891,8 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     const publishedAgentSnapshot = getEffectivePublishedAgentSnapshot(
       agentBundle,
       String(resolvedFullStore.businessName || 'Tu Tienda'),
-      'publicado'
+      'publicado',
+      resolvedFullStore.username
     );
 
     const cachedBaseCtx =
@@ -933,6 +943,117 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
     const orderCustomerPhone =
       fallbackRealPhone ||
       (!isLidJid(replyTarget) ? normalizeWhatsappNumber(replyTarget) || replyTarget : replyTarget);
+
+    const ensurePendingMercadoPagoCheckoutUrlForOrder = async (
+      dbOrder: any,
+      hintIsMercadoPago = false
+    ): Promise<{ checkoutUrl: string | null; isPaid: boolean }> => {
+      if (!dbOrder) return { checkoutUrl: null, isPaid: false };
+      const payCond = String(dbOrder.paymentCondition || '').toLowerCase();
+      const orderStatus = String(dbOrder.status || '');
+      const workflowStage = String(dbOrder.workflowStage || '').toLowerCase();
+      const onlinePayments = Array.isArray(dbOrder.onlinePayments) ? dbOrder.onlinePayments : [];
+      const hasApprovedMp = onlinePayments.some((p: any) => p?.status === 'approved');
+      if (payCond === 'completo' || hasApprovedMp) {
+        return { checkoutUrl: null, isPaid: true };
+      }
+      if (
+        orderStatus === 'Cancelado' ||
+        workflowStage === 'cancelado' ||
+        workflowStage === 'rechazado'
+      ) {
+        return { checkoutUrl: null, isPaid: false };
+      }
+
+      const isMpMethod =
+        /mercado\s*pago|mercadopago|mercado_pago/i.test(String(dbOrder.paymentMethod || '')) ||
+        hintIsMercadoPago;
+      if (!isMpMethod) {
+        return { checkoutUrl: null, isPaid: false };
+      }
+
+      const fullCents = Math.round((Number(dbOrder.amount) || 0) * 100);
+      const pendingCents =
+        payCond === 'parcial' && dbOrder.pendingPaymentAmount != null
+          ? Math.round(Number(dbOrder.pendingPaymentAmount) * 100)
+          : fullCents;
+      const targetCents =
+        pendingCents > 0 && pendingCents <= fullCents ? pendingCents : fullCents;
+
+      const existingPending = onlinePayments.find(
+        (p: any) =>
+          p?.status === 'pending' &&
+          Boolean(p?.checkoutUrl) &&
+          Math.round((Number(p?.amount) || 0) * 100) === targetCents
+      );
+      if (existingPending?.checkoutUrl) {
+        return { checkoutUrl: String(existingPending.checkoutUrl), isPaid: false };
+      }
+
+      if (!ctx.paymentConfig?.onlinePaymentEnabled || !ctx.paymentConfig?.mercadoPagoConnected) {
+        return { checkoutUrl: null, isPaid: false };
+      }
+      if (targetCents <= 0) {
+        return { checkoutUrl: null, isPaid: false };
+      }
+
+      const orderCurrency = String(dbOrder.currency || ctx.currencyCode || 'PEN')
+        .trim()
+        .toUpperCase();
+      if (orderCurrency !== 'PEN') {
+        return { checkoutUrl: null, isPaid: false };
+      }
+
+      try {
+        const linkRes = await createMercadoPagoOrderPaymentLink({
+          prisma,
+          order: {
+            id: String(dbOrder.id),
+            storeId: String(dbOrder.storeId || ctx.storeId),
+            orderNumber: dbOrder.orderNumber ?? null,
+            amount: dbOrder.amount,
+            currency: orderCurrency,
+            status: orderStatus || 'Pendiente',
+            workflowStage: workflowStage || 'en_validacion',
+            paymentMethod: dbOrder.paymentMethod ?? (hintIsMercadoPago ? 'Mercado Pago' : null),
+            paymentCondition: payCond || 'pendiente',
+            pendingPaymentAmount: dbOrder.pendingPaymentAmount ?? null,
+            shippingCost: dbOrder.shippingCost ?? 0,
+            customerName: dbOrder.customerName ?? conv.customerName ?? null,
+            customerEmail: dbOrder.customerEmail ?? customerContext?.email ?? null,
+            customerPhone:
+              dbOrder.customerPhone ?? conv.realPhone ?? conv.customerPhone ?? null,
+            customerDocType: dbOrder.customerDocType ?? null,
+            customerDocNumber:
+              dbOrder.customerDocNumber ?? customerContext?.docNumber ?? null,
+            items: Array.isArray(dbOrder.items)
+              ? dbOrder.items.map((it: any, idx: number) => ({
+                  id: String(it.id || `item_${idx}`),
+                  productId: it.productId ?? null,
+                  name: String(it.name || 'Producto'),
+                  price: it.price ?? 0,
+                  quantity: Number(it.quantity) || 1,
+                }))
+              : [],
+            store: dbOrder.store || {
+              id: ctx.storeId,
+              username: ctx.username,
+              businessName: ctx.businessName,
+              currency: ctx.currencyCode,
+            },
+          },
+          baseUrl,
+        });
+        return { checkoutUrl: linkRes.checkoutUrl || null, isPaid: false };
+      } catch (mpErr: any) {
+        console.warn('[Chatbot AI] No se pudo generar link de Mercado Pago para pedido:', {
+          storeId: ctx.storeId,
+          orderId: dbOrder.id,
+          error: mpErr?.message || mpErr,
+        });
+        return { checkoutUrl: null, isPaid: false };
+      }
+    };
 
     const lookupOrderStatusForConversation = async (
       requestedOrderCode?: string | null
@@ -989,6 +1110,8 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         };
       }
 
+      const mpLink = await ensurePendingMercadoPagoCheckoutUrlForOrder(dbOrder);
+
       return {
         found: true,
         requestedOrderCode: cleanCode ? cleanCode.toUpperCase() : String(dbOrder.id),
@@ -999,6 +1122,12 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           currency: dbOrder.currency ? String(dbOrder.currency) : ctx.currencyCode,
           deliveryMethod: dbOrder.deliveryMethod ? String(dbOrder.deliveryMethod) : null,
           paymentMethod: dbOrder.paymentMethod ? String(dbOrder.paymentMethod) : null,
+          paymentCondition: mpLink.isPaid
+            ? 'completo'
+            : dbOrder.paymentCondition
+              ? String(dbOrder.paymentCondition)
+              : null,
+          paymentUrl: mpLink.checkoutUrl,
           createdAt: dbOrder.createdAt || null,
           items: Array.isArray(dbOrder.items)
             ? dbOrder.items.map((it: any) => ({
@@ -1069,8 +1198,33 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         .trim();
 
       const detectedOnlineOrder = detectStorefrontOnlineOrder(loopCombinedText, ctx.storeUrl);
-      const existingOnlineOrderStatus = detectedOnlineOrder
-        ? await findOrderStatusOnlyForChatbotInRepo(prisma, ctx.storeId, detectedOnlineOrder.orderId)
+      const dbOnlineOrder = detectedOnlineOrder
+        ? await findOrderForOnlineIntakeInRepo(prisma, ctx.storeId, detectedOnlineOrder.orderId)
+        : null;
+      const hintMpIntake = Boolean(
+        detectedOnlineOrder &&
+          /\*?\s*(?:pago|metodo de pago|forma de pago)\s*:?\*?\s*mercado\s*pago/i.test(
+            loopCombinedText
+          )
+      );
+      const mpIntakeLink = dbOnlineOrder
+        ? await ensurePendingMercadoPagoCheckoutUrlForOrder(dbOnlineOrder, hintMpIntake)
+        : { checkoutUrl: null, isPaid: false };
+      const existingOnlineOrder: ExistingOnlineOrderInfo | null = dbOnlineOrder
+        ? {
+            id: String(dbOnlineOrder.id),
+            status: String(dbOnlineOrder.status),
+            paymentMethod: dbOnlineOrder.paymentMethod ? String(dbOnlineOrder.paymentMethod) : null,
+            paymentCondition: mpIntakeLink.isPaid
+              ? 'completo'
+              : dbOnlineOrder.paymentCondition
+                ? String(dbOnlineOrder.paymentCondition)
+                : null,
+            amount: Number(dbOnlineOrder.amount) || 0,
+            currency: dbOnlineOrder.currency ? String(dbOnlineOrder.currency) : ctx.currencyCode,
+            checkoutUrl: mpIntakeLink.checkoutUrl,
+            isPaid: mpIntakeLink.isPaid,
+          }
         : null;
 
       turn = await runChatbotAiTurn({
@@ -1079,10 +1233,15 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         customerName: conv.customerName || customerContext?.name || null,
         rawState: currentCartData,
         ctx,
-        recentHistory: historyBeforeBatch.map((m) => ({ sender: m.sender, text: m.text })),
+        recentHistory: historyBeforeBatch.map((m) => ({
+          sender: m.sender,
+          text: m.text,
+          mediaUrl: m.mediaUrl ?? null,
+        })),
         isFirstMessageEver:
           isNewConversation || reopenedFromCompleted || historyBeforeBatch.length === 0,
-        existingOnlineOrderStatus,
+        existingOnlineOrderStatus: existingOnlineOrder?.status || null,
+        existingOnlineOrder,
         lookupOrderStatus: lookupOrderStatusForConversation,
       });
 
@@ -1352,8 +1511,12 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             id: ctx.storeId,
             userId: String(resolvedFullStore.userId || ''),
             isDisabled: Boolean(resolvedFullStore.isDisabled),
+            username: ctx.username,
+            businessName: ctx.businessName,
+            currency: ctx.currencyCode,
           },
           isOwnerOrAdminCaller: true,
+          baseUrl,
           body: {
             id: orderCode,
             amount: payload.amount,
@@ -1392,20 +1555,51 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         }
         createdOrderId = orderRes.order?.id || orderCode;
 
-        const mpAutoCheckoutUrl =
+        let mpAutoCheckoutUrl: string | null =
           orderRes.order?.onlinePayments?.find(
             (op: any) => op?.status === 'pending' && Boolean(op?.checkoutUrl)
           )?.checkoutUrl || null;
+        if (
+          isMercadoPagoOrder &&
+          !mpAutoCheckoutUrl &&
+          ctx.paymentConfig?.onlinePaymentEnabled &&
+          ctx.paymentConfig?.mercadoPagoConnected
+        ) {
+          const freshOrderForMp = await findOrderForOnlineIntakeInRepo(
+            prisma,
+            ctx.storeId,
+            createdOrderId
+          );
+          if (freshOrderForMp) {
+            const mpRetry = await ensurePendingMercadoPagoCheckoutUrlForOrder(
+              freshOrderForMp,
+              true
+            );
+            mpAutoCheckoutUrl = mpRetry.checkoutUrl;
+          }
+        }
         const trackingUrl = buildOrderTrackingUrl(createdOrderId, baseUrl);
         const aiConfirmIntro = turn.replyText?.trim();
-        const mpLinkLine =
-          mpAutoCheckoutUrl && (!aiConfirmIntro || !aiConfirmIntro.includes(mpAutoCheckoutUrl))
-            ? `\n💳 *Pagar con Mercado Pago:*\n${mpAutoCheckoutUrl}`
-            : '';
-        const trackingBlock = `📋 *Pedido #${createdOrderId}*${mpLinkLine}\n🔎 ${trackingUrl}`;
+        const trackingBlock = `📋 *Pedido #${createdOrderId}*\n🔎 ${trackingUrl}`;
         const confirmMsg = aiConfirmIntro
           ? `${aiConfirmIntro}\n\n${trackingBlock}`
-          : `✅ *Pedido #${createdOrderId}* registrado.\n\n🔎 ${trackingUrl}`;
+          : `✅ *Pedido #${createdOrderId}* registrado.\n\n${trackingBlock}`;
+        const mpPaymentMsg =
+          mpAutoCheckoutUrl && (!aiConfirmIntro || !aiConfirmIntro.includes(mpAutoCheckoutUrl))
+            ? formatConfiguredOnlinePaymentMessage({
+                configuredInstructions:
+                  publishedAgentSnapshot.messages?.onlinePaymentInstructions,
+                checkoutUrl: mpAutoCheckoutUrl,
+                ctx,
+                customerName: payload.customerName || conv.customerName,
+                orderId: createdOrderId,
+                amountFormatted: formatMoney(
+                  payload.amount,
+                  ctx.currencySymbol,
+                  ctx.hideDecimals
+                ),
+              })
+            : '';
 
         const shouldPauseOnSale = cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
         const nextSaleMode: 'IA' | 'PERSONAL' = shouldPauseOnSale ? 'PERSONAL' : conv.mode;
@@ -1443,6 +1637,9 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           },
         });
         await dispatchBotReply(confirmMsg);
+        if (mpPaymentMsg) {
+          await dispatchBotReply(mpPaymentMsg, { skipReadDelay: true, skipMarkRead: true });
+        }
         if (hasOutboundMedia) {
           await dispatchOutboundMedia(turn.outboundMedia);
         }
@@ -1470,10 +1667,11 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         }
 
         const updated = (await getConversationById(prisma, conv.id)) || conv;
+        const combinedBotReplyText = [confirmMsg, mpPaymentMsg].filter(Boolean).join('\n\n');
         return {
           conversation: updated,
           botReplied: true,
-          botReplyText: confirmMsg,
+          botReplyText: combinedBotReplyText,
           createdOrderId,
         };
       } catch (err) {
@@ -1719,7 +1917,8 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       getAgentConfigForStore(
         prisma,
         params.storeId,
-        params.fullStore?.businessName || 'Tu Tienda'
+        params.fullStore?.businessName || 'Tu Tienda',
+        params.fullStore?.username
       ).catch(() => null),
       !params.fullStore
         ? getCachedFullStoreForChatbot(params.storeId).catch(() => null)
@@ -1746,7 +1945,8 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           const agentSnap = getEffectivePublishedAgentSnapshot(
             agentBundle,
             params.fullStore?.businessName || 'Tu Tienda',
-            params.isSimulated ? 'borrador' : 'publicado'
+            params.isSimulated ? 'borrador' : 'publicado',
+            params.fullStore?.username
           );
           const mediaCfg = agentSnap.messages?.mediaInstructions || DEFAULT_MEDIA_INSTRUCTIONS;
           const baseInstruction =

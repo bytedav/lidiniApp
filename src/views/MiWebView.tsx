@@ -44,6 +44,19 @@ import {
   MiWebRail,
   pathFromState,
 } from '../routing/dashboardRoutes';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import { Spinner } from '../components/ui/spinner';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import { Switch } from '../components/ui/switch';
 
 type RailTab = MiWebRail;
 
@@ -94,26 +107,13 @@ const EmeraldSwitch: React.FC<{
   disabled?: boolean;
   label?: string;
 }> = ({ checked, onChange, disabled, label }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={checked}
-    aria-label={label}
+  <Switch
+    checked={checked}
+    onCheckedChange={onChange}
     disabled={disabled}
-    onClick={(e) => {
-      e.stopPropagation();
-      if (!disabled) onChange(!checked);
-    }}
-    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-50 ${
-      checked ? 'bg-[#164e43]' : 'bg-slate-200'
-    }`}
-  >
-    <span
-      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
-        checked ? 'translate-x-5.5' : 'translate-x-0.5'
-      }`}
-    />
-  </button>
+    aria-label={label}
+    onClick={(e) => e.stopPropagation()}
+  />
 );
 
 export const MiWebView: React.FC<MiWebViewProps> = ({
@@ -602,14 +602,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
   const renderBackHeader = (title: string, subtitle?: string) => (
     <div className="px-5 pt-5 pb-3 border-b border-slate-100">
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="xs"
         onClick={() => setDrill(null)}
-        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-600 hover:text-[#164e43] transition-colors cursor-pointer mb-3"
+        className="text-[13px] font-medium text-slate-600 hover:text-[#164e43] px-1 -ml-1 mb-2"
       >
         <IoChevronBackOutline className="w-4 h-4" />
         <span>Volver</span>
-      </button>
+      </Button>
       <h2 className="text-[18px] font-bold text-slate-900 tracking-tight">{title}</h2>
       {subtitle && <p className="text-[13px] text-slate-500 mt-1 leading-snug">{subtitle}</p>}
     </div>
@@ -891,7 +893,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                   className="w-full h-36 bg-[#edf2f7] border border-dashed border-slate-400 rounded-xl flex flex-col items-center justify-center text-slate-600 cursor-pointer hover:bg-slate-200/80 transition-colors"
                 >
                   {uploadingKey === 'cover' ? (
-                    <div className="w-5 h-5 border-2 border-slate-400 border-t-[#164e43] rounded-full animate-spin" />
+                    <Spinner className="size-5 text-[#164e43]" />
                   ) : (
                     <>
                       <span className="text-2xl font-light mb-0.5 text-slate-800">+</span>
@@ -907,18 +909,19 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 {headerLogoUrl ? (
                   <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shadow-md relative bg-white">
                     <img src={headerLogoUrl} alt="Logo" className="w-full h-full object-cover" />
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
                       onClick={() => {
                         setDraft((prev) => ({
                           ...prev,
                           design: { ...prev.design, logoUrl: '' },
                         }));
                       }}
-                      className="absolute inset-0 bg-black/55 text-white text-[11px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity cursor-pointer"
+                      className="absolute inset-0 h-auto w-full rounded-none bg-black/55 hover:bg-black/65 text-white hover:text-white text-[11px] font-bold flex items-center justify-center opacity-0 hover:opacity-100 transition-opacity"
                     >
                       Quitar
-                    </button>
+                    </Button>
                   </div>
                 ) : (
                   <div
@@ -926,7 +929,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     className="w-16 h-16 rounded-full bg-white border border-dashed border-slate-400 shadow-sm flex flex-col items-center justify-center text-slate-700 cursor-pointer hover:bg-slate-50"
                   >
                     {uploadingKey === 'logo' ? (
-                      <div className="w-4 h-4 border-2 border-slate-400 border-t-[#164e43] rounded-full animate-spin" />
+                      <Spinner className="size-4 text-[#164e43]" />
                     ) : (
                       <>
                         <span className="text-sm font-light text-slate-800">+</span>
@@ -980,10 +983,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
             {draft.sections.announcement.visible && (
               <div className="pt-3 border-t border-slate-100 space-y-1.5">
-                <label className="block text-[13px] font-bold text-slate-900">
+                <Label className="block text-[13px] font-bold text-slate-900">
                   Texto del comunicado
-                </label>
-                <input
+                </Label>
+                <Input
                   type="text"
                   value={draft.sections.announcement.text}
                   onChange={(e) =>
@@ -996,7 +999,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     }))
                   }
                   placeholder="Ej: Envíos gratis desde S/ 120"
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+                  className="rounded-2xl h-10 text-[13px]"
                 />
               </div>
             )}
@@ -1014,18 +1017,18 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           {renderBackHeader('Enlace de tu tienda')}
           <div className="p-5 space-y-4">
             <div className="space-y-1.5">
-              <label className="block text-[13px] font-bold text-slate-900">
+              <Label className="block text-[13px] font-bold text-slate-900">
                 Enlace de tu tienda
-              </label>
+              </Label>
               <div className="flex items-center rounded-2xl border-2 border-[#164e43] px-3.5 py-2.5 bg-white text-[14px]">
                 <span className="text-slate-400 select-none shrink-0">lidini.com/</span>
-                <input
+                <Input
                   type="text"
                   value={slugInput}
                   onChange={(e) =>
                     setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))
                   }
-                  className="flex-1 min-w-0 font-semibold text-slate-900 outline-none bg-transparent"
+                  className="flex-1 min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-[14px] font-semibold text-slate-900 focus-visible:ring-0"
                   placeholder="mitienda"
                 />
               </div>
@@ -1033,7 +1036,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 Quien ya tiene el enlace actual dejará de abrir la tienda con él.
               </p>
             </div>
-            <button
+            <Button
               type="button"
               onClick={() => {
                 const clean = slugInput.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
@@ -1045,10 +1048,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 setDrill(null);
                 notifyAction('Enlace actualizado. Pulsa Publicar para aplicarlo.');
               }}
-              className="w-full py-3 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-sm transition-colors cursor-pointer"
+              className="w-full py-3 h-auto rounded-full text-[13.5px]"
             >
               Cambiar el enlace
-            </button>
+            </Button>
           </div>
         </div>
       );
@@ -1079,7 +1082,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 />
               </div>
               {minGeneralEnabled && (
-                <input
+                <Input
                   type="number"
                   min={0}
                   step="1"
@@ -1090,7 +1093,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     )
                   }
                   placeholder="Monto mínimo general (ej. 15)"
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                  className="rounded-2xl h-10 text-[13.5px]"
                 />
               )}
             </div>
@@ -1117,7 +1120,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 />
               </div>
               {draft.checkout.minShippingOrderEnabled && (
-                <input
+                <Input
                   type="number"
                   min={0}
                   step="1"
@@ -1133,7 +1136,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     }))
                   }
                   placeholder="Monto mínimo envío (ej. 25)"
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                  className="rounded-2xl h-10 text-[13.5px]"
                 />
               )}
             </div>
@@ -1157,7 +1160,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 />
               </div>
               {minPickupEnabled && (
-                <input
+                <Input
                   type="number"
                   min={0}
                   step="1"
@@ -1168,7 +1171,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     )
                   }
                   placeholder="Monto mínimo retiro (ej. 10)"
-                  className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                  className="rounded-2xl h-10 text-[13.5px]"
                 />
               )}
             </div>
@@ -1180,15 +1183,15 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               {activeZones.length > 0 ? (
                 <div className="space-y-1.5">
                   {activeZones.map((z) => (
-                    <div
+                    <Card
                       key={z.id}
-                      className="px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between text-[13px]"
+                      className="px-3.5 py-2 rounded-xl bg-slate-50 flex-row items-center justify-between text-[13px] shadow-none"
                     >
                       <span className="font-semibold text-slate-800">{z.name}</span>
                       <span className="text-[12px] text-slate-500">
                         {z.deliveryTypes?.length || 0} modalidad(es)
                       </span>
-                    </div>
+                    </Card>
                   ))}
                 </div>
               ) : (
@@ -1198,13 +1201,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               )}
             </div>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => onNavigateToSettings('envios-plazos')}
-              className="w-full py-3 rounded-full border border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-[13.5px] font-semibold text-slate-800 hover:text-[#164e43] transition-colors cursor-pointer"
+              className="w-full py-3 h-auto rounded-full hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-[13.5px] text-slate-800 hover:text-[#164e43]"
             >
               Configurar envíos y plazos
-            </button>
+            </Button>
           </div>
         </div>
       );
@@ -1319,13 +1323,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           </div>
 
           <div className="px-5 pt-4 pb-5">
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => onNavigateToSettings('metodos-pago')}
-              className="w-full py-3 rounded-full border border-slate-200 bg-white hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-[13.5px] font-semibold text-slate-900 hover:text-[#164e43] shadow-2xs transition-colors cursor-pointer"
+              className="w-full py-3 h-auto rounded-full hover:bg-[#ecfdf5] hover:border-[#164e43]/40 text-[13.5px] text-slate-900 hover:text-[#164e43]"
             >
               Gestionar en Métodos de pago
-            </button>
+            </Button>
           </div>
         </div>
       );
@@ -1448,14 +1453,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                     <p className="text-[13px] text-slate-500 truncate mt-0.5">{ch.value}</p>
                   </div>
                 </div>
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-xs"
                   onClick={ch.onRemove}
-                  className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                  className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                   aria-label={`Quitar ${ch.label}`}
                 >
                   <IoCloseOutline className="w-4.5 h-4.5" />
-                </button>
+                </Button>
               </div>
             ))}
           </div>
@@ -1463,26 +1470,30 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           <div className="p-5 border-t border-slate-100 space-y-3">
             <p className="text-[13.5px] font-bold text-slate-900">Agregar un canal</p>
             <div className="flex items-center gap-2">
-              <select
+              <Select
                 value={newChannelType}
-                onChange={(e) => setNewChannelType(e.target.value as any)}
-                className="px-3 py-2.5 rounded-2xl border border-slate-200 bg-white text-[13px] font-medium text-slate-800 outline-none focus:border-[#164e43]"
+                onValueChange={(val) => setNewChannelType(val as typeof newChannelType)}
               >
-                <option value="facebook">Facebook</option>
-                <option value="instagram">Instagram</option>
-                <option value="twitter">Twitter</option>
-                <option value="tiktok">TikTok</option>
-                <option value="whatsapp">WhatsApp</option>
-              </select>
-              <input
+                <SelectTrigger className="w-[130px] shrink-0 rounded-2xl h-10 text-[13px] font-medium">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="z-[160]">
+                  <SelectItem value="facebook">Facebook</SelectItem>
+                  <SelectItem value="instagram">Instagram</SelectItem>
+                  <SelectItem value="twitter">Twitter</SelectItem>
+                  <SelectItem value="tiktok">TikTok</SelectItem>
+                  <SelectItem value="whatsapp">WhatsApp</SelectItem>
+                </SelectContent>
+              </Select>
+              <Input
                 type="text"
                 value={newChannelHandle}
                 onChange={(e) => setNewChannelHandle(e.target.value)}
                 placeholder={placeholderByChannel[newChannelType]}
-                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl border border-slate-200 text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+                className="flex-1 min-w-0 rounded-2xl h-10 text-[13px]"
               />
             </div>
-            <button
+            <Button
               type="button"
               onClick={() => {
                 const rawVal = newChannelHandle.trim();
@@ -1525,10 +1536,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 setNewChannelHandle('');
                 notifyAction('Canal agregado. Pulsa Publicar para guardarlo.');
               }}
-              className="w-full py-2.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold transition-colors cursor-pointer"
+              className="w-full py-2.5 h-auto rounded-full text-[13.5px]"
             >
               Agregar
-            </button>
+            </Button>
           </div>
         </div>
       );
@@ -1570,7 +1581,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             'Activa los horarios para definir cuándo tu tienda atiende pedidos.'
           )}
           <div className="p-5 space-y-4">
-            <div className="p-4 rounded-2xl border border-slate-200/90 bg-white shadow-2xs flex items-center justify-between gap-3">
+            <Card className="p-4 rounded-2xl flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <IoTimeOutline className="w-5 h-5 text-[#164e43] shrink-0" />
                 <p className="text-[14.5px] font-bold text-slate-900">
@@ -1582,7 +1593,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 onChange={(next) => setDraftHasBusinessHours(next)}
                 label="Mi tienda tiene horario de atención"
               />
-            </div>
+            </Card>
 
             {!draftHasBusinessHours ? (
               <p className="text-[13px] text-slate-500 leading-relaxed px-1">
@@ -1591,31 +1602,37 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             ) : (
               <div className="space-y-4">
                 <div>
-                  <label className="block text-[12.5px] font-bold text-slate-800 mb-1.5">
+                  <Label className="block text-[12.5px] font-bold text-slate-800 mb-1.5">
                     Zona horaria
-                  </label>
-                  <select
+                  </Label>
+                  <Select
                     value={draftBusinessHoursTimezone}
-                    onChange={(e) => setDraftBusinessHoursTimezone(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 bg-white text-[13px] text-slate-800 outline-none focus:border-[#164e43]"
+                    onValueChange={setDraftBusinessHoursTimezone}
                   >
-                    {BUSINESS_HOURS_TIMEZONES.map((tz) => (
-                      <option key={tz.value} value={tz.value}>
-                        {tz.label}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="w-full rounded-2xl h-10 text-[13px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="z-[160]">
+                      {BUSINESS_HOURS_TIMEZONES.map((tz) => (
+                        <SelectItem key={tz.value} value={tz.value}>
+                          {tz.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[13px] font-bold text-slate-900">Horarios por día</p>
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
+                    size="xs"
                     onClick={copyMondayToWeekdays}
-                    className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                    className="h-auto p-0 text-[12px]"
                   >
                     Copiar lunes a Lun-Vie
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="space-y-2.5">
@@ -1628,10 +1645,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                         <span className="text-[13.5px] font-bold text-slate-900">
                           {dayRow.day}
                         </span>
-                        <select
+                        <Select
                           value={dayRow.mode}
-                          onChange={(e) => {
-                            const nextMode = e.target.value as DayScheduleMode;
+                          onValueChange={(val) => {
+                            const nextMode = val as DayScheduleMode;
                             updateDaySchedule(dayRow.day, (curr) => ({
                               ...curr,
                               mode: nextMode,
@@ -1647,19 +1664,23 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                                   : curr.ranges,
                             }));
                           }}
-                          className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[12px] font-semibold text-slate-700 outline-none focus:border-[#164e43]"
                         >
-                          <option value="con-horarios">Con horarios</option>
-                          <option value="abierto-24h">Abierto 24h</option>
-                          <option value="cerrado">Cerrado</option>
-                        </select>
+                          <SelectTrigger className="w-[140px] h-8 rounded-xl text-[12px] font-semibold text-slate-700">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="z-[160]">
+                            <SelectItem value="con-horarios">Con horarios</SelectItem>
+                            <SelectItem value="abierto-24h">Abierto 24h</SelectItem>
+                            <SelectItem value="cerrado">Cerrado</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       {dayRow.mode === 'con-horarios' && (
                         <div className="space-y-2">
                           {dayRow.ranges.map((range) => (
                             <div key={range.id} className="flex items-center gap-2">
-                              <input
+                              <Input
                                 type="time"
                                 value={range.open}
                                 onChange={(e) =>
@@ -1670,10 +1691,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                                     ),
                                   }))
                                 }
-                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                                className="flex-1 min-w-0 h-8 rounded-xl text-[12.5px]"
                               />
                               <span className="text-[12px] text-slate-400">a</span>
-                              <input
+                              <Input
                                 type="time"
                                 value={range.close}
                                 onChange={(e) =>
@@ -1684,28 +1705,32 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                                     ),
                                   }))
                                 }
-                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[12.5px] text-slate-800 outline-none focus:border-[#164e43]"
+                                className="flex-1 min-w-0 h-8 rounded-xl text-[12.5px]"
                               />
                               {dayRow.ranges.length > 1 && (
-                                <button
+                                <Button
                                   type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
                                   onClick={() =>
                                     updateDaySchedule(dayRow.day, (curr) => ({
                                       ...curr,
                                       ranges: curr.ranges.filter((r) => r.id !== range.id),
                                     }))
                                   }
-                                  className="p-1.5 text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                                  className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
                                   aria-label="Quitar franja horaria"
                                 >
                                   <IoTrashOutline className="w-4 h-4" />
-                                </button>
+                                </Button>
                               )}
                             </div>
                           ))}
 
-                          <button
+                          <Button
                             type="button"
+                            variant="link"
+                            size="xs"
                             onClick={() =>
                               updateDaySchedule(dayRow.day, (curr) => ({
                                 ...curr,
@@ -1719,11 +1744,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                                 ],
                               }))
                             }
-                            className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                            className="h-auto p-0 text-[12px]"
                           >
                             <IoAddOutline className="w-3.5 h-3.5" />
                             <span>Agregar franja</span>
-                          </button>
+                          </Button>
                         </div>
                       )}
                     </div>
@@ -1990,7 +2015,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const activeRailLabel = railItems.find((r) => r.id === activeRail)?.label || 'Diseño';
 
   return (
-    <div className="flex flex-col h-[100dvh] w-full bg-white text-slate-900 overflow-hidden">
+    <div className="flex flex-col h-[100dvh] w-full bg-background text-slate-900 overflow-hidden">
       <input
         ref={coverFileInputRef}
         type="file"
@@ -2035,14 +2060,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       <header className="hidden md:flex items-center justify-between gap-3 px-5 h-16 bg-white border-b border-slate-200/80 shrink-0">
         {/* Left: Back arrow + Title */}
         <div className="flex items-center gap-3 min-w-0 shrink-0">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="icon"
             onClick={onBackToHome}
             aria-label="Volver al inicio"
-            className="w-9 h-9 rounded-full border border-slate-200 bg-white hover:bg-slate-50 shadow-2xs flex items-center justify-center text-slate-700 cursor-pointer shrink-0 transition-colors"
+            className="rounded-full shrink-0"
           >
             <IoChevronBackOutline className="w-4 h-4" />
-          </button>
+          </Button>
           <h1 className="text-[16px] font-bold text-slate-900 tracking-tight whitespace-nowrap">
             Tu tienda
           </h1>
@@ -2050,70 +2077,81 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
         {/* Center: Celular / Computador Segmented Switcher */}
         <div className="inline-flex items-center bg-white border border-slate-200/90 rounded-full p-1 shadow-2xs shrink-0">
-          <button
+          <Button
             type="button"
+            variant={viewport === 'mobile' ? 'soft' : 'ghost'}
+            size="sm"
             onClick={() => setViewport('mobile')}
-            className={`px-4 py-1.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-              viewport === 'mobile'
-                ? 'bg-[#ecfdf5] text-[#164e43] shadow-2xs'
-                : 'text-slate-500 hover:text-slate-800'
+            className={`rounded-full px-4 text-[13px] ${
+              viewport === 'mobile' ? 'shadow-2xs' : 'text-slate-500 hover:text-slate-800'
             }`}
           >
             <IoPhonePortraitOutline className="w-3.5 h-3.5" />
             <span>Celular</span>
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant={viewport === 'desktop' ? 'soft' : 'ghost'}
+            size="sm"
             onClick={() => setViewport('desktop')}
-            className={`px-4 py-1.5 rounded-full text-[13px] font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-              viewport === 'desktop'
-                ? 'bg-[#ecfdf5] text-[#164e43] shadow-2xs'
-                : 'text-slate-500 hover:text-slate-800'
+            className={`rounded-full px-4 text-[13px] ${
+              viewport === 'desktop' ? 'shadow-2xs' : 'text-slate-500 hover:text-slate-800'
             }`}
           >
             <DesktopLaptopIcon className="w-3.5 h-3.5" />
             <span>Computador</span>
-          </button>
+          </Button>
         </div>
 
         {/* Right Cluster: WhatsApp share + Copy + Ver tienda + Online / Publish */}
         <div className="flex items-center gap-2 min-w-0">
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={handleShareWhatsapp}
-            className="px-3.5 py-2 rounded-full border border-slate-200/90 bg-white hover:bg-[#ecfdf5] hover:border-[#164e43]/30 shadow-2xs text-[13px] font-semibold text-slate-800 hover:text-[#164e43] flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="rounded-full px-3.5 text-[13px] hover:bg-[#ecfdf5] hover:border-[#164e43]/30 hover:text-[#164e43]"
           >
             <IoLogoWhatsapp className="w-4 h-4 text-[#164e43]" />
             <span>Enviar por WhatsApp</span>
-          </button>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={handleCopyUrl}
-            className="px-3.5 py-2 rounded-full border border-slate-200/90 bg-white hover:bg-slate-50 shadow-2xs text-[13px] font-semibold text-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="rounded-full px-3.5 text-[13px]"
           >
             <IoCopyOutline className="w-4 h-4 text-slate-600" />
             <span>Copiar enlace</span>
-          </button>
+          </Button>
 
-          <a
-            href={fullPublicUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3.5 py-2 rounded-full border border-slate-200/90 bg-white hover:bg-slate-50 shadow-2xs text-[13px] font-semibold text-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+          <Button
+            asChild
+            variant="outline"
+            size="sm"
+            className="rounded-full px-3.5 text-[13px]"
           >
-            <span>Ver tienda</span>
-            <IoOpenOutline className="w-3.5 h-3.5 text-slate-600" />
-          </a>
+            <a
+              href={fullPublicUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>Ver tienda</span>
+              <IoOpenOutline className="w-3.5 h-3.5 text-slate-600" />
+            </a>
+          </Button>
 
-          <button
+          <Button
             type="button"
+            size="sm"
             onClick={handlePublish}
             disabled={isPublishing}
-            className="px-4 py-2 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white shadow-sm text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors disabled:opacity-60"
+            className="rounded-full px-4 text-[13px]"
           >
             {isPublishing ? 'Publicando...' : 'Publicar'}
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -2145,7 +2183,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         </aside>
 
         {/* Center Preview Stage */}
-        <main className="flex-1 bg-[#f8fafc] flex flex-col items-center overflow-y-auto px-6 py-5 min-w-0 gap-3">
+        <main className="flex-1 bg-background flex flex-col items-center overflow-y-auto px-5 py-5 min-w-0 gap-3">
           {draftIsDisabled && (
             <div className="w-full max-w-[960px] rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 flex items-center justify-between gap-3">
               <div>
@@ -2220,7 +2258,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           </a>
         </header>
 
-        <div className="flex-1 relative overflow-hidden bg-[#f8fafc]">
+        <div className="flex-1 relative overflow-hidden bg-background">
           <iframe
             key={`studio-mobile-${previewRefreshKey}-${publishedSlug}`}
             src={livePreviewUrl}
@@ -2279,14 +2317,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             );
           })}
 
-          <button
+          <Button
             type="button"
             onClick={handlePublish}
             disabled={isPublishing}
-            className="px-4 py-2.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold flex items-center justify-center shrink-0 shadow-xs cursor-pointer disabled:opacity-70"
+            className="px-4 py-2.5 h-auto rounded-full text-[12.5px] shrink-0"
           >
             <span>{isPublishing ? '...' : 'Publicar'}</span>
-          </button>
+          </Button>
         </nav>
       </div>
     </div>

@@ -1,14 +1,30 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   IoChatbubbleEllipsesOutline,
   IoRefreshOutline,
   IoStorefrontOutline,
   IoCalendarOutline,
-  IoCloseOutline,
   IoChevronForwardOutline,
 } from '../../components/Icons';
 import { AdminFeedbackItem } from '../../services/adminService';
-import { TableRowsSkeleton } from '../../components/Skeleton';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { DataTable, type LidiniColumnDef } from '../../components/ui/data-table';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '../../components/ui/empty';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '../../components/ui/sheet';
 
 interface AdminFeedbacksProps {
   feedbacks: AdminFeedbackItem[];
@@ -23,157 +39,173 @@ export const AdminFeedbacks: React.FC<AdminFeedbacksProps> = ({
 }) => {
   const [selectedFeedback, setSelectedFeedback] = useState<AdminFeedbackItem | null>(null);
 
+  const columns = useMemo<LidiniColumnDef<AdminFeedbackItem>[]>(
+    () => [
+      {
+        accessorKey: 'storeName',
+        header: 'Comercio',
+        meta: { headerClassName: 'whitespace-nowrap', cellClassName: 'whitespace-nowrap' },
+        cell: ({ row }) => {
+          const f = row.original;
+          return (
+            <div className="flex items-center gap-2">
+              <div className="w-7 h-7 rounded-lg bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
+                <IoStorefrontOutline className="w-4 h-4" />
+              </div>
+              <span className="font-bold text-slate-900">{f.storeName}</span>
+            </div>
+          );
+        },
+      },
+      {
+        accessorKey: 'message',
+        header: 'Mensaje',
+        meta: { cellClassName: 'max-w-[360px]' },
+        cell: ({ row }) => (
+          <div className="text-slate-600 truncate">{row.original.message}</div>
+        ),
+      },
+      {
+        accessorKey: 'createdAt',
+        header: 'Fecha',
+        meta: {
+          headerClassName: 'whitespace-nowrap',
+          cellClassName: 'whitespace-nowrap text-xs text-slate-500',
+        },
+        cell: ({ row }) => row.original.createdAt,
+      },
+      {
+        id: 'acciones',
+        enableSorting: false,
+        header: () => <span className="block text-right">Detalle</span>,
+        meta: {
+          headerClassName: 'text-right whitespace-nowrap',
+          cellClassName: 'text-right whitespace-nowrap',
+        },
+        cell: ({ row }) => {
+          const f = row.original;
+          return (
+            <Button
+              type="button"
+              variant="soft"
+              size="xs"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelectedFeedback(f);
+              }}
+            >
+              <span>Ver</span>
+              <IoChevronForwardOutline className="w-3.5 h-3.5" />
+            </Button>
+          );
+        },
+      },
+    ],
+    []
+  );
+
   return (
     <div className="space-y-6">
       {/* Cabecera */}
-      <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-2xs flex items-center justify-between gap-3">
+      <Card className="p-4 flex flex-row items-center justify-between gap-3 rounded-xl border-slate-200/80">
         <h3 className="font-bold text-slate-900 text-base flex items-center gap-2 min-w-0 flex-1">
           <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
           <span className="truncate">Buzón de Sugerencias y Feedbacks</span>
         </h3>
 
-        <button
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon-sm"
           onClick={onRefresh}
           title="Refrescar feedbacks"
-          className="p-2 text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition shrink-0"
+          className="shrink-0"
         >
           <IoRefreshOutline className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
+        </Button>
+      </Card>
 
-      {/* Tabla resumida: comercio, extracto, fecha y botón Ver */}
-      <div className="bg-white rounded-xl border border-slate-100 shadow-2xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs md:text-sm border-collapse">
-            <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
-                <th className="py-3 px-4 whitespace-nowrap">Comercio</th>
-                <th className="py-3 px-4">Mensaje</th>
-                <th className="py-3 px-4 whitespace-nowrap">Fecha</th>
-                <th className="py-3 px-4 text-right whitespace-nowrap">Detalle</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {isLoading ? (
-                <TableRowsSkeleton rows={5} cols={4} />
-              ) : feedbacks.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="py-12 text-center text-slate-400">
-                    <IoChatbubbleEllipsesOutline className="w-10 h-10 mx-auto mb-2 text-slate-300" />
-                    <span>Sin feedbacks registrados.</span>
-                  </td>
-                </tr>
-              ) : (
-                feedbacks.map((f) => (
-                  <tr
-                    key={f.id}
-                    onClick={() => setSelectedFeedback(f)}
-                    className="cursor-pointer hover:bg-slate-50/80 transition-colors"
-                  >
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-lg bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
-                          <IoStorefrontOutline className="w-4 h-4" />
-                        </div>
-                        <span className="font-bold text-slate-900">{f.storeName}</span>
-                      </div>
-                    </td>
-
-                    <td className="py-3.5 px-4 max-w-[360px]">
-                      <div className="text-slate-600 truncate">{f.message}</div>
-                    </td>
-
-                    <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-500">
-                      {f.createdAt}
-                    </td>
-
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedFeedback(f);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-[#164e43] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition whitespace-nowrap"
-                      >
-                        <span>Ver</span>
-                        <IoChevronForwardOutline className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Tabla paginada y ordenable */}
+      <DataTable
+        columns={columns}
+        data={feedbacks}
+        isLoading={isLoading}
+        loadingRows={5}
+        pageSize={20}
+        getRowId={(row) => row.id}
+        onRowClick={(f) => setSelectedFeedback(f)}
+        emptyState={
+          <Empty className="py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <IoChatbubbleEllipsesOutline className="size-5 text-slate-400" />
+              </EmptyMedia>
+              <EmptyTitle className="text-sm font-semibold text-slate-700">
+                Sin feedbacks registrados
+              </EmptyTitle>
+              <EmptyDescription className="text-xs text-slate-500">
+                Cuando los comercios envíen sugerencias o comentarios aparecerán aquí.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        }
+      />
 
       {/* Ventana lateral (Drawer) de Detalle de Feedback */}
-      {selectedFeedback && (
-        <div
-          onClick={() => setSelectedFeedback(null)}
-          className="fixed inset-0 z-[100] overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col justify-between overflow-y-auto overflow-x-hidden"
-          >
-            {/* Header */}
-            <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center justify-between gap-3 sticky top-0 bg-white z-20">
-              <div className="flex items-center gap-2 min-w-0">
-                <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
-                <h2 className="text-lg md:text-xl font-bold text-slate-900 truncate">Detalle de Feedback</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedFeedback(null)}
-                className="text-slate-400 hover:text-slate-700 cursor-pointer p-1.5 rounded-lg hover:bg-slate-100 transition shrink-0"
-                title="Cerrar ventana"
-              >
-                <IoCloseOutline className="w-6 h-6" />
-              </button>
-            </div>
+      <Sheet open={Boolean(selectedFeedback)} onOpenChange={(open) => !open && setSelectedFeedback(null)}>
+        <SheetContent side="right" className="p-0 overflow-y-auto">
+          {selectedFeedback && (
+            <>
+              <SheetHeader className="p-5 sm:p-6 pr-12 sticky top-0 bg-white z-20">
+                <div className="flex items-center gap-2 min-w-0">
+                  <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
+                  <SheetTitle className="text-lg md:text-xl truncate">Detalle de Feedback</SheetTitle>
+                </div>
+                <SheetDescription className="sr-only">
+                  Mensaje enviado por {selectedFeedback.storeName}
+                </SheetDescription>
+              </SheetHeader>
 
-            {/* Body */}
-            <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
-              <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 space-y-2.5">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
-                    <IoStorefrontOutline className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-sm text-slate-900">{selectedFeedback.storeName}</div>
-                    <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
-                      <IoCalendarOutline className="w-3.5 h-3.5" />
-                      <span>{selectedFeedback.createdAt}</span>
+              <div className="p-5 sm:p-6 space-y-5 flex-1 text-xs">
+                <div className="bg-slate-50 rounded-xl border border-slate-200/80 p-4 space-y-2.5">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
+                      <IoStorefrontOutline className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div className="font-bold text-sm text-slate-900">{selectedFeedback.storeName}</div>
+                      <div className="text-xs text-slate-500 flex items-center gap-1 mt-0.5">
+                        <IoCalendarOutline className="w-3.5 h-3.5" />
+                        <span>{selectedFeedback.createdAt}</span>
+                      </div>
                     </div>
                   </div>
                 </div>
+
+                <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                    Sugerencia o comentario completo
+                  </span>
+                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                    "{selectedFeedback.message}"
+                  </p>
+                </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
-                  Sugerencia o comentario completo
-                </span>
-                <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
-                  "{selectedFeedback.message}"
-                </p>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0">
-              <button
-                type="button"
-                onClick={() => setSelectedFeedback(null)}
-                className="w-full py-2.5 px-4 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg transition cursor-pointer"
-              >
-                Cerrar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              <SheetFooter className="p-4 sm:p-5 bg-slate-50 sticky bottom-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setSelectedFeedback(null)}
+                  className="w-full"
+                >
+                  Cerrar
+                </Button>
+              </SheetFooter>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

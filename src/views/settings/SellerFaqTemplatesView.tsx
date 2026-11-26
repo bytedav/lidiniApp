@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
@@ -22,6 +21,57 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { Button } from '../../components/ui/button';
+import { Checkbox } from '../../components/ui/checkbox';
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '../../components/ui/empty';
+import { FileUpload } from '../../components/ui/file-upload';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from '../../components/ui/input-group';
+import { AudioPlayerBox, VideoPlayerBox } from '../../components/MediaPlayers';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/ui/dropdown-menu';
+import { Input } from '../../components/ui/input';
+import { Label } from '../../components/ui/label';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../../components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../components/ui/table';
+import { Textarea } from '../../components/ui/textarea';
 import { ConfiguracionSubTab, StoreSettings } from '../../types';
 import {
   CustomFaqItem,
@@ -166,52 +216,53 @@ function validateFaqMediaFile(file: File): { ok: true; mediaType: FaqMediaType }
   return { ok: true, mediaType: 'pdf' };
 }
 
-function StatusBadge({
-  status,
-  interactive = false,
-  onClick,
-}: {
+type StatusBadgeProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   status: FaqStatus;
   interactive?: boolean;
-  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
-}) {
-  const styles =
-    status === 'activo'
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
-      : status === 'pausado'
-        ? 'bg-amber-50 text-amber-700 border-amber-200/70'
-        : 'bg-slate-100 text-slate-600 border-slate-200';
-  const dot =
-    status === 'activo'
-      ? 'bg-emerald-500'
-      : status === 'pausado'
-        ? 'bg-amber-500'
-        : 'bg-slate-400';
-  const label = status === 'activo' ? 'Activo' : status === 'pausado' ? 'Pausado' : 'Borrador';
+};
 
-  if (!interactive) {
+const StatusBadge = React.forwardRef<HTMLButtonElement, StatusBadgeProps>(
+  ({ status, interactive = false, className = '', ...props }, ref) => {
+    const styles =
+      status === 'activo'
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
+        : status === 'pausado'
+          ? 'bg-amber-50 text-amber-700 border-amber-200/70'
+          : 'bg-slate-100 text-slate-600 border-slate-200';
+    const dot =
+      status === 'activo'
+        ? 'bg-emerald-500'
+        : status === 'pausado'
+          ? 'bg-amber-500'
+          : 'bg-slate-400';
+    const label = status === 'activo' ? 'Activo' : status === 'pausado' ? 'Pausado' : 'Borrador';
+
+    if (!interactive) {
+      return (
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[12px] font-medium ${styles}`}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
+          <span>{label}</span>
+        </span>
+      );
+    }
+
     return (
-      <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[12px] font-medium ${styles}`}
+      <button
+        ref={ref}
+        type="button"
+        {...props}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[12px] font-medium cursor-pointer transition-colors hover:brightness-95 ${styles} ${className}`}
       >
         <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
         <span>{label}</span>
-      </span>
+        <ChevronDown className="w-3 h-3 opacity-80" />
+      </button>
     );
   }
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[12px] font-medium cursor-pointer transition-colors hover:brightness-95 ${styles}`}
-    >
-      <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
-      <span>{label}</span>
-      <ChevronDown className="w-3 h-3 opacity-80" />
-    </button>
-  );
-}
+);
+StatusBadge.displayName = 'StatusBadge';
 
 export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNavigateSubTab }) => {
   const [faqs, setFaqs] = useState<CustomFaqItem[]>(
@@ -261,21 +312,8 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   const [selectedCategories, setSelectedCategories] = useState<FaqCategory[]>([]);
   const [statusFilter, setStatusFilter] = useState<'all' | FaqStatus>('all');
   const [categoryFilterOpen, setCategoryFilterOpen] = useState(false);
-  const [statusFilterOpen, setStatusFilterOpen] = useState(false);
   const [shippingGroupExpanded, setShippingGroupExpanded] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-
-  // Row floating popovers (portaled to avoid overflow-x-auto clipping)
-  const [openStatusMenu, setOpenStatusMenu] = useState<{
-    id: string;
-    top: number;
-    left: number;
-  } | null>(null);
-  const [openActionMenu, setOpenActionMenu] = useState<{
-    id: string;
-    top: number;
-    right: number;
-  } | null>(null);
 
   // Auto FAQ Inspect Modal
   const [inspectAutoFaq, setInspectAutoFaq] = useState<AutoShippingFaq | null>(null);
@@ -295,9 +333,8 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   const [mediaUploading, setMediaUploading] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
 
-  // Modal custom dropdowns
+  // Modal category popover
   const [modalCategoryDropdownOpen, setModalCategoryDropdownOpen] = useState(false);
-  const [modalStatusDropdownOpen, setModalStatusDropdownOpen] = useState(false);
   const [isCreatingCategory, setIsCreatingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
 
@@ -309,11 +346,6 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   const recordedChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
   const discardRecordingRef = useRef(false);
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const filterAreaRef = useRef<HTMLDivElement | null>(null);
-  const modalCatRef = useRef<HTMLDivElement | null>(null);
-  const modalStatusRef = useRef<HTMLDivElement | null>(null);
 
   // Sync workspace config
   useEffect(() => {
@@ -346,33 +378,6 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
     settings.whatsappNumber,
     settings.country,
   ]);
-
-  // Close popovers on outside click
-  useEffect(() => {
-    const handleOutside = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      if (filterAreaRef.current && !filterAreaRef.current.contains(target)) {
-        setCategoryFilterOpen(false);
-        setStatusFilterOpen(false);
-      }
-      if (!target.closest('[data-faq-row-menu]')) {
-        setOpenActionMenu(null);
-      }
-      if (!target.closest('[data-faq-row-status]')) {
-        setOpenStatusMenu(null);
-      }
-      if (modalCatRef.current && !modalCatRef.current.contains(target)) {
-        setModalCategoryDropdownOpen(false);
-        setIsCreatingCategory(false);
-      }
-      if (modalStatusRef.current && !modalStatusRef.current.contains(target)) {
-        setModalStatusDropdownOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
-  }, []);
 
   // Cleanup recorder if modal unmounts/closes
   const stopActiveRecorderStream = (discard: boolean) => {
@@ -473,8 +478,8 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                 : dt.template === 'shalom'
                   ? 'Shalom'
                   : dt.template === 'recojo_tienda'
-                    ? 'Retiro en tienda'
-                    : 'Courier');
+                    ? 'Recojo en tienda'
+                    : 'Personalizado / Otro');
 
           const costText =
             dt.costMode === 'gratis'
@@ -620,7 +625,6 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   const closeAddEditModal = () => {
     stopActiveRecorderStream(true);
     setModalCategoryDropdownOpen(false);
-    setModalStatusDropdownOpen(false);
     setIsCreatingCategory(false);
     setIsAddModalOpen(false);
   };
@@ -639,7 +643,6 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
     setFormMediaType(undefined);
     setMediaError(null);
     setModalCategoryDropdownOpen(false);
-    setModalStatusDropdownOpen(false);
     setIsCreatingCategory(false);
     setNewCategoryName('');
     setIsAddModalOpen(true);
@@ -663,7 +666,6 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
     );
     setMediaError(null);
     setModalCategoryDropdownOpen(false);
-    setModalStatusDropdownOpen(false);
     setIsCreatingCategory(false);
     setNewCategoryName('');
     setIsAddModalOpen(true);
@@ -680,14 +682,12 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
     const next = [...faqs];
     next.splice(idx >= 0 ? idx + 1 : 0, 0, duplicate);
     persistFaqs(next);
-    setOpenActionMenu(null);
     notifyAction('Instrucción duplicada', 'success');
   };
 
   const handleDeleteFaq = (id: string) => {
     persistFaqs(faqs.filter((f) => f.id !== id));
     setSelectedIds((prev) => prev.filter((item) => item !== id));
-    setOpenActionMenu(null);
     notifyAction('Instrucción eliminada', 'success');
   };
 
@@ -704,7 +704,6 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
           : f
       )
     );
-    setOpenStatusMenu(null);
   };
 
   const handleBulkStatus = (nextStatus: FaqStatus) => {
@@ -933,17 +932,8 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
     return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   };
 
-  const statusFilterLabel =
-    statusFilter === 'activo'
-      ? 'Estado: Activo'
-      : statusFilter === 'pausado'
-        ? 'Estado: Pausado'
-        : statusFilter === 'borrador'
-          ? 'Estado: Borrador'
-          : 'Estado';
-
   return (
-    <div className="max-w-6xl mx-auto space-y-5 animate-fade-in">
+    <div className="w-full space-y-5 animate-fade-in">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -957,153 +947,143 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
 
         <div className="flex flex-wrap items-center gap-2.5">
           {hasPendingFaqChanges && (
-            <button
+            <Button
               type="button"
+              variant="outline"
               disabled={isPublishingFaqs}
               onClick={handlePublishFaqs}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#164e43]/30 bg-[#ecfdf5] hover:bg-[#d1fae5]/70 text-[#164e43] text-[13.5px] font-semibold cursor-pointer transition-colors disabled:opacity-60"
+              className="h-auto px-4 py-2.5 rounded-xl border-[#164e43]/30 bg-[#ecfdf5] hover:bg-[#d1fae5]/70 text-[#164e43] text-[13.5px] font-semibold cursor-pointer"
             >
               <span>{isPublishingFaqs ? 'Publicando...' : 'Publicar cambios'}</span>
-            </button>
+            </Button>
           )}
-          <button
+          <Button
             type="button"
             onClick={openAddModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs cursor-pointer transition-colors"
+            className="h-auto px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs cursor-pointer"
           >
             <Plus className="w-4 h-4" strokeWidth={2.2} />
             <span>Agregar instrucción</span>
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Search Bar */}
-      <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        <input
+      <InputGroup className="h-10 rounded-xl border-slate-200 bg-white shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+        <InputGroupAddon align="inline-start" className="pl-3.5 text-slate-400">
+          <Search className="w-4 h-4" />
+        </InputGroupAddon>
+        <InputGroupInput
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Buscar instrucciones..."
-          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-white text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] transition-colors"
+          className="text-[13.5px] text-slate-900 placeholder:text-slate-400"
         />
-      </div>
+        {searchQuery && (
+          <InputGroupAddon align="inline-end" className="pr-2">
+            <InputGroupButton
+              size="icon-xs"
+              aria-label="Limpiar búsqueda"
+              onClick={() => setSearchQuery('')}
+              className="text-slate-400 hover:text-slate-700"
+            >
+              <X className="w-3.5 h-3.5" />
+            </InputGroupButton>
+          </InputGroupAddon>
+        )}
+      </InputGroup>
 
       {/* Filters */}
-      <div ref={filterAreaRef} className="flex flex-wrap items-center gap-2.5 relative">
+      <div className="flex flex-wrap items-center gap-2.5 relative">
         <span className="text-[13px] text-slate-500 font-medium">Filtros:</span>
 
         {/* Categorías filter */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setCategoryFilterOpen((v) => !v);
-              setStatusFilterOpen(false);
-            }}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-[13px] font-medium cursor-pointer transition-colors ${
-              categoryFilterOpen || selectedCategories.length > 0
-                ? 'border-[#164e43] bg-[#ecfdf5]/70 text-[#164e43]'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <span>
-              Categorías{selectedCategories.length > 0 ? ` (${selectedCategories.length})` : ''}
-            </span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-
-          {categoryFilterOpen && (
-            <div className="absolute left-0 top-10 z-30 w-52 rounded-2xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5">
-              {allCategories.map((cat) => {
-                const checked = selectedCategories.includes(cat);
-                return (
-                  <label
-                    key={cat}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-[13px] text-slate-800 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setSelectedCategories((prev) =>
-                          prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
-                        )
-                      }
-                      className="accent-[#164e43] w-4 h-4 rounded border-slate-300"
-                    />
-                    <span className="truncate">{cat}</span>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <Popover open={categoryFilterOpen} onOpenChange={setCategoryFilterOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className={`h-[34px] gap-2 px-3.5 py-1.5 rounded-xl text-[13px] font-medium cursor-pointer shadow-none ${
+                categoryFilterOpen || selectedCategories.length > 0
+                  ? 'border-[#164e43] bg-[#ecfdf5]/70 text-[#164e43] hover:bg-[#ecfdf5]'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <span>
+                Categorías{selectedCategories.length > 0 ? ` (${selectedCategories.length})` : ''}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-52 rounded-2xl border-slate-200 bg-white p-1.5 shadow-xl space-y-0.5">
+            {allCategories.map((cat) => {
+              const checked = selectedCategories.includes(cat);
+              return (
+                <label
+                  key={cat}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-slate-50 text-[13px] text-slate-800 cursor-pointer"
+                >
+                  <Checkbox
+                    checked={checked}
+                    onCheckedChange={() =>
+                      setSelectedCategories((prev) =>
+                        prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+                      )
+                    }
+                    className="border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
+                  />
+                  <span className="truncate">{cat}</span>
+                </label>
+              );
+            })}
+          </PopoverContent>
+        </Popover>
 
         {/* Estado filter */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setStatusFilterOpen((v) => !v);
-              setCategoryFilterOpen(false);
-            }}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-[13px] font-medium cursor-pointer transition-colors ${
-              statusFilterOpen || statusFilter !== 'all'
+        <Select
+          value={statusFilter}
+          onValueChange={(val) => setStatusFilter(val as 'all' | FaqStatus)}
+        >
+          <SelectTrigger
+            className={`w-auto min-w-[115px] h-[34px] px-3.5 py-1.5 rounded-xl border text-[13px] font-medium cursor-pointer shadow-none focus:ring-0 ${
+              statusFilter !== 'all'
                 ? 'border-[#164e43] bg-[#ecfdf5]/70 text-[#164e43]'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            <span>{statusFilterLabel}</span>
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-
-          {statusFilterOpen && (
-            <div className="absolute left-0 top-10 z-30 w-44 rounded-2xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5">
-              {(
-                [
-                  ['all', 'Todos'],
-                  ['activo', 'Activo'],
-                  ['pausado', 'Pausado'],
-                  ['borrador', 'Borrador'],
-                ] as const
-              ).map(([id, label]) => {
-                const selected = statusFilter === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter(id);
-                      setStatusFilterOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] cursor-pointer transition-colors ${
-                      selected
-                        ? 'bg-[#ecfdf5] text-[#164e43] font-medium'
-                        : 'text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>{label}</span>
-                    {selected && <Check className="w-3.5 h-3.5 text-[#164e43]" />}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+            <SelectValue placeholder="Estado" />
+          </SelectTrigger>
+          <SelectContent className="rounded-2xl border-slate-200 bg-white shadow-xl">
+            <SelectItem value="all" className="rounded-xl text-[13px] cursor-pointer">
+              Estado: Todos
+            </SelectItem>
+            <SelectItem value="activo" className="rounded-xl text-[13px] cursor-pointer">
+              Estado: Activo
+            </SelectItem>
+            <SelectItem value="pausado" className="rounded-xl text-[13px] cursor-pointer">
+              Estado: Pausado
+            </SelectItem>
+            <SelectItem value="borrador" className="rounded-xl text-[13px] cursor-pointer">
+              Estado: Borrador
+            </SelectItem>
+          </SelectContent>
+        </Select>
 
         {(selectedCategories.length > 0 || statusFilter !== 'all' || searchQuery) && (
-          <button
+          <Button
             type="button"
+            variant="link"
             onClick={() => {
               setSelectedCategories([]);
               setStatusFilter('all');
               setSearchQuery('');
             }}
-            className="text-[12.5px] font-semibold text-[#164e43] hover:underline cursor-pointer ml-1"
+            className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43] hover:underline cursor-pointer ml-1"
           >
             Limpiar filtros
-          </button>
+          </Button>
         )}
       </div>
 
@@ -1115,312 +1095,369 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
             {selectedIds.length === 1 ? 'instrucción seleccionada' : 'instrucciones seleccionadas'}
           </span>
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => handleBulkStatus('activo')}
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-emerald-500 text-[12px] font-medium text-slate-700 cursor-pointer"
+              className="h-auto px-3 py-1.5 rounded-lg bg-white border-slate-200 hover:border-emerald-500 text-[12px] font-medium text-slate-700 cursor-pointer"
             >
               Activar
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => handleBulkStatus('pausado')}
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-amber-500 text-[12px] font-medium text-slate-700 cursor-pointer"
+              className="h-auto px-3 py-1.5 rounded-lg bg-white border-slate-200 hover:border-amber-500 text-[12px] font-medium text-slate-700 cursor-pointer"
             >
               Pausar
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={() => handleBulkStatus('borrador')}
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-slate-400 text-[12px] font-medium text-slate-700 cursor-pointer"
+              className="h-auto px-3 py-1.5 rounded-lg bg-white border-slate-200 hover:border-slate-400 text-[12px] font-medium text-slate-700 cursor-pointer"
             >
               Pasar a borrador
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={handleBulkDelete}
-              className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 hover:bg-rose-50 text-[12px] font-medium text-rose-600 cursor-pointer"
+              className="h-auto px-3 py-1.5 rounded-lg bg-white border-rose-200 hover:bg-rose-50 text-[12px] font-medium text-rose-600 hover:text-rose-700 cursor-pointer"
             >
               Eliminar
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => setSelectedIds([])}
-              className="text-[12px] font-medium text-slate-500 hover:text-slate-800 px-2 cursor-pointer"
+              className="h-auto text-[12px] font-medium text-slate-500 hover:text-slate-800 px-2 py-1 cursor-pointer"
             >
               Cancelar
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {/* Table Card */}
-      <div className="rounded-2xl border border-slate-200/90 bg-white">
-        <div className="overflow-x-auto overflow-y-visible">
-          <table className="w-full text-left border-collapse min-w-[720px]">
-            <thead>
-              <tr className="border-b border-slate-200/80 bg-slate-50/70 text-[12.5px] font-semibold text-slate-800">
-                <th className="py-3 pl-4 pr-2 w-12 rounded-tl-2xl">
-                  <input
-                    type="checkbox"
-                    checked={allVisibleSelected}
-                    onChange={toggleSelectAllVisible}
-                    aria-label="Seleccionar todas las instrucciones"
-                    className="accent-[#164e43] w-4 h-4 rounded border-slate-300 cursor-pointer align-middle"
-                  />
-                </th>
-                <th className="py-3 px-3">Preguntas frecuentes</th>
-                <th className="py-3 px-3 w-44">Multimedia</th>
-                <th className="py-3 px-3 w-36">Categoría</th>
-                <th className="py-3 px-3 w-36">Estado</th>
-                <th className="py-3 pr-4 pl-2 w-14 rounded-tr-2xl"></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-[13px]">
-              {totalVisible === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-10 px-4 text-center text-[13.5px] text-slate-500">
-                    No hay preguntas que coincidan con el filtro.
-                  </td>
-                </tr>
-              ) : (
-                <>
-                  {/* User Custom FAQs */}
-                  {filteredCustomFaqs.map((faq) => {
-                    const rowStatus = resolveFaqStatus(faq);
-                    const checked = selectedIds.includes(faq.id);
-                    const rowMediaType = faq.mediaUrl
-                      ? inferMediaType(faq.mediaType, faq.mediaLabel, faq.mediaUrl)
-                      : null;
+      <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
+        <Table className="min-w-[720px]">
+          <TableHeader>
+            <TableRow className="border-b border-slate-200/80 bg-slate-50/70 hover:bg-slate-50/70 text-[12.5px] font-semibold text-slate-800">
+              <TableHead className="py-3 pl-4 pr-2 w-12">
+                <Checkbox
+                  checked={allVisibleSelected}
+                  onCheckedChange={toggleSelectAllVisible}
+                  aria-label="Seleccionar todas las instrucciones"
+                  className="border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
+                />
+              </TableHead>
+              <TableHead className="py-3 px-3 text-slate-800 font-semibold">
+                Preguntas frecuentes
+              </TableHead>
+              <TableHead className="py-3 px-3 w-44 text-slate-800 font-semibold">
+                Multimedia
+              </TableHead>
+              <TableHead className="py-3 px-3 w-36 text-slate-800 font-semibold">
+                Categoría
+              </TableHead>
+              <TableHead className="py-3 px-3 w-36 text-slate-800 font-semibold">
+                Estado
+              </TableHead>
+              <TableHead className="py-3 pr-4 pl-2 w-14"></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="divide-y divide-slate-100 text-[13px]">
+            {totalVisible === 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={6} className="p-0">
+                  <Empty className="py-10 px-4 border-0 gap-2">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon" className="bg-slate-100 text-slate-500">
+                        <FileText className="w-5 h-5" />
+                      </EmptyMedia>
+                      <EmptyTitle className="text-[14px]">Sin instrucciones</EmptyTitle>
+                      <EmptyDescription className="text-[13px]">
+                        No hay preguntas que coincidan con el filtro actual.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                </TableCell>
+              </TableRow>
+            ) : (
+              <>
+                {/* User Custom FAQs */}
+                {filteredCustomFaqs.map((faq) => {
+                  const rowStatus = resolveFaqStatus(faq);
+                  const checked = selectedIds.includes(faq.id);
+                  const rowMediaType = faq.mediaUrl
+                    ? inferMediaType(faq.mediaType, faq.mediaLabel, faq.mediaUrl)
+                    : null;
 
-                    return (
-                      <tr
-                        key={faq.id}
-                        className="hover:bg-slate-50/60 transition-colors group"
+                  return (
+                    <TableRow
+                      key={faq.id}
+                      className="hover:bg-slate-50/60 transition-colors group border-slate-100"
+                    >
+                      <TableCell className="py-3.5 pl-4 pr-2 align-middle">
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={() => toggleSelectRow(faq.id)}
+                          aria-label={`Seleccionar ${faq.question}`}
+                          className="border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
+                        />
+                      </TableCell>
+
+                      <TableCell
+                        className="py-3.5 px-3 cursor-pointer"
+                        onClick={() => openEditModal(faq)}
                       >
-                        <td className="py-3.5 pl-4 pr-2 align-middle">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleSelectRow(faq.id)}
-                            aria-label={`Seleccionar ${faq.question}`}
-                            className="accent-[#164e43] w-4 h-4 rounded border-slate-300 cursor-pointer align-middle"
-                          />
-                        </td>
+                        <p className="font-semibold text-[13.5px] text-slate-900 whitespace-normal">
+                          {faq.question}
+                        </p>
+                        <p className="text-[12.5px] text-slate-500 line-clamp-1 mt-0.5 whitespace-normal">
+                          {faq.answer}
+                        </p>
+                      </TableCell>
 
-                        <td
-                          className="py-3.5 px-3 cursor-pointer"
-                          onClick={() => openEditModal(faq)}
-                        >
-                          <p className="font-semibold text-[13.5px] text-slate-900">
-                            {faq.question}
-                          </p>
-                          <p className="text-[12.5px] text-slate-500 line-clamp-1 mt-0.5">
-                            {faq.answer}
-                          </p>
-                        </td>
-
-                        <td className="py-3.5 px-3 text-slate-500">
-                          {faq.mediaUrl && rowMediaType ? (
-                            <a
-                              href={faq.mediaUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              onClick={(e) => e.stopPropagation()}
-                              className="inline-flex items-center gap-2 max-w-[170px] px-2 py-1 rounded-lg border border-slate-200/80 bg-slate-50/70 hover:border-[#164e43]/40 transition-colors"
-                              title={faq.mediaLabel || mediaTypeLabel(rowMediaType)}
-                            >
-                              {rowMediaType === 'image' ? (
-                                <img
-                                  src={faq.mediaUrl}
-                                  alt={faq.mediaLabel || 'Imagen'}
-                                  className="w-6 h-6 rounded object-cover shrink-0 bg-slate-200"
-                                />
-                              ) : rowMediaType === 'video' ? (
-                                <Film className="w-4 h-4 text-[#164e43] shrink-0" />
-                              ) : rowMediaType === 'audio' ? (
-                                <Music className="w-4 h-4 text-[#164e43] shrink-0" />
-                              ) : (
-                                <FileText className="w-4 h-4 text-[#164e43] shrink-0" />
-                              )}
-                              <span className="truncate text-[12px] font-medium text-slate-700">
-                                {faq.mediaLabel || mediaTypeLabel(rowMediaType)}
-                              </span>
-                            </a>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-3">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
-                            {faq.category}
-                          </span>
-                        </td>
-
-                        <td className="py-3.5 px-3 relative" data-faq-row-status>
-                          <StatusBadge
-                            status={rowStatus}
-                            interactive
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              setOpenActionMenu(null);
-                              setOpenStatusMenu((prev) =>
-                                prev?.id === faq.id
-                                  ? null
-                                  : {
-                                      id: faq.id,
-                                      top: rect.bottom + 6,
-                                      left: rect.left,
-                                    }
-                              );
-                            }}
-                          />
-                        </td>
-
-                        <td className="py-3.5 pr-4 pl-2 text-right relative" data-faq-row-menu>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const rect = e.currentTarget.getBoundingClientRect();
-                              setOpenStatusMenu(null);
-                              setOpenActionMenu((prev) =>
-                                prev?.id === faq.id
-                                  ? null
-                                  : {
-                                      id: faq.id,
-                                      top: rect.bottom + 6,
-                                      right: window.innerWidth - rect.right,
-                                    }
-                              );
-                            }}
-                            aria-label="Acciones"
-                            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer transition-colors"
+                      <TableCell className="py-3.5 px-3 text-slate-500">
+                        {faq.mediaUrl && rowMediaType ? (
+                          <a
+                            href={faq.mediaUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-2 max-w-[170px] px-2 py-1 rounded-lg border border-slate-200/80 bg-slate-50/70 hover:border-[#164e43]/40 transition-colors"
+                            title={faq.mediaLabel || mediaTypeLabel(rowMediaType)}
                           >
-                            <MoreHorizontal className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-
-                  {/* Group: Envíos y cobertura (Automáticas) */}
-                  {filteredAutoFaqs.length > 0 && (
-                    <>
-                      <tr
-                        className="bg-white hover:bg-slate-50/50 transition-colors cursor-pointer"
-                        onClick={() => setShippingGroupExpanded((v) => !v)}
-                      >
-                        <td className="py-3.5 pl-4 pr-2 align-middle">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setShippingGroupExpanded((v) => !v);
-                            }}
-                            aria-label={
-                              shippingGroupExpanded
-                                ? 'Contraer Envíos y cobertura'
-                                : 'Expandir Envíos y cobertura'
-                            }
-                            className="w-7 h-7 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
-                          >
-                            {shippingGroupExpanded ? (
-                              <ChevronDown className="w-4 h-4" />
+                            {rowMediaType === 'image' ? (
+                              <img
+                                src={faq.mediaUrl}
+                                alt={faq.mediaLabel || 'Imagen'}
+                                className="w-6 h-6 rounded object-cover shrink-0 bg-slate-200"
+                              />
+                            ) : rowMediaType === 'video' ? (
+                              <Film className="w-4 h-4 text-[#164e43] shrink-0" />
+                            ) : rowMediaType === 'audio' ? (
+                              <Music className="w-4 h-4 text-[#164e43] shrink-0" />
                             ) : (
-                              <ChevronRight className="w-4 h-4" />
+                              <FileText className="w-4 h-4 text-[#164e43] shrink-0" />
                             )}
-                          </button>
-                        </td>
-                        <td className="py-3.5 px-3">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-[13.5px] text-slate-900">
-                              Envíos y cobertura
+                            <span className="truncate text-[12px] font-medium text-slate-700">
+                              {faq.mediaLabel || mediaTypeLabel(rowMediaType)}
                             </span>
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] border border-[#164e43]/15 text-[11.5px] font-semibold">
-                              <Sparkles className="w-3 h-3" />
-                              <span>Automáticas</span>
-                            </span>
-                          </div>
-                          <p className="text-[12.5px] text-slate-500 mt-0.5">
-                            {filteredAutoFaqs.length}{' '}
-                            {filteredAutoFaqs.length === 1 ? 'pregunta' : 'preguntas'} · El vendedor las
-                            arma con tus zonas, costos y datos de entrega.
-                          </p>
-                        </td>
-                        <td className="py-3.5 px-3 text-slate-400">—</td>
-                        <td className="py-3.5 px-3">
-                          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
-                            Envíos
+                          </a>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </TableCell>
+
+                      <TableCell className="py-3.5 px-3">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
+                          {faq.category}
+                        </span>
+                      </TableCell>
+
+                      <TableCell className="py-3.5 px-3">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <StatusBadge status={rowStatus} interactive />
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="start"
+                            className="w-36 rounded-xl border-slate-200 bg-white shadow-xl p-1"
+                          >
+                            {(
+                              [
+                                ['activo', 'Activo'],
+                                ['pausado', 'Pausado'],
+                                ['borrador', 'Borrador'],
+                              ] as const
+                            ).map(([stKey, stLabel]) => (
+                              <DropdownMenuItem
+                                key={stKey}
+                                onSelect={() => handleUpdateFaqStatus(faq.id, stKey)}
+                                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] cursor-pointer ${
+                                  rowStatus === stKey
+                                    ? 'bg-[#ecfdf5] text-[#164e43] font-semibold focus:bg-[#ecfdf5] focus:text-[#164e43]'
+                                    : 'text-slate-700'
+                                }`}
+                              >
+                                <span>{stLabel}</span>
+                                {rowStatus === stKey && <Check className="w-3.5 h-3.5 text-[#164e43]" />}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+
+                      <TableCell className="py-3.5 pr-4 pl-2 text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Acciones"
+                              className="h-8 w-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent
+                            align="end"
+                            className="w-44 rounded-2xl border-slate-200 bg-white shadow-xl p-1.5"
+                          >
+                            <DropdownMenuItem
+                              onSelect={() => openEditModal(faq)}
+                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 cursor-pointer"
+                            >
+                              <Pencil className="w-4 h-4 text-slate-500" />
+                              <span>Editar</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onSelect={() => handleDuplicateFaq(faq)}
+                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 cursor-pointer"
+                            >
+                              <Copy className="w-4 h-4 text-slate-500" />
+                              <span>Duplicar</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator className="my-1 bg-slate-100" />
+                            <DropdownMenuItem
+                              onSelect={() => handleDeleteFaq(faq.id)}
+                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                              <span>Eliminar</span>
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+
+                {/* Group: Envíos y cobertura (Automáticas) */}
+                {filteredAutoFaqs.length > 0 && (
+                  <>
+                    <TableRow
+                      className="bg-white hover:bg-slate-50/50 transition-colors cursor-pointer border-slate-100"
+                      onClick={() => setShippingGroupExpanded((v) => !v)}
+                    >
+                      <TableCell className="py-3.5 pl-4 pr-2 align-middle">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setShippingGroupExpanded((v) => !v);
+                          }}
+                          aria-label={
+                            shippingGroupExpanded
+                              ? 'Contraer Envíos y cobertura'
+                              : 'Expandir Envíos y cobertura'
+                          }
+                          className="w-7 h-7 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        >
+                          {shippingGroupExpanded ? (
+                            <ChevronDown className="w-4 h-4" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4" />
+                          )}
+                        </button>
+                      </TableCell>
+                      <TableCell className="py-3.5 px-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-[13.5px] text-slate-900">
+                            Envíos y cobertura
                           </span>
-                        </td>
-                        <td colSpan={2} className="py-3.5 pr-4 pl-3 text-right">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onNavigateSubTab('envios-plazos');
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-[12.5px] font-medium text-slate-800 cursor-pointer whitespace-nowrap transition-colors"
-                          >
-                            <span>Editar en Envíos y plazos</span>
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] border border-[#164e43]/15 text-[11.5px] font-semibold">
+                            <Sparkles className="w-3 h-3" />
+                            <span>Automáticas</span>
+                          </span>
+                        </div>
+                        <p className="text-[12.5px] text-slate-500 mt-0.5 whitespace-normal">
+                          {filteredAutoFaqs.length}{' '}
+                          {filteredAutoFaqs.length === 1 ? 'pregunta' : 'preguntas'} · El vendedor las
+                          arma con tus zonas, costos y datos de entrega.
+                        </p>
+                      </TableCell>
+                      <TableCell className="py-3.5 px-3 text-slate-400">—</TableCell>
+                      <TableCell className="py-3.5 px-3">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
+                          Envíos
+                        </span>
+                      </TableCell>
+                      <TableCell colSpan={2} className="py-3.5 pr-4 pl-3 text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onNavigateSubTab('envios-plazos');
+                          }}
+                          className="h-auto px-3 py-1.5 rounded-xl border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-[12.5px] font-medium text-slate-800 cursor-pointer whitespace-nowrap"
+                        >
+                          <span>Editar en Envíos y plazos</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
 
-                      {shippingGroupExpanded &&
-                        filteredAutoFaqs.map((item) => (
-                          <tr
-                            key={item.id}
-                            onClick={() => setInspectAutoFaq(item)}
-                            className="hover:bg-slate-50/70 transition-colors cursor-pointer"
-                          >
-                            <td className="py-3 pl-4 pr-2" />
-                            <td className="py-3 px-3 pl-5">
-                              <div className="flex items-start gap-2.5">
-                                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                                <div className="min-w-0">
-                                  <p className="font-semibold text-[13.5px] text-slate-900">
-                                    {item.question}
-                                  </p>
-                                  <p className="text-[12.5px] text-slate-500 line-clamp-1 mt-0.5">
-                                    {item.answer}
-                                  </p>
-                                </div>
+                    {shippingGroupExpanded &&
+                      filteredAutoFaqs.map((item) => (
+                        <TableRow
+                          key={item.id}
+                          onClick={() => setInspectAutoFaq(item)}
+                          className="hover:bg-slate-50/70 transition-colors cursor-pointer border-slate-100"
+                        >
+                          <TableCell className="py-3 pl-4 pr-2" />
+                          <TableCell className="py-3 px-3 pl-5">
+                            <div className="flex items-start gap-2.5">
+                              <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                              <div className="min-w-0">
+                                <p className="font-semibold text-[13.5px] text-slate-900 whitespace-normal">
+                                  {item.question}
+                                </p>
+                                <p className="text-[12.5px] text-slate-500 line-clamp-1 mt-0.5 whitespace-normal">
+                                  {item.answer}
+                                </p>
                               </div>
-                            </td>
-                            <td className="py-3 px-3 text-slate-400">—</td>
-                            <td className="py-3 px-3">
-                              <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
-                                Envíos
-                              </span>
-                            </td>
-                            <td className="py-3 px-3">
-                              <StatusBadge status="activo" />
-                            </td>
-                            <td className="py-3 pr-4 pl-2" />
-                          </tr>
-                        ))}
-                    </>
-                  )}
-                </>
-              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="py-3 px-3 text-slate-400">—</TableCell>
+                          <TableCell className="py-3 px-3">
+                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
+                              Envíos
+                            </span>
+                          </TableCell>
+                          <TableCell className="py-3 px-3">
+                            <StatusBadge status="activo" />
+                          </TableCell>
+                          <TableCell className="py-3 pr-4 pl-2" />
+                        </TableRow>
+                      ))}
+                  </>
+                )}
+              </>
+            )}
 
-              {/* Footer Summary Row */}
-              <tr className="bg-slate-50/40">
-                <td colSpan={6} className="py-3 px-4 text-[13px] text-slate-600 rounded-b-2xl">
-                  <span className="font-medium">Total de preguntas frecuentes</span>
-                  <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200/70 text-slate-700 text-[12px] font-semibold">
-                    {totalVisible}
-                  </span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+            {/* Footer Summary Row */}
+            <TableRow className="bg-slate-50/40 hover:bg-slate-50/40 border-0">
+              <TableCell colSpan={6} className="py-3 px-4 text-[13px] text-slate-600">
+                <span className="font-medium">Total de preguntas frecuentes</span>
+                <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200/70 text-slate-700 text-[12px] font-semibold">
+                  {totalVisible}
+                </span>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
       </div>
 
       {/* Empty shipping zones hint if none configured */}
@@ -1429,14 +1466,16 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
           <p className="text-[12.5px] text-amber-900">
             Aún no tienes zonas de envío activas. Configura tus modalidades en Envíos y plazos para que {sellerName} genere y responda las preguntas automáticas de envíos y cobertura.
           </p>
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => onNavigateSubTab('envios-plazos')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-300 bg-white hover:bg-amber-50 text-[12px] font-semibold text-amber-900 cursor-pointer shrink-0"
+            className="rounded-xl border-amber-300 bg-white hover:bg-amber-50 text-[12px] font-semibold text-amber-900 shrink-0 gap-1.5"
           >
             <span>Editar en Envíos y plazos</span>
             <ExternalLink className="w-3.5 h-3.5" />
-          </button>
+          </Button>
         </div>
       )}
 
@@ -1489,623 +1528,493 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
       </div>
 
       {/* Auto Shipping FAQ Inspect Modal */}
-      {inspectAutoFaq &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4 animate-fade-in"
-            onClick={() => setInspectAutoFaq(null)}
-          >
-            <div
-              className="w-full max-w-[540px] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden animate-scale-in"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="px-6 pt-6 pb-4 overflow-y-auto space-y-5">
-                <div>
-                  <h3 className="text-[20px] font-bold text-slate-900 leading-snug">
-                    {inspectAutoFaq.question}
-                  </h3>
-                  <p className="text-[13.5px] text-slate-500 mt-0.5">
-                    Pregunta generada por tu vendedor
-                  </p>
-                </div>
+      <Dialog
+        open={Boolean(inspectAutoFaq)}
+        onOpenChange={(open) => {
+          if (!open) setInspectAutoFaq(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[540px] rounded-2xl p-0 gap-0 overflow-hidden max-h-[88dvh] flex flex-col">
+          <div className="px-6 pt-6 pb-4 overflow-y-auto space-y-5">
+            <DialogHeader className="text-left space-y-1">
+              <DialogTitle className="text-[20px] font-bold text-slate-900 leading-snug">
+                {inspectAutoFaq?.question}
+              </DialogTitle>
+              <DialogDescription className="text-[13.5px] text-slate-500">
+                Pregunta generada por tu vendedor
+              </DialogDescription>
+            </DialogHeader>
 
-                {/* Theme-tinted automated info box */}
-                <div className="rounded-2xl bg-[#ecfdf5]/85 border border-[#164e43]/20 p-4 flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-full bg-white border border-[#164e43]/15 flex items-center justify-center shrink-0 text-[#164e43] shadow-2xs">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold text-slate-900">
-                      Tu vendedor escribe esta respuesta solo
-                    </p>
-                    <p className="text-[13px] text-slate-600 mt-1 leading-relaxed">
-                      La arma con lo que tienes configurado en Envíos y plazos. Cambia el dato ahí y la respuesta se actualiza al publicar.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setInspectAutoFaq(null);
-                        onNavigateSubTab('envios-plazos');
-                      }}
-                      className="mt-3 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold cursor-pointer transition-colors"
-                    >
-                      <span>Editar en Envíos y plazos</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-[13px] font-medium text-slate-800 mb-1.5">
-                      Pregunta
-                    </label>
-                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13.5px] text-slate-600">
-                      {inspectAutoFaq.question}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[13px] font-medium text-slate-800 mb-1.5">
-                      Respuesta que dará el vendedor
-                    </label>
-                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13.5px] text-slate-600 leading-relaxed">
-                      {inspectAutoFaq.answer}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="block text-[13px] font-medium text-slate-800 mb-1.5">
-                      Categoría
-                    </label>
-                    <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13.5px] text-slate-600">
-                      Envíos
-                    </div>
-                  </div>
-                </div>
+            {/* Theme-tinted automated info box */}
+            <div className="rounded-2xl bg-[#ecfdf5]/85 border border-[#164e43]/20 p-4 flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-full bg-white border border-[#164e43]/15 flex items-center justify-center shrink-0 text-[#164e43] shadow-2xs">
+                <Sparkles className="w-4 h-4" />
               </div>
-
-              <div className="px-6 py-4 border-t border-slate-100 bg-white flex justify-end">
-                <button
+              <div className="min-w-0 flex-1">
+                <p className="text-[14px] font-semibold text-slate-900">
+                  Tu vendedor escribe esta respuesta solo
+                </p>
+                <p className="text-[13px] text-slate-600 mt-1 leading-relaxed">
+                  La arma con lo que tienes configurado en Envíos y plazos. Cambia el dato ahí y la respuesta se actualiza al publicar.
+                </p>
+                <Button
                   type="button"
-                  onClick={() => setInspectAutoFaq(null)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-medium text-slate-700 cursor-pointer"
+                  onClick={() => {
+                    setInspectAutoFaq(null);
+                    onNavigateSubTab('envios-plazos');
+                  }}
+                  className="mt-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold gap-1.5"
                 >
-                  Cerrar
-                </button>
+                  <span>Editar en Envíos y plazos</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Button>
               </div>
             </div>
-          </div>,
-          document.body
-        )}
+
+            <div className="space-y-4">
+              <div>
+                <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                  Pregunta
+                </Label>
+                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13.5px] text-slate-600">
+                  {inspectAutoFaq?.question}
+                </div>
+              </div>
+              <div>
+                <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                  Respuesta que dará el vendedor
+                </Label>
+                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13.5px] text-slate-600 leading-relaxed">
+                  {inspectAutoFaq?.answer}
+                </div>
+              </div>
+              <div>
+                <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                  Categoría
+                </Label>
+                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13.5px] text-slate-600">
+                  Envíos
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-white sm:justify-end">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setInspectAutoFaq(null)}
+              className="rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-medium text-slate-700"
+            >
+              Cerrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Add / Edit FAQ Modal */}
-      {isAddModalOpen &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[150] bg-slate-900/45 flex items-center justify-center p-4 animate-fade-in"
-            onClick={closeAddEditModal}
-          >
-            <form
-              onSubmit={handleSaveFaq}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-[540px] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden animate-scale-in"
-            >
-              {/* Scrollable body */}
-              <div className="px-6 pt-6 pb-5 overflow-y-auto space-y-4">
+      <Dialog
+        open={isAddModalOpen}
+        onOpenChange={(open) => {
+          if (!open) closeAddEditModal();
+        }}
+      >
+        <DialogContent className="sm:max-w-[540px] rounded-2xl p-0 gap-0 overflow-hidden max-h-[90dvh] flex flex-col">
+          <form onSubmit={handleSaveFaq} className="flex flex-col max-h-[90dvh] overflow-hidden">
+            {/* Scrollable body */}
+            <div className="px-6 pt-6 pb-5 overflow-y-auto space-y-4">
+              <DialogHeader className="text-left space-y-1">
+                <DialogTitle className="text-[20px] font-bold text-slate-900">
+                  {editingModalFaq ? 'Editar' : 'Añadir'}
+                </DialogTitle>
+                <DialogDescription className="text-[13.5px] text-slate-500">
+                  Lo que tu vendedor IA necesita saber para responder con precisión.
+                </DialogDescription>
+              </DialogHeader>
+
+              {/* Categoría & Estado de la pregunta */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {/* Categoría Popover */}
                 <div>
-                  <h3 className="text-[20px] font-bold text-slate-900">
-                    {editingModalFaq ? 'Editar' : 'Añadir'}
-                  </h3>
-                  <p className="text-[13.5px] text-slate-500 mt-0.5">
-                    Lo que tu vendedor IA necesita saber para responder con precisión.
-                  </p>
-                </div>
-
-                {/* Categoría & Estado de la pregunta */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {/* Categoría custom dropdown */}
-                  <div className="relative" ref={modalCatRef}>
-                    <label className="block text-[13px] font-medium text-slate-800 mb-1.5">
-                      Categoría
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalCategoryDropdownOpen((v) => !v);
-                        setModalStatusDropdownOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border bg-white text-[13.5px] cursor-pointer transition-colors ${
-                        modalCategoryDropdownOpen
-                          ? 'border-[#164e43] ring-2 ring-[#164e43]/10'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}
+                  <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                    Categoría
+                  </Label>
+                  <Popover
+                    open={modalCategoryDropdownOpen}
+                    onOpenChange={(open) => {
+                      setModalCategoryDropdownOpen(open);
+                      if (!open) {
+                        setIsCreatingCategory(false);
+                      }
+                    }}
+                  >
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className={`w-full justify-between px-3.5 py-2.5 h-auto rounded-xl border bg-white text-[13.5px] font-normal shadow-none ${
+                          modalCategoryDropdownOpen
+                            ? 'border-[#164e43] ring-2 ring-[#164e43]/10'
+                            : 'border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <span className={formCategory ? 'text-slate-900' : 'text-slate-400'}>
+                          {formCategory || 'Seleccionar'}
+                        </span>
+                        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="start"
+                      className="w-[var(--radix-popover-trigger-width)] rounded-2xl border-slate-200 p-1.5 shadow-xl"
                     >
-                      <span className={formCategory ? 'text-slate-900' : 'text-slate-400'}>
-                        {formCategory || 'Seleccionar'}
-                      </span>
-                      <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                    </button>
-
-                    {modalCategoryDropdownOpen && (
-                      <div className="absolute left-0 top-[74px] z-50 w-full rounded-2xl border border-slate-200 bg-white shadow-xl py-1.5">
-                        <div className="max-h-52 overflow-y-auto px-1.5 space-y-0.5">
-                          {allCategories.map((cat) => {
-                            const selected = formCategory === cat;
-                            return (
-                              <button
-                                key={cat}
-                                type="button"
-                                onClick={() => {
-                                  setFormCategory(cat);
-                                  setModalCategoryDropdownOpen(false);
-                                  setIsCreatingCategory(false);
-                                }}
-                                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13.5px] cursor-pointer text-left ${
-                                  selected
-                                    ? 'bg-[#ecfdf5] text-[#164e43] font-medium'
-                                    : 'text-slate-800 hover:bg-slate-50'
-                                }`}
-                              >
-                                <span className="truncate">{cat}</span>
-                                {selected && <Check className="w-3.5 h-3.5 text-[#164e43]" />}
-                              </button>
-                            );
-                          })}
-                        </div>
-
-                        <div className="mt-1.5 pt-1.5 border-t border-slate-100 px-2 pb-1">
-                          {isCreatingCategory ? (
-                            <div className="flex items-center gap-1.5">
-                              <input
-                                type="text"
-                                autoFocus
-                                value={newCategoryName}
-                                onChange={(e) => setNewCategoryName(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    handleCreateCategoryConfirm();
-                                  } else if (e.key === 'Escape') {
-                                    setIsCreatingCategory(false);
-                                    setNewCategoryName('');
-                                  }
-                                }}
-                                placeholder="Nombre de la categoría"
-                                className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border border-[#164e43] text-[13px] text-slate-900 placeholder:text-slate-400 outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={handleCreateCategoryConfirm}
-                                disabled={!newCategoryName.trim()}
-                                aria-label="Confirmar nueva categoría"
-                                className="p-1.5 rounded-lg text-[#164e43] hover:bg-[#ecfdf5] disabled:opacity-40 cursor-pointer"
-                              >
-                                <Check className="w-4 h-4" />
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setIsCreatingCategory(true)}
-                              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-[#164e43] hover:bg-[#ecfdf5]/70 cursor-pointer"
-                            >
-                              <Plus className="w-4 h-4" />
-                              <span>Crear categoría</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Estado de la pregunta custom dropdown */}
-                  <div className="relative" ref={modalStatusRef}>
-                    <label className="block text-[13px] font-medium text-slate-800 mb-1.5">
-                      Estado de la pregunta
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalStatusDropdownOpen((v) => !v);
-                        setModalCategoryDropdownOpen(false);
-                      }}
-                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border bg-white text-[13.5px] cursor-pointer transition-colors ${
-                        modalStatusDropdownOpen
-                          ? 'border-[#164e43] ring-2 ring-[#164e43]/10'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <span className="text-slate-900">
-                        {formStatus === 'activo'
-                          ? 'Activo'
-                          : formStatus === 'pausado'
-                            ? 'Pausado'
-                            : 'Borrador'}
-                      </span>
-                      <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                    </button>
-
-                    {modalStatusDropdownOpen && (
-                      <div className="absolute left-0 top-[74px] z-50 w-full rounded-2xl border border-slate-200 bg-white shadow-xl p-1.5 space-y-0.5">
-                        {(
-                          [
-                            ['activo', 'Activo'],
-                            ['pausado', 'Pausado'],
-                            ['borrador', 'Borrador'],
-                          ] as const
-                        ).map(([stKey, stLabel]) => {
-                          const selected = formStatus === stKey;
+                      <div className="max-h-52 overflow-y-auto space-y-0.5">
+                        {allCategories.map((cat) => {
+                          const selected = formCategory === cat;
                           return (
                             <button
-                              key={stKey}
+                              key={cat}
                               type="button"
                               onClick={() => {
-                                setFormStatus(stKey);
-                                setModalStatusDropdownOpen(false);
+                                setFormCategory(cat);
+                                setModalCategoryDropdownOpen(false);
+                                setIsCreatingCategory(false);
                               }}
-                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13.5px] cursor-pointer ${
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13.5px] cursor-pointer text-left ${
                                 selected
                                   ? 'bg-[#ecfdf5] text-[#164e43] font-medium'
                                   : 'text-slate-800 hover:bg-slate-50'
                               }`}
                             >
-                              <span>{stLabel}</span>
-                              {selected && <Check className="w-4 h-4 text-[#164e43]" />}
+                              <span className="truncate">{cat}</span>
+                              {selected && <Check className="w-3.5 h-3.5 text-[#164e43]" />}
                             </button>
                           );
                         })}
                       </div>
-                    )}
-                  </div>
-                </div>
 
-                {/* Pregunta */}
-                <div>
-                  <label className="block text-[13px] font-medium text-slate-800 mb-1.5">
-                    Pregunta
-                  </label>
-                  <input
-                    type="text"
-                    value={formQuestion}
-                    onChange={(e) => setFormQuestion(e.target.value)}
-                    placeholder="¿La calidad de los productos es buena?"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] transition-colors"
-                  />
-                </div>
-
-                {/* Respuesta */}
-                <div>
-                  <label className="block text-[13px] font-medium text-slate-800 mb-1.5">
-                    Respuesta
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={formAnswer}
-                    onChange={(e) => setFormAnswer(e.target.value)}
-                    placeholder="Sí, todos nuestros productos son originales y de alta calidad. Revisamos cada artículo uno por uno y, si algo sale defectuoso, lo cambiamos sin costo."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[#164e43] transition-colors resize-none leading-relaxed"
-                  />
-                </div>
-
-                {/* Etiquetas (opcional) */}
-                <div>
-                  <label className="block text-[13px] font-medium text-slate-800 mb-1.5">
-                    Etiquetas (opcional)
-                  </label>
-                  <div className="w-full px-3 py-2 rounded-xl border border-slate-200 focus-within:border-[#164e43] bg-white flex flex-wrap items-center gap-1.5 min-h-[44px] transition-colors">
-                    {formTags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] border border-[#164e43]/15 text-[12.5px] font-medium"
-                      >
-                        <span>{tag}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setFormTags((prev) => prev.filter((item) => item !== tag))
-                          }
-                          aria-label={`Quitar etiqueta ${tag}`}
-                          className="text-[#164e43]/70 hover:text-[#164e43] cursor-pointer"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </span>
-                    ))}
-                    <input
-                      type="text"
-                      value={tagDraftInput}
-                      onChange={(e) => setTagDraftInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ',') {
-                          e.preventDefault();
-                          commitPendingTag(tagDraftInput);
-                        } else if (e.key === 'Backspace' && !tagDraftInput && formTags.length > 0) {
-                          setFormTags((prev) => prev.slice(0, -1));
-                        }
-                      }}
-                      onBlur={() => {
-                        if (tagDraftInput.trim()) commitPendingTag(tagDraftInput);
-                      }}
-                      placeholder={
-                        formTags.length === 0 ? 'Escribe una etiqueta y presiona Enter' : ''
-                      }
-                      className="flex-1 min-w-[140px] py-0.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none bg-transparent"
-                    />
-                  </div>
-                  {formTags.length === 0 && (
-                    <p className="text-[12px] text-slate-400 mt-1.5">
-                      Aún no agregaste etiquetas.
-                    </p>
-                  )}
-                </div>
-
-                {/* Multimedia (opcional) */}
-                <div className="space-y-2.5">
-                  <label className="block text-[13px] font-medium text-slate-800">
-                    Multimedia (opcional)
-                  </label>
-
-                  {/* Attached media preview card */}
-                  {formMediaUrl && (
-                    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-2">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          {inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'image' ? (
-                            <img
-                              src={formMediaUrl}
-                              alt={formMediaLabel || 'Vista previa'}
-                              className="w-11 h-11 rounded-lg object-cover border border-slate-200/80 shrink-0 bg-slate-100"
+                      <div className="mt-1.5 pt-1.5 border-t border-slate-100 px-0.5 pb-0.5">
+                        {isCreatingCategory ? (
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              type="text"
+                              autoFocus
+                              value={newCategoryName}
+                              onChange={(e) => setNewCategoryName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleCreateCategoryConfirm();
+                                } else if (e.key === 'Escape') {
+                                  setIsCreatingCategory(false);
+                                  setNewCategoryName('');
+                                }
+                              }}
+                              placeholder="Nombre de la categoría"
+                              className="h-8 flex-1 min-w-0 px-3 rounded-xl border-[#164e43] text-[13px] text-slate-900 placeholder:text-slate-400 focus-visible:ring-[#164e43]/15"
                             />
-                          ) : inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'video' ? (
-                            <div className="w-11 h-11 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-                              <Film className="w-5 h-5" />
-                            </div>
-                          ) : inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'audio' ? (
-                            <div className="w-11 h-11 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-                              <Music className="w-5 h-5" />
-                            </div>
-                          ) : (
-                            <div className="w-11 h-11 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-                              <FileText className="w-5 h-5" />
-                            </div>
-                          )}
-
-                          <div className="min-w-0">
-                            <p className="text-[13.5px] font-semibold text-slate-900 truncate">
-                              {formMediaLabel || 'Archivo adjunto'}
-                            </p>
-                            <p className="text-[12px] text-slate-500">
-                              {mediaTypeLabel(
-                                inferMediaType(formMediaType, formMediaLabel, formMediaUrl)
-                              )}
-                            </p>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              onClick={handleCreateCategoryConfirm}
+                              disabled={!newCategoryName.trim()}
+                              aria-label="Confirmar nueva categoría"
+                              className="h-8 w-8 rounded-lg text-[#164e43] hover:bg-[#ecfdf5]"
+                            >
+                              <Check className="w-4 h-4" />
+                            </Button>
                           </div>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormMediaUrl('');
-                            setFormMediaLabel('');
-                            setFormMediaType(undefined);
-                            setMediaError(null);
-                          }}
-                          aria-label="Quitar archivo multimedia"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setIsCreatingCategory(true)}
+                            className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-[13.5px] font-medium text-[#164e43] hover:bg-[#ecfdf5]/70 cursor-pointer"
+                          >
+                            <Plus className="w-4 h-4" />
+                            <span>Crear categoría</span>
+                          </button>
+                        )}
                       </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
 
-                      {inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'audio' && (
-                        <audio controls src={formMediaUrl} className="w-full h-8" />
-                      )}
-                      {inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'video' && (
-                        <video
-                          controls
-                          src={formMediaUrl}
-                          className="w-full max-h-40 rounded-lg bg-black"
-                        />
-                      )}
-                    </div>
-                  )}
+                {/* Estado de la pregunta Select */}
+                <div>
+                  <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                    Estado de la pregunta
+                  </Label>
+                  <Select
+                    value={formStatus}
+                    onValueChange={(val) => setFormStatus(val as FaqStatus)}
+                  >
+                    <SelectTrigger className="w-full h-auto px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900 shadow-none focus:border-[#164e43] focus:ring-[#164e43]/10">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-2xl border-slate-200 p-1">
+                      <SelectItem value="activo" className="rounded-xl text-[13.5px]">
+                        Activo
+                      </SelectItem>
+                      <SelectItem value="pausado" className="rounded-xl text-[13.5px]">
+                        Pausado
+                      </SelectItem>
+                      <SelectItem value="borrador" className="rounded-xl text-[13.5px]">
+                        Borrador
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
 
-                  {/* Grabar audio button or active recorder */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={mediaUploading}
-                      onClick={() => void handleStartOrStopAudioRecord()}
-                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-[13px] font-medium cursor-pointer transition-colors disabled:opacity-50 ${
-                        isRecordingAudio
-                          ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                          : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
-                      }`}
+              {/* Pregunta */}
+              <div>
+                <Label htmlFor="faq-form-question" className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                  Pregunta
+                </Label>
+                <Input
+                  id="faq-form-question"
+                  type="text"
+                  value={formQuestion}
+                  onChange={(e) => setFormQuestion(e.target.value)}
+                  placeholder="¿La calidad de los productos es buena?"
+                  className="h-auto px-3.5 py-2.5 rounded-xl border-slate-200 text-[13.5px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/10"
+                />
+              </div>
+
+              {/* Respuesta */}
+              <div>
+                <Label htmlFor="faq-form-answer" className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                  Respuesta
+                </Label>
+                <Textarea
+                  id="faq-form-answer"
+                  rows={3}
+                  value={formAnswer}
+                  onChange={(e) => setFormAnswer(e.target.value)}
+                  placeholder="Sí, todos nuestros productos son originales y de alta calidad. Revisamos cada artículo uno por uno y, si algo sale defectuoso, lo cambiamos sin costo."
+                  className="px-3.5 py-2.5 rounded-xl border-slate-200 text-[13.5px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/10 resize-none leading-relaxed"
+                />
+              </div>
+
+              {/* Etiquetas (opcional) */}
+              <div>
+                <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                  Etiquetas (opcional)
+                </Label>
+                <div className="w-full px-3 py-2 rounded-xl border border-slate-200 focus-within:border-[#164e43] bg-white flex flex-wrap items-center gap-1.5 min-h-[44px] transition-colors">
+                  {formTags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] border border-[#164e43]/15 text-[12.5px] font-medium"
                     >
-                      {isRecordingAudio ? (
-                        <>
-                          <Square className="w-3.5 h-3.5 fill-rose-600 text-rose-600" />
-                          <span>Detener ({formatTimer(recordingSeconds)})</span>
-                        </>
-                      ) : (
-                        <>
-                          <Mic className="w-4 h-4 text-slate-600" />
-                          <span>Grabar audio</span>
-                        </>
-                      )}
-                    </button>
-
-                    {isRecordingAudio && (
+                      <span>{tag}</span>
                       <button
                         type="button"
-                        onClick={() => stopActiveRecorderStream(true)}
-                        className="px-3 py-2 rounded-xl text-[12.5px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
+                        onClick={() =>
+                          setFormTags((prev) => prev.filter((item) => item !== tag))
+                        }
+                        aria-label={`Quitar etiqueta ${tag}`}
+                        className="text-[#164e43]/70 hover:text-[#164e43] cursor-pointer"
                       >
-                        Cancelar grabación
+                        <X className="w-3 h-3" />
                       </button>
+                    </span>
+                  ))}
+                  <Input
+                    type="text"
+                    value={tagDraftInput}
+                    onChange={(e) => setTagDraftInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        commitPendingTag(tagDraftInput);
+                      } else if (e.key === 'Backspace' && !tagDraftInput && formTags.length > 0) {
+                        setFormTags((prev) => prev.slice(0, -1));
+                      }
+                    }}
+                    onBlur={() => {
+                      if (tagDraftInput.trim()) commitPendingTag(tagDraftInput);
+                    }}
+                    placeholder={
+                      formTags.length === 0 ? 'Escribe una etiqueta y presiona Enter' : ''
+                    }
+                    className="flex-1 min-w-[140px] h-auto border-0 shadow-none px-0 py-0.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 bg-transparent focus-visible:ring-0"
+                  />
+                </div>
+                {formTags.length === 0 && (
+                  <p className="text-[12px] text-slate-400 mt-1.5">
+                    Aún no agregaste etiquetas.
+                  </p>
+                )}
+              </div>
+
+              {/* Multimedia (opcional) */}
+              <div className="space-y-2.5">
+                <Label className="block text-[13px] font-medium text-slate-800">
+                  Multimedia (opcional)
+                </Label>
+
+                {/* Attached media preview card */}
+                {formMediaUrl && (
+                  <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'image' ? (
+                          <img
+                            src={formMediaUrl}
+                            alt={formMediaLabel || 'Vista previa'}
+                            className="w-11 h-11 rounded-lg object-cover border border-slate-200/80 shrink-0 bg-slate-100"
+                          />
+                        ) : inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'video' ? (
+                          <div className="w-11 h-11 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                            <Film className="w-5 h-5" />
+                          </div>
+                        ) : inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'audio' ? (
+                          <div className="w-11 h-11 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                            <Music className="w-5 h-5" />
+                          </div>
+                        ) : (
+                          <div className="w-11 h-11 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                            <FileText className="w-5 h-5" />
+                          </div>
+                        )}
+
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] font-semibold text-slate-900 truncate">
+                            {formMediaLabel || 'Archivo adjunto'}
+                          </p>
+                          <p className="text-[12px] text-slate-500">
+                            {mediaTypeLabel(
+                              inferMediaType(formMediaType, formMediaLabel, formMediaUrl)
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => {
+                          setFormMediaUrl('');
+                          setFormMediaLabel('');
+                          setFormMediaType(undefined);
+                          setMediaError(null);
+                        }}
+                        aria-label="Quitar archivo multimedia"
+                        className="h-8 w-8 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0"
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </div>
+
+                    {inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'audio' && (
+                      <AudioPlayerBox src={formMediaUrl} />
+                    )}
+                    {inferMediaType(formMediaType, formMediaLabel, formMediaUrl) === 'video' && (
+                      <VideoPlayerBox
+                        src={formMediaUrl}
+                        title={formMediaLabel || 'Video'}
+                        mediaClassName="max-h-40"
+                      />
                     )}
                   </div>
+                )}
 
-                  {/* Dashed upload dropzone */}
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".jpg,.jpeg,.png,.mp4,.mp3,.m4a,.ogg,.aac,.pdf,image/jpeg,image/png,video/mp4,audio/mpeg,audio/mp4,audio/ogg,audio/aac,application/pdf"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      e.target.value = '';
-                      if (f) void handleUploadSelectedFile(f);
-                    }}
-                  />
-                  <button
+                {/* Grabar audio button or active recorder */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
                     type="button"
-                    disabled={mediaUploading || isRecordingAudio}
-                    onClick={() => fileInputRef.current?.click()}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (mediaUploading || isRecordingAudio) return;
-                      const f = e.dataTransfer.files?.[0];
-                      if (f) void handleUploadSelectedFile(f);
-                    }}
-                    className="w-full rounded-xl border border-dashed border-slate-300 hover:border-[#164e43] hover:bg-[#ecfdf5]/30 bg-white py-3 px-4 flex items-center justify-center gap-2 text-[13.5px] font-medium text-slate-800 cursor-pointer transition-colors disabled:opacity-50"
+                    variant="outline"
+                    disabled={mediaUploading}
+                    onClick={() => void handleStartOrStopAudioRecord()}
+                    className={`rounded-xl text-[13px] font-medium gap-2 ${
+                      isRecordingAudio
+                        ? 'border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                        : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                    }`}
                   >
-                    <Upload className="w-4 h-4 text-slate-500" />
-                    <span>
-                      {mediaUploading
-                        ? 'Subiendo archivo...'
-                        : 'Subir imagen, video, audio o PDF'}
-                    </span>
-                  </button>
+                    {isRecordingAudio ? (
+                      <>
+                        <Square className="w-3.5 h-3.5 fill-rose-600 text-rose-600" />
+                        <span>Detener ({formatTimer(recordingSeconds)})</span>
+                      </>
+                    ) : (
+                      <>
+                        <Mic className="w-4 h-4 text-slate-600" />
+                        <span>Grabar audio</span>
+                      </>
+                    )}
+                  </Button>
 
-                  {mediaError && (
-                    <p className="text-[12px] font-medium text-rose-600">{mediaError}</p>
+                  {isRecordingAudio && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => stopActiveRecorderStream(true)}
+                      className="rounded-xl text-[12.5px] font-medium text-slate-500 hover:text-slate-800"
+                    >
+                      Cancelar grabación
+                    </Button>
                   )}
+                </div>
 
-                  <div className="flex items-start gap-2 text-[12px] text-slate-500 leading-snug pt-0.5">
-                    <Info className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
-                    <span>
-                      Formatos permitidos: JPG, PNG, MP4, MP3, M4A, OGG, AAC, PDF. Tamaño máximo: 5 MB imágenes, 16 MB videos y audios, 100 MB PDFs.
-                    </span>
-                  </div>
+                {/* FileUpload dropzone */}
+                <FileUpload
+                  accept=".jpg,.jpeg,.png,.mp4,.mp3,.m4a,.ogg,.aac,.pdf,image/jpeg,image/png,video/mp4,audio/mpeg,audio/mp4,audio/ogg,audio/aac,application/pdf"
+                  multiple={false}
+                  maxFiles={1}
+                  maxSize={100 * 1024 * 1024}
+                  disabled={mediaUploading || isRecordingAudio}
+                  value={[]}
+                  title={
+                    mediaUploading
+                      ? 'Subiendo archivo...'
+                      : 'Suelta tu imagen, video, audio o PDF aquí'
+                  }
+                  description="JPG, PNG, MP4, MP3, M4A, OGG, AAC o PDF"
+                  browseLabel="Elegir archivo"
+                  onFilesAccepted={(accepted) => {
+                    const f = accepted[0];
+                    if (f) void handleUploadSelectedFile(f);
+                  }}
+                />
+
+                {mediaError && (
+                  <p className="text-[12px] font-medium text-rose-600">{mediaError}</p>
+                )}
+
+                <div className="flex items-start gap-2 text-[12px] text-slate-500 leading-snug pt-0.5">
+                  <Info className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                  <span>
+                    Formatos permitidos: JPG, PNG, MP4, MP3, M4A, OGG, AAC, PDF. Tamaño máximo: 5 MB imágenes, 16 MB videos y audios, 100 MB PDFs.
+                  </span>
                 </div>
               </div>
+            </div>
 
-              {/* Pinned footer */}
-              <div className="px-6 py-4 border-t border-slate-100 bg-white flex items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={closeAddEditModal}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-[13.5px] font-medium text-slate-700 cursor-pointer transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={!canSaveFaq}
-                  className="px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:bg-[#164e43]/40 disabled:cursor-not-allowed text-white text-[13.5px] font-semibold cursor-pointer transition-colors"
-                >
-                  Guardar pregunta frecuente
-                </button>
-              </div>
-            </form>
-          </div>,
-          document.body
-        )}
-
-      {/* Portaled Row Status Dropdown */}
-      {openStatusMenu &&
-        (() => {
-          const targetFaq = faqs.find((f) => f.id === openStatusMenu.id);
-          if (!targetFaq) return null;
-          const rowStatus = resolveFaqStatus(targetFaq);
-          return createPortal(
-            <div
-              data-faq-row-status
-              style={{ top: openStatusMenu.top, left: openStatusMenu.left }}
-              className="fixed z-[160] w-36 rounded-xl border border-slate-200 bg-white shadow-xl p-1 space-y-0.5"
-            >
-              {(
-                [
-                  ['activo', 'Activo'],
-                  ['pausado', 'Pausado'],
-                  ['borrador', 'Borrador'],
-                ] as const
-              ).map(([stKey, stLabel]) => (
-                <button
-                  key={stKey}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleUpdateFaqStatus(targetFaq.id, stKey);
-                  }}
-                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] cursor-pointer ${
-                    rowStatus === stKey
-                      ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
-                      : 'text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <span>{stLabel}</span>
-                  {rowStatus === stKey && <Check className="w-3.5 h-3.5" />}
-                </button>
-              ))}
-            </div>,
-            document.body
-          );
-        })()}
-
-      {/* Portaled Row Actions (...) Menu */}
-      {openActionMenu &&
-        (() => {
-          const targetFaq = faqs.find((f) => f.id === openActionMenu.id);
-          if (!targetFaq) return null;
-          return createPortal(
-            <div
-              data-faq-row-menu
-              style={{ top: openActionMenu.top, right: openActionMenu.right }}
-              className="fixed z-[160] w-44 rounded-2xl border border-slate-200 bg-white shadow-xl py-1.5 px-1.5"
-            >
-              <button
+            {/* Pinned footer */}
+            <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-white sm:justify-end gap-2.5">
+              <Button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setOpenActionMenu(null);
-                  openEditModal(targetFaq);
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                variant="outline"
+                onClick={closeAddEditModal}
+                className="rounded-xl border-slate-200 bg-slate-50 hover:bg-slate-100 text-[13.5px] font-medium text-slate-700"
               >
-                <Pencil className="w-4 h-4 text-slate-500" />
-                <span>Editar</span>
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDuplicateFaq(targetFaq);
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={!canSaveFaq}
+                className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold"
               >
-                <Copy className="w-4 h-4 text-slate-500" />
-                <span>Duplicar</span>
-              </button>
-              <div className="my-1 border-t border-slate-100" />
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDeleteFaq(targetFaq.id);
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-rose-600 hover:bg-rose-50 cursor-pointer"
-              >
-                <Trash2 className="w-4 h-4" />
-                <span>Eliminar</span>
-              </button>
-            </div>,
-            document.body
-          );
-        })()}
+                Guardar pregunta frecuente
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

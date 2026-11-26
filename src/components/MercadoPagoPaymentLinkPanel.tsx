@@ -16,12 +16,21 @@ import {
   OrderOnlinePaymentSummary,
   StoreSettings,
 } from '../types';
+import { isMercadoPagoPaymentMethod } from '../views/orders/orderHelpers';
+import { Alert, AlertDescription } from './ui/alert';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Input } from './ui/input';
+import { Spinner } from './ui/spinner';
 
 interface MercadoPagoPaymentLinkPanelProps {
   order: Order;
   settings: StoreSettings;
+  selectedPaymentMethod?: string;
   disabled?: boolean;
   compact?: boolean;
+  onBeforeGenerate?: () => Promise<boolean>;
   onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
 }
 
@@ -86,8 +95,10 @@ function buildWhatsAppHref(params: {
 export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelProps> = ({
   order,
   settings,
+  selectedPaymentMethod,
   disabled = false,
   compact = false,
+  onBeforeGenerate,
   onOnlinePaymentGenerated,
 }) => {
   const [generating, setGenerating] = useState(false);
@@ -100,6 +111,10 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
     setErrorMsg(null);
     setCopied(false);
   }, [order.id]);
+
+  const effectivePaymentMethod =
+    selectedPaymentMethod !== undefined ? selectedPaymentMethod : order.paymentMethod || '';
+  const isMercadoPagoSelected = isMercadoPagoPaymentMethod(effectivePaymentMethod);
 
   const mpConnected = Boolean(settings.paymentConfig?.mercadoPagoConnected);
   const serverLatest = order.onlinePayments?.[0] || null;
@@ -133,10 +148,22 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
   );
 
   const handleGenerate = async () => {
-    if (generating || !mpConnected || isAlreadyPaid || isBlockedOrderState) return;
+    if (generating || !isMercadoPagoSelected || !mpConnected || isAlreadyPaid || isBlockedOrderState) {
+      return;
+    }
     setErrorMsg(null);
     setGenerating(true);
     try {
+      if (onBeforeGenerate) {
+        const ready = await onBeforeGenerate();
+        if (!ready) {
+          const msg = 'No se pudo actualizar el método de pago a Mercado Pago.';
+          setErrorMsg(msg);
+          notifyAction(msg, 'error');
+          return;
+        }
+      }
+
       const res = await createMercadoPagoPaymentLinkApi({
         orderId: order.id,
         storeSlug: settings.username || undefined,
@@ -193,9 +220,13 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
       })
     : '#';
 
+  if (!isMercadoPagoSelected) {
+    return null;
+  }
+
   return (
-    <div
-      className={`rounded-2xl border border-slate-200 bg-slate-50/50 ${
+    <Card
+      className={`rounded-2xl border-slate-200 bg-slate-50/50 shadow-none ${
         compact ? 'p-3.5 space-y-3' : 'p-4 space-y-3'
       }`}
     >
@@ -213,29 +244,34 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
         </div>
 
         {statusMeta ? (
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${statusMeta.badgeClass}`}
+          <Badge
+            variant="outline"
+            className={`gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${statusMeta.badgeClass}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
             {statusMeta.label}
-          </span>
+          </Badge>
         ) : (
-          <span className="inline-flex items-center px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-medium text-slate-500">
+          <Badge variant="outline" className="px-2.5 py-1 rounded-lg border-slate-200 bg-white text-[11px] font-medium text-slate-500">
             Sin link generado
-          </span>
+          </Badge>
         )}
       </div>
 
       {!mpConnected && (
-        <p className="text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-          Conecta tu cuenta de Mercado Pago en <strong>Métodos de pago</strong> para generar links de cobro.
-        </p>
+        <Alert className="rounded-xl border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+          <AlertDescription className="text-[12px] text-amber-800 block">
+            Conecta tu cuenta de Mercado Pago en <strong>Métodos de pago</strong> para generar links de cobro.
+          </AlertDescription>
+        </Alert>
       )}
 
       {errorMsg && (
-        <p className="text-[12px] text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-          {errorMsg}
-        </p>
+        <Alert variant="destructive" className="rounded-xl border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
+          <AlertDescription className="text-[12px] text-rose-700">
+            {errorMsg}
+          </AlertDescription>
+        </Alert>
       )}
 
       {currentPayment?.status === 'approved' && (
@@ -256,15 +292,15 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
 
       {canShowCheckoutLink && currentPayment && currentPayment.status !== 'approved' && (
         <div className="space-y-2">
-          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-2">
+          <div className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
             <IoLinkOutline className="w-4 h-4 text-[#009EE3] shrink-0" />
-            <input
+            <Input
               type="text"
               readOnly
               value={currentPayment.checkoutUrl}
               onFocus={(e) => e.currentTarget.select()}
               aria-label="Link de pago de Mercado Pago"
-              className="flex-1 min-w-0 bg-transparent text-[12px] text-slate-700 outline-none tabular-nums"
+              className="flex-1 min-w-0 h-auto p-0 border-0 bg-transparent text-[12px] text-slate-700 focus-visible:ring-0 tabular-nums shadow-none"
             />
             <a
               href={currentPayment.checkoutUrl}
@@ -278,10 +314,12 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={() => void handleCopyLink()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+              className="px-3 py-2 h-auto rounded-xl bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800"
             >
               {copied ? (
                 <>
@@ -294,36 +332,39 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
                   <span>Copiar link</span>
                 </>
               )}
-            </button>
+            </Button>
 
-            <a
-              href={whatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold transition-colors"
-            >
-              <IoLogoWhatsapp className="w-3.5 h-3.5" />
-              <span>Enviar por WhatsApp</span>
-            </a>
+            <Button asChild size="xs" className="px-3 py-2 h-auto rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold">
+              <a
+                href={whatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <IoLogoWhatsapp className="w-3.5 h-3.5" />
+                <span>Enviar por WhatsApp</span>
+              </a>
+            </Button>
           </div>
         </div>
       )}
 
       {mpConnected && !isAlreadyPaid && !isBlockedOrderState && (
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <button
+          <Button
             type="button"
+            variant={canShowCheckoutLink ? 'outline' : 'default'}
+            size="xs"
             disabled={generating}
             onClick={() => void handleGenerate()}
-            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+            className={`px-3.5 py-2 h-auto rounded-xl text-xs font-semibold ${
               canShowCheckoutLink
-                ? 'border border-slate-200 bg-white hover:bg-slate-100 text-slate-700'
+                ? 'bg-white hover:bg-slate-100 text-slate-700'
                 : 'bg-[#009EE3] hover:bg-[#0089c7] text-white shadow-2xs'
             }`}
           >
             {generating ? (
               <>
-                <span className="w-3.5 h-3.5 border-2 border-current/30 border-t-current rounded-full animate-spin" />
+                <Spinner className="size-3.5" />
                 <span>Generando...</span>
               </>
             ) : canShowCheckoutLink ? (
@@ -337,7 +378,7 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
                 <span>Generar link de pago</span>
               </>
             )}
-          </button>
+          </Button>
 
           {currentPayment?.mpOrderId && (
             <span className="text-[11px] text-slate-400 tabular-nums">
@@ -346,6 +387,6 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
           )}
         </div>
       )}
-    </div>
+    </Card>
   );
 };

@@ -1108,12 +1108,14 @@ export function createEvolutionWebhookHandler(
                   const agentBundle = await getAgentConfigForStore(
                     prisma,
                     store.id,
-                    store.businessName || 'Tu Tienda'
+                    store.businessName || 'Tu Tienda',
+                    store.username
                   ).catch(() => null);
                   const snapshot = getEffectivePublishedAgentSnapshot(
                     agentBundle,
                     store.businessName || 'Tu Tienda',
-                    'publicado'
+                    'publicado',
+                    store.username
                   );
                   const mediaCfg = snapshot.messages?.mediaInstructions;
                   return transcribeChatbotAudio(buffer!, effectiveMime, {

@@ -9,6 +9,7 @@ import {
   AlertDialogTitle,
 } from './ui/alert-dialog';
 import { Button } from './ui/button';
+import { Spinner } from './ui/spinner';
 
 interface UnsavedChangesModalProps {
   open: boolean;
@@ -42,15 +43,17 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
       }}
     >
       <AlertDialogContent className="text-xs">
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-xs"
           onClick={onStay}
           disabled={isSaving}
           aria-label="Cerrar"
-          className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded border border-slate-200 disabled:opacity-50"
+          className="absolute top-4 right-4 h-7 w-7 text-slate-400 hover:text-slate-600 rounded border border-slate-200"
         >
           <X className="w-4 h-4" />
-        </button>
+        </Button>
 
         <AlertDialogHeader>
           <AlertDialogTitle>Cambios sin guardar</AlertDialogTitle>
@@ -86,7 +89,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
             )}
             {isSaving ? (
               <span className="relative inline-flex items-center gap-2">
-                <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin shrink-0" />
+                <Spinner className="size-3.5 text-white shrink-0" />
                 <span className="animate-pulse">Guardando...</span>
               </span>
             ) : (

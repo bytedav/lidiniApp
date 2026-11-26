@@ -37,13 +37,14 @@ export function preloadDashboardViews(storeSlug: string, storeId: string): void 
     ]);
   });
 
-  // 2) Módulos de Chatbot/Contactos/Promociones primero; datos pesados escalonados tras el arranque inicial.
+  // 2) Conversaciones primero (pantalla más pesada y frecuente), luego Contactos y Promociones en idle.
+  window.setTimeout(() => {
+    void import('../views/ChatbotView')
+      .then((m) => m.prefetchChatbotInbox(storeSlug, storeId))
+      .catch(() => {});
+  }, 350);
+
   runWhenIdle(() => {
-    window.setTimeout(() => {
-      void import('../views/ChatbotView')
-        .then((m) => m.prefetchChatbotInbox(storeSlug, storeId))
-        .catch(() => {});
-    }, 2200);
     window.setTimeout(() => {
       void import('../views/ContactsView')
         .then((m) => m.prefetchContactsData(storeSlug))
@@ -51,6 +52,6 @@ export function preloadDashboardViews(storeSlug: string, storeId: string): void 
       void import('../views/PromotionsView')
         .then((m) => m.prefetchPromotionsData(storeSlug))
         .catch(() => {});
-    }, 3800);
+    }, 1200);
   });
 }

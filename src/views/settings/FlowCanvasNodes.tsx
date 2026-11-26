@@ -34,6 +34,14 @@ import {
   IoTrashOutline,
   IoWarningOutline,
 } from '../../components/Icons';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '../../components/ui/tooltip';
 
 export interface FlowStepNodeData extends Record<string, unknown> {
   flowNode: FlowNodeItem;
@@ -391,7 +399,7 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
               </button>
             ) : (
               <div className="flex items-center gap-1.5">
-                <input
+                <Input
                   type="text"
                   autoFocus
                   value={customTitle}
@@ -405,21 +413,22 @@ export const FlowStepCardNode: React.FC<NodeProps<Node<FlowStepNodeData>>> = ({ 
                     }
                   }}
                   placeholder="Nombre del flujo"
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-xl border-2 border-[#164e43] bg-white text-[13px] text-slate-900 outline-none"
+                  className="flex-1 min-w-0 h-auto px-3 py-1.5 rounded-xl border-2 border-[#164e43] bg-white text-[13px] text-slate-900"
                 />
-                <button
+                <Button
                   type="button"
+                  size="icon-sm"
                   onClick={submitCustomChild}
                   disabled={!customTitle.trim()}
                   aria-label="Crear flujo custom"
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                  className={`w-8 h-8 rounded-xl shrink-0 ${
                     customTitle.trim()
                       ? 'bg-[#164e43] hover:bg-[#123e35] text-white'
-                      : 'bg-[#ecfdf5] text-[#164e43]/40 cursor-not-allowed'
+                      : 'bg-[#ecfdf5] text-[#164e43]/40'
                   }`}
                 >
                   <IoCheckmarkOutline className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -438,9 +447,9 @@ export const OrderCreationSystemNode: React.FC<NodeProps<Node<OrderCreationNodeD
   return (
     <div
       onClick={() => onSelectOrderCreation(parentNodeId)}
-      className={`relative w-[290px] rounded-2xl bg-[#f8fafc] border p-4 shadow-xs transition-all cursor-pointer select-none ${
+      className={`relative w-[290px] rounded-2xl bg-white border p-4 shadow-none transition-all cursor-pointer select-none ${
         isSelected
-          ? 'border-[#164e43] ring-2 ring-[#164e43]/15 shadow-md'
+          ? 'border-[#164e43] ring-2 ring-[#164e43]/15 shadow-sm'
           : 'border-slate-200/90 hover:border-slate-300'
       }`}
     >
@@ -583,7 +592,6 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
   data,
 }) => {
   const [hovered, setHovered] = useState(false);
-  const [insertTooltip, setInsertTooltip] = useState(false);
 
   const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
@@ -630,10 +638,7 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
         <EdgeLabelRenderer>
           <div
             onMouseEnter={() => setHovered(true)}
-            onMouseLeave={() => {
-              setHovered(false);
-              setInsertTooltip(false);
-            }}
+            onMouseLeave={() => setHovered(false)}
             style={{
               position: 'absolute',
               transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
@@ -678,49 +683,50 @@ export const ConditionBezierEdge: React.FC<EdgeProps<Edge<ConditionEdgeData>>> =
             )}
 
             {showToolbar && (
-              <div className="relative inline-flex items-center gap-0.5 rounded-xl bg-white border border-slate-200 shadow-lg p-1 animate-fade-in">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    data?.onEdit(id);
-                  }}
-                  title="Editar condición"
-                  className="p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
-                >
-                  <IoPencilOutline className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onMouseEnter={() => setInsertTooltip(true)}
-                  onMouseLeave={() => setInsertTooltip(false)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    data?.onInsertMiddle(id);
-                  }}
-                  aria-label="Insertar flujo aquí"
-                  className="p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
-                >
-                  <IoAddOutline className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    data?.onDelete(id);
-                  }}
-                  title="Eliminar ruta"
-                  className="p-1.5 rounded-lg text-rose-600 bg-rose-50/70 hover:bg-rose-100 cursor-pointer transition-colors"
-                >
-                  <IoTrashOutline className="w-3.5 h-3.5" />
-                </button>
-
-                {insertTooltip && (
-                  <div className="absolute left-1/2 top-full mt-1.5 -translate-x-1/2 px-2.5 py-1 rounded-md bg-slate-900 text-white text-[11px] font-medium whitespace-nowrap shadow-lg pointer-events-none">
-                    Insertar flujo aquí
-                  </div>
-                )}
-              </div>
+              <TooltipProvider delayDuration={150}>
+                <div className="relative inline-flex items-center gap-0.5 rounded-xl bg-white border border-slate-200 shadow-lg p-1 animate-fade-in">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      data?.onEdit(id);
+                    }}
+                    title="Editar condición"
+                    className="p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
+                  >
+                    <IoPencilOutline className="w-3.5 h-3.5" />
+                  </button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          data?.onInsertMiddle(id);
+                        }}
+                        aria-label="Insertar flujo aquí"
+                        className="p-1.5 rounded-lg text-slate-600 hover:text-[#164e43] hover:bg-[#ecfdf5] cursor-pointer transition-colors"
+                      >
+                        <IoAddOutline className="w-3.5 h-3.5" />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" className="text-[11px] font-medium">
+                      Insertar flujo aquí
+                    </TooltipContent>
+                  </Tooltip>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      data?.onDelete(id);
+                    }}
+                    title="Eliminar ruta"
+                    className="p-1.5 rounded-lg text-rose-600 bg-rose-50/70 hover:bg-rose-100 cursor-pointer transition-colors"
+                  >
+                    <IoTrashOutline className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </TooltipProvider>
             )}
           </div>
         </EdgeLabelRenderer>

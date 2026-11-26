@@ -4,7 +4,6 @@ import {
   IoQrCodeOutline, 
   IoArrowUpCircleOutline, 
   IoArrowDownCircleOutline, 
-  IoCloudUploadOutline, 
   IoCheckmarkCircle, 
   IoTimeOutline, 
   IoCopyOutline, 
@@ -24,6 +23,14 @@ import { Skeleton } from './Skeleton';
 import { Sheet, SheetContent, SheetTitle } from './ui/sheet';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from './ui/dialog';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
+import { Alert, AlertDescription } from './ui/alert';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card } from './ui/card';
+import { Empty, EmptyHeader, EmptyTitle } from './ui/empty';
+import { FileUpload } from './ui/file-upload';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
 import { useInvalidatePlatformQueries, useSaasConfigQuery } from '../hooks/usePlatformQueries';
 
 interface BalanceModalProps {
@@ -222,21 +229,18 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
     setTimeout(() => setCopiedText(null), 2000);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setReceiptFile(file);
-      setIsUploadingReceipt(true);
-      try {
-        const res = await uploadImageToR2(file, 'receipts', receiptPreview || undefined);
-        if (res?.url) {
-          setReceiptPreview(res.url);
-        }
-      } catch (err) {
-        console.error('Error subiendo comprobante a R2:', err);
-      } finally {
-        setIsUploadingReceipt(false);
+  const uploadReceiptFile = async (file: File) => {
+    setReceiptFile(file);
+    setIsUploadingReceipt(true);
+    try {
+      const res = await uploadImageToR2(file, 'receipts', receiptPreview || undefined);
+      if (res?.url) {
+        setReceiptPreview(res.url);
       }
+    } catch (err) {
+      console.error('Error subiendo comprobante a R2:', err);
+    } finally {
+      setIsUploadingReceipt(false);
     }
   };
 
@@ -363,26 +367,32 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
         {/* Success Alert */}
         {successMessage && (
-          <div className="mx-5 my-2 p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold flex items-start gap-2 animate-fade-in shrink-0 shadow-2xs">
+          <Alert className="mx-5 my-2 w-auto p-3 bg-emerald-50 border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold flex items-start gap-2 animate-fade-in shrink-0 shadow-2xs">
             <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <span>{successMessage}</span>
-            </div>
-            <button 
+            <AlertDescription className="flex-1 text-xs font-semibold text-emerald-900">
+              {successMessage}
+            </AlertDescription>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => setSuccessMessage(null)}
-              className="text-emerald-700 hover:text-emerald-900 cursor-pointer"
+              aria-label="Cerrar aviso"
+              className="text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100/70 shrink-0"
             >
               <IoCloseOutline className="w-4 h-4" />
-            </button>
-          </div>
+            </Button>
+          </Alert>
         )}
 
         {/* Error Alert */}
         {errorMessage && (
-          <div className="mx-5 my-2 p-3 bg-rose-50 border border-rose-200 text-rose-900 rounded-xl text-xs font-semibold flex items-center gap-2 shrink-0">
+          <Alert variant="destructive" className="mx-5 my-2 w-auto p-3 bg-rose-50 border-rose-200 text-rose-900 rounded-xl text-xs font-semibold flex items-center gap-2 shrink-0">
             <IoCloseCircleOutline className="w-4 h-4 text-rose-600 shrink-0" />
-            <span className="flex-1">{errorMessage}</span>
-          </div>
+            <AlertDescription className="flex-1 text-xs font-semibold text-rose-900">
+              {errorMessage}
+            </AlertDescription>
+          </Alert>
         )}
 
         {/* Body content scrollable */}
@@ -390,19 +400,19 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
           {activeTab === 'resumen' ? (
             <>
               {/* Balance Card */}
-              <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#1b4d3e] via-[#164134] to-[#0f2e25] text-white space-y-3 shadow-lg relative overflow-hidden">
+              <Card className="p-4 sm:p-5 rounded-2xl border-0 bg-gradient-to-br from-[#1b4d3e] via-[#164134] to-[#0f2e25] text-white space-y-3 shadow-lg relative overflow-hidden">
                 <div className="absolute top-0 right-0 -mr-6 -mt-6 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
                 <div className="flex items-center justify-between text-xs text-emerald-200 font-medium">
                   <span>Saldo disponible en tu cuenta</span>
-                  <span className="bg-emerald-500/20 text-emerald-200 px-2 py-0.5 rounded-full text-xs font-semibold flex items-center gap-1 border border-emerald-400/20">
+                  <Badge variant="outline" className="bg-emerald-500/20 text-emerald-200 border-emerald-400/20 px-2 py-0.5 text-xs font-semibold flex items-center gap-1">
                     <IoShieldCheckmarkOutline className="w-3.5 h-3.5" />
                     Activo
-                  </span>
+                  </Badge>
                 </div>
                 <div className="text-3xl sm:text-4xl font-bold tabular-nums tracking-tight">
                   S/ {balance.toFixed(2)}
                 </div>
-              </div>
+              </Card>
 
               {/* Transactions History */}
               <div className="space-y-2.5 pt-2">
@@ -416,9 +426,13 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 </div>
 
                 {transactions.length === 0 ? (
-                  <div className="text-center py-8 border border-dashed border-slate-200 rounded-xl text-slate-400 text-xs">
-                    No tienes movimientos anteriores registrados.
-                  </div>
+                  <Empty className="py-8 p-4 border border-dashed border-slate-200 rounded-xl gap-2">
+                    <EmptyHeader>
+                      <EmptyTitle className="text-xs font-medium text-slate-400">
+                        No tienes movimientos anteriores registrados.
+                      </EmptyTitle>
+                    </EmptyHeader>
+                  </Empty>
                 ) : (
                   <div className="space-y-2">
                     {transactions.map((tx) => {
@@ -428,9 +442,9 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       const isPending = tx.status === 'pendiente_verificacion';
 
                       return (
-                        <div
+                        <Card
                           key={tx.id}
-                          className="flex items-center justify-between p-3 bg-white border border-slate-200/90 rounded-xl hover:border-slate-300 transition-colors text-xs"
+                          className="flex items-center justify-between p-3 bg-white border-slate-200/90 rounded-xl hover:border-slate-300 transition-colors text-xs shadow-none"
                         >
                           <div className="flex items-center gap-3">
                             <div
@@ -458,19 +472,19 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                               <div className="font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
                                 <span>{tx.title}</span>
                                 {isApproved && (
-                                  <span className="text-xs text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded font-semibold">
+                                  <Badge variant="outline" className="text-xs text-emerald-700 bg-emerald-50 border-emerald-200/60 px-1.5 py-0 font-semibold">
                                     Acreditado
-                                  </span>
+                                  </Badge>
                                 )}
                                 {isPending && (
-                                  <span className="text-xs text-amber-800 bg-amber-100 border border-amber-200/80 px-1.5 py-0.2 rounded font-semibold">
+                                  <Badge variant="outline" className="text-xs text-amber-800 bg-amber-100 border-amber-200/80 px-1.5 py-0 font-semibold">
                                     En evaluación
-                                  </span>
+                                  </Badge>
                                 )}
                                 {isRejected && (
-                                  <span className="text-xs text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded font-semibold">
+                                  <Badge variant="outline" className="text-xs text-rose-700 bg-rose-50 border-rose-200/60 px-1.5 py-0 font-semibold">
                                     No procesado
-                                  </span>
+                                  </Badge>
                                 )}
                               </div>
                             </div>
@@ -496,7 +510,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                               </div>
                             )}
                           </div>
-                        </div>
+                        </Card>
                       );
                     })}
                   </div>
@@ -536,17 +550,18 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
             <form onSubmit={handleSubmitRecharge} className="space-y-4">
               {/* Payment Method Selector */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                <Label className="block text-xs font-bold text-slate-800 mb-1.5">
                   1. Elige el medio de pago
-                </label>
+                </Label>
                 <div className={`grid gap-2 ${yapeEnabled && transferEnabled ? 'grid-cols-2' : 'grid-cols-1'}`}>
                   {yapeEnabled && (
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
                       onClick={() => setRechargeMethod('yape')}
-                      className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex items-center gap-2.5 ${
+                      className={`h-auto p-3 rounded-xl justify-start text-left flex items-center gap-2.5 ${
                         rechargeMethod === 'yape'
-                          ? 'border-[#1b4d3e] bg-purple-50/50 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
+                          ? 'border-[#1b4d3e] bg-purple-50/50 hover:bg-purple-50/70 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
                           : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                       }`}
                     >
@@ -556,16 +571,17 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       <div>
                         <div className="text-xs font-bold text-slate-900">YAPE</div>
                       </div>
-                    </button>
+                    </Button>
                   )}
 
                   {transferEnabled && (
-                    <button
+                    <Button
                       type="button"
+                      variant="outline"
                       onClick={() => setRechargeMethod('transferencia')}
-                      className={`p-3 rounded-xl border text-left cursor-pointer transition-all flex items-center gap-2.5 ${
+                      className={`h-auto p-3 rounded-xl justify-start text-left flex items-center gap-2.5 ${
                         rechargeMethod === 'transferencia'
-                          ? 'border-[#1b4d3e] bg-blue-50/50 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
+                          ? 'border-[#1b4d3e] bg-blue-50/50 hover:bg-blue-50/70 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
                           : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                       }`}
                     >
@@ -575,7 +591,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       <div>
                         <div className="text-xs font-bold text-slate-900">TRANSFERENCIA</div>
                       </div>
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>
@@ -596,10 +612,12 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         <span className="font-bold text-sm sm:text-base text-purple-950 font-mono tracking-wide">
                           {yapePhone}
                         </span>
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => handleCopy(yapePhone.replace(/\s+/g, ''), 'tel')}
-                          className="p-1 hover:bg-purple-200/60 rounded text-purple-800 transition-colors cursor-pointer"
+                          className="hover:bg-purple-200/60 text-purple-800"
                           title="Copiar número de teléfono"
                         >
                           {copiedText === 'tel' ? (
@@ -607,7 +625,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                           ) : (
                             <IoCopyOutline className="w-4 h-4" />
                           )}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -616,26 +634,29 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2 text-xs text-blue-950">
                   <div className="font-bold text-blue-900 flex items-center justify-between">
                     <span>{bankAccountTitle}</span>
-                    <span className="text-xs text-blue-700 bg-blue-100 px-1.5 py-0.5 rounded font-semibold">
+                    <Badge variant="outline" className="text-xs text-blue-700 bg-blue-100 border-blue-200 px-1.5 py-0.5 font-semibold">
                       {bankCurrencyLabel}
-                    </span>
+                    </Badge>
                   </div>
                   <div className="space-y-1 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-blue-800">Cta Cte:</span>
                       <div className="flex items-center gap-1 font-mono font-bold">
                         <span>{bankAccountNumber}</span>
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
                           onClick={() => handleCopy(bankAccountNumber.replace(/-/g, ''), 'cta')}
-                          className="hover:text-blue-700 p-0.5 cursor-pointer"
+                          className="h-6 w-6 hover:text-blue-700 hover:bg-blue-100/60"
+                          title="Copiar cuenta"
                         >
                           {copiedText === 'cta' ? (
                             <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-600" />
                           ) : (
                             <IoCopyOutline className="w-3.5 h-3.5" />
                           )}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                     {bankCci && (
@@ -643,17 +664,20 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         <span className="text-blue-800">CCI Interbancario:</span>
                         <div className="flex items-center gap-1 font-mono font-bold">
                           <span>{bankCci}</span>
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
+                            size="icon-xs"
                             onClick={() => handleCopy(bankCci.replace(/-/g, ''), 'cci')}
-                            className="hover:text-blue-700 p-0.5 cursor-pointer"
+                            className="h-6 w-6 hover:text-blue-700 hover:bg-blue-100/60"
+                            title="Copiar CCI"
                           >
                             {copiedText === 'cci' ? (
                               <IoCheckmarkOutline className="w-3.5 h-3.5 text-emerald-600" />
                             ) : (
                               <IoCopyOutline className="w-3.5 h-3.5" />
                             )}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     )}
@@ -664,22 +688,23 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               {/* MONTOS FIJOS */}
               <div className="space-y-2">
                 <div>
-                  <label className="block text-xs font-bold text-slate-800">
+                  <Label className="block text-xs font-bold text-slate-800">
                     2. Selecciona el monto a recargar
-                  </label>
+                  </Label>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2">
                   {activeTiers.map((tier) => {
                     const isSelected = selectedTierAmount === tier.amount;
                     return (
-                      <button
+                      <Button
                         key={tier.amount}
                         type="button"
+                        variant="outline"
                         onClick={() => handleSelectTier(tier.amount)}
-                        className={`p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-center ${
+                        className={`h-auto p-3 rounded-2xl text-center flex flex-col items-center justify-center ${
                           isSelected
-                            ? 'border-[#1b4d3e] bg-emerald-50/80 ring-2 ring-[#1b4d3e] shadow-xs'
+                            ? 'border-[#1b4d3e] bg-emerald-50/80 hover:bg-emerald-50 ring-2 ring-[#1b4d3e] shadow-xs'
                             : 'border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50/50'
                         }`}
                       >
@@ -696,36 +721,37 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                             </span>
                           )}
                         </div>
-                      </button>
+                      </Button>
                     );
                   })}
                 </div>
 
                 {/* Option for custom amount */}
                 <div className="pt-1">
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
                     onClick={() => handleSelectTier('otro')}
-                    className={`text-xs font-semibold cursor-pointer underline transition-colors ${
+                    className={`h-auto p-0 text-xs underline ${
                       selectedTierAmount === 'otro'
                         ? 'text-[#1b4d3e] font-bold'
-                        : 'text-slate-500 hover:text-slate-800'
+                        : 'text-slate-500 hover:text-slate-800 font-semibold'
                     }`}
                   >
                     ¿Deseas recargar otro monto personalizado?
-                  </button>
+                  </Button>
 
                   {selectedTierAmount === 'otro' && (
                     <div className="mt-2 relative">
-                      <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500">S/</span>
-                      <input
+                      <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 z-10">S/</span>
+                      <Input
                         type="number"
                         step="1"
                         min="5"
                         placeholder="Ingresa el monto (Ej: 150)"
                         value={customAmount}
                         onChange={(e) => setCustomAmount(e.target.value)}
-                        className="w-full pl-8 pr-3 py-2 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-1 focus:ring-[#1b4d3e] outline-none font-bold text-slate-900"
+                        className="pl-8 pr-3 h-10 bg-white rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] font-bold text-slate-900"
                         autoFocus
                       />
                     </div>
@@ -735,17 +761,17 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
               {/* NÚMERO DE OPERACIÓN (OBLIGATORIO) */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 mb-1">
+                <Label className="block text-xs font-bold text-slate-800 mb-1">
                   3. Código de Operación <span className="text-rose-500">*</span>
-                </label>
+                </Label>
                 <div className="relative">
-                  <input
+                  <Input
                     type="text"
                     required
                     placeholder=""
                     value={operationCode}
                     onChange={(e) => setOperationCode(e.target.value)}
-                    className="w-full px-3 py-2 bg-white rounded-xl border border-slate-300 focus:border-[#1b4d3e] focus:ring-2 focus:ring-[#1b4d3e]/20 outline-none font-mono font-bold text-slate-900"
+                    className="px-3 h-10 bg-white rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] font-mono font-bold text-slate-900"
                   />
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
@@ -755,24 +781,26 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
               {/* SUBIR COMPROBANTE (OPCIONAL/RECOMENDADO) */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 mb-1">
+                <Label className="block text-xs font-bold text-slate-800 mb-1">
                   4. Adjuntar comprobante (Opcional)
-                </label>
+                </Label>
 
                 {!receiptPreview ? (
-                  <label className="border-2 border-dashed border-slate-200 hover:border-emerald-500 bg-slate-50/60 hover:bg-emerald-50/20 rounded-xl p-3.5 flex flex-col items-center justify-center text-center cursor-pointer transition-colors group">
-                    <IoCloudUploadOutline className={`w-7 h-7 text-slate-400 group-hover:text-emerald-700 transition-colors mb-1 ${isUploadingReceipt ? 'animate-bounce text-emerald-600' : ''}`} />
-                    <span className="text-xs font-bold text-slate-700 group-hover:text-emerald-900">
-                      {isUploadingReceipt ? 'Subiendo comprobante...' : 'Seleccionar o arrastrar'}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*,.pdf"
-                      disabled={isUploadingReceipt}
-                      onChange={handleFileChange}
-                      className="sr-only"
-                    />
-                  </label>
+                  <FileUpload
+                    accept="image/*,.pdf"
+                    multiple={false}
+                    maxFiles={1}
+                    disabled={isUploadingReceipt}
+                    title={isUploadingReceipt ? 'Subiendo comprobante...' : 'Arrastra o elige tu comprobante'}
+                    browseLabel={isUploadingReceipt ? 'Subiendo...' : 'Seleccionar archivo'}
+                    dropLabel="Suelta el comprobante aquí"
+                    description="PNG, JPG o PDF · Hasta 10 MB"
+                    onFilesAccepted={(files) => {
+                      const file = files[0];
+                      if (file) void uploadReceiptFile(file);
+                    }}
+                    className="[&_[data-slot=file-upload-dropzone]]:min-h-40 [&_[data-slot=file-upload-dropzone]]:py-5"
+                  />
                 ) : (
                   <div className="flex items-center justify-between p-3 bg-emerald-50/50 border border-emerald-200 rounded-xl">
                     <div className="flex items-center gap-2.5 overflow-hidden">
@@ -793,24 +821,26 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         </div>
                       </div>
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-xs"
                       onClick={handleRemoveFile}
-                      className="p-1.5 text-slate-400 hover:text-red-500 rounded-lg transition-colors cursor-pointer"
+                      className="text-slate-400 hover:text-red-500"
                       title="Quitar archivo"
                     >
                       <IoTrashOutline className="w-4 h-4" />
-                    </button>
+                    </Button>
                   </div>
                 )}
               </div>
 
               {/* Submit Button */}
               <div className="pt-2">
-                <button
+                <Button
                   type="submit"
                   disabled={isSubmitting || baseAmount <= 0}
-                  className="w-full py-3 bg-[#1b4d3e] hover:bg-[#153e32] disabled:opacity-50 text-white font-bold text-sm rounded-xl transition-all cursor-pointer shadow-md flex items-center justify-center gap-2"
+                  className="w-full h-auto py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
                 >
                   {isSubmitting ? (
                     <span>Registrando solicitud...</span>
@@ -819,7 +849,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       Recargar
                     </span>
                   )}
-                </button>
+                </Button>
               </div>
             </form>
           )}
@@ -851,13 +881,13 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
             )}
           </div>
           <div className="text-right shrink-0">
-            <button
+            <Button
               type="button"
               onClick={() => setViewingReceipt(null)}
-              className="px-4 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer hover:bg-slate-900"
+              className="px-4 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-900"
             >
               Cerrar vista
-            </button>
+            </Button>
           </div>
         </DialogContent>
       </Dialog>

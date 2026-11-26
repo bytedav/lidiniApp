@@ -531,12 +531,6 @@ async function processMercadoPagoOrderWebhookLocked(
       return { kind: 'ignored' as const };
     }
 
-    const paymentConfig = await tx.storePaymentConfig.findUnique({
-      where: { storeId: order.storeId },
-      select: { paymentTiming: true },
-    });
-    const paymentTiming = String(paymentConfig?.paymentTiming || 'al_confirmar');
-
     let paymentRow = await tx.orderOnlinePayment.findFirst({
       where: {
         storeId: order.storeId,
@@ -696,7 +690,7 @@ async function processMercadoPagoOrderWebhookLocked(
       let nextStatus = String(order.status);
 
       if (nextPaymentCondition === 'completo') {
-        if (paymentTiming === 'al_confirmar' && prevStage === 'en_validacion') {
+        if (prevStage === 'en_validacion') {
           nextStage = 'en_preparacion';
           nextStatus = 'Cobrado';
         } else if (prevStage === 'en_preparacion' || prevStage === 'listo_para_envio') {
@@ -739,9 +733,8 @@ async function processMercadoPagoOrderWebhookLocked(
     } else if (effectiveNextStatus === 'pending') {
       if (order.paymentCondition !== 'completo' && !hasOtherApproved) {
         const isCodOrder =
-          paymentTiming === 'contraentrega' &&
-          (order.paymentCondition === 'contra_entrega' ||
-            /contra\s*entrega/i.test(String(order.paymentMethod || '')));
+          order.paymentCondition === 'contra_entrega' ||
+          /contra\s*entrega/i.test(String(order.paymentMethod || ''));
 
         if (!isCodOrder) {
           const targetCond = summary.isAwaitingValidation ? 'por_validar' : 'pendiente';
@@ -765,9 +758,8 @@ async function processMercadoPagoOrderWebhookLocked(
     ) {
       if (order.paymentCondition !== 'completo' && !hasOtherApproved) {
         const isCodOrder =
-          paymentTiming === 'contraentrega' &&
-          (order.paymentCondition === 'contra_entrega' ||
-            /contra\s*entrega/i.test(String(order.paymentMethod || '')));
+          order.paymentCondition === 'contra_entrega' ||
+          /contra\s*entrega/i.test(String(order.paymentMethod || ''));
 
         const fallbackCond = isCodOrder ? 'contra_entrega' : 'pendiente';
         if (order.paymentCondition !== fallbackCond && order.paymentCondition !== 'parcial') {

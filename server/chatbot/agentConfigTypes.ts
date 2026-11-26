@@ -314,6 +314,7 @@ export interface VisualCatalogItem {
 export interface VisualCatalogConfig {
   draftItems: VisualCatalogItem[];
   publishedItems: VisualCatalogItem[];
+  customized?: boolean;
   lastPublishedAt?: string;
 }
 
@@ -685,7 +686,26 @@ export const DEFAULT_FLOW_EDGES: FlowEdgeItem[] = [
   },
 ];
 
-export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentConfigBundle {
+export function buildDefaultStoreVisualCatalogItem(
+  storeSlug?: string
+): VisualCatalogItem | null {
+  const cleanSlug = String(storeSlug || '').trim();
+  if (!cleanSlug || cleanSlug.toLowerCase() === 'default') return null;
+  const publicUrl = `https://lidini.com/${encodeURIComponent(cleanSlug)}`;
+  return {
+    id: 'vc-default-store-link',
+    title: publicUrl,
+    type: 'link',
+    url: publicUrl,
+    category: 'Catálogo',
+    description: 'Míralo aquí',
+  };
+}
+
+export function createDefaultAgentConfigBundle(
+  storeName = 'Tu Tienda',
+  storeSlug?: string
+): AgentConfigBundle {
   const personality: SellerPersonalityConfig = {
     sellerName: 'Asistente',
     gender: 'neutro',
@@ -760,9 +780,15 @@ export function createDefaultAgentConfigBundle(storeName = 'Tu Tienda'): AgentCo
   };
 
   const faqs: SellerFaqItem[] = [];
+  const defaultStoreCatalogItem = buildDefaultStoreVisualCatalogItem(storeSlug);
   const visualCatalog: VisualCatalogConfig = {
-    draftItems: [],
-    publishedItems: [],
+    draftItems: defaultStoreCatalogItem
+      ? [{ ...defaultStoreCatalogItem, status: 'draft' }]
+      : [],
+    publishedItems: defaultStoreCatalogItem
+      ? [{ ...defaultStoreCatalogItem, status: 'published' }]
+      : [],
+    customized: false,
   };
 
   const sellerOverview: SellerOverviewConfig = {
@@ -818,9 +844,10 @@ function sanitizeMediaInstructions(raw: unknown): SellerMediaInstructionsConfig 
 
 export function sanitizeAgentConfigBundle(
   raw: unknown,
-  storeName = 'Tu Tienda'
+  storeName = 'Tu Tienda',
+  storeSlug?: string
 ): AgentConfigBundle {
-  const def = createDefaultAgentConfigBundle(storeName);
+  const def = createDefaultAgentConfigBundle(storeName, storeSlug);
   if (!raw || typeof raw !== 'object') return def;
   const obj = raw as Record<string, any>;
 
@@ -1098,13 +1125,35 @@ export function sanitizeAgentConfigBundle(
       });
   };
 
-  const visualCatalog: VisualCatalogConfig = {
-    draftItems: sanitizeVisualCatalogList(obj.visualCatalog?.draftItems, 'draft'),
-    publishedItems: sanitizeVisualCatalogList(obj.visualCatalog?.publishedItems, 'published'),
-    ...(obj.visualCatalog?.lastPublishedAt
-      ? { lastPublishedAt: String(obj.visualCatalog.lastPublishedAt) }
-      : {}),
-  };
+  const rawDraftCatalog = sanitizeVisualCatalogList(obj.visualCatalog?.draftItems, 'draft');
+  const rawPublishedCatalog = sanitizeVisualCatalogList(obj.visualCatalog?.publishedItems, 'published');
+  const explicitCatalogCustomized =
+    typeof obj.visualCatalog?.customized === 'boolean' ? obj.visualCatalog.customized : undefined;
+  const hasAnyCatalogItems = rawDraftCatalog.length > 0 || rawPublishedCatalog.length > 0;
+  const isCatalogCustomized = explicitCatalogCustomized ?? hasAnyCatalogItems;
+
+  const visualCatalog: VisualCatalogConfig =
+    !isCatalogCustomized && !hasAnyCatalogItems && def.visualCatalog.draftItems.length > 0
+      ? {
+          draftItems: def.visualCatalog.draftItems.map((it) => ({ ...it })),
+          publishedItems: def.visualCatalog.publishedItems.map((it) => ({ ...it })),
+          customized: false,
+          ...(obj.visualCatalog?.lastPublishedAt
+            ? { lastPublishedAt: String(obj.visualCatalog.lastPublishedAt) }
+            : {}),
+        }
+      : {
+          draftItems: rawDraftCatalog,
+          publishedItems: rawPublishedCatalog,
+          ...(explicitCatalogCustomized !== undefined
+            ? { customized: explicitCatalogCustomized }
+            : hasAnyCatalogItems
+              ? { customized: true }
+              : {}),
+          ...(obj.visualCatalog?.lastPublishedAt
+            ? { lastPublishedAt: String(obj.visualCatalog.lastPublishedAt) }
+            : {}),
+        };
 
   const sellerOverview: SellerOverviewConfig = {
     ...def.sellerOverview,
@@ -1207,13 +1256,39 @@ export function sanitizeAgentConfigBundle(
         ).map(normalizeReminderRule),
         ...(psSanitizedSteps ? { steps: psSanitizedSteps } : {}),
       },
-      visualCatalog: {
-        draftItems: sanitizeVisualCatalogList(ps.visualCatalog?.draftItems, 'draft'),
-        publishedItems: sanitizeVisualCatalogList(ps.visualCatalog?.publishedItems, 'published'),
-        ...(ps.visualCatalog?.lastPublishedAt
-          ? { lastPublishedAt: String(ps.visualCatalog.lastPublishedAt) }
-          : {}),
-      },
+      visualCatalog: (() => {
+        const psDraft = sanitizeVisualCatalogList(ps.visualCatalog?.draftItems, 'draft');
+        const psPublished = sanitizeVisualCatalogList(ps.visualCatalog?.publishedItems, 'published');
+        const psExplicitCustomized =
+          typeof ps.visualCatalog?.customized === 'boolean'
+            ? ps.visualCatalog.customized
+            : undefined;
+        const psHasItems = psDraft.length > 0 || psPublished.length > 0;
+        const psCustomized =
+          psExplicitCustomized ?? (psHasItems || visualCatalog.customized === true);
+        if (!psCustomized && !psHasItems && def.visualCatalog.draftItems.length > 0) {
+          return {
+            draftItems: def.visualCatalog.draftItems.map((it) => ({ ...it })),
+            publishedItems: def.visualCatalog.publishedItems.map((it) => ({ ...it })),
+            customized: false,
+            ...(ps.visualCatalog?.lastPublishedAt
+              ? { lastPublishedAt: String(ps.visualCatalog.lastPublishedAt) }
+              : {}),
+          };
+        }
+        return {
+          draftItems: psDraft,
+          publishedItems: psPublished,
+          ...(psExplicitCustomized !== undefined
+            ? { customized: psExplicitCustomized }
+            : psHasItems
+              ? { customized: true }
+              : {}),
+          ...(ps.visualCatalog?.lastPublishedAt
+            ? { lastPublishedAt: String(ps.visualCatalog.lastPublishedAt) }
+            : {}),
+        };
+      })(),
       publishedAt: String(ps.publishedAt || obj.lastPublishedAt || ''),
     };
   }
@@ -1258,6 +1333,9 @@ export function buildPublishedSnapshotFromBundle(
           ...it,
           status: 'published' as const,
         })),
+        ...(typeof bundle.visualCatalog.customized === 'boolean'
+          ? { customized: bundle.visualCatalog.customized }
+          : {}),
         lastPublishedAt: publishedAt,
       })
     ),

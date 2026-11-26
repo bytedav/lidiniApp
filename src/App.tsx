@@ -1,6 +1,5 @@
 import { useUnsavedChanges } from './hooks/useUnsavedChanges';
-import React, { useState, useEffect, useRef, Suspense } from 'react';
-import { createPortal } from 'react-dom';
+import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { useLiveSync } from './hooks/useLiveSync';
 import { processAuthRedirect, isAuthRedirect } from './services/authRedirect';
 import { 
@@ -18,7 +17,9 @@ import {
   OrderWorkflowStage,
   StoreCustomer,
   CajaOrderFieldsConfig,
-  TeamModulesConfig
+  TeamModulesConfig,
+  AccessibleBusinessSummary,
+  StoreCreationQuota
 } from './types';
 import { 
   initialSettings,
@@ -55,8 +56,16 @@ import {
   primeStoreDataCache,
   primeClientAccessToken,
   clearClientAccessToken,
+  setPreferredStoreSlug,
   submitFeedbackToSupabase,
-  saveCajaFieldsToDB
+  saveCajaFieldsToDB,
+  respondToStoreInvitation,
+  getPendingInviteToken,
+  setPendingInviteToken,
+  clearPendingInviteToken,
+  fetchStoreInvitationPreview,
+  acceptStoreInvitationByToken,
+  type StoreInvitePreview
 } from './services/storeService';
 import {
   hasPendingWorkspaceWrites,
@@ -79,13 +88,17 @@ import {
   IoCloseOutline,
   IoSparklesOutline,
 } from './components/Icons';
-import { BalanceModal } from './components/BalanceModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { AppUpdateBanner } from './components/AppUpdateBanner';
 import {
   AdminShellSkeleton,
+  AuthScreenSkeleton,
+  CajaPosSkeleton,
   ChatbotSplitSkeleton,
+  ContactsTableSkeleton,
   DashboardShellSkeleton,
+  ProductsTableSkeleton,
+  SettingsFormSkeleton,
   Skeleton,
   TabContentSkeleton,
 } from './components/Skeleton';
@@ -95,7 +108,7 @@ import {
   OrderBoardTab,
   OrderTableTab,
 } from './views/orders/orderHelpers';
-import { BusinessConfigTabId } from './views/settings/BusinessConfigView';
+import type { BusinessConfigTabId } from './views/settings/BusinessConfigView';
 import {
   AdminTabId,
   adminPathFromTab,
@@ -121,20 +134,64 @@ import {
   resolveAccessibleDashboardState,
   stateFromPath,
 } from './routing/dashboardRoutes';
-import { LoginView } from './views/LoginView';
-import { SignupView } from './views/SignupView';
-import { WelcomeView } from './views/WelcomeView';
-import { AuthResultView, AuthResultKind } from './views/AuthResultView';
-import { OrderTrackingView } from './views/OrderTrackingView';
+import type { AuthResultKind } from './views/AuthResultView';
 import { fetchSaasConfig } from './services/saasPublicService';
 import { fetchTeamModulesApi, updateTeamModulesApi } from './services/storeService';
 import { fetchAgentConfigApi } from './services/chatbotService';
-import { TestSellerMayaWidget } from './components/TestSellerMayaWidget';
 import {
   hydrateWorkspaceConfigFromServer,
 } from './services/workspaceConfigService';
 import { syncExistingPushSubscription } from './services/pushNotificationService';
 import { preloadDashboardViews } from './utils/preloadDashboard';
+
+const LoginView = React.lazy(() =>
+  import('./views/LoginView').then((m) => ({ default: m.LoginView }))
+);
+const SignupView = React.lazy(() =>
+  import('./views/SignupView').then((m) => ({ default: m.SignupView }))
+);
+const BusinessesView = React.lazy(() =>
+  import('./views/BusinessesView').then((m) => ({ default: m.BusinessesView }))
+);
+const CapturePhoneView = React.lazy(() =>
+  import('./views/onboarding/CapturePhoneView').then((m) => ({ default: m.CapturePhoneView }))
+);
+const WelcomeSurveyView = React.lazy(() =>
+  import('./views/onboarding/WelcomeSurveyView').then((m) => ({ default: m.WelcomeSurveyView }))
+);
+const CreateOrganizationView = React.lazy(() =>
+  import('./views/onboarding/CreateOrganizationView').then((m) => ({ default: m.CreateOrganizationView }))
+);
+const WelcomeView = React.lazy(() =>
+  import('./views/WelcomeView').then((m) => ({ default: m.WelcomeView }))
+);
+const AuthResultView = React.lazy(() =>
+  import('./views/AuthResultView').then((m) => ({ default: m.AuthResultView }))
+);
+const OrderTrackingView = React.lazy(() =>
+  import('./views/OrderTrackingView').then((m) => ({ default: m.OrderTrackingView }))
+);
+const InviteView = React.lazy(() =>
+  import('./views/InviteView').then((m) => ({ default: m.InviteView }))
+);
+const TestSellerMayaWidget = React.lazy(() =>
+  import('./components/TestSellerMayaWidget').then((m) => ({ default: m.TestSellerMayaWidget }))
+);
+const BalanceModal = React.lazy(() =>
+  import('./components/BalanceModal').then((m) => ({ default: m.BalanceModal }))
+);
+import { Button } from './components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from './components/ui/dialog';
+import { Label } from './components/ui/label';
+import { Spinner } from './components/ui/spinner';
+import { Textarea } from './components/ui/textarea';
 
 const ProductsView = React.lazy(() =>
   import('./views/ProductsView').then((m) => ({ default: m.ProductsView }))
@@ -180,11 +237,45 @@ const getRouteScreen = (): AppScreen => {
   if (typeof window === 'undefined') return 'login';
   const norm = normalizePathname(window.location.pathname).toLowerCase();
   if (norm === '/signup' || norm.startsWith('/signup/')) return 'signup';
+  if (norm === '/capture-phone' || norm.startsWith('/capture-phone/')) return 'capture-phone';
+  if (norm === '/welcome-form' || norm.startsWith('/welcome-form/')) return 'welcome-form';
+  if (
+    norm === '/create-organization' ||
+    norm.startsWith('/create-organization/') ||
+    norm === '/crear-negocio' ||
+    norm === '/crear-tienda'
+  ) {
+    return 'create-organization';
+  }
+  if (
+    norm === '/negocios' ||
+    norm.startsWith('/negocios/') ||
+    norm === '/cuentas' ||
+    norm === '/businesses'
+  ) {
+    return 'businesses';
+  }
   if (isAdminPath(norm)) return 'admin';
+  if (
+    norm === '/invitacion' ||
+    norm.startsWith('/invitacion/') ||
+    norm === '/invite' ||
+    norm.startsWith('/invite/')
+  ) {
+    return 'invite';
+  }
   if (norm === '/welcome' || norm.startsWith('/welcome/')) return 'welcome';
   if (norm === '/auth' || norm.startsWith('/auth/')) return 'login'; // enlaces de correo (/auth/...): los procesa processAuthRedirect
   if (norm === '/' || norm === '/login' || norm.startsWith('/login/')) return 'login';
   return 'dashboard';
+};
+
+const getWelcomeFormStepFromLocation = (): number => {
+  if (typeof window === 'undefined') return 1;
+  const params = new URLSearchParams(window.location.search);
+  const raw = Number(params.get('step'));
+  if (Number.isFinite(raw) && raw >= 1 && raw <= 6) return Math.floor(raw);
+  return 1;
 };
 
 const normPath = normalizePathname;
@@ -206,7 +297,7 @@ export default function App() {
   // pero si no hay cookies/tokens en el navegador el login/registro se muestra al instante.
   const [booting, setBooting] = useState<boolean>(!canRenderPublicImmediately);
   const [screen, setScreen] = useState<AppScreen>(
-    initialScreen === 'signup' ? 'signup' : 'login'
+    initialScreen === 'signup' ? 'signup' : initialScreen === 'invite' ? 'invite' : 'login'
   );
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
@@ -461,6 +552,24 @@ export default function App() {
   // Pantalla de resultado de enlaces de correo (confirmado, correo actualizado, enlace no válido)
   const [authResult, setAuthResult] = useState<{ kind: AuthResultKind; message?: string } | null>(null);
   const [authNotice, setAuthNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
+  const [oauthPendingEmail, setOauthPendingEmail] = useState<string | null>(null);
+  const [userBusinesses, setUserBusinesses] = useState<AccessibleBusinessSummary[]>([]);
+  const [storeCreationQuota, setStoreCreationQuota] = useState<StoreCreationQuota | null>(null);
+  const [userAccountEmail, setUserAccountEmail] = useState<string>('');
+  const [isCreatingAdditionalBusiness, setIsCreatingAdditionalBusiness] = useState<boolean>(false);
+  const pendingBusinessSelectorRef = useRef(false);
+  const [inviteToken, setInviteToken] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const urlToken = (params.get('token') || '').trim();
+    if (urlToken) return urlToken;
+    return getPendingInviteToken();
+  });
+  const [invitePreview, setInvitePreview] = useState<StoreInvitePreview | null>(null);
+  const [inviteLoading, setInviteLoading] = useState<boolean>(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteAlreadyAccepted, setInviteAlreadyAccepted] = useState<boolean>(false);
+  const [isAcceptingInvite, setIsAcceptingInvite] = useState<boolean>(false);
   useEffect(() => {
     if (!authNotice) return;
     const t = window.setTimeout(() => setAuthNotice(null), authNotice.type === 'error' ? 15000 : 9000);
@@ -670,10 +779,116 @@ export default function App() {
     return getFallbackDashboardState();
   };
 
+  const loadInvitePreviewForToken = async (rawToken: string): Promise<StoreInvitePreview | null> => {
+    const clean = String(rawToken || '').trim();
+    if (!clean) {
+      setInvitePreview(null);
+      setInviteError('El enlace de invitación no contiene un token válido.');
+      setInviteAlreadyAccepted(false);
+      setInviteLoading(false);
+      return null;
+    }
+    setInviteLoading(true);
+    setInviteError(null);
+    setInviteAlreadyAccepted(false);
+    const res = await fetchStoreInvitationPreview(clean);
+    setInviteLoading(false);
+    if (!res.success || !res.invitation) {
+      setInvitePreview(null);
+      setInviteAlreadyAccepted(res.code === 'ALREADY_ACCEPTED');
+      setInviteError(res.error || 'Esta invitación no es válida o ya venció.');
+      if (res.code !== 'ALREADY_ACCEPTED') {
+        clearPendingInviteToken();
+      }
+      return null;
+    }
+    setInvitePreview(res.invitation);
+    setInviteError(null);
+    setInviteAlreadyAccepted(false);
+    return res.invitation;
+  };
+
+  useEffect(() => {
+    if (screen !== 'login' && screen !== 'signup') return;
+    const pending = getPendingInviteToken();
+    if (!pending || invitePreview || inviteLoading || inviteError) return;
+    setInviteToken(pending);
+    void loadInvitePreviewForToken(pending);
+  }, [screen]);
+
+  const tryAcceptPendingInviteAndEnter = async (
+    tokenOverride?: string | null,
+    opts?: { isNewAccount?: boolean }
+  ): Promise<'accepted' | 'mismatch' | 'failed' | 'none'> => {
+    const token = String(tokenOverride ?? getPendingInviteToken() ?? '').trim();
+    if (!token) return 'none';
+
+    setIsAcceptingInvite(true);
+    try {
+      const res = await acceptStoreInvitationByToken(token);
+      if (res.success && res.storeUsername) {
+        clearPendingInviteToken();
+        setInviteToken(null);
+        setInvitePreview(null);
+        setInviteError(null);
+        setInviteAlreadyAccepted(false);
+        if (res.stores) setUserBusinesses(res.stores);
+        if (res.storeCreationQuota !== undefined) {
+          setStoreCreationQuota(res.storeCreationQuota || null);
+        }
+        setOauthPendingEmail(null);
+        setIsCreatingAdditionalBusiness(false);
+        setPreferredStoreSlug(res.storeUsername);
+        setActiveSession({ slug: res.storeUsername });
+        const ok = await loadDataForSlug(res.storeUsername);
+        if (ok) {
+          const teamLabel = res.storeName || res.storeUsername;
+          setAuthNotice({
+            type: 'success',
+            text: opts?.isNewAccount
+              ? `¡Cuenta creada! Ya eres parte del equipo de ${teamLabel}.`
+              : `¡Bienvenido al equipo de ${teamLabel}!`,
+          });
+          navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
+          return 'accepted';
+        }
+        setScreen('businesses');
+        setCanonicalUrl('/negocios');
+        document.title = 'Selecciona una cuenta · Lidini';
+        return 'accepted';
+      }
+
+      if (res.code === 'EMAIL_MISMATCH') {
+        setPendingInviteToken(token);
+        setInviteToken(token);
+        await loadInvitePreviewForToken(token);
+        setScreen('invite');
+        setCanonicalUrl('/invitacion', `?token=${encodeURIComponent(token)}`);
+        document.title = 'Invitación al equipo · Lidini';
+        return 'mismatch';
+      }
+
+      clearPendingInviteToken();
+      setInviteToken(null);
+      setInvitePreview(null);
+      setAuthNotice({
+        type: 'error',
+        text: res.error || 'No se pudo aceptar la invitación.',
+      });
+      return 'failed';
+    } finally {
+      setIsAcceptingInvite(false);
+    }
+  };
+
   // Decide qué pantalla mostrar según la URL y la sesión verificada en el servidor.
   const resolveRoute = async (opts?: { fromPopstate?: boolean }) => {
     if (trackOrderIdRef.current) return;
     const rawPath = typeof window !== 'undefined' ? normPath(window.location.pathname) : '/';
+    const urlInviteToken =
+      typeof window !== 'undefined'
+        ? (new URLSearchParams(window.location.search).get('token') || '').trim()
+        : '';
     const route = getRouteScreen();
     const verified = await getVerifiedSession({ includeStore: true });
     if (recoveryRef.current) return; // flujo "nueva contraseña": no redirigir
@@ -693,9 +908,39 @@ export default function App() {
     }
 
     setIsUserAdmin(Boolean(verified?.isAdmin));
+    setUserAccountEmail(verified?.email || '');
+    setUserBusinesses(verified?.stores || []);
+    setStoreCreationQuota(verified?.storeCreationQuota || null);
+
+    if (route === 'invite' || liveRoute === 'invite') {
+      const tokenToUse = (urlInviteToken || getPendingInviteToken() || '').trim();
+      if (tokenToUse) {
+        setInviteToken(tokenToUse);
+        setPendingInviteToken(tokenToUse);
+      }
+      setScreen('invite');
+      if (tokenToUse) {
+        setCanonicalUrl('/invitacion', `?token=${encodeURIComponent(tokenToUse)}`);
+      } else {
+        setCanonicalUrl('/invitacion');
+      }
+      document.title = 'Invitación al equipo · Lidini';
+      await loadInvitePreviewForToken(tokenToUse);
+      return;
+    }
 
     if (verified) {
+      const pendingInvite = getPendingInviteToken();
+      if (pendingInvite) {
+        const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite);
+        if (inviteOutcome === 'accepted' || inviteOutcome === 'mismatch') {
+          return;
+        }
+      }
       if ((isAdminPath(rawPath) || route === 'admin') && verified.isAdmin) {
+        pendingBusinessSelectorRef.current = false;
+        setOauthPendingEmail(null);
+        setIsCreatingAdditionalBusiness(false);
         const parsedAdmin = adminTabFromPath(rawPath);
         const canonicalAdmin = adminPathFromTab(parsedAdmin.tab);
         const commitAdmin = () => {
@@ -715,7 +960,85 @@ export default function App() {
         return;
       }
 
+      const hasBusinesses = Boolean(verified.slug || (verified.stores && verified.stores.length > 0));
+      const hasOwnedBusiness = Boolean(
+        (verified.stores &&
+          verified.stores.some(
+            (s) => s.accessType === 'owner' || s.accessRole === 'Propietario'
+          )) ||
+          (verified.storeCreationQuota && verified.storeCreationQuota.ownedStoreCount > 0)
+      );
+      const wantsCreateOrg =
+        route === 'create-organization' ||
+        liveRoute === 'create-organization' ||
+        route === 'create-store' ||
+        liveRoute === 'create-store';
+
+      if (!hasBusinesses && !verified.isAdmin) {
+        pendingBusinessSelectorRef.current = false;
+        setOauthPendingEmail(verified.email || null);
+        setIsCreatingAdditionalBusiness(false);
+
+        if (!verified.hasPhone) {
+          setScreen('capture-phone');
+          setCanonicalUrl('/capture-phone');
+          document.title = 'Tu teléfono · Lidini';
+          return;
+        }
+        if (
+          route === 'welcome-form' ||
+          liveRoute === 'welcome-form' ||
+          (!verified.hasCompletedOnboarding && !wantsCreateOrg)
+        ) {
+          const step = getWelcomeFormStepFromLocation();
+          setScreen('welcome-form');
+          setCanonicalUrl('/welcome-form', `?step=${step}`);
+          document.title = `Configuración (${step}/6) · Lidini`;
+          return;
+        }
+        setScreen('create-organization');
+        setCanonicalUrl('/create-organization');
+        document.title = 'Sobre tu negocio · Lidini';
+        return;
+      }
+
+      if (wantsCreateOrg) {
+        if (hasOwnedBusiness) {
+          pendingBusinessSelectorRef.current = false;
+          setOauthPendingEmail(null);
+          setIsCreatingAdditionalBusiness(false);
+          setScreen('businesses');
+          setCanonicalUrl('/negocios');
+          document.title = 'Selecciona una cuenta · Lidini';
+          return;
+        }
+        pendingBusinessSelectorRef.current = false;
+        setOauthPendingEmail(verified.email || null);
+        setIsCreatingAdditionalBusiness(false);
+        setScreen('create-organization');
+        setCanonicalUrl('/create-organization');
+        document.title = 'Sobre tu negocio · Lidini';
+        return;
+      }
+
+      if (
+        route === 'businesses' ||
+        route === 'signup' ||
+        liveRoute === 'signup' ||
+        pendingBusinessSelectorRef.current
+      ) {
+        pendingBusinessSelectorRef.current = false;
+        setOauthPendingEmail(null);
+        setIsCreatingAdditionalBusiness(false);
+        setScreen('businesses');
+        setCanonicalUrl('/negocios');
+        document.title = 'Selecciona una cuenta · Lidini';
+        return;
+      }
+
       if (verified.slug) {
+        setOauthPendingEmail(null);
+        setIsCreatingAdditionalBusiness(false);
         const needsLoad =
           !opts?.fromPopstate ||
           !settingsRef.current.username ||
@@ -747,6 +1070,8 @@ export default function App() {
           return;
         }
       } else if (verified.isAdmin) {
+        setOauthPendingEmail(null);
+        setIsCreatingAdditionalBusiness(false);
         const parsedAdmin = adminTabFromPath(rawPath);
         const canonicalAdmin = adminPathFromTab(parsedAdmin.tab);
         setAdminActiveTab(parsedAdmin.tab);
@@ -755,9 +1080,21 @@ export default function App() {
         setCanonicalUrl(canonicalAdmin);
         document.title = getAdminPageTitle(parsedAdmin.tab);
         return;
+      } else if (verified.email) {
+        pendingBusinessSelectorRef.current = false;
+        resetStoreState();
+        setOauthPendingEmail(null);
+        setIsCreatingAdditionalBusiness(false);
+        setScreen('businesses');
+        setCanonicalUrl('/negocios');
+        document.title = 'Selecciona una cuenta · Lidini';
+        return;
       }
     }
 
+    pendingBusinessSelectorRef.current = false;
+    setOauthPendingEmail(null);
+    setIsCreatingAdditionalBusiness(false);
     // Sin sesión (o sesión sin negocio asociado): solo rutas públicas
     if (getRouteScreen() === 'welcome' && (welcomeStoreRef.current?.username || settingsRef.current.username)) {
       setScreen('welcome');
@@ -833,8 +1170,15 @@ export default function App() {
       return true;
     }
 
-    // Registro confirmado en este mismo navegador: se crea la tienda con los datos guardados y se pasa a la bienvenida
+    // Registro confirmado en este mismo navegador: si hay invitación pendiente se une directo; si no, crea la tienda pendiente
     if (outcome.flow === 'signup' && outcome.hasSession) {
+      const pendingInvite = getPendingInviteToken();
+      if (pendingInvite) {
+        const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite, { isNewAccount: true });
+        if (inviteOutcome === 'accepted' || inviteOutcome === 'mismatch') {
+          return true;
+        }
+      }
       const pending = await completePendingStoreRegistration();
       if (pending.success && pending.slug) {
         const ok = await loadDataForSlug(pending.slug);
@@ -876,6 +1220,12 @@ export default function App() {
       setScreen('auth-result');
       setCanonicalUrl('/login');
       return true;
+    }
+
+    // Callback OAuth (Google): continúa hacia resolveRoute para mostrar el selector de negocios o completar alta
+    if (outcome.flow === 'oauth' && outcome.hasSession) {
+      pendingBusinessSelectorRef.current = true;
+      return false;
     }
 
     // Cambio de correo con sesión o magic link: se continúa con la ruta normal
@@ -1072,8 +1422,38 @@ export default function App() {
     if (activeTab !== 'configuracion') settingsDirtyRef.current = false;
   }, [activeTab]);
 
-  const sameJson = (a: unknown, b: unknown) => {
-    try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; }
+  const sameJson = (a: unknown, b: unknown, depth = 0): boolean => {
+    if (Object.is(a, b)) return true;
+    if (a == null || b == null) return a === b;
+    if (typeof a !== typeof b) return false;
+    if (typeof a !== 'object') return false;
+    if (depth > 10) return false;
+    if (Array.isArray(a)) {
+      if (!Array.isArray(b) || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i += 1) {
+        if (!sameJson(a[i], b[i], depth + 1)) return false;
+      }
+      return true;
+    }
+    if (Array.isArray(b)) return false;
+    if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+    const objA = a as Record<string, unknown>;
+    const objB = b as Record<string, unknown>;
+    const keysA = Object.keys(objA);
+    const keysB = Object.keys(objB);
+    let countA = 0;
+    for (let i = 0; i < keysA.length; i += 1) {
+      const k = keysA[i];
+      const va = objA[k];
+      if (va === undefined) continue;
+      countA += 1;
+      if (!sameJson(va, objB[k], depth + 1)) return false;
+    }
+    let countB = 0;
+    for (let i = 0; i < keysB.length; i += 1) {
+      if (objB[keysB[i]] !== undefined) countB += 1;
+    }
+    return countA === countB;
   };
 
   const applySuspensionAndMpPatch = (
@@ -1143,15 +1523,16 @@ export default function App() {
 
     if (partial.settings) {
       if (!skipWorkspaceHydration) {
-        hydrateStoreWorkspaceFromSettings(partial.settings);
+        const mergedForHydration: StoreSettings = {
+          ...partial.settings,
+          ...(partial.shippingZones ? { shippingZones: partial.shippingZones } : {}),
+          ...(partial.paymentConfig ? { paymentConfig: partial.paymentConfig } : {}),
+          ...(partial.workspacePatch || {}),
+        };
+        hydrateStoreWorkspaceFromSettings(mergedForHydration);
         setSettings((prev) => {
           const strip = (s: StoreSettings) => ({ ...s, balance: 0, transactions: [] });
-          const next = { ...partial.settings! };
-          if (partial.shippingZones) next.shippingZones = partial.shippingZones;
-          if (partial.paymentConfig) next.paymentConfig = partial.paymentConfig;
-          if (partial.workspacePatch) {
-            Object.assign(next, partial.workspacePatch);
-          }
+          const next = { ...mergedForHydration };
           return sameJson(strip(prev), strip(next)) ? prev : { ...next, balance: prev.balance };
         });
       } else {
@@ -1166,6 +1547,14 @@ export default function App() {
       }
     } else {
       if (!skipWorkspaceHydration && (partial.shippingZones || partial.paymentConfig || partial.workspacePatch || partial.promotions || partial.categoriesFull)) {
+        if (partial.workspacePatch) {
+          hydrateStoreWorkspaceFromSettings({
+            ...settingsRef.current,
+            ...(partial.shippingZones ? { shippingZones: partial.shippingZones } : {}),
+            ...(partial.paymentConfig ? { paymentConfig: partial.paymentConfig } : {}),
+            ...partial.workspacePatch,
+          });
+        }
         setSettings((prev) => {
           const next: StoreSettings = { ...prev };
           if (partial.suspensionPatch) {
@@ -1218,7 +1607,7 @@ export default function App() {
   };
 
   const loadFullPaginatedCatalog = async (slug: string) => {
-    const first = await fetchPaginatedProducts(slug, { limit: 100 });
+    const first = await fetchPaginatedProducts(slug, { limit: 250 });
     if (!first) return null;
     const allProducts = [...first.products];
     let cursor = first.nextCursor;
@@ -1226,7 +1615,7 @@ export default function App() {
     let guard = 0;
     while (hasMore && cursor && guard < 20) {
       guard += 1;
-      const nextPage = await fetchPaginatedProducts(slug, { limit: 100, cursor });
+      const nextPage = await fetchPaginatedProducts(slug, { limit: 250, cursor });
       if (!nextPage) break;
       allProducts.push(...nextPage.products);
       cursor = nextPage.nextCursor;
@@ -1553,10 +1942,56 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isBalanceModalOpen]);
 
-  const handleLoginSuccess = async (slug: string, isAdmin: boolean = false): Promise<boolean> => {
+  const handleOpenBusinessesSelector = () => {
+    const commit = () => {
+      setOauthPendingEmail(null);
+      setIsCreatingAdditionalBusiness(false);
+      const sess = getActiveSession();
+      if (sess?.email) setUserAccountEmail(sess.email);
+      if (sess?.stores && sess.stores.length > 0) {
+        setUserBusinesses(sess.stores);
+      }
+      if (sess?.storeCreationQuota) {
+        setStoreCreationQuota(sess.storeCreationQuota);
+      }
+      setScreen('businesses');
+      if (typeof window !== 'undefined') {
+        window.history.pushState(null, '', '/negocios');
+        document.title = 'Selecciona una cuenta · Lidini';
+      }
+      void getVerifiedSession({ includeStore: false })
+        .then((verified) => {
+          if (!verified) return;
+          if (verified.email) setUserAccountEmail(verified.email);
+          if (verified.stores) setUserBusinesses(verified.stores);
+          if (verified.storeCreationQuota !== undefined) {
+            setStoreCreationQuota(verified.storeCreationQuota || null);
+          }
+        })
+        .catch(() => {});
+    };
+
+    if (screenRef.current === 'dashboard') {
+      requestLeave(commit);
+    } else {
+      commit();
+    }
+  };
+
+  const handleSelectBusiness = async (slug: string): Promise<boolean> => {
+    setPreferredStoreSlug(slug);
     const ok = await loadDataForSlug(slug);
-    if (!ok) return false;
-    setIsUserAdmin(isAdmin);
+    if (!ok) {
+      setAuthNotice({
+        type: 'error',
+        text: 'No se pudo cargar ese negocio. Inténtalo de nuevo.',
+      });
+      return false;
+    }
+
+    setOauthPendingEmail(null);
+    setIsCreatingAdditionalBusiness(false);
+    setActiveSession({ slug });
 
     const safeDashNext =
       typeof window !== 'undefined' ? extractSafeDashboardNext(window.location.search) : null;
@@ -1575,6 +2010,162 @@ export default function App() {
     return true;
   };
 
+  const handleCreateBusinessFromSelector = () => {
+    const sess = getActiveSession();
+    const activeQuota = storeCreationQuota || sess?.storeCreationQuota || null;
+    const hasOwnedBusiness =
+      userBusinesses.some(
+        (b) => b.accessType === 'owner' || b.accessRole === 'Propietario'
+      ) || Boolean(activeQuota && activeQuota.ownedStoreCount > 0);
+    if (hasOwnedBusiness) {
+      return;
+    }
+
+    const emailForAccount =
+      userAccountEmail || sess?.email || settings.email || '';
+    const hasInvitedOrAccessibleBusinesses = userBusinesses.length > 0;
+    setIsCreatingAdditionalBusiness(false);
+    setOauthPendingEmail(emailForAccount || null);
+
+    if (!hasInvitedOrAccessibleBusinesses && !isUserAdmin) {
+      if (!sess?.hasPhone) {
+        window.history.pushState(null, '', '/capture-phone');
+        setScreen('capture-phone');
+        document.title = 'Tu teléfono · Lidini';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (!sess?.hasCompletedOnboarding) {
+        window.history.pushState(null, '', '/welcome-form?step=1');
+        setScreen('welcome-form');
+        document.title = 'Configuración (1/6) · Lidini';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
+
+    window.history.pushState(null, '', '/create-organization');
+    setScreen('create-organization');
+    document.title = 'Sobre tu negocio · Lidini';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleRespondInvitation = async (
+    memberId: string,
+    action: 'accept' | 'reject'
+  ): Promise<boolean> => {
+    const res = await respondToStoreInvitation(memberId, action);
+    if (!res.success) {
+      setAuthNotice({
+        type: 'error',
+        text: res.error || 'No se pudo procesar la invitación.',
+      });
+      return false;
+    }
+
+    if (res.stores) {
+      setUserBusinesses(res.stores);
+    } else {
+      setUserBusinesses((prev) =>
+        action === 'accept'
+          ? prev.map((b) => (b.memberId === memberId ? { ...b, membershipStatus: 'active' } : b))
+          : prev.filter((b) => b.memberId !== memberId)
+      );
+    }
+    if (res.storeCreationQuota) {
+      setStoreCreationQuota(res.storeCreationQuota);
+    }
+    setAuthNotice({
+      type: 'success',
+      text:
+        action === 'accept'
+          ? 'Invitación aceptada. Ya puedes ingresar al negocio.'
+          : 'Invitación rechazada.',
+    });
+    return true;
+  };
+
+  const handleLoginSuccess = async (
+    slug: string,
+    isAdmin: boolean = false,
+    stores?: AccessibleBusinessSummary[]
+  ): Promise<boolean> => {
+    setIsUserAdmin(isAdmin);
+    const sess = getActiveSession();
+    if (sess?.email) setUserAccountEmail(sess.email);
+    const resolvedStores =
+      stores && stores.length > 0 ? stores : sess?.stores || [];
+    setUserBusinesses(resolvedStores);
+    setStoreCreationQuota(sess?.storeCreationQuota || null);
+
+    const pendingInvite = getPendingInviteToken();
+    if (pendingInvite) {
+      const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite);
+      if (inviteOutcome === 'accepted' || inviteOutcome === 'mismatch') {
+        return true;
+      }
+    }
+
+    const safeDashNext =
+      typeof window !== 'undefined' ? extractSafeDashboardNext(window.location.search) : null;
+    if (safeDashNext && slug) {
+      setPreferredStoreSlug(slug);
+      const ok = await loadDataForSlug(slug);
+      if (!ok) return false;
+      if (safeDashNext.search) {
+        const params = new URLSearchParams(safeDashNext.search);
+        const oId = params.get('orderId');
+        if (oId) setFocusOrderId(oId);
+        const chatP = params.get('chat');
+        if (chatP) setTargetChatPhone(chatP);
+      }
+      navigateDashboardRoute(safeDashNext.state, 'push', { force: true });
+      return true;
+    }
+
+    if (!slug && !isAdmin && resolvedStores.length === 0) {
+      setOauthPendingEmail(sess?.email || userAccountEmail || null);
+      setIsCreatingAdditionalBusiness(false);
+      if (!sess?.hasPhone) {
+        setScreen('capture-phone');
+        if (typeof window !== 'undefined') {
+          window.history.pushState(null, '', '/capture-phone');
+          document.title = 'Tu teléfono · Lidini';
+        }
+      } else if (!sess?.hasCompletedOnboarding) {
+        setScreen('welcome-form');
+        if (typeof window !== 'undefined') {
+          window.history.pushState(null, '', '/welcome-form?step=1');
+          document.title = 'Configuración (1/6) · Lidini';
+        }
+      } else {
+        setScreen('create-organization');
+        if (typeof window !== 'undefined') {
+          window.history.pushState(null, '', '/create-organization');
+          document.title = 'Sobre tu negocio · Lidini';
+        }
+      }
+      return true;
+    }
+
+    if (resolvedStores.length > 0 || isAdmin || !slug) {
+      setOauthPendingEmail(null);
+      setIsCreatingAdditionalBusiness(false);
+      setScreen('businesses');
+      if (typeof window !== 'undefined') {
+        window.history.pushState(null, '', '/negocios');
+        document.title = 'Selecciona una cuenta · Lidini';
+      }
+      return true;
+    }
+
+    setPreferredStoreSlug(slug);
+    const ok = await loadDataForSlug(slug);
+    if (!ok) return false;
+    navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
+    return true;
+  };
+
   const handleAdminLoginSuccess = () => {
     setIsUserAdmin(true);
     const safeAdminNext =
@@ -1589,25 +2180,102 @@ export default function App() {
   };
 
   const handleNavigateToSignup = () => {
+    setIsCreatingAdditionalBusiness(false);
     window.history.pushState(null, '', '/signup');
     setScreen('signup');
     document.title = 'Crear cuenta · Lidini';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleNavigateToLogin = () => {
+  const handleNavigateToLogin = async () => {
+    if (isCreatingAdditionalBusiness) {
+      setIsCreatingAdditionalBusiness(false);
+      setOauthPendingEmail(null);
+      window.history.pushState(null, '', '/negocios');
+      setScreen('businesses');
+      document.title = 'Selecciona una cuenta · Lidini';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (oauthPendingEmail) {
+      try {
+        await clearActiveSession();
+      } catch {}
+      setOauthPendingEmail(null);
+    }
     window.history.pushState(null, '', '/login');
     setScreen('login');
     document.title = 'Iniciar sesión · Lidini';
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleSignupSuccess = (newStore: StoreSettings) => {
+  const handleUserSignupSuccess = async (account: { email: string; fullName: string; hasPhone?: boolean }) => {
+    setOauthPendingEmail(account.email);
+    setIsCreatingAdditionalBusiness(false);
+    setIsUserAdmin(false);
+    setUserAccountEmail(account.email);
+    setUserBusinesses([]);
+    setStoreCreationQuota(null);
+    setPreferredStoreSlug(null);
+
+    const pendingInvite = getPendingInviteToken();
+    if (pendingInvite) {
+      const inviteOutcome = await tryAcceptPendingInviteAndEnter(pendingInvite, { isNewAccount: true });
+      if (inviteOutcome === 'accepted' || inviteOutcome === 'mismatch') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
+
+    const hasPhone =
+      typeof account.hasPhone === 'boolean'
+        ? account.hasPhone
+        : Boolean(getActiveSession()?.hasPhone);
+    if (!hasPhone) {
+      window.history.pushState(null, '', '/capture-phone');
+      setScreen('capture-phone');
+      document.title = 'Tu teléfono · Lidini';
+    } else {
+      window.history.pushState(null, '', '/welcome-form?step=1');
+      setScreen('welcome-form');
+      document.title = 'Configuración (1/6) · Lidini';
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleCreateStoreSuccess = (newStore: StoreSettings) => {
+    const wasAdditional = isCreatingAdditionalBusiness;
+    setOauthPendingEmail(null);
+    setIsCreatingAdditionalBusiness(false);
     welcomeStoreRef.current = newStore;
     if (newStore.username) {
+      setPreferredStoreSlug(newStore.username);
       primeStoreDataCache(newStore.username, newStore);
+      setActiveSession({ slug: newStore.username });
+      const sessAfterCreate = getActiveSession();
+      if (sessAfterCreate?.storeCreationQuota) {
+        setStoreCreationQuota(sessAfterCreate.storeCreationQuota);
+      }
+      setUserBusinesses((prev) => {
+        const entry: AccessibleBusinessSummary = {
+          id: newStore.id || '',
+          username: newStore.username,
+          businessName: newStore.businessName || newStore.username,
+          category: newStore.category || '',
+          logoUrl: newStore.logoUrl || null,
+          isDisabled: false,
+          suspensionReason: null,
+          accessType: 'owner',
+          accessRole: 'Propietario',
+          membershipStatus: 'active',
+        };
+        const exists = prev.some((b) => b.username === newStore.username);
+        return exists ? prev.map((b) => (b.username === newStore.username ? entry : b)) : [...prev, entry];
+      });
     }
-    setIsUserAdmin(false);
+    if (!wasAdditional) {
+      setIsUserAdmin(false);
+    }
     setSettings(newStore);
     if (typeof newStore.balance === 'number') {
       setBalance(newStore.balance);
@@ -1621,6 +2289,9 @@ export default function App() {
   const handleWelcomeFinish = async (updatedStore: StoreSettings) => {
     welcomeStoreRef.current = null;
     setSettings(updatedStore);
+    if (updatedStore.username) {
+      setPreferredStoreSlug(updatedStore.username);
+    }
     const ok = await loadDataForSlug(updatedStore.username);
     if (ok) {
       navigateDashboardRoute(getFallbackDashboardState(), 'push', { force: true });
@@ -1650,16 +2321,88 @@ export default function App() {
         /* storage no disponible */
       }
       welcomeStoreRef.current = null;
+      pendingBusinessSelectorRef.current = false;
+      setUserBusinesses([]);
+      setStoreCreationQuota(null);
+      setUserAccountEmail('');
+      setOauthPendingEmail(null);
+      setIsCreatingAdditionalBusiness(false);
       setIsUserAdmin(false);
       setIsPasswordRecoveryMode(false);
       recoveryRef.current = false;
       resetStoreState();
+      clearPendingInviteToken();
+      setInviteToken(null);
+      setInvitePreview(null);
+      setInviteError(null);
+      setInviteAlreadyAccepted(false);
       setActiveTab('inicio');
       setAuthNotice(null);
       setScreen('login');
       setCanonicalUrl('/login');
       document.title = 'Iniciar sesión · Lidini';
       setIsLoggingOut(false);
+    }
+  };
+
+  const handleInviteSwitchAccount = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    const preservedToken = inviteToken || getPendingInviteToken();
+    try {
+      await clearActiveSession();
+    } catch (e) {
+      console.warn('Error cerrando sesión en invitación:', e);
+    } finally {
+      welcomeStoreRef.current = null;
+      pendingBusinessSelectorRef.current = false;
+      setUserBusinesses([]);
+      setStoreCreationQuota(null);
+      setUserAccountEmail('');
+      setOauthPendingEmail(null);
+      setIsCreatingAdditionalBusiness(false);
+      setIsUserAdmin(false);
+      setIsPasswordRecoveryMode(false);
+      recoveryRef.current = false;
+      resetStoreState();
+      if (preservedToken) {
+        setPendingInviteToken(preservedToken);
+        setInviteToken(preservedToken);
+        setCanonicalUrl('/invitacion', `?token=${encodeURIComponent(preservedToken)}`);
+      }
+      setScreen('invite');
+      document.title = 'Invitación al equipo · Lidini';
+      setIsLoggingOut(false);
+    }
+  };
+
+  const handleRejectInviteFromView = async () => {
+    if (!invitePreview?.memberId || isAcceptingInvite) return;
+    setIsAcceptingInvite(true);
+    try {
+      const res = await respondToStoreInvitation(invitePreview.memberId, 'reject');
+      clearPendingInviteToken();
+      setInviteToken(null);
+      setInvitePreview(null);
+      if (!res.success) {
+        setAuthNotice({
+          type: 'error',
+          text: res.error || 'No se pudo rechazar la invitación.',
+        });
+      } else {
+        if (res.stores) setUserBusinesses(res.stores);
+        setAuthNotice({
+          type: 'info',
+          text: 'Invitación rechazada.',
+        });
+      }
+      if (userAccountEmail || getActiveSession()?.email) {
+        handleOpenBusinessesSelector();
+      } else {
+        await handleNavigateToLogin();
+      }
+    } finally {
+      setIsAcceptingInvite(false);
     }
   };
 
@@ -1701,7 +2444,30 @@ export default function App() {
     setBalance((prev) => +(prev + amount).toFixed(2));
   };
 
-  const pendingRechargesCount = transactions.filter((t) => t.status === 'pendiente_verificacion').length;
+  const pendingRechargesCount = useMemo(
+    () => transactions.filter((t) => t.status === 'pendiente_verificacion').length,
+    [transactions]
+  );
+
+  const pendingOrdersCount = useMemo(
+    () =>
+      orders.filter(
+        (o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')
+      ).length,
+    [orders]
+  );
+
+  const pendingValidationCount = useMemo(
+    () =>
+      orders.filter(
+        (o) =>
+          o.paymentCondition === 'por_validar' &&
+          o.workflowStage !== 'finalizado' &&
+          o.workflowStage !== 'cancelado' &&
+          o.workflowStage !== 'rechazado'
+      ).length,
+    [orders]
+  );
 
   const handleUpdateSettings = async (
     newSettings: Partial<StoreSettings>
@@ -1878,9 +2644,13 @@ export default function App() {
     syncLocalCategoriesFromProducts(nextProducts);
     const delResult = await trackWrite(() => deleteProductFromSupabase(id, settings.username), ['catalog']);
     if (delResult?.success && !delResult.mediaCleanedOnServer && prodToDelete) {
+      const optionImgs = (prodToDelete.variants || []).flatMap((v) =>
+        (v.options || []).map((o) => o.imageUrl).filter(Boolean)
+      );
       const allImgs = [
         ...(prodToDelete.images || []),
         prodToDelete.imageUrl,
+        ...optionImgs,
       ].filter(Boolean) as string[];
       allImgs.forEach((imgUrl) => {
         deleteImageFromR2(imgUrl);
@@ -2132,14 +2902,16 @@ export default function App() {
 
   if (trackOrderId) {
     return (
-      <OrderTrackingView
-        orderId={trackOrderId}
-        onGoToApp={() => {
-          setTrackOrderId(null);
-          window.history.replaceState(null, '', '/');
-          resolveRouteRef.current().catch(() => {});
-        }}
-      />
+      <Suspense fallback={<AuthScreenSkeleton />}>
+        <OrderTrackingView
+          orderId={trackOrderId}
+          onGoToApp={() => {
+            setTrackOrderId(null);
+            window.history.replaceState(null, '', '/');
+            resolveRouteRef.current().catch(() => {});
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -2163,6 +2935,10 @@ export default function App() {
     !isSystemSuspended &&
     activeTab === 'productos' &&
     productsSubTab !== 'catalogo-visual';
+  const isContactsTab =
+    screen === 'dashboard' &&
+    !isSystemSuspended &&
+    activeTab === 'contactos';
   const isSellerFlowsTab =
     screen === 'dashboard' &&
     !isSystemSuspended &&
@@ -2182,19 +2958,19 @@ export default function App() {
       className={`${
         isChatbotTab || isOrdersTab || isMiWebTab || isSellerFlowsTab
           ? 'h-[100dvh] overflow-hidden'
-          : isProductsTab
+          : isProductsTab || isContactsTab
             ? 'min-h-screen md:h-[100dvh] md:overflow-hidden'
             : 'min-h-screen'
-      } flex flex-col bg-[#f8fafc] text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900`}
+      } flex flex-col bg-background text-slate-900 font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900`}
     >
       {isLoggingOut && (
         <div className="fixed inset-0 z-[200] bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
-          <div className="w-10 h-10 rounded-full border-4 border-[#1e5144]/20 border-t-[#1e5144] animate-spin" />
+          <Spinner className="size-10 text-[#1e5144]" />
           <p className="text-sm font-semibold text-slate-700">Cerrando sesión...</p>
         </div>
       )}
       {screen === 'dashboard' && isSystemSuspended && (
-        <div className="min-h-screen flex flex-col bg-[#f8fafc]">
+        <div className="min-h-screen flex flex-col bg-background">
           <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="text-lg font-black tracking-tight text-[#1b4d3e]">LIDINI</span>
@@ -2206,26 +2982,30 @@ export default function App() {
             </div>
             <div className="flex items-center gap-2">
               {isUserAdmin && (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
                     const canonicalAdmin = adminPathFromTab(adminActiveTab);
                     window.history.pushState(null, '', canonicalAdmin);
                     setScreen('admin');
                     document.title = getAdminPageTitle(adminActiveTab);
                   }}
-                  className="px-3 py-1.5 text-xs font-bold text-[#1b4d3e] bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors cursor-pointer"
+                  className="text-xs font-bold text-[#1b4d3e] bg-emerald-50 hover:bg-emerald-100 border-emerald-200 rounded-lg"
                 >
                   Panel Admin
-                </button>
+                </Button>
               )}
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={handleLogout}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                className="text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-lg"
               >
                 Cerrar sesión
-              </button>
+              </Button>
             </div>
           </header>
 
@@ -2282,17 +3062,13 @@ export default function App() {
       )}
 
       {screen === 'dashboard' && !isSystemSuspended && activeTab === 'caja' && (
-        <Suspense fallback={<TabContentSkeleton fullPage />}>
+        <Suspense fallback={<CajaPosSkeleton />}>
           <CajaView
             settings={settings}
             products={products}
             orders={orders}
             customers={customers}
-            pendingOrdersCount={
-              orders.filter(
-                (o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')
-              ).length
-            }
+            pendingOrdersCount={pendingOrdersCount}
             onNewsSeen={(seenAt) =>
               setSettings((prev) => ({ ...prev, lastSeenNewsAt: seenAt }))
             }
@@ -2417,16 +3193,8 @@ export default function App() {
           }
           balance={balance}
           pendingCount={pendingRechargesCount}
-          pendingOrdersCount={orders.filter((o) => o.workflowStage === 'en_validacion' || (!o.workflowStage && o.status === 'Pendiente')).length}
-          pendingValidationCount={
-            orders.filter(
-              (o) =>
-                o.paymentCondition === 'por_validar' &&
-                o.workflowStage !== 'finalizado' &&
-                o.workflowStage !== 'cancelado' &&
-                o.workflowStage !== 'rechazado'
-            ).length
-          }
+          pendingOrdersCount={pendingOrdersCount}
+          pendingValidationCount={pendingValidationCount}
           notifyNewReceiptsEnabled={Boolean(settings.paymentConfig?.notifyNewReceipts)}
           onOpenValidationPayments={() => {
             navigateDashboardRoute(
@@ -2453,6 +3221,7 @@ export default function App() {
           onLogout={handleLogout}
           onOpenHelp={() => setIsHelpModalOpen(true)}
           onOpenFeedback={() => setIsFeedbackModalOpen(true)}
+          onSwitchBusiness={handleOpenBusinessesSelector}
           teamModules={teamModules}
           onUpdateTeamModules={handleUpdateTeamModules}
           banner={
@@ -2512,11 +3281,11 @@ export default function App() {
                     ? 'flex-1 flex flex-col min-h-0 overflow-y-auto pb-12'
                     : activeTab === 'inicio' && inicioSubTab === 'pedidos'
                       ? 'flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pb-0 md:pb-2'
-                      : activeTab === 'productos' && productsSubTab !== 'catalogo-visual'
+                      : (activeTab === 'productos' && productsSubTab !== 'catalogo-visual') || activeTab === 'contactos'
                         ? 'flex-1 flex flex-col min-h-0 min-w-0 md:overflow-hidden pb-0 md:pb-2'
                         : activeTab === 'configuracion' && settingsSubTab === 'agente-flujos'
                           ? 'flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pb-0'
-                          : 'flex-1 pb-16'
+                          : 'flex-1 pb-4 md:pb-6'
             }
           >
             {activeTab === 'inicio' && (
@@ -2711,6 +3480,12 @@ export default function App() {
               fallback={
                 activeTab === 'chatbot' && chatbotSubTab === 'inbox' ? (
                   <ChatbotSplitSkeleton />
+                ) : activeTab === 'productos' && productsSubTab !== 'catalogo-visual' ? (
+                  <ProductsTableSkeleton />
+                ) : activeTab === 'contactos' ? (
+                  <ContactsTableSkeleton />
+                ) : activeTab === 'configuracion' ? (
+                  <SettingsFormSkeleton />
                 ) : (
                   <TabContentSkeleton />
                 )
@@ -2731,6 +3506,8 @@ export default function App() {
                   categories={categories}
                   subscription={subscription}
                   storeSlug={settings.username || getActiveSession()?.slug || ''}
+                  moduleMayoristas={Boolean(settings.moduleMayoristas)}
+                  currency={settings.currency || 'PEN'}
                   onOpenPlanModal={() => {
                     setAutoOpenPlanModal(true);
                     handleNavigateToTab('inicio', 'general');
@@ -2756,7 +3533,12 @@ export default function App() {
               {activeTab === 'configuracion' && (
                 <SettingsView
                   settings={settings}
+                  currentUserEmail={userAccountEmail}
                   onUpdateSettings={handleUpdateSettings}
+                  onSyncModulesState={(patch) => {
+                    setSettings((prev) => ({ ...prev, ...patch }));
+                  }}
+                  onNavigateToProducts={() => handleNavigateToTab('productos', 'mis-productos')}
                   defaultSubTab={settingsSubTab}
                   onActiveSubTabChange={(sub) => {
                     if (sub === 'cuenta-api-keys') {
@@ -2811,7 +3593,6 @@ export default function App() {
                         mercadoPagoConnected: false,
                         mercadoPagoAccountLabel: '',
                         mercadoPagoConnectedAt: null,
-                        paymentTiming: 'al_confirmar' as const,
                         manualMethods: [],
                         qrAttachmentEnabled: false,
                         qrImages: [],
@@ -3011,46 +3792,173 @@ export default function App() {
         </DashboardLayout>
       )}
 
-      {screen === 'signup' && (
-        <SignupView
-          onSuccess={handleSignupSuccess}
-          onNavigateToLogin={handleNavigateToLogin}
-        />
-      )}
+      <Suspense fallback={<AuthScreenSkeleton />}>
+        {screen === 'invite' && (
+          <InviteView
+            loading={inviteLoading}
+            error={inviteError}
+            alreadyAccepted={inviteAlreadyAccepted}
+            preview={invitePreview}
+            currentUserEmail={userAccountEmail || getActiveSession()?.email || null}
+            isAuthenticated={Boolean(userAccountEmail || getActiveSession()?.email)}
+            isAccepting={isAcceptingInvite}
+            onAccept={() => {
+              void tryAcceptPendingInviteAndEnter(inviteToken);
+            }}
+            onReject={() => {
+              void handleRejectInviteFromView();
+            }}
+            onCreateAccount={() => {
+              const activeToken = inviteToken || getPendingInviteToken();
+              if (activeToken) setPendingInviteToken(activeToken);
+              handleNavigateToSignup();
+            }}
+            onSignIn={() => {
+              const activeToken = inviteToken || getPendingInviteToken();
+              if (activeToken) setPendingInviteToken(activeToken);
+              void handleNavigateToLogin();
+            }}
+            onSwitchAccount={() => {
+              void handleInviteSwitchAccount();
+            }}
+            onGoHome={() => {
+              clearPendingInviteToken();
+              setInviteToken(null);
+              setInvitePreview(null);
+              if (userAccountEmail || getActiveSession()?.email) {
+                handleOpenBusinessesSelector();
+              } else {
+                void handleNavigateToLogin();
+              }
+            }}
+          />
+        )}
 
-      {screen === 'welcome' && (
-        <WelcomeView
-          store={settings}
-          onFinish={handleWelcomeFinish}
-        />
-      )}
+        {screen === 'signup' && (
+          <SignupView
+            onSuccess={handleUserSignupSuccess}
+            onGoogleSuccess={handleLoginSuccess}
+            onNavigateToLogin={handleNavigateToLogin}
+            initialEmail={invitePreview?.invitedEmail || ''}
+            invitePreview={invitePreview}
+          />
+        )}
 
-      {screen === 'auth-result' && authResult && (
-        <AuthResultView
-          kind={authResult.kind}
-          message={authResult.message}
-          onContinue={() => {
-            setAuthResult(null);
-            handleNavigateToLogin();
-          }}
-        />
-      )}
+        {screen === 'capture-phone' && (
+          <CapturePhoneView
+            initialPhone={getActiveSession()?.phone || ''}
+            initialCountryCode={getActiveSession()?.phoneCountryCode || '+51'}
+            onSuccess={() => {
+              const sess = getActiveSession();
+              if (sess?.hasCompletedOnboarding) {
+                window.history.pushState(null, '', '/create-organization');
+                setScreen('create-organization');
+                document.title = 'Sobre tu negocio · Lidini';
+              } else {
+                window.history.pushState(null, '', '/welcome-form?step=1');
+                setScreen('welcome-form');
+                document.title = 'Configuración (1/6) · Lidini';
+              }
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onLogout={handleLogout}
+          />
+        )}
 
-      {screen === 'login' && (
-        <LoginView
-          onSuccess={handleLoginSuccess}
-          onAdminSuccess={handleAdminLoginSuccess}
-          onNavigateToSignup={handleNavigateToSignup}
-          isPasswordRecoveryMode={isPasswordRecoveryMode}
-          onPasswordRecoveryFinished={() => {
-            // La sesión de recuperación/invitación ya está activa: se entra directo al panel
-            recoveryRef.current = false;
-            setIsPasswordRecoveryMode(false);
-            setAuthNotice({ type: 'success', text: 'Contraseña guardada. ¡Listo!' });
-            resolveRoute().catch(() => setScreen('login'));
-          }}
-        />
-      )}
+        {screen === 'welcome-form' && (
+          <WelcomeSurveyView
+            initialStep={getWelcomeFormStepFromLocation()}
+            onCompleted={() => {
+              setIsCreatingAdditionalBusiness(false);
+              window.history.pushState(null, '', '/create-organization');
+              setScreen('create-organization');
+              document.title = 'Sobre tu negocio · Lidini';
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {(screen === 'create-organization' || screen === 'create-store') && (
+          <CreateOrganizationView
+            accountEmail={oauthPendingEmail || userAccountEmail || getActiveSession()?.email || settings.email}
+            isCreatingAdditionalBusiness={isCreatingAdditionalBusiness}
+            canGoBackToBusinesses={userBusinesses.length > 0 || isUserAdmin}
+            hasOwnedBusiness={
+              userBusinesses.some(
+                (b) => b.accessType === 'owner' || b.accessRole === 'Propietario'
+              ) || Boolean(storeCreationQuota && storeCreationQuota.ownedStoreCount > 0)
+            }
+            storeCreationQuota={storeCreationQuota}
+            onSuccess={handleCreateStoreSuccess}
+            onBackToBusinesses={() => {
+              setIsCreatingAdditionalBusiness(false);
+              setOauthPendingEmail(null);
+              window.history.pushState(null, '', '/negocios');
+              setScreen('businesses');
+              document.title = 'Selecciona una cuenta · Lidini';
+            }}
+          />
+        )}
+
+        {screen === 'businesses' && (
+          <BusinessesView
+            businesses={userBusinesses}
+            userEmail={userAccountEmail || getActiveSession()?.email || settings.email}
+            isAdmin={isUserAdmin}
+            storeCreationQuota={storeCreationQuota}
+            onSelectBusiness={handleSelectBusiness}
+            onRespondInvitation={handleRespondInvitation}
+            onCreateBusiness={handleCreateBusinessFromSelector}
+            onOpenAdmin={
+              isUserAdmin
+                ? () => {
+                    const canonicalAdmin = adminPathFromTab(adminActiveTab);
+                    window.history.pushState(null, '', canonicalAdmin);
+                    setScreen('admin');
+                    document.title = getAdminPageTitle(adminActiveTab);
+                  }
+                : undefined
+            }
+            onLogout={handleLogout}
+          />
+        )}
+
+        {screen === 'welcome' && (
+          <WelcomeView
+            store={settings}
+            onFinish={handleWelcomeFinish}
+          />
+        )}
+
+        {screen === 'auth-result' && authResult && (
+          <AuthResultView
+            kind={authResult.kind}
+            message={authResult.message}
+            onContinue={() => {
+              setAuthResult(null);
+              handleNavigateToLogin();
+            }}
+          />
+        )}
+
+        {screen === 'login' && (
+          <LoginView
+            onSuccess={handleLoginSuccess}
+            onAdminSuccess={handleAdminLoginSuccess}
+            onNavigateToSignup={handleNavigateToSignup}
+            initialEmail={invitePreview?.invitedEmail || ''}
+            invitePreview={invitePreview}
+            isPasswordRecoveryMode={isPasswordRecoveryMode}
+            onPasswordRecoveryFinished={() => {
+              // La sesión de recuperación/invitación ya está activa: se entra directo al panel
+              recoveryRef.current = false;
+              setIsPasswordRecoveryMode(false);
+              setAuthNotice({ type: 'success', text: 'Contraseña guardada. ¡Listo!' });
+              resolveRoute().catch(() => setScreen('login'));
+            }}
+          />
+        )}
+      </Suspense>
 
       {authNotice && (
         <div
@@ -3072,14 +3980,16 @@ export default function App() {
             <span className="flex-1 text-[13px] font-medium leading-snug text-white">
               {authNotice.text}
             </span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="icon-xs"
               onClick={() => setAuthNotice(null)}
               aria-label="Cerrar aviso"
-              className="p-1 -mr-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              className="-mr-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10 shrink-0"
             >
               <IoCloseOutline className="w-4 h-4" />
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -3109,156 +4019,139 @@ export default function App() {
         </Suspense>
       )}
 
-      {!isSystemSuspended && (
-        <BalanceModal
-          isOpen={isBalanceModalOpen}
-          onClose={() => setIsBalanceModalOpen(false)}
-          balance={balance}
-          transactions={transactions}
-          onAddTransaction={handleAddTransaction}
-          onAddBalance={handleAddBalance}
-        />
+      {!isSystemSuspended && isBalanceModalOpen && (
+        <Suspense fallback={null}>
+          <BalanceModal
+            isOpen={isBalanceModalOpen}
+            onClose={() => setIsBalanceModalOpen(false)}
+            balance={balance}
+            transactions={transactions}
+            onAddTransaction={handleAddTransaction}
+            onAddBalance={handleAddBalance}
+          />
+        </Suspense>
       )}
 
       {/* Help Modal */}
-      {isHelpModalOpen && createPortal(
-        <div className="fixed inset-0 z-[130] bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-white rounded-2xl max-w-sm w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-200 relative space-y-4 animate-scale-in text-xs">
-            <button
-              onClick={() => setIsHelpModalOpen(false)}
-              className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-full hover:bg-slate-100"
-            >
-              ✕
-            </button>
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-2xl font-bold">
-              💬
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-slate-900">Centro de Ayuda LIDINI</h3>
-              <p className="text-xs text-slate-600 mt-1">
-                ¿Necesitas soporte técnico o tienes dudas con tu tienda? Estamos listos para ayudarte vía WhatsApp oficial.
-              </p>
-            </div>
-            {supportWhatsapp.replace(/\D/g, '') ? (
-              <a
-                href={`https://wa.me/${supportWhatsapp.replace(/\D/g, '')}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="p-3 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900 font-medium flex items-center justify-between transition-colors"
-              >
-                <span>WhatsApp de Soporte</span>
-                <span className="font-bold">{supportWhatsapp}</span>
-              </a>
-            ) : supportConfigLoaded ? (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-xs">
-                Aún no se ha configurado un número de WhatsApp de soporte en la plataforma.
-              </div>
-            ) : (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between gap-3">
-                <Skeleton className="w-32 h-3.5 rounded" />
-                <Skeleton className="w-20 h-3.5 rounded" />
-              </div>
-            )}
-            <div className="flex justify-end pt-2">
-              <button
-                type="button"
-                onClick={() => setIsHelpModalOpen(false)}
-                className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg cursor-pointer text-xs transition-colors"
-              >
-                Cerrar
-              </button>
-            </div>
+      <Dialog open={isHelpModalOpen} onOpenChange={setIsHelpModalOpen}>
+        <DialogContent className="max-w-sm rounded-2xl p-6 text-xs">
+          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-2xl font-bold">
+            💬
           </div>
-        </div>,
-        document.body
-      )}
-      {/* Global Feedback Modal ("Comparte tu sugerencia") */}
-      {isFeedbackModalOpen && createPortal(
-        <div
-          onClick={() => setIsFeedbackModalOpen(false)}
-          className="fixed inset-0 z-[150] bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="feedback-modal-title"
-            className="bg-white rounded-3xl shadow-2xl max-w-[500px] w-full max-h-[90dvh] overflow-y-auto p-6 sm:p-7 relative border border-slate-200/80 animate-scale-in"
-          >
-            <button
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900">
+              Centro de Ayuda LIDINI
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-600">
+              ¿Necesitas soporte técnico o tienes dudas con tu tienda? Estamos listos para ayudarte vía WhatsApp oficial.
+            </DialogDescription>
+          </DialogHeader>
+          {supportWhatsapp.replace(/\D/g, '') ? (
+            <a
+              href={`https://wa.me/${supportWhatsapp.replace(/\D/g, '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-3 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900 font-medium flex items-center justify-between transition-colors"
+            >
+              <span>WhatsApp de Soporte</span>
+              <span className="font-bold">{supportWhatsapp}</span>
+            </a>
+          ) : supportConfigLoaded ? (
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-xs">
+              Aún no se ha configurado un número de WhatsApp de soporte en la plataforma.
+            </div>
+          ) : (
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between gap-3">
+              <Skeleton className="w-32 h-3.5 rounded" />
+              <Skeleton className="w-20 h-3.5 rounded" />
+            </div>
+          )}
+          <DialogFooter className="pt-2">
+            <Button
               type="button"
-              onClick={() => setIsFeedbackModalOpen(false)}
-              aria-label="Cerrar"
-              className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 cursor-pointer p-1.5 rounded-full hover:bg-slate-100 transition-colors"
+              size="sm"
+              onClick={() => setIsHelpModalOpen(false)}
+              className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs"
             >
-              <IoCloseOutline className="w-5 h-5" />
-            </button>
-            <h3 id="feedback-modal-title" className="text-[19px] font-bold text-slate-900 pr-8">
+              Cerrar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Global Feedback Modal ("Comparte tu sugerencia") */}
+      <Dialog open={isFeedbackModalOpen} onOpenChange={setIsFeedbackModalOpen}>
+        <DialogContent className="max-w-[500px] rounded-3xl p-6 sm:p-7">
+          <DialogHeader className="pr-6">
+            <DialogTitle className="text-[19px] font-bold text-slate-900">
               Comparte tu sugerencia
-            </h3>
-            <p className="text-[13.5px] text-slate-500 mt-1 mb-5 leading-relaxed">
+            </DialogTitle>
+            <DialogDescription className="text-[13.5px] text-slate-500 leading-relaxed">
               ¡Ayúdanos a mejorar LIDINI! Leemos cada mensaje para seguir mejorando.
-            </p>
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const text = globalFeedbackText.trim();
-                if (!text || globalFeedbackSent) return;
-                setGlobalFeedbackSent(true);
-                await submitFeedbackToSupabase(settings.username, text);
-                notifyAction('¡Gracias por tu sugerencia! La hemos recibido.', 'success');
-                window.setTimeout(() => {
-                  setGlobalFeedbackSent(false);
-                  setIsFeedbackModalOpen(false);
-                  setGlobalFeedbackText('');
-                }, 300);
-              }}
-            >
-              <label className="block text-[13px] font-semibold text-slate-800 mb-2">
-                Tu sugerencia
-              </label>
-              <textarea
-                value={globalFeedbackText}
-                onChange={(e) => setGlobalFeedbackText(e.target.value)}
-                placeholder="Cuéntanos qué te gustaría mejorar o qué te gustaría ver..."
-                rows={4}
-                className="w-full p-3.5 text-[13.5px] bg-white rounded-2xl border-2 border-[#164e43]/35 focus:border-[#164e43] focus:ring-2 focus:ring-[#10b981]/20 outline-none resize-y text-slate-900 placeholder:text-slate-400 transition-colors"
-                required
-              />
-              <div className="flex justify-end gap-2.5 mt-5">
-                <button
-                  type="button"
-                  onClick={() => setIsFeedbackModalOpen(false)}
-                  className="px-4 py-2 text-[13.5px] font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={globalFeedbackSent || !globalFeedbackText.trim()}
-                  className="px-5 py-2 text-[13.5px] font-semibold text-white bg-[#164e43] hover:bg-[#123e35] disabled:bg-[#164e43]/40 disabled:cursor-not-allowed rounded-xl transition-colors cursor-pointer"
-                >
-                  {globalFeedbackSent ? '¡Enviado!' : 'Enviar'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>,
-        document.body
-      )}
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const text = globalFeedbackText.trim();
+              if (!text || globalFeedbackSent) return;
+              setGlobalFeedbackSent(true);
+              await submitFeedbackToSupabase(settings.username, text);
+              notifyAction('¡Gracias por tu sugerencia! La hemos recibido.', 'success');
+              window.setTimeout(() => {
+                setGlobalFeedbackSent(false);
+                setIsFeedbackModalOpen(false);
+                setGlobalFeedbackText('');
+              }, 300);
+            }}
+          >
+            <Label htmlFor="global-feedback-textarea" className="block text-[13px] font-semibold text-slate-800 mb-2">
+              Tu sugerencia
+            </Label>
+            <Textarea
+              id="global-feedback-textarea"
+              value={globalFeedbackText}
+              onChange={(e) => setGlobalFeedbackText(e.target.value)}
+              placeholder="Cuéntanos qué te gustaría mejorar o qué te gustaría ver..."
+              rows={4}
+              className="p-3.5 text-[13.5px] bg-white rounded-2xl border-2 border-[#164e43]/35 focus-visible:border-[#164e43] focus-visible:ring-[#10b981]/20 resize-y text-slate-900 placeholder:text-slate-400"
+              required
+            />
+            <DialogFooter className="gap-2.5 mt-5">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsFeedbackModalOpen(false)}
+                className="px-4 py-2 text-[13.5px] font-semibold text-slate-700 border-slate-200 rounded-xl"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={globalFeedbackSent || !globalFeedbackText.trim()}
+                className="px-5 py-2 text-[13.5px] font-semibold text-white bg-[#164e43] hover:bg-[#123e35] rounded-xl"
+              >
+                {globalFeedbackSent ? '¡Enviado!' : 'Enviar'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {screen === 'dashboard' && !isSystemSuspended && !isImmersiveWorkspace && (
-        <TestSellerMayaWidget
-          settings={settings}
-          products={products}
-          sellerActive={teamModules.sellerActive}
-          onToggleSellerActive={(next) => void handleUpdateTeamModules({ sellerActive: next })}
-          hideMobileLauncher={activeTab === 'configuracion' && settingsSubTab === 'agente-flujos'}
-          onPublishSettings={async () => {
-            await handleUpdateSettings({ lastPublishedAt: new Date().toISOString() });
-          }}
-          onNavigate={(tab, subTab) => handleNavigateToTab(tab, subTab)}
-        />
+        <Suspense fallback={null}>
+          <TestSellerMayaWidget
+            settings={settings}
+            products={products}
+            sellerActive={teamModules.sellerActive}
+            onToggleSellerActive={(next) => void handleUpdateTeamModules({ sellerActive: next })}
+            hideMobileLauncher={activeTab === 'configuracion' && settingsSubTab === 'agente-flujos'}
+            onPublishSettings={async () => {
+              await handleUpdateSettings({ lastPublishedAt: new Date().toISOString() });
+            }}
+            onNavigate={(tab, subTab) => handleNavigateToTab(tab, subTab)}
+          />
+        </Suspense>
       )}
 
       <ActionToastHost />

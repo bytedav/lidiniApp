@@ -1,0 +1,498 @@
+import crypto from 'node:crypto';
+import type express from 'express';
+import type { PrismaClient } from '@prisma/client';
+import { LRUCache } from 'lru-cache';
+import { upsertDbUserSafe } from './authRepo';
+import {
+  createExpressSupabaseClient,
+  invalidateUserCache,
+  primeUserCache,
+} from './authService';
+
+const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
+const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_CALLBACK_PATH = '/api/auth/google/callback';
+const GOOGLE_STATE_TTL_MS = 10 * 60 * 1000;
+
+interface GoogleOAuthStateEntry {
+  rawNonce: string;
+  redirectUri: string;
+  returnOrigin: string;
+  createdAt: number;
+}
+
+const googleOAuthStateStore = new LRUCache<string, GoogleOAuthStateEntry>({
+  max: 2000,
+  ttl: GOOGLE_STATE_TTL_MS,
+});
+
+function getConfiguredGoogleCredentials(): {
+  clientId: string;
+  clientSecret: string;
+} | null {
+  const clientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+  const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  if (!clientId || !clientSecret) return null;
+  return { clientId, clientSecret };
+}
+
+export function isDirectGoogleOAuthConfigured(): boolean {
+  return Boolean(getConfiguredGoogleCredentials());
+}
+
+function hashStateToken(rawState: string): string {
+  return crypto.createHash('sha256').update(rawState).digest('hex');
+}
+
+function parseSafeHttpOrigin(raw?: string | null): URL | null {
+  const clean = String(raw || '').trim();
+  if (!clean) return null;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function resolveOriginFromRequest(req: express.Request): string {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const proto = forwardedProto === 'https' || req.secure ? 'https' : 'http';
+
+  const rawHost = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+    .split(',')[0]
+    .trim();
+
+  if (rawHost && /^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
+    const isLocal = /^(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(rawHost);
+    return `${isLocal ? proto : forwardedProto || 'https'}://${rawHost}`;
+  }
+
+  const appUrl = parseSafeHttpOrigin(process.env.APP_URL);
+  return appUrl ? appUrl.origin : `http://localhost:${process.env.PORT || 3000}`;
+}
+
+function resolveGoogleRedirectAndReturnOrigin(
+  req: express.Request,
+  clientOrigin?: string | null
+): { redirectUri: string; returnOrigin: string } {
+  const reqOrigin = resolveOriginFromRequest(req);
+  const reqParsed = parseSafeHttpOrigin(reqOrigin);
+  const appUrlParsed = parseSafeHttpOrigin(process.env.APP_URL);
+  const clientParsed = parseSafeHttpOrigin(clientOrigin);
+
+  let returnOrigin = reqOrigin;
+  if (clientParsed) {
+    const allowedHosts = new Set(
+      [reqParsed?.host, appUrlParsed?.host].filter(Boolean).map((h) => String(h).toLowerCase())
+    );
+    if (allowedHosts.has(clientParsed.host.toLowerCase())) {
+      returnOrigin = clientParsed.origin;
+    }
+  }
+
+  const configuredRedirect = parseSafeHttpOrigin(process.env.GOOGLE_REDIRECT_URI);
+  const isPreviewOrLocal =
+    !reqParsed || /ais-dev-|ais-pre-|localhost|127\.0\.0\.1/i.test(reqParsed.host);
+
+  if (
+    configuredRedirect &&
+    (!isPreviewOrLocal ||
+      (reqParsed && configuredRedirect.host.toLowerCase() === reqParsed.host.toLowerCase()))
+  ) {
+    return {
+      redirectUri: configuredRedirect.toString().replace(/\/+$/, ''),
+      returnOrigin,
+    };
+  }
+
+  return {
+    redirectUri: `${returnOrigin.replace(/\/+$/, '')}${GOOGLE_CALLBACK_PATH}`,
+    returnOrigin,
+  };
+}
+
+function escapeHtml(raw: string): string {
+  return String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function serializeForScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function buildDirectGoogleCallbackHtml(params: {
+  ok: boolean;
+  title: string;
+  subtitle: string;
+  returnOrigin: string;
+  payload: Record<string, any>;
+}): string {
+  const serializedPayload = serializeForScript(params.payload);
+  const serializedOrigin = serializeForScript(params.returnOrigin);
+
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml(params.title)} · Lidini</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #062019;
+      color: #0f172a;
+      padding: 20px;
+    }
+    .card {
+      max-width: 400px;
+      width: 100%;
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      background: ${params.ok ? '#ecfdf5' : '#fef2f2'};
+      color: ${params.ok ? '#164e43' : '#dc2626'};
+    }
+    h1 { font-size: 18px; margin: 0 0 8px; color: #0f172a; }
+    p { font-size: 13.5px; color: #475569; margin: 0 0 18px; line-height: 1.45; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #164e43;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">${params.ok ? '✓' : '!'}</div>
+    <h1>${escapeHtml(params.title)}</h1>
+    <p>${escapeHtml(params.subtitle)}</p>
+    <button type="button" onclick="window.close()">Cerrar ventana</button>
+  </div>
+  <script>
+    (function () {
+      var payload = ${serializedPayload};
+      var targetOrigin = ${serializedOrigin} || window.location.origin;
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, targetOrigin);
+          window.setTimeout(function () {
+            try { window.close(); } catch (e) {}
+          }, 200);
+          return;
+        }
+      } catch (e) {}
+      try {
+        if (payload && payload.error) {
+          var errQs = new URLSearchParams({
+            error: String(payload.error || 'oauth_error'),
+            error_description: String(payload.errorDescription || '')
+          });
+          window.location.replace('/auth/callback?' + errQs.toString());
+        } else {
+          window.location.replace('/auth/callback');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>`;
+}
+
+export function startDirectGoogleOAuth(params: {
+  req: express.Request;
+  clientOrigin?: string | null;
+}): { status: number; body: Record<string, any> } {
+  const creds = getConfiguredGoogleCredentials();
+  if (!creds) {
+    return {
+      status: 200,
+      body: {
+        success: true,
+        mode: 'supabase_fallback',
+      },
+    };
+  }
+
+  const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(
+    params.req,
+    params.clientOrigin
+  );
+
+  const rawState = crypto.randomBytes(32).toString('base64url');
+  const stateHash = hashStateToken(rawState);
+  const rawNonce = crypto.randomBytes(32).toString('base64url');
+  const hashedNonce = crypto.createHash('sha256').update(rawNonce).digest('hex');
+
+  googleOAuthStateStore.set(stateHash, {
+    rawNonce,
+    redirectUri,
+    returnOrigin,
+    createdAt: Date.now(),
+  });
+
+  const authUrl = new URL(GOOGLE_AUTH_URL);
+  authUrl.searchParams.set('client_id', creds.clientId);
+  authUrl.searchParams.set('redirect_uri', redirectUri);
+  authUrl.searchParams.set('response_type', 'code');
+  authUrl.searchParams.set('scope', 'openid email profile');
+  authUrl.searchParams.set('state', rawState);
+  authUrl.searchParams.set('nonce', hashedNonce);
+  authUrl.searchParams.set('access_type', 'offline');
+  authUrl.searchParams.set('prompt', 'select_account');
+
+  return {
+    status: 200,
+    body: {
+      success: true,
+      mode: 'direct_google',
+      authUrl: authUrl.toString(),
+      redirectUri,
+    },
+  };
+}
+
+export async function handleDirectGoogleOAuthCallback(params: {
+  prisma: PrismaClient;
+  req: express.Request;
+  res: express.Response;
+}): Promise<{ status: number; html: string }> {
+  const { prisma, req, res } = params;
+  const fallbackOrigin = resolveOriginFromRequest(req);
+
+  const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+  const state = typeof req.query.state === 'string' ? req.query.state.trim() : '';
+  const error = typeof req.query.error === 'string' ? req.query.error.trim() : '';
+  const errorDescription =
+    typeof req.query.error_description === 'string'
+      ? req.query.error_description.trim()
+      : '';
+
+  const stateHash = state ? hashStateToken(state) : '';
+  const stateEntry = stateHash ? googleOAuthStateStore.get(stateHash) : undefined;
+  if (stateHash) {
+    googleOAuthStateStore.delete(stateHash);
+  }
+
+  const returnOrigin = stateEntry?.returnOrigin || fallbackOrigin;
+
+  if (error) {
+    const isCancelled = error === 'access_denied';
+    return {
+      status: 200,
+      html: buildDirectGoogleCallbackHtml({
+        ok: false,
+        title: isCancelled ? 'Acceso cancelado' : 'No se pudo completar el acceso',
+        subtitle: isCancelled
+          ? 'Cancelaste el inicio de sesión con Google.'
+          : 'Puedes cerrar esta ventana e intentarlo nuevamente.',
+        returnOrigin,
+        payload: {
+          type: 'LIDINI_GOOGLE_OAUTH_CALLBACK',
+          error,
+          errorCode: error,
+          errorDescription:
+            errorDescription ||
+            (isCancelled
+              ? 'Se canceló el inicio de sesión con Google.'
+              : 'No se pudo completar el inicio de sesión con Google.'),
+        },
+      }),
+    };
+  }
+
+  if (!code || !stateEntry) {
+    return {
+      status: 400,
+      html: buildDirectGoogleCallbackHtml({
+        ok: false,
+        title: 'Sesión de acceso inválida o expirada',
+        subtitle: 'Cierra esta ventana e intenta iniciar sesión con Google nuevamente.',
+        returnOrigin,
+        payload: {
+          type: 'LIDINI_GOOGLE_OAUTH_CALLBACK',
+          error: 'invalid_state',
+          errorCode: 'invalid_state',
+          errorDescription: 'La solicitud de Google expiró o no es válida. Inténtalo nuevamente.',
+        },
+      }),
+    };
+  }
+
+  const creds = getConfiguredGoogleCredentials();
+  if (!creds) {
+    return {
+      status: 503,
+      html: buildDirectGoogleCallbackHtml({
+        ok: false,
+        title: 'Configuración incompleta',
+        subtitle: 'Faltan las credenciales de Google en el servidor.',
+        returnOrigin,
+        payload: {
+          type: 'LIDINI_GOOGLE_OAUTH_CALLBACK',
+          error: 'oauth_not_configured',
+          errorCode: 'oauth_not_configured',
+          errorDescription: 'Google OAuth directo no está configurado en el servidor.',
+        },
+      }),
+    };
+  }
+
+  try {
+    const tokenBody = new URLSearchParams({
+      code,
+      client_id: creds.clientId,
+      client_secret: creds.clientSecret,
+      redirect_uri: stateEntry.redirectUri,
+      grant_type: 'authorization_code',
+    });
+
+    const googleTokenRes = await fetch(GOOGLE_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: tokenBody.toString(),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    const tokenJson: any = await googleTokenRes.json().catch(() => null);
+    const idToken = typeof tokenJson?.id_token === 'string' ? tokenJson.id_token.trim() : '';
+
+    if (!googleTokenRes.ok || !idToken) {
+      const googleErr = String(tokenJson?.error_description || tokenJson?.error || '').trim();
+      console.warn('[Google OAuth Direct] Token exchange failed:', googleTokenRes.status, googleErr);
+      return {
+        status: 400,
+        html: buildDirectGoogleCallbackHtml({
+          ok: false,
+          title: 'No se pudo validar con Google',
+          subtitle: 'Cierra esta ventana e intenta nuevamente.',
+          returnOrigin,
+          payload: {
+            type: 'LIDINI_GOOGLE_OAUTH_CALLBACK',
+            error: 'token_exchange_failed',
+            errorCode: 'token_exchange_failed',
+            errorDescription:
+              'No se pudo intercambiar la autorización con Google. Inténtalo nuevamente.',
+          },
+        }),
+      };
+    }
+
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true,
+    });
+
+    const { data: authData, error: authErr } = await supabaseClient.auth.signInWithIdToken({
+      provider: 'google',
+      token: idToken,
+      nonce: stateEntry.rawNonce,
+    });
+
+    if (authErr || !authData?.session?.access_token || !authData?.user) {
+      console.warn('[Google OAuth Direct] Supabase signInWithIdToken failed:', authErr?.message);
+      return {
+        status: 400,
+        html: buildDirectGoogleCallbackHtml({
+          ok: false,
+          title: 'No se pudo iniciar sesión en Lidini',
+          subtitle: 'Cierra esta ventana e intenta nuevamente.',
+          returnOrigin,
+          payload: {
+            type: 'LIDINI_GOOGLE_OAUTH_CALLBACK',
+            error: 'supabase_id_token_error',
+            errorCode: 'supabase_id_token_error',
+            errorDescription:
+              authErr?.message ||
+              'No se pudo vincular tu cuenta de Google con Supabase. Inténtalo nuevamente.',
+          },
+        }),
+      };
+    }
+
+    const user = authData.user;
+    const cleanEmail = String(user.email || '').trim().toLowerCase();
+    const googleName = String(
+      (user.user_metadata as any)?.full_name || (user.user_metadata as any)?.name || ''
+    ).trim();
+
+    if (user.id && cleanEmail) {
+      const dbUser = await upsertDbUserSafe(prisma, user.id, cleanEmail, googleName).catch(
+        () => null
+      );
+      if (dbUser) {
+        invalidateUserCache(user.id);
+        primeUserCache(dbUser, user.id);
+      }
+    }
+
+    return {
+      status: 200,
+      html: buildDirectGoogleCallbackHtml({
+        ok: true,
+        title: 'Conectando con Lidini',
+        subtitle: 'Tu cuenta de Google fue verificada. Volviendo a Lidini...',
+        returnOrigin,
+        payload: {
+          type: 'LIDINI_GOOGLE_OAUTH_CALLBACK',
+          accessToken: authData.session.access_token,
+          refreshToken: authData.session.refresh_token,
+          expiresAt: authData.session.expires_at,
+        },
+      }),
+    };
+  } catch (err: any) {
+    console.error('[Google OAuth Direct] Unexpected callback error:', err?.message || err);
+    return {
+      status: 500,
+      html: buildDirectGoogleCallbackHtml({
+        ok: false,
+        title: 'Error de conexión con Google',
+        subtitle: 'Ocurrió un error temporal. Cierra esta ventana e intenta nuevamente.',
+        returnOrigin,
+        payload: {
+          type: 'LIDINI_GOOGLE_OAUTH_CALLBACK',
+          error: 'internal_error',
+          errorCode: 'internal_error',
+          errorDescription: 'Ocurrió un error al conectar con Google. Inténtalo nuevamente.',
+        },
+      }),
+    };
+  }
+}

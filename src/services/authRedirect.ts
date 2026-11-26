@@ -12,16 +12,17 @@ import { primeClientAccessToken } from './storeService';
  * la captura de parámetros se hace al evaluarse el módulo (síncrono).
  */
 
-export type AuthFlow = 'signup' | 'recovery' | 'invite' | 'email_change' | 'magiclink' | 'unknown';
+export type AuthFlow = 'signup' | 'recovery' | 'invite' | 'email_change' | 'magiclink' | 'oauth' | 'unknown';
 
 export const AUTH_REDIRECT_PATHS = {
   signup: '/auth/confirm',
   recovery: '/auth/recovery',
   invite: '/auth/invite',
   email_change: '/auth/email-change',
+  oauth: '/api/auth/oauth/callback',
 } as const;
 
-/** URL absoluta a la que Supabase debe redirigir tras el enlace del correo. */
+/** URL absoluta a la que Supabase debe redirigir tras el enlace del correo o OAuth. */
 export const authRedirectUrl = (flow: keyof typeof AUTH_REDIRECT_PATHS): string =>
   `${typeof window !== 'undefined' ? window.location.origin : ''}${AUTH_REDIRECT_PATHS[flow]}`;
 
@@ -53,6 +54,9 @@ const FLOW_BY_PATH: Record<string, AuthFlow> = {
   '/auth/recovery': 'recovery',
   '/auth/invite': 'invite',
   '/auth/email-change': 'email_change',
+  '/auth/callback': 'oauth',
+  '/api/auth/oauth/callback': 'oauth',
+  '/api/auth/google/callback': 'oauth',
 };
 
 const FLOW_BY_TYPE: Record<string, AuthFlow> = {
@@ -91,7 +95,7 @@ function capture(): CapturedRedirect {
 
   return {
     isAuthRedirect,
-    flow: FLOW_BY_TYPE[type] || flowFromPath || 'unknown',
+    flow: FLOW_BY_TYPE[type] || flowFromPath || (code || hasHashToken ? 'oauth' : 'unknown'),
     code, tokenHash, type, error, errorCode, errorDescription,
   };
 }
@@ -104,10 +108,21 @@ const EXPIRED_MSG = 'El enlace venció o ya fue usado. Solicita uno nuevo.';
 
 function friendlyError(c: CapturedRedirect, fallback?: string): string {
   const raw = `${c.errorCode} ${c.errorDescription || fallback || ''}`.toLowerCase();
+  const desc = (c.errorDescription || fallback || '').replace(/\+/g, ' ').trim();
+
+  if (c.flow === 'oauth') {
+    if (c.error === 'access_denied' || raw.includes('access_denied')) {
+      return 'Se canceló el inicio de sesión con Google.';
+    }
+    if (raw.includes('expired') || raw.includes('invalid')) {
+      return 'La sesión de Google expiró o no es válida. Inténtalo nuevamente.';
+    }
+    return desc || 'No se pudo iniciar sesión con Google. Inténtalo nuevamente.';
+  }
+
   if (raw.includes('expired') || raw.includes('invalid') || raw.includes('access_denied') || c.error === 'access_denied') {
     return EXPIRED_MSG;
   }
-  const desc = (c.errorDescription || fallback || '').replace(/\+/g, ' ').trim();
   return desc || 'No se pudo procesar el enlace del correo. Solicita uno nuevo.';
 }
 
@@ -123,7 +138,7 @@ const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T | null> =>
 let pending: Promise<AuthRedirectOutcome | null> | null = null;
 
 /**
- * Procesa el enlace del correo (si la URL actual es uno). Devuelve null si la URL no es una redirección de Auth.
+ * Procesa el enlace del correo o callback OAuth (si la URL actual es uno). Devuelve null si la URL no es una redirección de Auth.
  * Es idempotente: varias llamadas comparten el mismo resultado.
  */
 export function processAuthRedirect(): Promise<AuthRedirectOutcome | null> {
@@ -135,7 +150,7 @@ export function processAuthRedirect(): Promise<AuthRedirectOutcome | null> {
     const flow = c.flow;
     const needsPasswordFlow = flow === 'recovery' || flow === 'invite';
 
-    // 1) El servidor de Auth ya devolvió un error (enlace vencido, usado, etc.)
+    // 1) El servidor de Auth ya devolvió un error (enlace vencido, cancelado, etc.)
     if (c.error || c.errorCode) {
       cleanUrl();
       // En signup/cambio de correo, "ya usado" suele significar que ya quedó confirmado.
@@ -157,14 +172,35 @@ export function processAuthRedirect(): Promise<AuthRedirectOutcome | null> {
       }
     }
 
-    // 3) PKCE (?code=) o hash: el cliente de Supabase lo intercambia solo al iniciar; getSession espera a ese proceso.
-    const res = await withTimeout(supabase.auth.getSession(), 10000);
-    const session = res?.data?.session || null;
+    // 3) PKCE (?code=) o hash: el cliente de Supabase lo intercambia solo al iniciar; si no se intercambió aún, forzar exchangeCodeForSession.
+    let res = await withTimeout(supabase.auth.getSession(), 10000);
+    let session = res?.data?.session || null;
+    if (!session && c.code) {
+      const exchanged = await withTimeout(supabase.auth.exchangeCodeForSession(c.code), 10000);
+      if (exchanged?.error) {
+        cleanUrl();
+        return {
+          flow,
+          ok: false,
+          hasSession: false,
+          needsPassword: false,
+          message: friendlyError(c, exchanged.error.message),
+        };
+      }
+      session = exchanged?.data?.session || null;
+    }
     cleanUrl();
 
     if (session) {
       primeClientAccessToken(session.access_token, session.expires_at, session.refresh_token);
       return { flow, ok: true, hasSession: true, needsPassword: needsPasswordFlow };
+    }
+
+    if (flow === 'oauth') {
+      return {
+        flow, ok: false, hasSession: false, needsPassword: false,
+        message: 'No se pudo completar el inicio de sesión con Google. Inténtalo nuevamente.',
+      };
     }
 
     // Sin sesión: normalmente el enlace se abrió en otro navegador/dispositivo (falta el verificador PKCE)

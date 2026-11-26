@@ -1,11 +1,29 @@
 import React, { useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
-  IoCloseOutline,
   IoInformationCircleOutline,
   IoTrashOutline,
   IoAddOutline,
 } from '../../components/Icons';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/src/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
+import { Switch } from '@/src/components/ui/switch';
+import { Badge } from '@/src/components/ui/badge';
+import { Button } from '@/src/components/ui/button';
+import { Card } from '@/src/components/ui/card';
+import { Label } from '@/src/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/src/components/ui/select';
 
 export interface SellerPauseRulesState {
   manualResumeMode: string;
@@ -88,8 +106,6 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [showContactsInfo, setShowContactsInfo] = useState(false);
 
-  if (!isOpen || typeof document === 'undefined') return null;
-
   const toggleSellerActive = () => {
     onUpdateConfigState((prev) => ({ ...prev, sellerActive: !prev.sellerActive }));
   };
@@ -118,93 +134,57 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
     },
   ];
 
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="seller-config-modal-title"
-      onClick={onClose}
-      className="fixed inset-0 z-[125] bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-0 sm:p-4"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="bg-white rounded-none sm:rounded-2xl max-w-none sm:max-w-[600px] w-full h-[100dvh] sm:h-auto sm:max-h-[88dvh] flex flex-col shadow-2xl border-0 sm:border sm:border-slate-200 overflow-hidden animate-scale-in"
-      >
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="w-full max-w-none sm:max-w-[600px] h-[100dvh] sm:h-auto sm:max-h-[88dvh] rounded-none sm:rounded-2xl p-0 gap-0 flex flex-col overflow-hidden border-0 sm:border sm:border-slate-200">
         {/* Cabecera */}
-        <div className="px-5 sm:px-6 pt-[max(1.25rem,env(safe-area-inset-top))] sm:pt-5 pb-3 flex items-start justify-between gap-4 shrink-0">
-          <div className="min-w-0">
-            <h2
-              id="seller-config-modal-title"
-              className="text-lg sm:text-[19px] font-bold text-slate-900 leading-tight"
-            >
-              Configuración del vendedor
-            </h2>
-            <p className="text-xs sm:text-[13px] text-slate-500 mt-1">
-              Elige dónde puede responder tu vendedor y cuándo se pausa en una conversación.
-            </p>
+        <DialogHeader className="px-5 sm:px-6 pt-[max(1.25rem,env(safe-area-inset-top))] sm:pt-5 pb-3 pr-12 shrink-0">
+          <DialogTitle className="text-lg sm:text-[19px]">
+            Configuración del vendedor
+          </DialogTitle>
+          <DialogDescription className="text-xs sm:text-[13px]">
+            Elige dónde puede responder tu vendedor y cuándo se pausa en una conversación.
+          </DialogDescription>
+        </DialogHeader>
+
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => {
+            setActiveTab(val as 'general' | 'pausas');
+            if (val === 'general') setEditingRuleId(null);
+          }}
+          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        >
+          <div className="px-5 sm:px-6 border-b border-slate-200 shrink-0">
+            <TabsList className="grid grid-cols-2 w-full bg-transparent p-0 h-auto">
+              <TabsTrigger
+                value="general"
+                className="rounded-none py-2.5 text-xs sm:text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
+              >
+                General
+              </TabsTrigger>
+              <TabsTrigger
+                value="pausas"
+                className="rounded-none py-2.5 text-xs sm:text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
+              >
+                Pausas y reactivación
+              </TabsTrigger>
+            </TabsList>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar configuración del vendedor"
-            className="p-2 -mr-2 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
 
-        {/* Pestañas con línea inferior verde */}
-        <div className="grid grid-cols-2 border-b border-slate-200 px-5 sm:px-6 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('general');
-              setEditingRuleId(null);
-            }}
-            className={`py-2.5 text-xs sm:text-sm transition-colors cursor-pointer relative ${
-              activeTab === 'general'
-                ? 'font-semibold text-slate-900'
-                : 'font-medium text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            General
-            {activeTab === 'general' && (
-              <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#164e43] rounded-full" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('pausas')}
-            className={`py-2.5 text-xs sm:text-sm transition-colors cursor-pointer relative ${
-              activeTab === 'pausas'
-                ? 'font-semibold text-slate-900'
-                : 'font-medium text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            Pausas y reactivación
-            {activeTab === 'pausas' && (
-              <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#164e43] rounded-full" />
-            )}
-          </button>
-        </div>
-
-        {/* Cuerpo con scroll */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-5 space-y-5">
-          {activeTab === 'general' ? (
-            <>
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-5">
+            <TabsContent value="general" className="space-y-5 mt-0">
               {/* Estado del vendedor */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-sm font-bold text-slate-900">Estado del vendedor</h3>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                      configState.sellerActive
-                        ? 'bg-[#ecfdf5] text-[#15803d]'
-                        : 'bg-amber-50 text-amber-700'
-                    }`}
+                  <Badge
+                    variant={configState.sellerActive ? 'primary' : 'warning'}
+                    appearance="light"
+                    size="md"
                   >
                     {configState.sellerActive ? 'Activo' : 'Pausado'}
-                  </span>
+                  </Badge>
                 </div>
 
                 <p className="text-xs sm:text-[13px] text-slate-500 leading-relaxed">
@@ -213,27 +193,30 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     : 'Tu vendedor está pausado globalmente y no enviará respuestas automáticas hasta que lo actives.'}
                 </p>
 
-                <button
+                <Button
                   type="button"
+                  size="lg"
                   onClick={toggleSellerActive}
-                  className="w-full py-3 sm:py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer shadow-2xs"
+                  className="w-full"
                 >
                   {configState.sellerActive ? 'Pausar vendedor' : 'Activar vendedor'}
-                </button>
+                </Button>
 
                 <div className="text-center pt-0.5">
-                  <button
+                  <Button
                     type="button"
+                    variant="link"
+                    size="xs"
                     disabled={reactivatingAll}
                     onClick={onReactivatePausedConversations}
-                    className="text-xs sm:text-[13px] font-semibold text-[#164e43] hover:text-[#123e35] hover:underline disabled:opacity-50 cursor-pointer transition-colors"
+                    className="text-[#164e43] hover:text-[#123e35]"
                   >
                     {reactivatingAll
                       ? 'Reactivando conversaciones...'
                       : `Reactivar también las conversaciones pausadas${
                           pausedConversationsCount > 0 ? ` (${pausedConversationsCount})` : ''
                         }`}
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -247,9 +230,9 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                   {channelList.map((ch) => {
                     const enabled = configState.channels[ch.key];
                     return (
-                      <div
+                      <Card
                         key={ch.key}
-                        className="rounded-xl border border-slate-200 px-4 py-3.5 flex items-center justify-between gap-4 bg-white"
+                        className="rounded-xl px-4 py-3.5 flex items-center justify-between gap-4 shadow-none"
                       >
                         <div className="min-w-0">
                           <div className="text-xs sm:text-sm font-bold text-slate-900">
@@ -260,23 +243,12 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={enabled}
+                        <Switch
+                          checked={enabled}
                           aria-label={`Activar vendedor en ${ch.name}`}
-                          onClick={() => toggleChannel(ch.key)}
-                          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                            enabled ? 'bg-[#164e43]' : 'bg-slate-200'
-                          }`}
-                        >
-                          <span
-                            className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                              enabled ? 'translate-x-5' : 'translate-x-0'
-                            }`}
-                          />
-                        </button>
-                      </div>
+                          onCheckedChange={() => toggleChannel(ch.key)}
+                        />
+                      </Card>
                     );
                   })}
                 </div>
@@ -301,27 +273,28 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                           ['vendedor-faq', 'Preguntas frecuentes'],
                         ] as const
                       ).map(([subTab, label]) => (
-                        <button
+                        <Button
                           key={subTab}
                           type="button"
+                          variant="outline"
                           onClick={() => {
                             onClose();
                             onNavigateToAgentSection(subTab);
                           }}
-                          className="px-3 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-[#164e43] text-left text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+                          className="justify-start hover:bg-[#f0fdf4] hover:border-[#164e43] text-xs"
                         >
                           {label} →
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   </div>
                 </>
               )}
-            </>
-          ) : (
-            <div className="space-y-3.5">
+            </TabsContent>
+
+            <TabsContent value="pausas" className="space-y-3.5 mt-0">
               {/* Regla 1: Pausa manual */}
-              <div className="rounded-xl border border-slate-200 p-4 bg-white space-y-3">
+              <Card className="rounded-xl p-4 space-y-3 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">Pausa manual</h3>
@@ -329,36 +302,42 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Cuando pausas al vendedor desde una conversación.
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setEditingRuleId((id) => (id === 'manual' ? null : 'manual'))}
-                    className="px-3 py-1.5 min-h-[36px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer transition-colors"
+                    className="shrink-0"
                   >
                     {editingRuleId === 'manual' ? 'Listo' : 'Cambiar'}
-                  </button>
+                  </Button>
                 </div>
 
                 {editingRuleId === 'manual' && (
                   <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 space-y-2">
-                    <label className="block text-[11px] font-semibold text-[#164e43]">
+                    <Label className="block text-[11px] font-semibold text-[#164e43]">
                       Volverá a responder
-                    </label>
-                    <select
+                    </Label>
+                    <Select
                       value={configState.rules.manualResumeMode}
-                      onChange={(e) =>
+                      onValueChange={(val) =>
                         onUpdateConfigState((prev) => ({
                           ...prev,
-                          rules: { ...prev.rules, manualResumeMode: e.target.value },
+                          rules: { ...prev.rules, manualResumeMode: val },
                         }))
                       }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800 outline-none focus:border-[#164e43]"
                     >
-                      {RESUME_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="z-[160]">
+                        {RESUME_OPTIONS.map((opt) => (
+                          <SelectItem key={opt} value={opt}>
+                            {opt}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
 
@@ -368,10 +347,10 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     {configState.rules.manualResumeMode}
                   </span>
                 </div>
-              </div>
+              </Card>
 
               {/* Regla 2: Derivación */}
-              <div className="rounded-xl border border-slate-200 p-4 bg-white space-y-3">
+              <Card className="rounded-xl p-4 space-y-3 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -381,58 +360,68 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Tu vendedor deja que una persona de tu equipo atienda la consulta.
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setEditingRuleId((id) => (id === 'handoff' ? null : 'handoff'))}
-                    className="px-3 py-1.5 min-h-[36px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer transition-colors"
+                    className="shrink-0"
                   >
                     {editingRuleId === 'handoff' ? 'Listo' : 'Cambiar'}
-                  </button>
+                  </Button>
                 </div>
 
                 {editingRuleId === 'handoff' && (
                   <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#164e43] mb-1">
+                    <div className="space-y-1">
+                      <Label className="block text-[11px] font-semibold text-[#164e43]">
                         Cuando esto ocurre
-                      </label>
-                      <select
+                      </Label>
+                      <Select
                         value={configState.rules.handoffWhenOccurs}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           onUpdateConfigState((prev) => ({
                             ...prev,
-                            rules: { ...prev.rules, handoffWhenOccurs: e.target.value },
+                            rules: { ...prev.rules, handoffWhenOccurs: val },
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800 outline-none focus:border-[#164e43]"
                       >
-                        {WHEN_OCCURS_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="z-[160]">
+                          {WHEN_OCCURS_OPTIONS.map((opt) => (
+                            <SelectItem key={opt} value={opt}>
+                              {opt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#164e43] mb-1">
+                    <div className="space-y-1">
+                      <Label className="block text-[11px] font-semibold text-[#164e43]">
                         Volverá a responder
-                      </label>
-                      <select
+                      </Label>
+                      <Select
                         value={configState.rules.handoffResumeMode}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           onUpdateConfigState((prev) => ({
                             ...prev,
-                            rules: { ...prev.rules, handoffResumeMode: e.target.value },
+                            rules: { ...prev.rules, handoffResumeMode: val },
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800 outline-none focus:border-[#164e43]"
                       >
-                        {RESUME_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="z-[160]">
+                          {RESUME_OPTIONS.map((opt) => (
+                            <SelectItem key={opt} value={opt}>
+                              {opt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
                 )}
@@ -451,10 +440,10 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     </span>
                   </div>
                 </div>
-              </div>
+              </Card>
 
               {/* Regla 3: Venta registrada */}
-              <div className="rounded-xl border border-slate-200 p-4 bg-white space-y-3">
+              <Card className="rounded-xl p-4 space-y-3 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -464,36 +453,42 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Tu vendedor deja que tu equipo continúe la atención después de la venta.
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setEditingRuleId((id) => (id === 'sale' ? null : 'sale'))}
-                    className="px-3 py-1.5 min-h-[36px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer transition-colors"
+                    className="shrink-0"
                   >
                     {editingRuleId === 'sale' ? 'Listo' : 'Cambiar'}
-                  </button>
+                  </Button>
                 </div>
 
                 {editingRuleId === 'sale' && (
                   <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 space-y-2">
-                    <label className="block text-[11px] font-semibold text-[#164e43]">
+                    <Label className="block text-[11px] font-semibold text-[#164e43]">
                       Cuando esto ocurre
-                    </label>
-                    <select
+                    </Label>
+                    <Select
                       value={configState.rules.saleWhenOccurs}
-                      onChange={(e) =>
+                      onValueChange={(val) =>
                         onUpdateConfigState((prev) => ({
                           ...prev,
-                          rules: { ...prev.rules, saleWhenOccurs: e.target.value },
+                          rules: { ...prev.rules, saleWhenOccurs: val },
                         }))
                       }
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800 outline-none focus:border-[#164e43]"
                     >
-                      {WHEN_OCCURS_OPTIONS.map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="z-[160]">
+                        {WHEN_OCCURS_OPTIONS.map((opt) => (
+                          <SelectItem key={opt} value={opt}>
+                            {opt}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 )}
 
@@ -503,10 +498,10 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     {configState.rules.saleWhenOccurs}
                   </span>
                 </div>
-              </div>
+              </Card>
 
               {/* Regla 4: Respuesta desde celular */}
-              <div className="rounded-xl border border-slate-200 p-4 bg-white space-y-3">
+              <Card className="rounded-xl p-4 space-y-3 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -516,58 +511,68 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Tu vendedor deja que tu equipo responda desde WhatsApp Business.
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setEditingRuleId((id) => (id === 'cell' ? null : 'cell'))}
-                    className="px-3 py-1.5 min-h-[36px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer transition-colors"
+                    className="shrink-0"
                   >
                     {editingRuleId === 'cell' ? 'Listo' : 'Cambiar'}
-                  </button>
+                  </Button>
                 </div>
 
                 {editingRuleId === 'cell' && (
                   <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#164e43] mb-1">
+                    <div className="space-y-1">
+                      <Label className="block text-[11px] font-semibold text-[#164e43]">
                         Cuando esto ocurre
-                      </label>
-                      <select
+                      </Label>
+                      <Select
                         value={configState.rules.cellReplyWhenOccurs}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           onUpdateConfigState((prev) => ({
                             ...prev,
-                            rules: { ...prev.rules, cellReplyWhenOccurs: e.target.value },
+                            rules: { ...prev.rules, cellReplyWhenOccurs: val },
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800 outline-none focus:border-[#164e43]"
                       >
-                        {WHEN_OCCURS_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="z-[160]">
+                          {WHEN_OCCURS_OPTIONS.map((opt) => (
+                            <SelectItem key={opt} value={opt}>
+                              {opt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#164e43] mb-1">
+                    <div className="space-y-1">
+                      <Label className="block text-[11px] font-semibold text-[#164e43]">
                         Volverá a responder
-                      </label>
-                      <select
+                      </Label>
+                      <Select
                         value={configState.rules.cellReplyResumeMode}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           onUpdateConfigState((prev) => ({
                             ...prev,
-                            rules: { ...prev.rules, cellReplyResumeMode: e.target.value },
+                            rules: { ...prev.rules, cellReplyResumeMode: val },
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800 outline-none focus:border-[#164e43]"
                       >
-                        {RESUME_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="z-[160]">
+                          {RESUME_OPTIONS.map((opt) => (
+                            <SelectItem key={opt} value={opt}>
+                              {opt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
                 )}
@@ -586,10 +591,10 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     </span>
                   </div>
                 </div>
-              </div>
+              </Card>
 
               {/* Regla 5: Historial de WhatsApp */}
-              <div className="rounded-xl border border-slate-200 p-4 bg-white space-y-3">
+              <Card className="rounded-xl p-4 space-y-3 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -599,58 +604,68 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Clientes de tus chats anteriores que aún no tenían conversación en LIDINI.
                     </p>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={() => setEditingRuleId((id) => (id === 'history' ? null : 'history'))}
-                    className="px-3 py-1.5 min-h-[36px] rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 shrink-0 cursor-pointer transition-colors"
+                    className="shrink-0"
                   >
                     {editingRuleId === 'history' ? 'Listo' : 'Cambiar'}
-                  </button>
+                  </Button>
                 </div>
 
                 {editingRuleId === 'history' && (
                   <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#164e43] mb-1">
+                    <div className="space-y-1">
+                      <Label className="block text-[11px] font-semibold text-[#164e43]">
                         Cuando esto ocurre
-                      </label>
-                      <select
+                      </Label>
+                      <Select
                         value={configState.rules.historyWhenOccurs}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           onUpdateConfigState((prev) => ({
                             ...prev,
-                            rules: { ...prev.rules, historyWhenOccurs: e.target.value },
+                            rules: { ...prev.rules, historyWhenOccurs: val },
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800 outline-none focus:border-[#164e43]"
                       >
-                        {WHEN_OCCURS_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="z-[160]">
+                          {WHEN_OCCURS_OPTIONS.map((opt) => (
+                            <SelectItem key={opt} value={opt}>
+                              {opt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-[#164e43] mb-1">
+                    <div className="space-y-1">
+                      <Label className="block text-[11px] font-semibold text-[#164e43]">
                         Volverá a responder
-                      </label>
-                      <select
+                      </Label>
+                      <Select
                         value={configState.rules.historyResumeMode}
-                        onChange={(e) =>
+                        onValueChange={(val) =>
                           onUpdateConfigState((prev) => ({
                             ...prev,
-                            rules: { ...prev.rules, historyResumeMode: e.target.value },
+                            rules: { ...prev.rules, historyResumeMode: val },
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800 outline-none focus:border-[#164e43]"
                       >
-                        {RESUME_OPTIONS.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent className="z-[160]">
+                          {RESUME_OPTIONS.map((opt) => (
+                            <SelectItem key={opt} value={opt}>
+                              {opt}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
                 )}
@@ -669,35 +684,39 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     </span>
                   </div>
                 </div>
-              </div>
+              </Card>
 
               {/* Contactos sin vendedor */}
-              <div className="rounded-xl border border-slate-200 p-4 bg-white space-y-3">
+              <Card className="rounded-xl p-4 space-y-3 shadow-none">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-xs sm:text-sm font-bold text-slate-900">
                     Contactos sin vendedor
                   </h3>
                   <div className="flex items-center gap-1.5">
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-xs"
                       onClick={() => setShowContactsInfo((prev) => !prev)}
                       title="Información sobre contactos excluidos"
                       aria-label="Información sobre contactos excluidos"
-                      className="p-1 text-slate-400 hover:text-[#164e43] rounded-full hover:bg-[#ecfdf5] transition-colors cursor-pointer"
+                      className="rounded-full text-slate-400 hover:text-[#164e43] hover:bg-[#ecfdf5]"
                     >
                       <IoInformationCircleOutline className="w-4 h-4" />
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
+                      variant="outline"
+                      size="sm"
                       onClick={() => {
                         onClose();
                         onOpenExcludedModal();
                       }}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 min-h-[36px] rounded-lg border border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-emerald-300 text-xs font-semibold text-[#164e43] transition-colors cursor-pointer"
+                      className="text-[#164e43] hover:bg-[#f0fdf4] hover:border-emerald-300"
                     >
                       <IoAddOutline className="w-3.5 h-3.5" />
                       <span>Agregar</span>
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
@@ -713,9 +732,12 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
                       {excludedPhones.map((phone) => (
-                        <span
+                        <Badge
                           key={phone}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-medium tabular-nums"
+                          variant="secondary"
+                          appearance="light"
+                          size="md"
+                          className="rounded-lg gap-1.5 tabular-nums"
                         >
                           <span>+{phone}</span>
                           <button
@@ -726,17 +748,16 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                           >
                             <IoTrashOutline className="w-3.5 h-3.5" />
                           </button>
-                        </span>
+                        </Badge>
                       ))}
                     </div>
                   )}
                 </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body
+              </Card>
+            </TabsContent>
+          </div>
+        </Tabs>
+      </DialogContent>
+    </Dialog>
   );
 };

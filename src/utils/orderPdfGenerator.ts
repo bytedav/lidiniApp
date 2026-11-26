@@ -1,7 +1,6 @@
-import jsPDF from 'jspdf';
-import html2canvas from 'html2canvas';
 import { Order, Product, StoreSettings } from '../types';
 import {
+  formatOrderDate,
   getEffectiveCarrier,
   getEffectivePaymentCondition,
   getEffectiveWorkflowStage,
@@ -11,36 +10,23 @@ import {
   STAGE_META,
 } from '../views/orders/orderHelpers';
 
-/**
- * Formatea la fecha y hora exactamente como en el comprobante:
- * Ejemplo: "06 Nov - 08:21hs"
- */
-export function formatOrderDate(dateInput: string | Date | undefined): string {
-  if (!dateInput) {
-    return formatNativeDate(new Date());
+export { formatOrderDate };
+
+let pdfLibsPromise: Promise<{
+  jsPDF: typeof import('jspdf').default;
+  html2canvas: typeof import('html2canvas').default;
+}> | null = null;
+
+function loadPdfLibs() {
+  if (!pdfLibsPromise) {
+    pdfLibsPromise = Promise.all([import('jspdf'), import('html2canvas')]).then(
+      ([jspdfMod, h2cMod]) => ({
+        jsPDF: (jspdfMod as any).default || (jspdfMod as any).jsPDF,
+        html2canvas: (h2cMod as any).default || (h2cMod as any),
+      })
+    );
   }
-
-  // Si ya tiene el formato esperado "DD Mes - HH:mmhs", conservarlo
-  const str = String(dateInput).trim();
-  if (/^\d{2}\s+[A-Za-z]{3}\s+-\s+\d{2}:\d{2}hs$/i.test(str)) {
-    return str;
-  }
-
-  const d = new Date(dateInput);
-  if (!isNaN(d.getTime())) {
-    return formatNativeDate(d);
-  }
-
-  return str;
-}
-
-function formatNativeDate(d: Date): string {
-  const months = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Set', 'Oct', 'Nov', 'Dic'];
-  const day = String(d.getDate()).padStart(2, '0');
-  const month = months[d.getMonth()] || 'Nov';
-  const hours = String(d.getHours()).padStart(2, '0');
-  const minutes = String(d.getMinutes()).padStart(2, '0');
-  return `${day} ${month} - ${hours}:${minutes}hs`;
+  return pdfLibsPromise;
 }
 
 /**
@@ -148,7 +134,7 @@ export function getOrderDetailsList(
   if (list.length === 0) {
     list.push({ label: 'NOMBRE COMPLETO', value: order.customerName || 'Cliente' });
     list.push({ label: 'FORMA DE PAGO', value: order.paymentMethod || 'Efectivo' });
-    list.push({ label: 'MÉTODO DE ENTREGA', value: order.deliveryMethod || 'Retiro en el comercio' });
+    list.push({ label: 'MÉTODO DE ENTREGA', value: order.deliveryMethod || 'Recojo en tienda' });
   }
 
   return list;
@@ -326,6 +312,7 @@ export async function downloadOrderPdf(order: Order, settings?: StoreSettings): 
 
   try {
     const targetElement = tempDiv.firstElementChild as HTMLElement;
+    const { jsPDF, html2canvas } = await loadPdfLibs();
 
     // Renderizar con html2canvas en alta definición (escala 2x para nitidez impecable)
     const canvas = await html2canvas(targetElement || tempDiv, {
@@ -611,6 +598,7 @@ export async function downloadComandaTicket(order: Order, settings?: StoreSettin
 
   try {
     const targetElement = tempDiv.firstElementChild as HTMLElement;
+    const { jsPDF, html2canvas } = await loadPdfLibs();
     const canvas = await html2canvas(targetElement || tempDiv, {
       scale: 3,
       useCORS: true,
@@ -810,6 +798,7 @@ export async function downloadComandaA4(order: Order, settings?: StoreSettings):
 
   try {
     const targetElement = tempDiv.firstElementChild as HTMLElement;
+    const { jsPDF, html2canvas } = await loadPdfLibs();
     const canvas = await html2canvas(targetElement || tempDiv, {
       scale: 2.5,
       useCORS: true,
@@ -906,6 +895,7 @@ async function renderMultiPageHtmlPdf(htmlContent: string, filename: string, tit
 
   try {
     const targetElement = (tempDiv.firstElementChild as HTMLElement) || tempDiv;
+    const { jsPDF, html2canvas } = await loadPdfLibs();
     const canvas = await html2canvas(targetElement, {
       scale: 2,
       useCORS: true,

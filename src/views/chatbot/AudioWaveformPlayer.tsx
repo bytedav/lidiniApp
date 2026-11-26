@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/src/components/ui/button';
 
 interface AudioWaveformPlayerProps {
   src: string;
@@ -103,14 +104,16 @@ export const AudioWaveformPlayer: React.FC<AudioWaveformPlayerProps> = ({
   return (
     <div className="flex items-center gap-2.5 py-0.5 min-w-[200px] sm:min-w-[235px]">
       <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon-sm"
         onClick={togglePlay}
         aria-label={isPlaying ? 'Pausar nota de voz' : 'Reproducir nota de voz'}
-        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+        className={`rounded-full shrink-0 ${
           isDarkBubble
-            ? 'bg-white/15 hover:bg-white/25 text-white'
-            : 'bg-[#f0fdf4] hover:bg-[#d1fae5] text-[#164e43]'
+            ? 'bg-white/15 hover:bg-white/25 text-white hover:text-white'
+            : 'bg-[#f0fdf4] hover:bg-[#d1fae5] text-[#164e43] hover:text-[#164e43]'
         }`}
       >
         {isPlaying ? (
@@ -123,7 +126,7 @@ export const AudioWaveformPlayer: React.FC<AudioWaveformPlayerProps> = ({
             <path d="M8 5.14v14l11-7-11-7Z" />
           </svg>
         )}
-      </button>
+      </Button>
 
       <div className="flex-1 min-w-0 flex items-center gap-[3px] h-7" aria-label="Onda de audio">
         {bars.map((heightPx, idx) => {

@@ -23,6 +23,7 @@ import {
 } from '../chatbot/chatbotRepo';
 import {
   createMercadoPagoOrderPaymentLink,
+  isMercadoPagoOrderPaymentMethod,
   MercadoPagoOrderError,
 } from './mercadoPagoOrdersService';
 import { MercadoPagoAuthError } from './mercadoPagoService';
@@ -67,6 +68,32 @@ function sanitizeCustomPaymentNote(raw: string | undefined): string {
     .slice(0, 600);
 }
 
+function applyPaymentTemplatePlaceholders(
+  template: string,
+  params: {
+    businessName: string;
+    customerName?: string | null;
+    orderLabel: string;
+    amount: number;
+    checkoutUrl: string;
+  }
+): string {
+  const firstName = params.customerName ? params.customerName.trim().split(/\s+/)[0] : '';
+  const formattedAmount = `S/ ${params.amount.toFixed(2)}`;
+  let out = template
+    .replace(/\{\{\s*cliente\s*\}\}/gi, firstName || 'cliente')
+    .replace(/\{\{\s*(?:tienda|negocio)\s*\}\}/gi, params.businessName || 'la tienda')
+    .replace(/\{\{\s*(?:pedido|orden)\s*\}\}/gi, params.orderLabel)
+    .replace(/\{\{\s*(?:monto|total)\s*\}\}/gi, formattedAmount);
+
+  if (/\{\{\s*link_pago\s*\}\}/i.test(out)) {
+    out = out.replace(/\{\{\s*link_pago\s*\}\}/gi, params.checkoutUrl);
+  } else if (!out.includes(params.checkoutUrl)) {
+    out = `${out}\n${params.checkoutUrl}`;
+  }
+  return out.trim();
+}
+
 function buildPaymentLinkChatMessage(params: {
   businessName: string;
   customerName?: string | null;
@@ -78,29 +105,15 @@ function buildPaymentLinkChatMessage(params: {
 }): string {
   const custom = sanitizeCustomPaymentNote(params.customMessage);
   if (custom) {
-    if (custom.includes('{{link_pago}}')) {
-      return custom.replace(/\{\{link_pago\}\}/g, params.checkoutUrl);
-    }
-    return custom.includes(params.checkoutUrl)
-      ? custom
-      : `${custom}\n\n🔗 Pagar aquí: ${params.checkoutUrl}`;
+    return applyPaymentTemplatePlaceholders(custom, params);
   }
 
   const configured = sanitizeCustomPaymentNote(params.configuredInstructions);
-  if (configured && configured !== DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS) {
-    if (configured.includes('{{link_pago}}')) {
-      return configured.replace(/\{\{link_pago\}\}/g, params.checkoutUrl);
-    }
-    return `${configured}\n${params.checkoutUrl}`;
+  if (configured) {
+    return applyPaymentTemplatePlaceholders(configured, params);
   }
 
-  const greetingName = params.customerName ? ` ${params.customerName.trim().split(/\s+/)[0]}` : '';
-  return [
-    `Hola${greetingName}, aquí tienes el enlace seguro de Mercado Pago para tu pedido ${params.orderLabel} en ${params.businessName}:`,
-    `💳 Monto a pagar: S/ ${params.amount.toFixed(2)}`,
-    `🔗 ${params.checkoutUrl}`,
-    `Una vez completado el pago nos llegará la confirmación automáticamente.`,
-  ].join('\n');
+  return applyPaymentTemplatePlaceholders(DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS, params);
 }
 
 async function resolveTargetConversation(
@@ -171,6 +184,14 @@ export async function sendOrderPaymentLinkViaChatbotForAgent(
     };
   }
 
+  if (!isMercadoPagoOrderPaymentMethod(order.paymentMethod)) {
+    return {
+      success: false,
+      summary: `El pedido ${order.orderNumber ? `#${order.orderNumber}` : `#${order.id.slice(0, 8)}`} tiene como método de pago "${order.paymentMethod || 'Sin especificar'}". El link de pago de Mercado Pago solo se puede generar cuando el método de pago elegido es Mercado Pago.`,
+      error: 'PAYMENT_METHOD_NOT_MERCADOPAGO',
+    };
+  }
+
   let linkResult;
   try {
     linkResult = await createMercadoPagoOrderPaymentLink({
@@ -235,11 +256,17 @@ export async function sendOrderPaymentLinkViaChatbotForAgent(
       deliveryNote = 'El canal de WhatsApp no está conectado actualmente en la tienda.';
     } else {
       const storeBusinessName = order.store.businessName || order.store.username;
-      const agentBundle = await getAgentConfigForStore(prisma, storeId, storeBusinessName).catch(() => null);
+      const agentBundle = await getAgentConfigForStore(
+        prisma,
+        storeId,
+        storeBusinessName,
+        order.store.username
+      ).catch(() => null);
       const publishedAgent = getEffectivePublishedAgentSnapshot(
         agentBundle,
         storeBusinessName,
-        'publicado'
+        'publicado',
+        order.store.username
       );
       const messageText = buildPaymentLinkChatMessage({
         businessName: storeBusinessName,

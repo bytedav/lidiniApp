@@ -20,6 +20,10 @@ export interface AdminSaasRouterDeps {
   }) => boolean;
   invalidateStoreLookupCache: (keyOrId?: string) => void;
   invalidateUserCache: (userId: string) => void;
+  invalidateUserCacheForUsersOrEmails?: (targets: {
+    userIds?: string[];
+    emails?: string[];
+  }) => Promise<any>;
   invalidateRubrosCache?: () => void;
   cleanupChatbotStoreState: (storeId: string) => void;
   deleteFromStorage: (urlOrKey: string) => Promise<boolean>;

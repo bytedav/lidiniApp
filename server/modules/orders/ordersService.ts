@@ -890,7 +890,7 @@ export async function patchFullOrder(
 function isMercadoPagoPaymentMethod(paymentMethod: unknown): boolean {
   const clean = String(paymentMethod || '').trim();
   if (!clean) return false;
-  return /mercado\s*pago/i.test(clean);
+  return /mercado\s*pago|mercadopago|mercado_pago/i.test(clean);
 }
 
 async function tryAutoGenerateMercadoPagoPaymentLink(params: {
@@ -898,6 +898,7 @@ async function tryAutoGenerateMercadoPagoPaymentLink(params: {
   order: any;
   fallbackStore?: { id: string; username?: string; businessName?: string; currency?: string };
   req?: Request;
+  baseUrl?: string;
   prefetchedPayCfg?: { onlinePaymentEnabled?: boolean } | null;
   prefetchedCredential?: PrefetchedMpCredentialRow | null;
   skipExistingPaymentsCheck?: boolean;
@@ -908,6 +909,7 @@ async function tryAutoGenerateMercadoPagoPaymentLink(params: {
     order,
     fallbackStore,
     req,
+    baseUrl,
     prefetchedPayCfg,
     prefetchedCredential,
     skipExistingPaymentsCheck,
@@ -994,6 +996,7 @@ async function tryAutoGenerateMercadoPagoPaymentLink(params: {
       currency: orderCurrency,
       status: order.status,
       workflowStage: effectiveStage,
+      paymentMethod: order.paymentMethod ?? null,
       paymentCondition: order.paymentCondition || 'pendiente',
       pendingPaymentAmount: order.pendingPaymentAmount ?? null,
       shippingCost: order.shippingCost ?? 0,
@@ -1017,6 +1020,7 @@ async function tryAutoGenerateMercadoPagoPaymentLink(params: {
       },
     },
     req,
+    baseUrl,
     invalidateStoreLookupCache,
     skipExistingPaymentsCheck,
     prefetchedCredential: mpCred,
@@ -1056,6 +1060,7 @@ export async function createFullOrder(
     isOwnerOrAdminCaller: boolean;
     body: Record<string, any>;
     req?: Request;
+    baseUrl?: string;
     deferBackgroundTasks?: boolean;
   }
 ): Promise<
@@ -1066,7 +1071,7 @@ export async function createFullOrder(
       runBackgroundTasks?: () => void;
     }
 > {
-  const { targetStore, isOwnerOrAdminCaller, body, req, deferBackgroundTasks } = params;
+  const { targetStore, isOwnerOrAdminCaller, body, req, baseUrl, deferBackgroundTasks } = params;
   const targetStoreId = targetStore.id;
   const {
     id: providedOrderId,
@@ -1334,6 +1339,14 @@ export async function createFullOrder(
       productMap.set(p.id, p);
     }
 
+    const totalQtyByProduct = new Map<string, number>();
+    for (const it of items) {
+      const pid = String(it.productId).trim();
+      const qty = Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1));
+      totalQtyByProduct.set(pid, (totalQtyByProduct.get(pid) || 0) + qty);
+    }
+
+    const isWholesaleEnabled = Boolean((targetStore as any)?.moduleMayoristas);
     const requestedProductTotals = new Map<string, number>();
     const requestedOptionTotals = new Map<string, { qty: number; productId: string }>();
     const evaluableItems: Array<{
@@ -1366,9 +1379,31 @@ export async function createFullOrder(
       const qty = Math.min(1000, Math.max(1, parseInt(it.quantity, 10) || 1));
       requestedProductTotals.set(pid, (requestedProductTotals.get(pid) || 0) + qty);
 
+      const effectiveWholesaleQty =
+        (dbProduct as any).wholesaleSumVariants !== false
+          ? totalQtyByProduct.get(pid) || qty
+          : qty;
+      const minWholesaleQty = Math.max(1, Number((dbProduct as any).wholesaleMinQuantity) || 1);
+      if (isWholesaleEnabled && !isTestOrder && minWholesaleQty > 1 && effectiveWholesaleQty < minWholesaleQty) {
+        const customMsg = String((dbProduct as any).wholesaleMinMessage || '').trim();
+        return {
+          ok: false,
+          httpStatus: 400,
+          error:
+            customMsg ||
+            `El pedido mínimo para "${dbProduct.name}" es de ${minWholesaleQty} unidades.`,
+        };
+      }
+
       const optionMap = new Map<
         string,
-        { price: number; name: string; hasStock: boolean; stockQuantity: number | null }
+        {
+          price: number;
+          name: string;
+          hasStock: boolean;
+          stockQuantity: number | null;
+          imageUrl: string | null;
+        }
       >();
       for (const variant of dbProduct.variants || []) {
         for (const opt of variant.options || []) {
@@ -1378,6 +1413,7 @@ export async function createFullOrder(
               name: opt.name,
               hasStock: Boolean(opt.hasStock),
               stockQuantity: typeof opt.stockQuantity === 'number' ? opt.stockQuantity : null,
+              imageUrl: (opt as any).imageUrl || null,
             });
           }
         }
@@ -1400,7 +1436,23 @@ export async function createFullOrder(
         (sum: number, id: string) => sum + (optionMap.get(id)?.price || 0),
         0
       );
-      const unitPrice = Math.max(0, Number(dbProduct.price) + optionsDelta);
+      let baseProductPrice = Number(dbProduct.price) || 0;
+      const rawTiers = Array.isArray((dbProduct as any).wholesaleTiers)
+        ? (dbProduct as any).wholesaleTiers
+        : [];
+      if (isWholesaleEnabled && rawTiers.length > 0) {
+        let bestTierQty = 0;
+        for (const t of rawTiers) {
+          const tMin = Number(t?.minQuantity) || 0;
+          if (tMin >= 2 && tMin <= effectiveWholesaleQty && tMin > bestTierQty) {
+            bestTierQty = tMin;
+            baseProductPrice = Math.max(0, Number(t.unitPrice) || 0);
+          }
+        }
+      }
+      const unitPrice = Math.max(0, baseProductPrice + optionsDelta);
+      const optionImageUrl =
+        requestedOptionIds.map((id) => optionMap.get(id)?.imageUrl).find(Boolean) || null;
 
       itemsSubtotal += unitPrice * qty;
       evaluableItems.push({
@@ -1415,9 +1467,10 @@ export async function createFullOrder(
         quantity: qty,
         productId: dbProduct.id,
         imageUrl:
-          Array.isArray(dbProduct.images) && dbProduct.images.length > 0
+          optionImageUrl ||
+          (Array.isArray(dbProduct.images) && dbProduct.images.length > 0
             ? dbProduct.images[0]
-            : null,
+            : null),
         variantOptionIds: requestedOptionIds,
       });
     }
@@ -1851,6 +1904,7 @@ export async function createFullOrder(
         order: syntheticOrderForMp,
         fallbackStore: targetStore,
         req,
+        baseUrl,
         prefetchedPayCfg: prefetchedMpPayCfg,
         prefetchedCredential: prefetchedMpCred,
         skipExistingPaymentsCheck: true,
@@ -2330,8 +2384,10 @@ export async function trackOrderPublic(
     }
   }
 
-  const activePendingPayment =
-    onlinePayments.find((op: any) => op.status === 'pending' && Boolean(op.checkoutUrl)) || null;
+  const isMpOrder = isMercadoPagoPaymentMethod(order.paymentMethod);
+  const activePendingPayment = isMpOrder
+    ? onlinePayments.find((op: any) => op.status === 'pending' && Boolean(op.checkoutUrl)) || null
+    : null;
 
   return {
     id: order.id,
@@ -2367,7 +2423,11 @@ export async function trackOrderPublic(
       variantOptionIds: it.variantOptionIds,
     })),
     onlinePayments,
-    onlinePayment: activePendingPayment || onlinePayments[0] || null,
+    onlinePayment:
+      activePendingPayment ||
+      (isMpOrder
+        ? onlinePayments[0] || null
+        : onlinePayments.find((op: any) => op.status === 'approved') || null),
     checkoutUrl: activePendingPayment?.checkoutUrl || null,
     store: order.store
       ? {

@@ -98,7 +98,14 @@ export function createMediaR2Router(deps: MediaR2RouterDeps) {
       const folder = normalizeAllowedUploadFolder(bodyData.folder ?? 'products');
       const oldUrl = bodyData.oldUrl || bodyData.previousUrl || '';
 
-      if (oldUrl && !auth.isAdmin && (await isAssetOwnedByOtherUser(prisma, auth.user.id, oldUrl))) {
+      if (
+        oldUrl &&
+        !auth.isAdmin &&
+        (await isAssetOwnedByOtherUser(prisma, auth.user.id, oldUrl, {
+          dbUserId: auth.dbUser?.id,
+          userEmail: auth.dbUser?.email || auth.user?.email,
+        }))
+      ) {
         return res
           .status(403)
           .json({ success: false, error: 'Acceso denegado sobre el archivo anterior' });
@@ -246,7 +253,13 @@ export function createMediaR2Router(deps: MediaR2RouterDeps) {
         return res.json({ success: true, deleted: false });
       }
 
-      if (!auth.isAdmin && (await isAssetOwnedByOtherUser(prisma, auth.user.id, target))) {
+      if (
+        !auth.isAdmin &&
+        (await isAssetOwnedByOtherUser(prisma, auth.user.id, target, {
+          dbUserId: auth.dbUser?.id,
+          userEmail: auth.dbUser?.email || auth.user?.email,
+        }))
+      ) {
         return res.status(403).json({
           success: false,
           error: 'Acceso denegado: no puedes eliminar recursos de otra tienda',

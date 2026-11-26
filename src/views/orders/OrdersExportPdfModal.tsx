@@ -10,12 +10,18 @@ import {
   getEffectiveChannel,
   getOrderDisplayNumber,
 } from './orderHelpers';
-import {
-  IoCheckmarkOutline,
-  IoCloseOutline,
-  IoDocumentTextOutline,
-} from '../../components/Icons';
+import { IoDocumentTextOutline } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/ui/dialog';
+import { Checkbox } from '../../components/ui/checkbox';
+import { Button } from '../../components/ui/button';
 
 interface OrdersExportPdfModalProps {
   open: boolean;
@@ -95,69 +101,69 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[120] bg-black/45 backdrop-blur-[1px] flex items-end md:items-center justify-center p-0 md:p-4 animate-fade-in">
-      <div
-        className="w-full md:max-w-lg bg-white rounded-t-3xl md:rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90dvh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="md:hidden w-10 h-1 rounded-full bg-slate-200 mx-auto mt-2.5 shrink-0" />
-
-        <div className="px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between">
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !isGenerating) onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[90dvh] flex flex-col">
+        <DialogHeader className="px-5 pt-4 pb-3 pr-10 border-b border-slate-100 text-left space-y-0 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
               <IoDocumentTextOutline className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-[16px] font-bold text-slate-900">Pedidos en PDF</h3>
-              <p className="text-xs text-slate-500">Hasta 100 pedidos por documento</p>
+              <DialogTitle className="text-[16px] font-bold text-slate-900">
+                Pedidos en PDF
+              </DialogTitle>
+              <DialogDescription className="text-xs text-slate-500">
+                Hasta 100 pedidos por documento
+              </DialogDescription>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Cerrar"
-            className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <IoCloseOutline className="w-5 h-5" />
-          </button>
-        </div>
+        </DialogHeader>
 
-        <div className="px-5 pt-4 pb-2 space-y-3 border-b border-slate-100">
+        <div className="px-5 pt-4 pb-2 space-y-3 border-b border-slate-100 shrink-0">
           <div className="grid grid-cols-2 gap-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={() => setFormat('dispatch')}
-              className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+              className={`h-auto p-3 rounded-xl flex-col items-start justify-start text-left gap-0.5 ${
                 format === 'dispatch'
-                  ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
+                  ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                   : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
               }`}
             >
               <div className="text-xs font-bold">Para despachar</div>
-              <div className="text-[11px] opacity-80 mt-0.5">Cliente y dirección</div>
-            </button>
-            <button
+              <div className="text-[11px] font-normal opacity-80">Cliente y dirección</div>
+            </Button>
+            <Button
               type="button"
+              variant="outline"
               onClick={() => setFormat('picking')}
-              className={`p-3 rounded-xl border text-left transition-colors cursor-pointer ${
+              className={`h-auto p-3 rounded-xl flex-col items-start justify-start text-left gap-0.5 ${
                 format === 'picking'
-                  ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
+                  ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5] hover:text-[#164e43]'
                   : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
               }`}
             >
               <div className="text-xs font-bold">Para separar</div>
-              <div className="text-[11px] opacity-80 mt-0.5">Fotos de cada producto</div>
-            </button>
+              <div className="text-[11px] font-normal opacity-80">Fotos de cada producto</div>
+            </Button>
           </div>
 
           <div className="flex items-center justify-between text-xs pt-1">
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="xs"
               onClick={toggleAll}
-              className="font-semibold text-[#164e43] hover:underline cursor-pointer"
+              className="h-auto p-0 font-semibold text-[#164e43]"
             >
               {allSelected ? 'Deseleccionar todos' : 'Seleccionar todos'}
-            </button>
+            </Button>
             <span className="text-slate-500 tabular-nums">
               {selectedIds.length} seleccionados
             </span>
@@ -173,21 +179,10 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
                 className="flex items-center justify-between gap-3 py-3 cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={checked}
-                    onChange={() => toggleOne(order.id)}
-                    className="sr-only"
+                    onCheckedChange={() => toggleOne(order.id)}
                   />
-                  <span
-                    className={`w-4.5 h-4.5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
-                      checked
-                        ? 'bg-[#164e43] border-[#164e43] text-white'
-                        : 'bg-white border-slate-300'
-                    }`}
-                  >
-                    {checked && <IoCheckmarkOutline className="w-3 h-3" />}
-                  </span>
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-slate-900 tabular-nums">
                       #{getOrderDisplayNumber(order)}{' '}
@@ -208,25 +203,26 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
           })}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-slate-100 bg-white flex items-center justify-end gap-2.5 shrink-0">
-          <button
+        <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2.5 shrink-0">
+          <Button
             type="button"
+            variant="outline"
             onClick={onClose}
             disabled={isGenerating}
-            className="px-4 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="rounded-xl text-xs sm:text-sm font-semibold"
           >
             Cancelar
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
             onClick={handleDownload}
             disabled={isGenerating || selectedIds.length === 0}
-            className="px-5 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] disabled:opacity-50 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            className="rounded-xl text-xs sm:text-sm font-bold"
           >
             {isGenerating ? 'Generando PDF...' : `Descargar PDF (${selectedIds.length})`}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 };

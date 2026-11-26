@@ -2493,7 +2493,6 @@ async function runTests() {
               mercadoPagoConnected: false,
               qrAttachmentEnabled: false,
               qrImages: [],
-              paymentTiming: 'al_confirmar',
             },
           };
 

@@ -1,12 +1,14 @@
 import { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import {
+  createStoreInvitationSchema,
   markStoreNewsSeenRequestSchema,
   teamModulesPatchSchema,
   updateStoreSettingsRequestSchema,
   updateWorkspaceSettingsRequestSchema,
 } from './storeSettingsSchemas';
 import {
+  createStoreInvitationForStore,
   fetchFullStoreBySlug,
   fetchPublicStorefrontBySlug,
   fetchStoreSectionsBySlug,
@@ -15,6 +17,7 @@ import {
   getTeamModulesState,
   markStoreNewsSeen,
   parseRequestedStoreSections,
+  revokeStoreInvitationForStore,
   saveStoreWorkspaceSettings,
   updateStoreSettings,
   updateTeamModulesState,
@@ -25,11 +28,45 @@ export interface StoreSettingsRouterDeps {
   getVerifiedAuth: (
     req: Request,
     res: Response
-  ) => Promise<{ authenticated: boolean; user?: any; isAdmin?: boolean }>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  ) => Promise<{
+    authenticated: boolean;
+    user?: any;
+    dbUser?: { id?: string } | null;
+    isAdmin?: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
+  }>;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   selfPauseReason: string;
   deleteUnreferencedMediaUrls: (urls: string[]) => Promise<any>;
+  invalidateMemberUserCaches?: (targets: {
+    userIds?: string[];
+    emails?: string[];
+  }) => Promise<any>;
+}
+
+function resolveAccessRoleFromAuth(
+  auth: {
+    user?: { id?: string } | null;
+    dbUser?: { id?: string } | null;
+    isAdmin?: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
+  },
+  ownerUserId: string,
+  storeId: string
+): 'Propietario' | 'Admin' | 'Usuario' {
+  if (ownerUserId === auth.user?.id || ownerUserId === auth.dbUser?.id) {
+    return 'Propietario';
+  }
+  const memberRole = auth.memberStoreRoles?.[storeId];
+  if (memberRole === 'Admin' || memberRole === 'Usuario') {
+    return memberRole;
+  }
+  if (auth.isAdmin) {
+    return 'Admin';
+  }
+  return 'Propietario';
 }
 
 export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
@@ -37,9 +74,11 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
     prisma,
     getVerifiedAuth,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     selfPauseReason,
     deleteUnreferencedMediaUrls,
+    invalidateMemberUserCaches,
   } = deps;
 
   const router = Router();
@@ -60,7 +99,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
     }
   });
 
-  // API: Carga directa de tienda (fast-path cacheado sin PII para visitantes públicos; full store solo para dueño/admin)
+  // API: Carga directa de tienda (fast-path cacheado sin PII para visitantes públicos; full store solo para dueño/admin/miembro activo)
   router.get('/api/store/:slug', async (req, res) => {
     try {
       const rawSlug = req.params.slug;
@@ -92,20 +131,28 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         return res.status(404).json({ error: 'Tienda no encontrada' });
       }
 
-      if (auth.authenticated && isStoreOwnerOrAdmin(auth, summary.userId)) {
+      if (auth.authenticated && isStoreOwnerOrAdmin(auth, summary.userId, summary.id)) {
+        const currentUserAccessRole = resolveAccessRoleFromAuth(auth, summary.userId, summary.id);
         const requestedSections = parseRequestedStoreSections(req.query.sections);
         if (requestedSections.length > 0) {
           const partialStore = await fetchStoreSectionsBySlug(prisma, cleanSlug, requestedSections);
           if (!partialStore) {
             return res.status(404).json({ error: 'Tienda no encontrada' });
           }
-          return res.status(200).json({ success: true, store: partialStore, sections: requestedSections });
+          return res.status(200).json({
+            success: true,
+            store: { ...partialStore, currentUserAccessRole },
+            sections: requestedSections,
+          });
         }
         const fullStore = await fetchFullStoreBySlug(prisma, cleanSlug);
         if (!fullStore) {
           return res.status(404).json({ error: 'Tienda no encontrada' });
         }
-        return res.status(200).json({ success: true, store: fullStore });
+        return res.status(200).json({
+          success: true,
+          store: { ...fullStore, currentUserAccessRole },
+        });
       }
 
       const publicStore = await fetchPublicStorefrontBySlug(prisma, cleanSlug);
@@ -145,6 +192,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         updatedSettings,
         originClientId,
         isStoreOwnerOrAdmin,
+        isStoreManagerOrAdmin,
         isStoreAdminSuspended,
         selfPauseReason,
         deleteUnreferencedMediaUrls,
@@ -182,7 +230,9 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         auth,
         payload,
         isStoreOwnerOrAdmin,
+        isStoreManagerOrAdmin,
         isStoreAdminSuspended,
+        invalidateMemberUserCaches,
       });
       return res.status(result.status).json(result.body);
     } catch (err: any) {
@@ -190,6 +240,83 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
       return res
         .status(err?.statusCode || 500)
         .json({ success: false, error: err?.message || 'Error al guardar configuración del workspace' });
+    }
+  });
+
+  // Crear invitación pendiente de miembro y devolver enlace firmado
+  router.post('/api/store/:slug/invitations', async (req, res) => {
+    try {
+      const cleanSlug = String(req.params.slug || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9_-]/g, '');
+      if (!cleanSlug) {
+        return res.status(400).json({ success: false, error: 'Falta storeSlug' });
+      }
+      const parsed = createStoreInvitationSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Ingresa un correo electrónico válido.',
+        });
+      }
+      const [store, auth] = await Promise.all([
+        getCachedStoreSummary(prisma, cleanSlug),
+        getVerifiedAuth(req, res),
+      ]);
+      const result = await createStoreInvitationForStore({
+        prisma,
+        cleanSlug,
+        store,
+        auth,
+        email: parsed.data.email,
+        role: parsed.data.role,
+        isStoreOwnerOrAdmin,
+        isStoreAdminSuspended,
+        invalidateMemberUserCaches,
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error('Error in POST /api/store/:slug/invitations:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error al crear la invitación.',
+      });
+    }
+  });
+
+  // Revocar invitación pendiente de miembro (invalida el enlace inmediatamente)
+  router.delete('/api/store/:slug/invitations/:memberId', async (req, res) => {
+    try {
+      const cleanSlug = String(req.params.slug || '')
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9_-]/g, '');
+      const memberId = String(req.params.memberId || '').trim();
+      if (!cleanSlug || !memberId) {
+        return res.status(400).json({ success: false, error: 'Parámetros requeridos.' });
+      }
+      const [store, auth] = await Promise.all([
+        getCachedStoreSummary(prisma, cleanSlug),
+        getVerifiedAuth(req, res),
+      ]);
+      const result = await revokeStoreInvitationForStore({
+        prisma,
+        cleanSlug,
+        store,
+        auth,
+        memberId,
+        isStoreOwnerOrAdmin,
+        isStoreAdminSuspended,
+        invalidateMemberUserCaches,
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err: any) {
+      console.error('Error in DELETE /api/store/:slug/invitations/:memberId:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error al revocar la invitación.',
+      });
     }
   });
 
@@ -238,7 +365,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
       const teamModules = await getTeamModulesState(prisma, store.id);
@@ -267,8 +394,11 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!(isStoreManagerOrAdmin || isStoreOwnerOrAdmin)(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden modificar módulos del equipo',
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(store)) {
         return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });

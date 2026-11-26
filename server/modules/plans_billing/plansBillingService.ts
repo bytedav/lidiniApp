@@ -37,6 +37,7 @@ export async function listActivePlans(prisma: PrismaClient, forceFresh = false) 
         const anualTotal = Number(p.anualTotalPricePEN) || 0;
         return {
           ...p,
+          storeLimit: p.storeLimit ?? null,
           monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
           trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
           trimestralTotalPricePEN: trimTotal,

@@ -10,9 +10,19 @@ import {
   useTable,
   type ColumnDef,
 } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { Button } from './button';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from './empty';
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from './pagination';
 import { Skeleton } from './skeleton';
 
 export interface DataTableColumnMeta {
@@ -132,10 +142,12 @@ export function DataTable<TData extends object>({
                       className={cn('py-3 px-4 whitespace-nowrap', meta?.headerClassName)}
                     >
                       {header.isPlaceholder ? null : canSort ? (
-                        <button
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="xs"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex items-center gap-1.5 hover:text-slate-900 transition-colors cursor-pointer select-none uppercase tracking-wider font-bold"
+                          className="-ml-2 h-7 px-2 text-xs font-bold uppercase tracking-wider text-slate-500 hover:bg-slate-200/60 hover:text-slate-900"
                         >
                           <span>
                             {flexRender(header.column.columnDef.header, header.getContext())}
@@ -147,7 +159,7 @@ export function DataTable<TData extends object>({
                           ) : (
                             <ArrowUpDown className="size-3 opacity-40" />
                           )}
-                        </button>
+                        </Button>
                       ) : (
                         flexRender(header.column.columnDef.header, header.getContext())
                       )}
@@ -170,8 +182,24 @@ export function DataTable<TData extends object>({
               ))
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="py-12 px-4 text-center text-slate-400">
-                  {emptyState ?? 'No hay resultados para mostrar.'}
+                <td colSpan={columns.length} className="py-8 px-4">
+                  {emptyState ? (
+                    <div className="text-center text-slate-500">{emptyState}</div>
+                  ) : (
+                    <Empty className="py-6 md:py-8">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <Inbox className="size-5 text-slate-400" />
+                        </EmptyMedia>
+                        <EmptyTitle className="text-sm font-semibold text-slate-700">
+                          Sin resultados
+                        </EmptyTitle>
+                        <EmptyDescription className="text-xs text-slate-500">
+                          No hay registros que coincidan con los criterios actuales.
+                        </EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
+                  )}
                 </td>
               </tr>
             ) : (
@@ -205,28 +233,70 @@ export function DataTable<TData extends object>({
           <span className="text-slate-500 tabular-nums">
             Página {pageIndex + 1} de {Math.max(1, pageCount)} · {data.length} registro(s)
           </span>
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => table.previousPage()}
-              disabled={!table.getCanPreviousPage()}
-            >
-              <ChevronLeft className="size-3.5" />
-              <span>Anterior</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => table.nextPage()}
-              disabled={!table.getCanNextPage()}
-            >
-              <span>Siguiente</span>
-              <ChevronRight className="size-3.5" />
-            </Button>
-          </div>
+          <Pagination className="mx-0 w-auto justify-end">
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious
+                  href="#prev"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (table.getCanPreviousPage()) table.previousPage();
+                  }}
+                  aria-disabled={!table.getCanPreviousPage()}
+                  className={cn(
+                    'h-7 text-xs',
+                    !table.getCanPreviousPage() && 'pointer-events-none opacity-45'
+                  )}
+                />
+              </PaginationItem>
+              {Array.from({ length: pageCount }, (_, i) => i)
+                .filter((i) => i === 0 || i === pageCount - 1 || Math.abs(i - pageIndex) <= 1)
+                .map((i, idx, arr) => {
+                  const prev = arr[idx - 1];
+                  const showEllipsis = prev !== undefined && i - prev > 1;
+                  return (
+                    <React.Fragment key={i}>
+                      {showEllipsis && (
+                        <PaginationItem>
+                          <PaginationEllipsis className="size-7" />
+                        </PaginationItem>
+                      )}
+                      <PaginationItem>
+                        <PaginationLink
+                          href={`#page-${i + 1}`}
+                          isActive={i === pageIndex}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            table.setPageIndex(i);
+                          }}
+                          className={cn(
+                            'size-7 text-xs tabular-nums',
+                            i === pageIndex &&
+                              'border-[#164e43]/30 bg-[#164e43]/10 text-[#164e43] font-bold hover:bg-[#164e43]/15'
+                          )}
+                        >
+                          {i + 1}
+                        </PaginationLink>
+                      </PaginationItem>
+                    </React.Fragment>
+                  );
+                })}
+              <PaginationItem>
+                <PaginationNext
+                  href="#next"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    if (table.getCanNextPage()) table.nextPage();
+                  }}
+                  aria-disabled={!table.getCanNextPage()}
+                  className={cn(
+                    'h-7 text-xs',
+                    !table.getCanNextPage() && 'pointer-events-none opacity-45'
+                  )}
+                />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
         </div>
       )}
     </div>
