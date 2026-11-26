@@ -24,7 +24,11 @@ import {
   ordersListToolArgsSchema,
   ordersUpdateStatusToolArgsSchema,
 } from './ordersSchemas';
-import { createOrdersRouter, type OrdersRouterDeps } from './ordersRouter';
+import {
+  createOrdersRouter,
+  getCachedPublicOrderTrack,
+  type OrdersRouterDeps,
+} from './ordersRouter';
 
 export {
   STAGE_LABELS_ES,
@@ -36,6 +40,7 @@ export {
   createOrdersRouter,
   deleteAuthorizedOrder,
   generateNextStoreOrderNumber,
+  getCachedPublicOrderTrack,
   getOrderDetailForAgent,
   listStoreOrdersForAgent,
   mapDbStatusToDefaultStage,

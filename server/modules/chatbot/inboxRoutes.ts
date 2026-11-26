@@ -15,7 +15,7 @@ import type {
 } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import { MAX_AV_MEDIA_BYTES, StorageValidationError } from '../../privateMediaCrypto';
-import { domainEventBus } from '../../core';
+import { domainEventBus, sendWithConditionalEtag } from '../../core';
 import {
   appendChatMessage,
   autoResumeExpiredConversations,
@@ -70,7 +70,15 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
       const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
       const tags = await listTagsForStore(prisma, authCtx.store.id);
-      return res.json({ success: true, tags });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, tags },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error listando etiquetas' });
     }
@@ -402,7 +410,15 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
           syncedSet.has(c.id) ? { ...c, mode: 'PERSONAL' } : c
         );
       }
-      return res.json({ success: true, conversations, tags });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, conversations, tags },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error cargando conversaciones' });
     }
@@ -418,7 +434,15 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
       if (!result.found) {
         return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
       }
-      return res.json({ success: true, messages: result.messages });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, messages: result.messages },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error cargando mensajes' });
     }

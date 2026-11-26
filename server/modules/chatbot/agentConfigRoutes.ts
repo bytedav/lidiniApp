@@ -16,7 +16,7 @@ import {
 import { sanitizeAgentConfigBundle } from '../../chatbot/agentConfigTypes';
 import { getAiProvider, getAiRequestOptions } from '../../chatbot/aiProvider';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
-import { domainEventBus } from '../../core';
+import { domainEventBus, sendWithConditionalEtag } from '../../core';
 import {
   appendCopilotMessageForStore,
   createCopilotSessionForStore,
@@ -58,23 +58,31 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       }
 
       const ctx = fullStore ? buildStoreContextFromFullStore(fullStore, getPublicBaseUrl(req)) : null;
-      return res.json({
-        success: true,
-        bundle,
-        dbSummary: {
-          productsCount: ctx?.products.length || 0,
-          unavailableProductsCount: ctx?.unavailableProducts?.length || 0,
-          categoriesCount: ctx?.allCategories?.length || ctx?.categories.length || 0,
-          shippingZonesCount: ctx?.shippingZones.length || 0,
-          paymentMethodsCount:
-            (ctx?.paymentConfig?.manualMethods.length || 0) +
-            (ctx?.paymentConfig?.onlinePaymentEnabled && ctx?.paymentConfig?.mercadoPagoConnected
-              ? 1
-              : 0),
-          activePromotionsCount: ctx?.activePromotions?.length || 0,
-          hasAiProvider: Boolean(getAiProvider()),
+      return sendWithConditionalEtag(
+        req,
+        res,
+        {
+          success: true,
+          bundle,
+          dbSummary: {
+            productsCount: ctx?.products.length || 0,
+            unavailableProductsCount: ctx?.unavailableProducts?.length || 0,
+            categoriesCount: ctx?.allCategories?.length || ctx?.categories.length || 0,
+            shippingZonesCount: ctx?.shippingZones.length || 0,
+            paymentMethodsCount:
+              (ctx?.paymentConfig?.manualMethods.length || 0) +
+              (ctx?.paymentConfig?.onlinePaymentEnabled && ctx?.paymentConfig?.mercadoPagoConnected
+                ? 1
+                : 0),
+            activePromotionsCount: ctx?.activePromotions?.length || 0,
+            hasAiProvider: Boolean(getAiProvider()),
+          },
         },
-      });
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       return res.status(500).json({
         success: false,
@@ -590,7 +598,15 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
       const sessions = await listCopilotSessionsForStore(prisma, authCtx.store.id);
-      return res.json({ success: true, sessions });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, sessions },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       return res.status(500).json({
         success: false,
@@ -813,13 +829,21 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
                 leadTemperature: c.leadTemperature || null,
                 lastMessageAt: c.lastMessageAt,
               }));
-      return res.json({
-        success: true,
-        enabled: snap.reminders.enabled,
-        sellerPaused,
-        activeRulesCount: activeRules.length,
-        candidates,
-      });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        {
+          success: true,
+          enabled: snap.reminders.enabled,
+          sellerPaused,
+          activeRulesCount: activeRules.length,
+          candidates,
+        },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       return res.status(500).json({
         success: false,

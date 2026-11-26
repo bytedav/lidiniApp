@@ -7,7 +7,11 @@ import zlib from 'node:zlib';
 import dotenv from 'dotenv';
 import cookieParser from 'cookie-parser';
 import { PrismaClient } from '@prisma/client';
-import { createRouteTimingMiddleware, shutdownDistributedStore } from './server/core';
+import {
+  createHotPublicFastifyRouter,
+  createRouteTimingMiddleware,
+  shutdownDistributedStore,
+} from './server/core';
 import { createChatbotModule } from './server/modules/chatbot';
 import { createCrmRouter } from './server/modules/crm';
 import { createCatalogRouter } from './server/modules/catalog';
@@ -646,7 +650,21 @@ async function startServer() {
     .catch(() => {});
   chatbotModule.startChatbotHealthMonitor();
   startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
-  const httpServer = http.createServer(app);
+  const hotFastify = await createHotPublicFastifyRouter({
+    prisma,
+    getAppVersionInfo,
+    publicOrderTrackRateLimiter,
+    maskPersonName,
+    maskPhoneNumber,
+    maskShippingAddress,
+  });
+  const httpServer = http.createServer((req, res) => {
+    if (hotFastify.shouldHandle(req)) {
+      hotFastify.handle(req, res);
+      return;
+    }
+    app(req, res);
+  });
   httpServer.keepAliveTimeout = 65_000;
   httpServer.headersTimeout = 66_000;
 
@@ -731,7 +749,7 @@ async function startServer() {
 
   const gracefulShutdown = async () => {
     httpServer.close();
-    await Promise.allSettled([shutdownDistributedStore(), prisma.$disconnect()]);
+    await Promise.allSettled([hotFastify.close(), shutdownDistributedStore(), prisma.$disconnect()]);
     process.exit(0);
   };
   process.once('SIGINT', () => void gracefulShutdown());

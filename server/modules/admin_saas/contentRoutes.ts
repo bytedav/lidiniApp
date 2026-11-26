@@ -217,7 +217,15 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
         return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
       }
       const rubros = await listAdminRubros(prisma);
-      return res.json({ success: true, rubros });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, rubros },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar rubros' });
     }

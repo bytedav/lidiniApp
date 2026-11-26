@@ -388,7 +388,15 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
       const teamModules = await getTeamModulesState(prisma, store.id);
-      return res.json({ success: true, teamModules });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, teamModules },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar tu equipo' });
     }

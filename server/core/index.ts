@@ -54,3 +54,8 @@ export {
   type RateLimitBackend,
   type RateLimitCheckResult,
 } from './distributedStore';
+export {
+  createHotPublicFastifyRouter,
+  type HotPublicFastifyDeps,
+  type HotPublicFastifyRouter,
+} from './hotPublicFastify';

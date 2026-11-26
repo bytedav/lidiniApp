@@ -1,4 +1,5 @@
 import express from 'express';
+import { sendWithConditionalEtag } from '../../core';
 import {
   invalidateNewsGlobalCache,
   listAdminAuditLogs,
@@ -41,7 +42,15 @@ export function registerAdminSecurityMaintenanceRoutes(
       }
 
       const logs = await listAdminAuditLogs(prisma, Number(req.query.limit) || 100);
-      return res.json({ success: true, logs });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, logs },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/admin/audit-logs:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar auditoría' });
@@ -59,7 +68,15 @@ export function registerAdminSecurityMaintenanceRoutes(
         q: String(req.query.q || ''),
         role: String(req.query.role || 'admins'),
       });
-      return res.json({ success: true, users });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, users },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/admin/users:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar usuarios' });

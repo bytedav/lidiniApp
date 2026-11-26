@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { sendWithConditionalEtag } from '../../core';
 import {
   mercadoPagoCreatePaymentLinkSchema,
   mercadoPagoDisconnectSchema,
@@ -106,7 +107,15 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
         invalidateStoreLookupCache: deps.invalidateStoreLookupCache,
       });
 
-      return res.status(200).json({ success: true, status });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, status },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('[MP OAuth Status Error]', err?.message || err);
       return res.status(500).json({

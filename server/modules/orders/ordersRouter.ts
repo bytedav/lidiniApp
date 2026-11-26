@@ -90,6 +90,29 @@ function invalidateTrackedOrderCache(order: { id?: string | null; orderNumber?: 
   publicTrackCache.invalidateAcrossInstances(keys);
 }
 
+export async function getCachedPublicOrderTrack(
+  prisma: PrismaClient,
+  orderId: string,
+  deps: {
+    maskPersonName: (name: string | null | undefined) => string | null;
+    maskPhoneNumber: (phone: string | null | undefined) => string | null;
+    maskShippingAddress: (address: string | null | undefined) => string | null;
+    req: any;
+  }
+): Promise<any | null> {
+  const cleanOrderId = String(orderId || '').trim();
+  if (!cleanOrderId) return null;
+  let cached = await publicTrackCache.get(cleanOrderId);
+  if (!cached) {
+    const trackedOrder = await trackOrderPublic(prisma, cleanOrderId, deps);
+    if (trackedOrder) {
+      cached = { order: trackedOrder };
+      await publicTrackCache.set(cleanOrderId, cached);
+    }
+  }
+  return cached?.order ?? null;
+}
+
 export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
   const router = express.Router();
   const {
@@ -442,22 +465,14 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         return res.status(400).json({ success: false, error: 'Falta orderId' });
       }
 
-      const cleanOrderId = rawOrderId.trim();
-      let cached = await publicTrackCache.get(cleanOrderId);
-      if (!cached) {
-        const trackedOrder = await trackOrderPublic(prisma, cleanOrderId, {
-          maskPersonName,
-          maskPhoneNumber,
-          maskShippingAddress,
-          req,
-        });
-        if (trackedOrder) {
-          cached = { order: trackedOrder };
-          await publicTrackCache.set(cleanOrderId, cached);
-        }
-      }
+      const trackedOrder = await getCachedPublicOrderTrack(prisma, rawOrderId, {
+        maskPersonName,
+        maskPhoneNumber,
+        maskShippingAddress,
+        req,
+      });
 
-      if (!cached?.order) {
+      if (!trackedOrder) {
         return res.status(404).json({
           success: false,
           error: 'Pedido no encontrado. Verifique el código del pedido.',
@@ -469,7 +484,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         res,
         {
           success: true,
-          order: cached.order,
+          order: trackedOrder,
         },
         {
           cacheControl: 'public, max-age=5, stale-while-revalidate=10',

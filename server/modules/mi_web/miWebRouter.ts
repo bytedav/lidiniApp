@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { sendWithConditionalEtag } from '../../core';
 import {
   getMiWebLiveContext,
   publishMiWebStorefront,
@@ -187,7 +188,15 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
       const context = await getMiWebLiveContext(prisma, ctx.store.id);
       if (!context) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
 
-      return res.json({ success: true, context });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, context },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/mi-web/live-context:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al consultar contexto de BD' });
