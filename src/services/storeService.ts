@@ -1,6 +1,7 @@
 import { clearSupabaseCookieMirror, supabase } from '../utils/supabase';
 import { authRedirectUrl } from './authRedirect';
 import { CLIENT_TAB_ID } from '../utils/clientTabId';
+import { clearBootSnapshot } from '../lib/bootSnapshot';
 import { 
   Product, 
   StoreSettings, 
@@ -519,6 +520,7 @@ export function clearActiveSession(): Promise<void> {
 
   clearingPromise = (async () => {
     inMemorySession = null;
+    clearBootSnapshot();
     setPreferredStoreSlug(null);
     clearClientAccessToken();
     clearPrefetchedStoreCache();

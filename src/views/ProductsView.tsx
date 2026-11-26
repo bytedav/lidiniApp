@@ -6,6 +6,7 @@ import { Product, ProductWholesaleTier } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
 import { getActiveSession } from '../services/storeService';
 import { notifyAction } from '../components/ActionToast';
+import { ProductsTableSkeleton } from '../components/Skeleton';
 import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { generateProductsPlanillaXlsx, parseProductsPlanillaXlsx } from '../utils/planillaExcel';
 import {
@@ -255,6 +256,7 @@ interface ProductsViewProps {
   onOpenPlanModal?: () => void;
   moduleMayoristas?: boolean;
   currency?: string;
+  catalogReady?: boolean;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
@@ -272,6 +274,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onOpenPlanModal,
   moduleMayoristas = false,
   currency = 'PEN',
+  catalogReady = true,
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -3737,7 +3740,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           )}
 
           {/* Main Product Listing or Empty State */}
-          {products.length === 0 ? (
+          {products.length === 0 && !catalogReady ? (
+            <ProductsTableSkeleton />
+          ) : products.length === 0 ? (
             <Empty className="max-w-xl mx-auto my-12 bg-white border border-solid border-slate-200/90 rounded-2xl p-6 sm:p-8 shadow-none">
               <EmptyHeader>
                 <EmptyMedia variant="icon" className="size-16 rounded-2xl bg-white border border-slate-200 shadow-xs">

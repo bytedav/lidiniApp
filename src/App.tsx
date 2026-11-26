@@ -2,6 +2,7 @@ import { useUnsavedChanges } from './hooks/useUnsavedChanges';
 import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { useLiveSync } from './hooks/useLiveSync';
 import { processAuthRedirect, isAuthRedirect } from './services/authRedirect';
+import { clearBootSnapshot, readBootSnapshot, scheduleBootSnapshotSave } from './lib/bootSnapshot';
 import { 
   AppScreen, 
   MainTab, 
@@ -293,11 +294,22 @@ export default function App() {
   const canRenderPublicImmediately =
     initialScreen === 'signup' ||
     ((initialScreen === 'login' || initialScreen === 'admin') && !hasBrowserAuthHints() && !isAuthRedirect());
-  // Mientras no se verifique la sesión no se pinta nada protegido (evita ver el panel sin sesión),
-  // pero si no hay cookies/tokens en el navegador el login/registro se muestra al instante.
-  const [booting, setBooting] = useState<boolean>(!canRenderPublicImmediately);
+  const [bootSnapshot] = useState(() =>
+    initialScreen === 'dashboard' && typeof window !== 'undefined' &&
+    isDashboardPath(normPath(window.location.pathname)) &&
+    !isAuthRedirect() && hasBrowserAuthHints()
+      ? readBootSnapshot() : null
+  );
+  const [initialDash] = useState<DashboardRouteState | null>(() =>
+    bootSnapshot ? stateFromPath(window.location.pathname) ?? getFallbackDashboardState() : null
+  );
+  const bootIdentityRef = useRef<{ userId: string; slug: string } | null>(
+    bootSnapshot ? { userId: bootSnapshot.userId, slug: bootSnapshot.slug } : null
+  );
+  const [booting, setBooting] = useState<boolean>(!(canRenderPublicImmediately || bootSnapshot));
   const [screen, setScreen] = useState<AppScreen>(
-    initialScreen === 'signup' ? 'signup' : initialScreen === 'invite' ? 'invite' : 'login'
+    bootSnapshot ? 'dashboard'
+      : initialScreen === 'signup' ? 'signup' : initialScreen === 'invite' ? 'invite' : 'login'
   );
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
@@ -307,22 +319,52 @@ export default function App() {
     return t && t.trim() ? t.trim() : null;
   });
 
-  const [activeTab, setActiveTab] = useState<MainTab>('inicio');
+  const [activeTab, setActiveTab] = useState<MainTab>(initialDash?.tab ?? 'inicio');
   const { requestLeave } = useUnsavedChanges();
-  const [settings, setSettings] = useState<StoreSettings>(() => ({ ...initialSettings }));
-  const [products, setProducts] = useState<Product[]>([]);
-  const [inicioSubTab, setInicioSubTab] = useState<InicioSubTab>('general');
-  const [ordersInitialTab, setOrdersInitialTab] = useState<OrderTableTab>('por-confirmar');
+  const [settings, setSettings] = useState<StoreSettings>(() =>
+    bootSnapshot ? { ...initialSettings, ...bootSnapshot.settings } : { ...initialSettings }
+  );
+  const [products, setProducts] = useState<Product[]>(() => bootSnapshot?.products ?? []);
+  const [inicioSubTab, setInicioSubTab] = useState<InicioSubTab>(
+    initialDash?.tab === 'inicio' && initialDash.subtab === 'pedidos' ? 'pedidos' : 'general'
+  );
+  const [ordersInitialTab, setOrdersInitialTab] = useState<OrderTableTab>(
+    initialDash?.ordersTab ?? 'por-confirmar'
+  );
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
-  const [settingsSubTab, setSettingsSubTab] = useState<any>('cuenta');
-  const [businessConfigTab, setBusinessConfigTab] = useState<BusinessConfigTabId>('cuenta');
-  const [productsSubTab, setProductsSubTab] = useState<'mis-productos' | 'catalogo-visual'>('mis-productos');
-  const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>('compartir');
-  const [chatbotSubTab, setChatbotSubTab] = useState<'inbox' | 'canal-whatsapp'>('inbox');
-  const [chatbotFilter, setChatbotFilter] = useState<ChatbotInboxFilter>('all');
-  const [ordersView, setOrdersView] = useState<'table' | 'board'>('table');
-  const [ordersBoardTab, setOrdersBoardTab] = useState<OrderBoardTab>('por-confirmar');
-  const [promoFilter, setPromoFilter] = useState<PromotionsStatusTab>('todas');
+  const [settingsSubTab, setSettingsSubTab] = useState<any>(
+    (initialDash?.tab === 'configuracion' && initialDash.subtab) || 'cuenta'
+  );
+  const [businessConfigTab, setBusinessConfigTab] = useState<BusinessConfigTabId>(
+    initialDash?.subtab === 'cuenta-api-keys' ? 'api_keys' : initialDash?.businessConfigTab ?? 'cuenta'
+  );
+  const [productsSubTab, setProductsSubTab] = useState<'mis-productos' | 'catalogo-visual'>(
+    initialDash?.tab === 'productos' && initialDash.subtab === 'catalogo-visual'
+      ? 'catalogo-visual'
+      : 'mis-productos'
+  );
+  const [promoteSubTab, setPromoteSubTab] = useState<PromocionarSubTab>(
+    initialDash?.tab === 'promocionar' && initialDash.subtab === 'disenos-impresos'
+      ? 'disenos-impresos'
+      : 'compartir'
+  );
+  const [chatbotSubTab, setChatbotSubTab] = useState<'inbox' | 'canal-whatsapp'>(
+    initialDash?.tab === 'chatbot' && initialDash.subtab === 'canal-whatsapp'
+      ? 'canal-whatsapp'
+      : 'inbox'
+  );
+  const [chatbotFilter, setChatbotFilter] = useState<ChatbotInboxFilter>(
+    initialDash?.tab === 'chatbot' ? initialDash.chatbotFilter ?? 'all' : 'all'
+  );
+  const [ordersView, setOrdersView] = useState<'table' | 'board'>(
+    initialDash?.ordersView === 'board' ? 'board' : 'table'
+  );
+  const [ordersBoardTab, setOrdersBoardTab] = useState<OrderBoardTab>(
+    initialDash?.ordersBoardTab ?? 'por-confirmar'
+  );
+  const [promoFilter, setPromoFilter] = useState<PromotionsStatusTab>(
+    initialDash?.promoFilter ?? 'todas'
+  );
   const [promoAction, setPromoAction] = useState<'new' | 'edit' | null>(null);
   const [promoId, setPromoId] = useState<string | null>(null);
   const [contactId, setContactId] = useState<string | null>(null);
@@ -337,10 +379,12 @@ export default function App() {
 
   usePlatformRealtimeInvalidator(screen === 'dashboard');
   const [hideMobileBottomNav, setHideMobileBottomNav] = useState<boolean>(false);
-  const [teamModules, setTeamModules] = useState<TeamModulesConfig>({
-    sellerActive: true,
-    showMiWebModule: true,
-  });
+  const [teamModules, setTeamModules] = useState<TeamModulesConfig>(() =>
+    bootSnapshot?.teamModules ?? {
+      sellerActive: true,
+      showMiWebModule: true,
+    }
+  );
 
   const currentCanonicalUrlRef = useRef<string>(DEFAULT_DASHBOARD_PATH);
   const screenRef = useRef<AppScreen>(screen);
@@ -532,19 +576,20 @@ export default function App() {
       setHideMobileBottomNav(false);
     }
   }, [activeTab]);
-  const [balance, setBalance] = useState<number>(0);
-  const [transactions, setTransactions] = useState<BalanceTransaction[]>([]);
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [balance, setBalance] = useState<number>(() => bootSnapshot?.balance ?? 0);
+  const [transactions, setTransactions] = useState<BalanceTransaction[]>(() => bootSnapshot?.transactions ?? []);
+  const [orders, setOrders] = useState<Order[]>(() => bootSnapshot?.orders ?? []);
   const [customers, setCustomers] = useState<StoreCustomer[]>([]);
-  const [visits, setVisits] = useState<StoreVisit[]>([]);
-  const [categories, setCategories] = useState<string[]>([]);
-  const [subscription, setSubscription] = useState<any>(null);
+  const [visits, setVisits] = useState<StoreVisit[]>(() => bootSnapshot?.visits ?? []);
+  const [categories, setCategories] = useState<string[]>(() => bootSnapshot?.categories ?? []);
+  const [subscription, setSubscription] = useState<any>(() => bootSnapshot?.subscription ?? null);
+  const [catalogReady, setCatalogReady] = useState<boolean>(() => Boolean(bootSnapshot?.products));
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   const [globalFeedbackText, setGlobalFeedbackText] = useState('');
   const [globalFeedbackSent, setGlobalFeedbackSent] = useState(false);
-  const [isUserAdmin, setIsUserAdmin] = useState<boolean>(false);
+  const [isUserAdmin, setIsUserAdmin] = useState<boolean>(() => bootSnapshot?.isUserAdmin ?? false);
   const [supportWhatsapp, setSupportWhatsapp] = useState<string>('');
   const [autoOpenPlanModal, setAutoOpenPlanModal] = useState<boolean>(false);
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
@@ -553,9 +598,9 @@ export default function App() {
   const [authResult, setAuthResult] = useState<{ kind: AuthResultKind; message?: string } | null>(null);
   const [authNotice, setAuthNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [oauthPendingEmail, setOauthPendingEmail] = useState<string | null>(null);
-  const [userBusinesses, setUserBusinesses] = useState<AccessibleBusinessSummary[]>([]);
-  const [storeCreationQuota, setStoreCreationQuota] = useState<StoreCreationQuota | null>(null);
-  const [userAccountEmail, setUserAccountEmail] = useState<string>('');
+  const [userBusinesses, setUserBusinesses] = useState<AccessibleBusinessSummary[]>(() => bootSnapshot?.userBusinesses ?? []);
+  const [storeCreationQuota, setStoreCreationQuota] = useState<StoreCreationQuota | null>(() => bootSnapshot?.storeCreationQuota ?? null);
+  const [userAccountEmail, setUserAccountEmail] = useState<string>(() => bootSnapshot?.userAccountEmail ?? '');
   const [isCreatingAdditionalBusiness, setIsCreatingAdditionalBusiness] = useState<boolean>(false);
   const pendingBusinessSelectorRef = useRef(false);
   const [inviteToken, setInviteToken] = useState<string | null>(() => {
@@ -599,6 +644,8 @@ export default function App() {
     customersLoadedRef.current = false;
     isFetchingCustomersRef.current = false;
     sectionLoadedAtRef.current = {};
+    clearBootSnapshot();
+    setCatalogReady(false);
     setProducts([]);
     setCategories([]);
     setTransactions([]);
@@ -649,7 +696,17 @@ export default function App() {
     lastStoreLoadedAtRef.current = isLite ? 0 : loadedNow;
 
     hydrateStoreWorkspaceFromSettings(data.settings);
-    setSettings(data.settings);
+    // El bootstrap "lite" no trae envíos/pagos/promos/categorías: si ya hay valores del MISMO negocio
+    // (snapshot o carga previa) se conservan hasta que lleguen las secciones frescas.
+    const prevSettings = settingsRef.current;
+    const keepSectionFields = isLite && prevSettings.username === targetSlug;
+    setSettings(keepSectionFields ? {
+      ...data.settings,
+      shippingZones: prevSettings.shippingZones ?? data.settings.shippingZones,
+      paymentConfig: prevSettings.paymentConfig ?? data.settings.paymentConfig,
+      promotions: prevSettings.promotions ?? data.settings.promotions,
+      categoriesFull: prevSettings.categoriesFull ?? data.settings.categoriesFull,
+    } : data.settings);
     setSubscription(data.subscription || null);
     setBalance(data.balance || 0);
 
@@ -667,6 +724,7 @@ export default function App() {
         settings: loadedNow,
       };
       setProducts(data.products || []);
+      setCatalogReady(true);
       setCategories(data.categories || []);
       setTransactions(data.transactions || []);
       setOrders(data.orders || []);
@@ -905,6 +963,14 @@ export default function App() {
       setCanonicalUrl('/signup');
       document.title = 'Crear cuenta · Lidini';
       return;
+    }
+
+    const hydrated = bootIdentityRef.current;
+    if (hydrated) {
+      bootIdentityRef.current = null;
+      if (!verified || verified.userId !== hydrated.userId || (verified.slug && verified.slug !== hydrated.slug)) {
+        resetStoreState(); // otro usuario/negocio: no mostrar datos ajenos
+      }
     }
 
     setIsUserAdmin(Boolean(verified?.isAdmin));
@@ -1582,6 +1648,7 @@ export default function App() {
     }
 
     if (partial.products !== undefined) {
+      setCatalogReady(true);
       setProducts((prev) => (sameJson(prev, partial.products) ? prev : partial.products!));
     }
     if (partial.categories !== undefined) {
@@ -1698,6 +1765,7 @@ export default function App() {
 
     if (catalogPage) {
       sectionLoadedAtRef.current.catalog = completedAt;
+      setCatalogReady(true);
       setProducts((prev) => (sameJson(prev, catalogPage.products) ? prev : catalogPage.products));
       if (catalogPage.categories !== undefined) {
         setCategories((prev) =>
@@ -1774,6 +1842,7 @@ export default function App() {
           })
         );
       }
+      setCatalogReady(true);
       setProducts((prev) => (sameJson(prev, fresh.products || []) ? prev : fresh.products || []));
       setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
       setOrders((prev) => (sameJson(prev, fresh.orders || []) ? prev : fresh.orders || []));
@@ -1932,6 +2001,26 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, inicioSubTab, screen, settings.username]);
+
+  // Snapshot de arranque: guarda el último estado conocido (debounce + al ocultar/recargar la pestaña).
+  // Solo se escribe con sesión ya verificada (userId).
+  useEffect(() => {
+    if (screen !== 'dashboard' || !settings.username) return;
+    scheduleBootSnapshotSave(() => {
+      const session = getActiveSession();
+      if (!session?.userId || !settings.username) return null;
+      const loaded = (k: StoreSectionKey, snap: unknown) => Boolean(sectionLoadedAtRef.current[k]) || Boolean(snap);
+      return {
+        userId: session.userId, slug: settings.username, settings, subscription, balance,
+        teamModules, isUserAdmin, userAccountEmail, userBusinesses, storeCreationQuota,
+        ...(catalogReady ? { products, categories } : {}),
+        ...(loaded('orders', bootSnapshot?.orders) ? { orders } : {}),
+        ...(loaded('visits', bootSnapshot?.visits) ? { visits } : {}),
+        ...(loaded('balance', bootSnapshot?.transactions) ? { transactions } : {}),
+      };
+    });
+  }, [screen, settings, products, categories, orders, visits, transactions, balance,
+      subscription, teamModules, isUserAdmin, userAccountEmail, userBusinesses, storeCreationQuota, catalogReady]);
 
   // Al abrir el modal de saldo, refrescar al instante
   useEffect(() => {
@@ -3503,6 +3592,7 @@ export default function App() {
               {activeTab === 'productos' && productsSubTab !== 'catalogo-visual' && (
                 <ProductsView
                   products={products}
+                  catalogReady={catalogReady}
                   categories={categories}
                   subscription={subscription}
                   storeSlug={settings.username || getActiveSession()?.slug || ''}

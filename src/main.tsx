@@ -9,6 +9,7 @@ import './index.css';
 import { UnsavedChangesProvider } from './hooks/useUnsavedChanges';
 import { queryClient } from './lib/queryClient';
 import { TooltipProvider } from './components/ui/tooltip';
+import { preloadActiveRouteChunk } from './utils/bootPreload';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
@@ -58,6 +59,8 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       .catch(() => {});
   }
 }
+
+preloadActiveRouteChunk(window.location.pathname);
 
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
