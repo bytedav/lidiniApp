@@ -136,6 +136,26 @@ export function createSessionSwrStore<T>(
   };
 }
 
+export function hasPersistedSwrEntry(namespace: string, key: string): boolean {
+  const st = safeSessionStorage();
+  if (!st || !key) return false;
+  const cleanNamespace = namespace.replace(/[^a-z0-9_-]/gi, '').toLowerCase() || 'default';
+  try {
+    const raw = st.getItem(`${SWR_STORAGE_PREFIX}${cleanNamespace}:${key}`);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as Partial<PersistedSwrEnvelope<unknown>>;
+    return Boolean(
+      parsed &&
+        parsed.v === 1 &&
+        parsed.buildId === CURRENT_BUILD_ID &&
+        Date.now() - Number(parsed.savedAt || 0) < DEFAULT_TTL_MS &&
+        parsed.data !== undefined
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function clearAllSessionSwrStores(): void {
   for (const mem of memoryStores) {
     mem.clear();

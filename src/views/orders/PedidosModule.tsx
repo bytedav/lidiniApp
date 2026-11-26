@@ -70,6 +70,7 @@ import {
   IoViewColumnsOutline,
   MenuCajaIcon,
 } from '../../components/Icons';
+import { Skeleton, TableRowsSkeleton } from '../../components/Skeleton';
 import { notifyAction } from '../../components/ActionToast';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -125,6 +126,7 @@ interface PedidosModuleProps {
   settings: StoreSettings;
   products: Product[];
   orders: Order[];
+  ordersReady?: boolean;
   onCreateOrder: (
     order: Order
   ) => Promise<{ success: boolean; order?: Order; error?: string }>;
@@ -452,6 +454,7 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
   settings,
   products,
   orders,
+  ordersReady = true,
   onCreateOrder,
   onUpdateOrderStatus,
   onPatchOrder,
@@ -2401,17 +2404,23 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
             {/* Table Card */}
             <div className="flex-1 min-h-0 bg-white rounded-2xl border border-slate-200 flex flex-col overflow-hidden relative z-10">
               {tableOrders.length === 0 ? (
-                <div className="flex-1 flex flex-col items-center justify-center py-8 text-center space-y-2">
-                  <div className="w-11 h-11 mx-auto rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center">
-                    <IoCubeOutline className="w-6 h-6" />
+                !ordersReady && orders.length === 0 ? (
+                  <div className="flex-1 min-h-0 overflow-hidden p-4">
+                    <TableRowsSkeleton rows={6} cols={6} />
                   </div>
-                  <div className="text-sm font-bold text-slate-900">
-                    No se encontraron resultados
+                ) : (
+                  <div className="flex-1 flex flex-col items-center justify-center py-8 text-center space-y-2">
+                    <div className="w-11 h-11 mx-auto rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center">
+                      <IoCubeOutline className="w-6 h-6" />
+                    </div>
+                    <div className="text-sm font-bold text-slate-900">
+                      No se encontraron resultados
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      Intenta ajustar los filtros de búsqueda.
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-500">
-                    Intenta ajustar los filtros de búsqueda.
-                  </p>
-                </div>
+                )
               ) : (
                 <div ref={desktopTableScrollRef} className="flex-1 min-h-0 overflow-auto">
                   <Table noWrapper>
@@ -2789,6 +2798,15 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
           const isSearching = Boolean(searchQuery.trim());
           const listToShow = isSearching ? baseFilteredOrders : tableOrders;
           if (listToShow.length === 0) {
+            if (!ordersReady && orders.length === 0) {
+              return (
+                <div className="space-y-2.5 py-1">
+                  {Array.from({ length: 4 }).map((_, idx) => (
+                    <Skeleton key={idx} className="h-20 w-full rounded-xl" />
+                  ))}
+                </div>
+              );
+            }
             return (
               <div className="py-8 text-center space-y-2">
                 <div className="w-11 h-11 mx-auto rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center">

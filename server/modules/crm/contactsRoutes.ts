@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
+import { sendWithConditionalEtag } from '../../core';
 import {
   addContactTagRequestSchema,
   bulkContactsRequestSchema,
@@ -38,7 +39,7 @@ export function createCrmContactsRoutes(shared: CrmRouteSharedContext) {
       const ctx = await resolveStoreAndAuth(req, res);
       if (!ctx) return;
       const payload = await buildEnrichedContactPayload(prisma, ctx.store.id);
-      return res.json({ success: true, ...payload });
+      return sendWithConditionalEtag(req, res, { success: true, ...payload });
     } catch (err: any) {
       console.error('Error in GET /api/contacts:', err);
       return res

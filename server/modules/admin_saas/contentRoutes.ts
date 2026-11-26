@@ -1,4 +1,5 @@
 import express from 'express';
+import { sendWithConditionalEtag } from '../../core';
 import {
   createStoreFeedback,
   deleteAdminNews,
@@ -67,7 +68,15 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
       }
 
       const feedbacks = await listAdminFeedbacks(prisma);
-      return res.json({ success: true, feedbacks });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, feedbacks },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/admin/feedbacks:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar feedbacks' });
@@ -75,7 +84,6 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
   });
 
   router.get('/api/news', async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     try {
       const { storeId, username } = req.query;
       let targetStoreId: string | null = null;
@@ -89,7 +97,15 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
 
       const forceFresh = req.query.fresh === '1';
       const news = await getPublicNews(prisma, { targetStoreId, forceFresh });
-      return res.json({ success: true, news });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, news },
+        {
+          cacheControl: forceFresh ? 'no-store' : 'public, max-age=15, stale-while-revalidate=45',
+          vary: 'Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/news:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al obtener novedades' });
@@ -104,7 +120,15 @@ export function registerAdminContentRoutes(router: express.Router, ctx: AdminSub
       }
 
       const data = await listAdminNews(prisma);
-      return res.json({ success: true, ...data });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, ...data },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/admin/news:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar novedades' });

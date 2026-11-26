@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { sendWithConditionalEtag } from '../../core';
 import {
   cancelSubscriptionToFreePlan,
   createBalanceTransaction,
@@ -98,7 +99,15 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
     try {
       const forceFresh = req.query.fresh === '1';
       const plans = await listActivePlans(prisma, forceFresh);
-      return res.json({ success: true, plans });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, plans },
+        {
+          cacheControl: forceFresh ? 'no-store' : 'public, max-age=15, stale-while-revalidate=30',
+          vary: 'Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/plans:', err);
       return res
@@ -129,12 +138,20 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 
-      return res.json({
-        success: true,
-        storeId: row.storeId,
-        balance: row.balance,
-        transactions: row.transactions,
-      });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        {
+          success: true,
+          storeId: row.storeId,
+          balance: row.balance,
+          transactions: row.transactions,
+        },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/store/:slug/balance:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al obtener saldo' });

@@ -1,4 +1,5 @@
 import express from 'express';
+import { sendWithConditionalEtag } from '../../core';
 import {
   adjustAdminStoreBalance,
   deleteAdminStore,
@@ -43,7 +44,15 @@ export function registerAdminStoresRoutes(router: express.Router, ctx: AdminSubR
       }
 
       const metrics = await getAdminSaasMetrics(prisma, isStoreAdminSuspended);
-      return res.json({ success: true, metrics });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, metrics },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/admin/metrics:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error cargando métricas' });
@@ -63,7 +72,15 @@ export function registerAdminStoresRoutes(router: express.Router, ctx: AdminSubR
         isStoreAdminSuspended,
       });
 
-      return res.json({ success: true, stores });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, stores },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/admin/stores:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar tiendas' });

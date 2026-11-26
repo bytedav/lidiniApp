@@ -1110,7 +1110,7 @@ async function fetchAdminNewsBundle(): Promise<{ news: AdminNewsItem[]; badges: 
       const headers = await getAdminAuthHeaders();
       const res = await fetch('/api/admin/news', {
         credentials: 'include',
-        cache: 'no-store',
+        cache: 'no-cache',
         headers,
       });
       if (res.ok) {

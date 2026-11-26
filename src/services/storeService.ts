@@ -1725,7 +1725,7 @@ export async function fetchStoreSections(
         `/api/store/${encodeURIComponent(cleanSlug)}?sections=${encodeURIComponent(uniqueSections.join(','))}`,
         {
           credentials: 'include',
-          cache: 'no-store',
+          cache: 'no-cache',
           headers: authHeader ? { Authorization: authHeader } : undefined,
         }
       );
@@ -2685,7 +2685,7 @@ export async function refreshBalanceData(
       let authHeader = await getClientAuthHeader();
       let res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
         credentials: 'include',
-        cache: 'no-store',
+        cache: 'no-cache',
         headers: {
           Accept: 'application/json',
           ...(authHeader ? { Authorization: authHeader } : {}),
@@ -2696,7 +2696,7 @@ export async function refreshBalanceData(
         if (refreshed && refreshed !== authHeader) {
           res = await fetch(`/api/store/${encodeURIComponent(cleanSlug)}/balance`, {
             credentials: 'include',
-            cache: 'no-store',
+            cache: 'no-cache',
             headers: {
               Accept: 'application/json',
               Authorization: refreshed,

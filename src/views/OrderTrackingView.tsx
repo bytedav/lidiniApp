@@ -12,6 +12,12 @@ import { Skeleton } from '../components/Skeleton';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
+import { createSessionSwrStore } from '../lib/swrStorage';
+
+const trackingSwrCache = createSessionSwrStore<TrackedOrderData>('order-tracking', {
+  ttlMs: 15 * 60 * 1000,
+  maxEntries: 10,
+});
 
 interface TrackedOrderItem {
   id: string;
@@ -105,38 +111,54 @@ function formatDate(iso: string): string {
 }
 
 export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, onGoToApp }) => {
-  const [loading, setLoading] = useState(true);
+  const initialCached = trackingSwrCache.get(orderId) ?? null;
+  const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [error, setError] = useState<string | null>(null);
-  const [order, setOrder] = useState<TrackedOrderData | null>(null);
+  const [order, setOrder] = useState<TrackedOrderData | null>(() => initialCached);
 
   const loadOrder = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
+    const hasCached = Boolean(trackingSwrCache.get(orderId));
+    if (!silent && !hasCached) setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/orders/track/${encodeURIComponent(orderId)}`);
+      const res = await fetch(`/api/orders/track/${encodeURIComponent(orderId)}`, {
+        cache: 'no-cache',
+      });
       const data = await res.json();
       if (!res.ok || !data?.success || !data?.order) {
-        setError(data?.error || 'No se encontró este pedido.');
-        setOrder(null);
+        if (!hasCached) {
+          setError(data?.error || 'No se encontró este pedido.');
+          setOrder(null);
+        }
       } else {
+        trackingSwrCache.set(orderId, data.order);
         setOrder(data.order);
       }
     } catch {
-      setError('No se pudo conectar para consultar el estado del pedido.');
+      if (!hasCached) {
+        setError('No se pudo conectar para consultar el estado del pedido.');
+      }
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
     }
   }, [orderId]);
 
   useEffect(() => {
-    void loadOrder(false);
+    const cached = trackingSwrCache.get(orderId) ?? null;
+    if (cached) {
+      setOrder(cached);
+      setLoading(false);
+      void loadOrder(true);
+    } else {
+      void loadOrder(false);
+    }
     const id = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void loadOrder(true);
       }
     }, 15000);
     return () => window.clearInterval(id);
-  }, [loadOrder]);
+  }, [loadOrder, orderId]);
 
   const accent = order?.store?.primaryColor || '#1b4d3e';
   const cleanWa = (order?.store?.whatsappNumber || '').replace(/\D/g, '');

@@ -1,4 +1,5 @@
 import express from 'express';
+import { sendWithConditionalEtag } from '../../core';
 import {
   DEFAULT_SAAS_CONFIG,
   getPublicSaasConfig,
@@ -22,7 +23,15 @@ export function registerAdminPlansBillingRoutes(router: express.Router, ctx: Adm
     try {
       const forceFresh = req.query.fresh === '1';
       const config = await getPublicSaasConfig(prisma, forceFresh);
-      return res.json({ success: true, config });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, config },
+        {
+          cacheControl: forceFresh ? 'no-store' : 'public, max-age=15, stale-while-revalidate=45',
+          vary: 'Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.warn('Error in GET /api/saas/config:', err?.message);
       return res.json({ success: true, config: DEFAULT_SAAS_CONFIG });
@@ -59,7 +68,15 @@ export function registerAdminPlansBillingRoutes(router: express.Router, ctx: Adm
       }
 
       const recharges = await listAdminRecharges(prisma, String(req.query.filter || 'todas'));
-      return res.json({ success: true, recharges });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, recharges },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/admin/recharges:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar recargas' });
@@ -119,7 +136,15 @@ export function registerAdminPlansBillingRoutes(router: express.Router, ctx: Adm
       }
 
       const plans = await listAdminPlans(prisma);
-      return res.json({ success: true, plans });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, plans },
+        {
+          cacheControl: 'private, no-cache',
+          vary: 'Authorization, Cookie, Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/admin/plans:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar planes' });

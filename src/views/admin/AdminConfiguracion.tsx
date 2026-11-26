@@ -26,6 +26,7 @@ import {
   updateAdminUserRole,
 } from '../../services/adminService';
 import { useLiveSync } from '../../hooks/useLiveSync';
+import { createSessionSwrStore } from '../../lib/swrStorage';
 import { Skeleton } from '../../components/Skeleton';
 import { Alert, AlertDescription } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
@@ -84,22 +85,29 @@ const DEFAULT_CONFIG: SaasConfig = {
   supportWhatsapp: '',
 };
 
+const adminConfigSwrCache = createSessionSwrStore<{
+  config?: SaasConfig;
+  rubros?: AdminBusinessCategory[];
+  users?: AdminUserItem[];
+}>('admin-config', { maxChars: 400_000 });
+
 export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   adminRole,
   currentUserId,
   onToast,
 }) => {
+  const cachedData = adminConfigSwrCache.get('default');
   const [subTab, setSubTab] = useState<ConfigSubTab>('cobros');
 
   // --- Sub-tab 1: Cuentas de Cobro & Bonos ---
-  const [config, setConfig] = useState<SaasConfig>(DEFAULT_CONFIG);
-  const [loadingConfig, setLoadingConfig] = useState(true);
+  const [config, setConfig] = useState<SaasConfig>(() => cachedData?.config ?? DEFAULT_CONFIG);
+  const [loadingConfig, setLoadingConfig] = useState(() => !cachedData?.config);
   const [savingConfig, setSavingConfig] = useState(false);
   const [openSection, setOpenSection] = useState<'yape' | 'transfer' | 'bonos' | 'paquetes'>('yape');
 
   // --- Sub-tab 2: Rubros (carga bajo demanda al abrir sub-tab) ---
-  const [rubros, setRubros] = useState<AdminBusinessCategory[]>([]);
-  const [rubrosLoaded, setRubrosLoaded] = useState(false);
+  const [rubros, setRubros] = useState<AdminBusinessCategory[]>(() => cachedData?.rubros ?? []);
+  const [rubrosLoaded, setRubrosLoaded] = useState(() => Boolean(cachedData?.rubros));
   const [loadingRubros, setLoadingRubros] = useState(false);
   const [rubroName, setRubroName] = useState('');
   const [rubroSortOrder, setRubroSortOrder] = useState<number>(0);
@@ -109,7 +117,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   const [showRubroForm, setShowRubroForm] = useState(false);
 
   // --- Sub-tab 3: Equipo y Roles (carga bajo demanda al abrir sub-tab) ---
-  const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [users, setUsers] = useState<AdminUserItem[]>(() => cachedData?.users ?? []);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [userRoleFilter, setUserRoleFilter] = useState<'admins' | 'users' | 'all'>('admins');
   const [userSearch, setUserSearch] = useState('');
@@ -128,6 +136,10 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     const cfg = await fetchSaasConfig();
     if (cfg && (!silent || (!configDirtyRef.current && !savingConfig))) {
       setConfig(cfg);
+      adminConfigSwrCache.set('default', {
+        ...adminConfigSwrCache.get('default'),
+        config: cfg,
+      });
     }
     if (!silent) setLoadingConfig(false);
   };
@@ -137,6 +149,10 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     const list = await fetchAdminRubros();
     setRubros(list);
     setRubrosLoaded(true);
+    adminConfigSwrCache.set('default', {
+      ...adminConfigSwrCache.get('default'),
+      rubros: list,
+    });
     if (!silent) setLoadingRubros(false);
   };
 
@@ -144,11 +160,17 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
     if (!silent) setLoadingUsers(true);
     const list = await fetchAdminUsers(filter, q);
     setUsers(list);
+    if (filter === 'admins' && !q) {
+      adminConfigSwrCache.set('default', {
+        ...adminConfigSwrCache.get('default'),
+        users: list,
+      });
+    }
     if (!silent) setLoadingUsers(false);
   };
 
   useEffect(() => {
-    loadConfig(false);
+    loadConfig(Boolean(cachedData?.config));
   }, []);
 
   useEffect(() => {

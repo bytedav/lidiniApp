@@ -71,6 +71,25 @@ const ordersFirstPageCache = createDistributedCache<{
   ttlMs: 30_000,
 });
 
+const publicTrackCache = createDistributedCache<{ order: any }>({
+  namespace: 'orders_public_track',
+  max: 500,
+  ttlMs: 10_000,
+});
+
+function invalidateTrackedOrderCache(order: { id?: string | null; orderNumber?: string | null } | string | null | undefined): void {
+  if (!order) return;
+  const keys =
+    typeof order === 'string'
+      ? [order.trim()].filter(Boolean)
+      : [order.id, order.orderNumber].map((k) => String(k || '').trim()).filter(Boolean);
+  if (keys.length === 0) return;
+  for (const k of keys) {
+    publicTrackCache.deleteSync(k);
+  }
+  publicTrackCache.invalidateAcrossInstances(keys);
+}
+
 export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
   const router = express.Router();
   const {
@@ -228,6 +247,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         return res.status(result.httpStatus).json({ success: false, error: result.error });
       }
       bumpStoreEtagVersion(`orders:${existing.storeId}`);
+      invalidateTrackedOrderCache(existing);
 
       return res.json({ success: true, order: result.order });
     } catch (err: any) {
@@ -295,6 +315,9 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       for (const sid of new Set(targetOrders.map((o: any) => o.storeId || o.store?.id).filter(Boolean))) {
         bumpStoreEtagVersion(`orders:${sid}`);
       }
+      for (const o of targetOrders) {
+        invalidateTrackedOrderCache(o);
+      }
 
       return res.json({ success: true, orders: result.orders });
     } catch (err: any) {
@@ -350,6 +373,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         return res.status(result.httpStatus).json({ success: false, error: result.error });
       }
       bumpStoreEtagVersion(`orders:${existing.storeId}`);
+      invalidateTrackedOrderCache(existing);
 
       return res.json({ success: true, order: result.order });
     } catch (err: any) {
@@ -388,6 +412,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       if (!result.ok) {
         return res.status(result.httpStatus).json({ success: false, error: result.error });
       }
+      invalidateTrackedOrderCache(orderId);
 
       return res.json({ success: true, deleted: true });
     } catch (err: any) {
@@ -417,24 +442,40 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         return res.status(400).json({ success: false, error: 'Falta orderId' });
       }
 
-      const trackedOrder = await trackOrderPublic(prisma, rawOrderId.trim(), {
-        maskPersonName,
-        maskPhoneNumber,
-        maskShippingAddress,
-        req,
-      });
+      const cleanOrderId = rawOrderId.trim();
+      let cached = await publicTrackCache.get(cleanOrderId);
+      if (!cached) {
+        const trackedOrder = await trackOrderPublic(prisma, cleanOrderId, {
+          maskPersonName,
+          maskPhoneNumber,
+          maskShippingAddress,
+          req,
+        });
+        if (trackedOrder) {
+          cached = { order: trackedOrder };
+          await publicTrackCache.set(cleanOrderId, cached);
+        }
+      }
 
-      if (!trackedOrder) {
+      if (!cached?.order) {
         return res.status(404).json({
           success: false,
           error: 'Pedido no encontrado. Verifique el código del pedido.',
         });
       }
 
-      return res.json({
-        success: true,
-        order: trackedOrder,
-      });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        {
+          success: true,
+          order: cached.order,
+        },
+        {
+          cacheControl: 'public, max-age=5, stale-while-revalidate=10',
+          vary: 'Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error tracking order:', err);
       return res

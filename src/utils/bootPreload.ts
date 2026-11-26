@@ -30,6 +30,41 @@ const SETTINGS_SUBTAB_LOADERS: Record<string, () => Promise<unknown>> = {
 
 export function preloadActiveRouteChunk(pathname: string): void {
   try {
+    const clean = pathname.toLowerCase();
+    if (clean === '/track' || clean.startsWith('/track/')) {
+      void import('../views/OrderTrackingView').catch(() => {});
+      return;
+    }
+    if (
+      clean === '/negocios' ||
+      clean.startsWith('/negocios/') ||
+      clean === '/cuentas' ||
+      clean === '/businesses'
+    ) {
+      void import('../views/BusinessesView').catch(() => {});
+      return;
+    }
+    if (clean === '/welcome') {
+      void import('../views/WelcomeView').catch(() => {});
+      return;
+    }
+    if (clean === '/capture-phone') {
+      void import('../views/onboarding/CapturePhoneView').catch(() => {});
+      return;
+    }
+    if (clean === '/welcome-form') {
+      void import('../views/onboarding/WelcomeSurveyView').catch(() => {});
+      return;
+    }
+    if (
+      clean === '/create-organization' ||
+      clean.startsWith('/create-organization/') ||
+      clean === '/crear-negocio' ||
+      clean === '/crear-tienda'
+    ) {
+      void import('../views/onboarding/CreateOrganizationView').catch(() => {});
+      return;
+    }
     if (isAdminPath(pathname)) {
       void import('../views/admin/AdminPortalView').catch(() => {});
       return;

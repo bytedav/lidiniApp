@@ -108,6 +108,7 @@ interface HomeViewProps {
   onDeductBalance?: (amount: number) => void;
   onOpenBalanceModal?: () => void;
   orders?: Order[];
+  ordersReady?: boolean;
   visits?: StoreVisit[];
   onCreateOrder?: (order: Order) => Promise<{ success: boolean; order?: Order; error?: string }>;
   onUpdateOrderStatus?: (
@@ -165,6 +166,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onDeductBalance,
   onOpenBalanceModal,
   orders: initialOrdersProp,
+  ordersReady = true,
   visits = [],
   onCreateOrder,
   onUpdateOrderStatus,
@@ -2057,6 +2059,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             settings={settings}
             products={products}
             orders={orders}
+            ordersReady={ordersReady}
             onOpenCaja={onOpenCaja}
             initialTableTab={ordersInitialTab}
             viewMode={ordersView}

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
+import { sendWithConditionalEtag } from '../../core';
 import {
   createStoreInvitationSchema,
   markStoreNewsSeenRequestSchema,
@@ -88,7 +89,15 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
     try {
       const forceFresh = req.query.fresh === '1';
       const rubros = await getActiveRubros(prisma, forceFresh);
-      return res.json({ success: true, rubros });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, rubros },
+        {
+          cacheControl: forceFresh ? 'no-store' : 'public, max-age=15, stale-while-revalidate=30',
+          vary: 'Accept-Encoding',
+        }
+      );
     } catch (err: any) {
       console.error('Error in GET /api/rubros:', err);
       return res.status(500).json({
@@ -119,7 +128,12 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         if (!publicStore) {
           return res.status(404).json({ error: 'Tienda no encontrada' });
         }
-        return res.status(200).json({ success: true, store: publicStore });
+        return sendWithConditionalEtag(
+          req,
+          res,
+          { success: true, store: publicStore },
+          { cacheControl: 'public, max-age=5, stale-while-revalidate=20', vary: 'Accept-Encoding' }
+        );
       }
 
       const [summary, auth] = await Promise.all([
@@ -139,7 +153,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
           if (!partialStore) {
             return res.status(404).json({ error: 'Tienda no encontrada' });
           }
-          return res.status(200).json({
+          return sendWithConditionalEtag(req, res, {
             success: true,
             store: { ...partialStore, currentUserAccessRole },
             sections: requestedSections,
@@ -149,7 +163,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         if (!fullStore) {
           return res.status(404).json({ error: 'Tienda no encontrada' });
         }
-        return res.status(200).json({
+        return sendWithConditionalEtag(req, res, {
           success: true,
           store: { ...fullStore, currentUserAccessRole },
         });
@@ -159,7 +173,12 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
       if (!publicStore) {
         return res.status(404).json({ error: 'Tienda no encontrada' });
       }
-      return res.status(200).json({ success: true, store: publicStore });
+      return sendWithConditionalEtag(
+        req,
+        res,
+        { success: true, store: publicStore },
+        { cacheControl: 'public, max-age=5, stale-while-revalidate=20', vary: 'Accept-Encoding' }
+      );
     } catch (err: any) {
       console.error('Error fetching store from DB:', err);
       return res.status(500).json({ error: err?.message || 'Error cargando tienda' });

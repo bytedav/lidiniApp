@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef, useMemo, Suspense } from 'react';
 import { useLiveSync } from './hooks/useLiveSync';
 import { processAuthRedirect, isAuthRedirect } from './services/authRedirect';
 import { clearBootSnapshot, readBootSnapshot, scheduleBootSnapshotSave } from './lib/bootSnapshot';
+import { createSessionSwrStore, hasPersistedSwrEntry } from './lib/swrStorage';
 import { 
   AppScreen, 
   MainTab, 
@@ -289,27 +290,80 @@ const setCanonicalUrl = (path: string, search: string = '') => {
   }
 };
 
+interface BusinessesBootCache {
+  userId: string;
+  email: string;
+  isAdmin: boolean;
+  businesses: AccessibleBusinessSummary[];
+  storeCreationQuota: StoreCreationQuota | null;
+}
+
+const businessesSwrCache = createSessionSwrStore<BusinessesBootCache>('businesses', {
+  ttlMs: 6 * 60 * 60 * 1000,
+  maxEntries: 2,
+});
+
 export default function App() {
   const initialScreen = getRouteScreen();
+  const hasHints = typeof window !== 'undefined' && !isAuthRedirect() && hasBrowserAuthHints();
+  const [bootSnapshot] = useState(() =>
+    hasHints &&
+    (initialScreen === 'dashboard' || initialScreen === 'businesses' || initialScreen === 'welcome')
+      ? readBootSnapshot()
+      : null
+  );
+  const [businessesBootCache] = useState<BusinessesBootCache | null>(() =>
+    hasHints && initialScreen === 'businesses' ? businessesSwrCache.get('current') ?? null : null
+  );
+
+  const canHydrateDashboard = Boolean(
+    initialScreen === 'dashboard' &&
+      bootSnapshot &&
+      typeof window !== 'undefined' &&
+      isDashboardPath(normPath(window.location.pathname))
+  );
+  const canHydrateBusinesses = Boolean(
+    initialScreen === 'businesses' &&
+      (businessesBootCache || (bootSnapshot && Array.isArray(bootSnapshot.userBusinesses)))
+  );
+  const canHydrateAdmin = Boolean(
+    initialScreen === 'admin' && hasHints && hasPersistedSwrEntry('admin-portal', 'portal')
+  );
+  const canHydrateWelcome = Boolean(initialScreen === 'welcome' && bootSnapshot);
+
   const canRenderPublicImmediately =
     initialScreen === 'signup' ||
     ((initialScreen === 'login' || initialScreen === 'admin') && !hasBrowserAuthHints() && !isAuthRedirect());
-  const [bootSnapshot] = useState(() =>
-    initialScreen === 'dashboard' && typeof window !== 'undefined' &&
-    isDashboardPath(normPath(window.location.pathname)) &&
-    !isAuthRedirect() && hasBrowserAuthHints()
-      ? readBootSnapshot() : null
-  );
+
   const [initialDash] = useState<DashboardRouteState | null>(() =>
-    bootSnapshot ? stateFromPath(window.location.pathname) ?? getFallbackDashboardState() : null
+    canHydrateDashboard ? stateFromPath(window.location.pathname) ?? getFallbackDashboardState() : null
   );
   const bootIdentityRef = useRef<{ userId: string; slug: string } | null>(
     bootSnapshot ? { userId: bootSnapshot.userId, slug: bootSnapshot.slug } : null
   );
-  const [booting, setBooting] = useState<boolean>(!(canRenderPublicImmediately || bootSnapshot));
+  const [booting, setBooting] = useState<boolean>(
+    !(
+      canRenderPublicImmediately ||
+      canHydrateDashboard ||
+      canHydrateBusinesses ||
+      canHydrateAdmin ||
+      canHydrateWelcome
+    )
+  );
   const [screen, setScreen] = useState<AppScreen>(
-    bootSnapshot ? 'dashboard'
-      : initialScreen === 'signup' ? 'signup' : initialScreen === 'invite' ? 'invite' : 'login'
+    canHydrateDashboard
+      ? 'dashboard'
+      : canHydrateBusinesses
+        ? 'businesses'
+        : canHydrateAdmin
+          ? 'admin'
+          : canHydrateWelcome
+            ? 'welcome'
+            : initialScreen === 'signup'
+              ? 'signup'
+              : initialScreen === 'invite'
+                ? 'invite'
+                : 'login'
   );
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(() => {
@@ -372,7 +426,11 @@ export default function App() {
   const [miWebDrill, setMiWebDrill] = useState<MiWebDrill | null>(null);
   const [integrationsCategory, setIntegrationsCategory] = useState<IntegrationsCategorySlug>('todas');
   const [plansCompare, setPlansCompare] = useState<boolean>(false);
-  const [adminActiveTab, setAdminActiveTab] = useState<AdminTabId>('resumen');
+  const [adminActiveTab, setAdminActiveTab] = useState<AdminTabId>(() =>
+    typeof window !== 'undefined' && initialScreen === 'admin'
+      ? adminTabFromPath(window.location.pathname).tab
+      : 'resumen'
+  );
   const [targetChatPhone, setTargetChatPhone] = useState<string | null>(null);
   const [contactsSyncTick, setContactsSyncTick] = useState<number>(0);
   const [sseConnected, setSseConnected] = useState<boolean>(false);
@@ -584,12 +642,15 @@ export default function App() {
   const [categories, setCategories] = useState<string[]>(() => bootSnapshot?.categories ?? []);
   const [subscription, setSubscription] = useState<any>(() => bootSnapshot?.subscription ?? null);
   const [catalogReady, setCatalogReady] = useState<boolean>(() => Boolean(bootSnapshot?.products));
+  const [ordersReady, setOrdersReady] = useState<boolean>(() => Boolean(bootSnapshot?.orders));
   const [isBalanceModalOpen, setIsBalanceModalOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   const [globalFeedbackText, setGlobalFeedbackText] = useState('');
   const [globalFeedbackSent, setGlobalFeedbackSent] = useState(false);
-  const [isUserAdmin, setIsUserAdmin] = useState<boolean>(() => bootSnapshot?.isUserAdmin ?? false);
+  const [isUserAdmin, setIsUserAdmin] = useState<boolean>(
+    () => bootSnapshot?.isUserAdmin ?? businessesBootCache?.isAdmin ?? false
+  );
   const [supportWhatsapp, setSupportWhatsapp] = useState<string>('');
   const [autoOpenPlanModal, setAutoOpenPlanModal] = useState<boolean>(false);
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
@@ -598,9 +659,15 @@ export default function App() {
   const [authResult, setAuthResult] = useState<{ kind: AuthResultKind; message?: string } | null>(null);
   const [authNotice, setAuthNotice] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
   const [oauthPendingEmail, setOauthPendingEmail] = useState<string | null>(null);
-  const [userBusinesses, setUserBusinesses] = useState<AccessibleBusinessSummary[]>(() => bootSnapshot?.userBusinesses ?? []);
-  const [storeCreationQuota, setStoreCreationQuota] = useState<StoreCreationQuota | null>(() => bootSnapshot?.storeCreationQuota ?? null);
-  const [userAccountEmail, setUserAccountEmail] = useState<string>(() => bootSnapshot?.userAccountEmail ?? '');
+  const [userBusinesses, setUserBusinesses] = useState<AccessibleBusinessSummary[]>(
+    () => bootSnapshot?.userBusinesses ?? businessesBootCache?.businesses ?? []
+  );
+  const [storeCreationQuota, setStoreCreationQuota] = useState<StoreCreationQuota | null>(
+    () => bootSnapshot?.storeCreationQuota ?? businessesBootCache?.storeCreationQuota ?? null
+  );
+  const [userAccountEmail, setUserAccountEmail] = useState<string>(
+    () => bootSnapshot?.userAccountEmail ?? businessesBootCache?.email ?? ''
+  );
   const [isCreatingAdditionalBusiness, setIsCreatingAdditionalBusiness] = useState<boolean>(false);
   const pendingBusinessSelectorRef = useRef(false);
   const [inviteToken, setInviteToken] = useState<string | null>(() => {
@@ -646,6 +713,7 @@ export default function App() {
     sectionLoadedAtRef.current = {};
     clearBootSnapshot();
     setCatalogReady(false);
+    setOrdersReady(false);
     setProducts([]);
     setCategories([]);
     setTransactions([]);
@@ -728,6 +796,7 @@ export default function App() {
       setCategories(data.categories || []);
       setTransactions(data.transactions || []);
       setOrders(data.orders || []);
+      setOrdersReady(true);
       setVisits(data.visits || []);
       if (Array.isArray(data.customers) && data.customers.length > 0) {
         customersLoadedRef.current = true;
@@ -977,6 +1046,17 @@ export default function App() {
     setUserAccountEmail(verified?.email || '');
     setUserBusinesses(verified?.stores || []);
     setStoreCreationQuota(verified?.storeCreationQuota || null);
+    if (verified?.userId) {
+      businessesSwrCache.set('current', {
+        userId: verified.userId,
+        email: verified.email || '',
+        isAdmin: Boolean(verified.isAdmin),
+        businesses: verified.stores || [],
+        storeCreationQuota: verified.storeCreationQuota || null,
+      });
+    } else {
+      businessesSwrCache.clear();
+    }
 
     if (route === 'invite' || liveRoute === 'invite') {
       const tokenToUse = (urlInviteToken || getPendingInviteToken() || '').trim();
@@ -1655,6 +1735,7 @@ export default function App() {
       setCategories((prev) => (sameJson(prev, partial.categories) ? prev : partial.categories!));
     }
     if (partial.orders !== undefined) {
+      setOrdersReady(true);
       setOrders((prev) => (sameJson(prev, partial.orders) ? prev : partial.orders!));
     }
     if (partial.visits !== undefined) {
@@ -1783,6 +1864,7 @@ export default function App() {
 
     if (ordersPage) {
       sectionLoadedAtRef.current.orders = completedAt;
+      setOrdersReady(true);
       setOrders((prev) => (sameJson(prev, ordersPage.orders) ? prev : ordersPage.orders));
     }
   };
@@ -1845,6 +1927,7 @@ export default function App() {
       setCatalogReady(true);
       setProducts((prev) => (sameJson(prev, fresh.products || []) ? prev : fresh.products || []));
       setCategories((prev) => (sameJson(prev, fresh.categories || []) ? prev : fresh.categories || []));
+      setOrdersReady(true);
       setOrders((prev) => (sameJson(prev, fresh.orders || []) ? prev : fresh.orders || []));
       if (Array.isArray(fresh.customers) && fresh.customers.length > 0) {
         customersLoadedRef.current = true;
@@ -2014,13 +2097,13 @@ export default function App() {
         userId: session.userId, slug: settings.username, settings, subscription, balance,
         teamModules, isUserAdmin, userAccountEmail, userBusinesses, storeCreationQuota,
         ...(catalogReady ? { products, categories } : {}),
-        ...(loaded('orders', bootSnapshot?.orders) ? { orders } : {}),
+        ...(ordersReady ? { orders } : {}),
         ...(loaded('visits', bootSnapshot?.visits) ? { visits } : {}),
         ...(loaded('balance', bootSnapshot?.transactions) ? { transactions } : {}),
       };
     });
   }, [screen, settings, products, categories, orders, visits, transactions, balance,
-      subscription, teamModules, isUserAdmin, userAccountEmail, userBusinesses, storeCreationQuota, catalogReady]);
+      subscription, teamModules, isUserAdmin, userAccountEmail, userBusinesses, storeCreationQuota, catalogReady, ordersReady]);
 
   // Al abrir el modal de saldo, refrescar al instante
   useEffect(() => {
@@ -2419,6 +2502,7 @@ export default function App() {
       setIsUserAdmin(false);
       setIsPasswordRecoveryMode(false);
       recoveryRef.current = false;
+      businessesSwrCache.clear();
       resetStoreState();
       clearPendingInviteToken();
       setInviteToken(null);
@@ -2991,7 +3075,7 @@ export default function App() {
 
   if (trackOrderId) {
     return (
-      <Suspense fallback={<AuthScreenSkeleton />}>
+      <Suspense fallback={<TabContentSkeleton fullPage />}>
         <OrderTrackingView
           orderId={trackOrderId}
           onGoToApp={() => {
@@ -3391,6 +3475,7 @@ export default function App() {
                 onDeductBalance={handleDeductBalance}
                 onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
                 orders={orders}
+                ordersReady={ordersReady}
                 visits={visits}
                 subTab={inicioSubTab}
                 onSubTabChange={(nextSubTab) =>

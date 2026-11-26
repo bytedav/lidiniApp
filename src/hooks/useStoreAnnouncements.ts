@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createSessionSwrStore } from '../lib/swrStorage';
 import { fetchNewsFromSupabase, markStoreNewsSeenInBackend } from '../services/storeService';
 import { useLiveSync } from './useLiveSync';
+
+const announcementsSwrCache = createSessionSwrStore<StoreAnnouncementItem[]>('announcements', {
+  ttlMs: 6 * 60 * 60 * 1000,
+  maxEntries: 6,
+});
 
 export interface StoreAnnouncementItem {
   id?: string;
@@ -42,7 +48,10 @@ export function useStoreAnnouncements({
   isOpen = false,
   onNewsSeen,
 }: UseStoreAnnouncementsOptions) {
-  const [announcements, setAnnouncements] = useState<StoreAnnouncementItem[]>([]);
+  const cacheKey = enabled ? storeId || storeSlug || '' : '';
+  const [announcements, setAnnouncements] = useState<StoreAnnouncementItem[]>(() =>
+    cacheKey ? announcementsSwrCache.get(cacheKey) ?? [] : []
+  );
   const [isLoadingAnnouncements, setIsLoadingAnnouncements] = useState<boolean>(false);
   const [isRefreshingAnnouncements, setIsRefreshingAnnouncements] = useState<boolean>(false);
   const [lastSeenTime, setLastSeenTime] = useState<string>(() =>
@@ -86,10 +95,13 @@ export function useStoreAnnouncements({
         const data = await fetchNewsFromSupabase(storeId, storeSlug, forceFresh, controller.signal);
         if (seq !== reqSeqRef.current) return;
         const next = Array.isArray(data) ? data : [];
+        if (cacheKey) announcementsSwrCache.set(cacheKey, next);
         setAnnouncements((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
       } catch (err: any) {
         if (err?.name === 'AbortError' || seq !== reqSeqRef.current) return;
-        if (!silent) setAnnouncements([]);
+        if (!silent && !(cacheKey && announcementsSwrCache.has(cacheKey))) {
+          setAnnouncements([]);
+        }
       } finally {
         if (seq === reqSeqRef.current) {
           setIsLoadingAnnouncements(false);
@@ -97,7 +109,7 @@ export function useStoreAnnouncements({
         }
       }
     },
-    [enabled, storeId, storeSlug]
+    [enabled, storeId, storeSlug, cacheKey]
   );
 
   useEffect(() => {
@@ -105,8 +117,14 @@ export function useStoreAnnouncements({
       setAnnouncements([]);
       return;
     }
-    void loadAnnouncements(false, false);
-  }, [enabled, storeId, storeSlug, loadAnnouncements]);
+    const cached = cacheKey ? announcementsSwrCache.get(cacheKey) : undefined;
+    if (cached) {
+      setAnnouncements((prev) => (JSON.stringify(prev) === JSON.stringify(cached) ? prev : cached));
+      void loadAnnouncements(true, false);
+    } else {
+      void loadAnnouncements(false, false);
+    }
+  }, [enabled, storeId, storeSlug, cacheKey, loadAnnouncements]);
 
   useEffect(() => {
     return () => {

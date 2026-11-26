@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import { PrismaClient } from '@prisma/client';
+import { sendWithConditionalEtag } from '../../core';
 import { publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import {
   listStoreVisits,
@@ -208,7 +209,7 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
       }
 
       const visits = await listStoreVisits(prisma, targetStore.id);
-      return res.json({ success: true, visits });
+      return sendWithConditionalEtag(req, res, { success: true, visits });
     } catch (err: any) {
       console.error('Error fetching visits:', err);
       return res

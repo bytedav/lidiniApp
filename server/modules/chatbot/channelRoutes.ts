@@ -16,7 +16,11 @@ import {
   publishStoreEvent,
   subscribeStoreEvents,
 } from '../../chatbot/chatbotRealtime';
-import { domainEventBus, invalidateStoreFeatureFlagsCache } from '../../core';
+import {
+  domainEventBus,
+  invalidateStoreFeatureFlagsCache,
+  sendWithConditionalEtag,
+} from '../../core';
 import {
   autoResumeExpiredConversations,
   getAgentConfigForStore,
@@ -230,7 +234,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         }
       }
 
-      return res.json({
+      return sendWithConditionalEtag(req, res, {
         success: true,
         evolutionConfigured: evoCfg.isConfigured,
         config: cfg,

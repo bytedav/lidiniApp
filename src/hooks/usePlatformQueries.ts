@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createSessionSwrStore } from '@/src/lib/swrStorage';
 import {
   clearPublicPlansCache,
   clearSaasConfigCache,
@@ -7,6 +8,11 @@ import {
   fetchSaasConfig,
   type SaasConfig,
 } from '@/src/services/saasPublicService';
+
+const platformPublicSwr = createSessionSwrStore<unknown>('platform-public', {
+  ttlMs: 30 * 60 * 1000,
+  maxEntries: 4,
+});
 
 export const platformQueryKeys = {
   saasConfig: ['saas-config'] as const,
@@ -18,7 +24,13 @@ export const platformQueryKeys = {
 export function useSaasConfigQuery(enabled = true) {
   return useQuery<SaasConfig | null>({
     queryKey: platformQueryKeys.saasConfig,
-    queryFn: () => fetchSaasConfig(false),
+    queryFn: async () => {
+      const data = await fetchSaasConfig(false);
+      if (data) platformPublicSwr.set('saas-config', data);
+      return data;
+    },
+    initialData: () => platformPublicSwr.get('saas-config') as SaasConfig | undefined,
+    initialDataUpdatedAt: 0,
     enabled,
     staleTime: 20_000,
   });
@@ -27,7 +39,15 @@ export function useSaasConfigQuery(enabled = true) {
 export function usePublicPlansQuery(enabled = true) {
   return useQuery<any[]>({
     queryKey: platformQueryKeys.publicPlans,
-    queryFn: () => fetchPublicPlans(false),
+    queryFn: async () => {
+      const data = await fetchPublicPlans(false);
+      if (Array.isArray(data) && data.length > 0) {
+        platformPublicSwr.set('public-plans', data);
+      }
+      return data;
+    },
+    initialData: () => platformPublicSwr.get('public-plans') as any[] | undefined,
+    initialDataUpdatedAt: 0,
     enabled,
     staleTime: 20_000,
   });

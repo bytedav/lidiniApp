@@ -96,6 +96,27 @@ import { AdminConfiguracion } from './AdminConfiguracion';
 import { AdminChatbot } from './AdminChatbot';
 
 import { adminPathFromTab, AdminTabId } from '../../routing/dashboardRoutes';
+import { createSessionSwrStore } from '../../lib/swrStorage';
+import { hasBrowserAuthHints } from '../../services/storeService';
+
+interface AdminPortalSwrSnapshot {
+  isAdmin: boolean;
+  adminUser: { id?: string; email?: string } | null;
+  adminRole: string;
+  metrics: SaaSMetrics;
+  stores: AdminStoreItem[];
+  recharges: any[];
+  plans: AdminPlanItem[];
+  newsList: AdminNewsItem[];
+  feedbacks: AdminFeedbackItem[];
+  auditLogs: AdminAuditLogItem[];
+  availableBadges: string[];
+}
+
+const ADMIN_PORTAL_CACHE_KEY = 'portal';
+const adminPortalSwrCache = createSessionSwrStore<AdminPortalSwrSnapshot>('admin-portal', {
+  maxChars: 900_000,
+});
 
 interface AdminPortalViewProps {
   onNavigateToCatalog: () => void;
@@ -112,11 +133,13 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   activeTab: controlledActiveTab,
   onTabChange,
 }) => {
+  const cachedPortal = hasBrowserAuthHints() ? adminPortalSwrCache.get(ADMIN_PORTAL_CACHE_KEY) : undefined;
+
   // Estado de permisos y autenticación
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [adminUser, setAdminUser] = useState<any>(null);
-  const [adminRole, setAdminRole] = useState<string>('admin');
+  const [isCheckingAuth, setIsCheckingAuth] = useState(() => !cachedPortal);
+  const [isAdmin, setIsAdmin] = useState(() => cachedPortal?.isAdmin ?? false);
+  const [adminUser, setAdminUser] = useState<any>(() => cachedPortal?.adminUser ?? null);
+  const [adminRole, setAdminRole] = useState<string>(() => cachedPortal?.adminRole ?? 'admin');
 
   // Pestaña activa
   const [internalActiveTab, setInternalActiveTab] = useState<AdminTabId>(
@@ -135,28 +158,28 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   }, [controlledActiveTab]);
 
   // Datos
-  const [metrics, setMetrics] = useState<SaaSMetrics>(EMPTY_SAAS_METRICS);
+  const [metrics, setMetrics] = useState<SaaSMetrics>(() => cachedPortal?.metrics ?? EMPTY_SAAS_METRICS);
   const [storeToInspect, setStoreToInspect] = useState<string | null>(null);
 
-  const [stores, setStores] = useState<AdminStoreItem[]>([]);
+  const [stores, setStores] = useState<AdminStoreItem[]>(() => cachedPortal?.stores ?? []);
   const [storesLoading, setStoresLoading] = useState(false);
   const [storesSearch, setStoresSearch] = useState('');
   const [storesFilter, setStoresFilter] = useState('todas');
 
-  const [recharges, setRecharges] = useState<any[]>([]);
+  const [recharges, setRecharges] = useState<any[]>(() => cachedPortal?.recharges ?? []);
   const [rechargesLoading, setRechargesLoading] = useState(false);
   const [rechargesFilter, setRechargesFilter] = useState('pendientes');
 
-  const [plans, setPlans] = useState<AdminPlanItem[]>([]);
+  const [plans, setPlans] = useState<AdminPlanItem[]>(() => cachedPortal?.plans ?? []);
   const [plansLoading, setPlansLoading] = useState(false);
 
-  const [newsList, setNewsList] = useState<AdminNewsItem[]>([]);
+  const [newsList, setNewsList] = useState<AdminNewsItem[]>(() => cachedPortal?.newsList ?? []);
   const [newsLoading, setNewsLoading] = useState(false);
 
-  const [feedbacks, setFeedbacks] = useState<AdminFeedbackItem[]>([]);
+  const [feedbacks, setFeedbacks] = useState<AdminFeedbackItem[]>(() => cachedPortal?.feedbacks ?? []);
   const [feedbacksLoading, setFeedbacksLoading] = useState(false);
 
-  const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLogItem[]>(() => cachedPortal?.auditLogs ?? []);
   const [auditLogsLoading, setAuditLogsLoading] = useState(false);
 
   // Estados de Modales
@@ -222,29 +245,60 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     notifyAction(text, type);
   };
 
-  // 1. Verificación inicial de rol
+  // 1. Verificación inicial de rol (silenciosa si ya hay snapshot válido en esta pestaña)
   useEffect(() => {
     const verifyAuth = async () => {
-      setIsCheckingAuth(true);
+      if (!cachedPortal) setIsCheckingAuth(true);
       const authRes = await checkIsAdmin();
       if (!authRes.user) {
-        // Redirigir a login
+        adminPortalSwrCache.clear();
         onNavigateToLogin();
         return;
       }
 
+      if (!authRes.isAdmin) {
+        adminPortalSwrCache.clear();
+      }
       setIsAdmin(authRes.isAdmin);
       setAdminUser(authRes.user);
       setAdminRole(authRes.role || 'user');
       setIsCheckingAuth(false);
-
-      if (authRes.isAdmin) {
-        // Solo cargamos la métrica principal; el tab activo cargará su propia data bajo demanda
-      }
     };
 
     verifyAuth();
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin || !adminUser?.id) return;
+    adminPortalSwrCache.set(ADMIN_PORTAL_CACHE_KEY, {
+      isAdmin: true,
+      adminUser: { id: adminUser.id, email: adminUser.email },
+      adminRole,
+      metrics,
+      stores: !storesSearch && storesFilter === 'todas' ? stores.slice(0, 150) : cachedPortal?.stores ?? [],
+      recharges: rechargesFilter === 'pendientes' ? recharges.slice(0, 100) : cachedPortal?.recharges ?? [],
+      plans,
+      newsList: newsList.slice(0, 80),
+      feedbacks: feedbacks.slice(0, 100),
+      auditLogs: auditLogs.slice(0, 100),
+      availableBadges,
+    });
+  }, [
+    isAdmin,
+    adminUser,
+    adminRole,
+    metrics,
+    stores,
+    storesSearch,
+    storesFilter,
+    recharges,
+    rechargesFilter,
+    plans,
+    newsList,
+    feedbacks,
+    auditLogs,
+    availableBadges,
+  ]);
 
   // Recargas de datos
   const loadMetrics = async () => {

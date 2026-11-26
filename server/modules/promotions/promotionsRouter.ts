@@ -1,5 +1,6 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
+import { sendWithConditionalEtag } from '../../core';
 import {
   deletePromotionRecord,
   listStorePromotionsAndHistory,
@@ -70,7 +71,7 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
       }
 
       const result = await listStorePromotionsAndHistory(prisma, store.id);
-      return res.json({ success: true, ...result });
+      return sendWithConditionalEtag(req, res, { success: true, ...result });
     } catch (err: any) {
       console.error('Error in GET /api/promotions:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Error al cargar promociones' });
