@@ -401,13 +401,15 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
       if (resumedIds.length > 0) {
         const resumedSet = new Set(resumedIds);
         conversations = conversations.map((c) =>
-          resumedSet.has(c.id) ? { ...c, mode: 'IA', autoResumeAt: null } : c
+          resumedSet.has(c.id)
+            ? { ...c, mode: 'IA', pauseReason: null, autoResumeAt: null }
+            : c
         );
       }
       if (syncedIds.length > 0) {
         const syncedSet = new Set(syncedIds);
         conversations = conversations.map((c) =>
-          syncedSet.has(c.id) ? { ...c, mode: 'PERSONAL' } : c
+          syncedSet.has(c.id) ? { ...c, mode: 'PERSONAL', autoResumeAt: null } : c
         );
       }
       return sendWithConditionalEtag(
@@ -743,24 +745,61 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
     try {
       const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const conv = await getConversationMetaById(prisma, req.params.id);
+      const [conv, cfg] = await Promise.all([
+        getConversationMetaById(prisma, req.params.id),
+        getOrCreateChatbotConfig(prisma, authCtx.store.id),
+      ]);
       if (!conv || conv.storeId !== authCtx.store.id) {
         return res.status(404).json({ success: false, error: 'Conversación no encontrada' });
       }
+      const isExcluded = isPhoneExcludedFromBot(
+        cfg.excludedPhones,
+        conv.customerPhone,
+        conv.realPhone
+      );
+      const preserveSalePause =
+        !isExcluded &&
+        conv.pauseReason === 'sale' &&
+        cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
+      const nextPauseReason: ChatbotPauseReasonType | null = isExcluded
+        ? conv.pauseReason
+        : preserveSalePause
+          ? 'sale'
+          : 'manual';
+      const nextAutoResumeAt = isExcluded || preserveSalePause
+        ? null
+        : computeAutoResumeAt(cfg.rules.manualResumeMode);
+      const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
+
       await updateConversationFields(prisma, conv.id, {
         completed: false,
         mode: 'PERSONAL',
+        pauseReason: nextPauseReason,
+        autoResumeAt: nextAutoResumeAt,
         unreadCount: 0,
       });
       publishStoreEvent({
         type: 'conversation:updated',
         storeId: authCtx.store.id,
         conversationId: conv.id,
-        patch: { completed: false, mode: 'PERSONAL', unreadCount: 0 },
+        patch: {
+          completed: false,
+          mode: 'PERSONAL',
+          pauseReason: nextPauseReason,
+          autoResumeAt: nextAutoResumeIso,
+          unreadCount: 0,
+        },
       });
       return res.json({
         success: true,
-        conversationPatch: { id: conv.id, completed: false, mode: 'PERSONAL', unreadCount: 0 },
+        conversationPatch: {
+          id: conv.id,
+          completed: false,
+          mode: 'PERSONAL',
+          pauseReason: nextPauseReason,
+          autoResumeAt: nextAutoResumeIso,
+          unreadCount: 0,
+        },
       });
     } catch (err: any) {
       return res
@@ -798,7 +837,10 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
 
       cancelPendingDebounce(store.id, conv.customerPhone, conv.realPhone);
 
-      const preserveSalePause = conv.mode === 'PERSONAL' && conv.pauseReason === 'sale';
+      const preserveSalePause =
+        conv.mode === 'PERSONAL' &&
+        conv.pauseReason === 'sale' &&
+        cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
       const nextPauseReason: ChatbotPauseReasonType = preserveSalePause ? 'sale' : 'manual';
       const nextAutoResumeAt = preserveSalePause
         ? null
@@ -996,7 +1038,10 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
           mediaUrl = uploaded?.url || null;
         }
 
-        const preserveSalePause = conv.mode === 'PERSONAL' && conv.pauseReason === 'sale';
+        const preserveSalePause =
+          conv.mode === 'PERSONAL' &&
+          conv.pauseReason === 'sale' &&
+          cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
         const nextPauseReason: ChatbotPauseReasonType = preserveSalePause ? 'sale' : 'manual';
         const nextAutoResumeAt = preserveSalePause
           ? null

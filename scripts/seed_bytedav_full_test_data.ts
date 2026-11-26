@@ -1005,11 +1005,11 @@ async function main() {
   }
 
   for (const rl of [
-    { ruleKey: ChatbotPauseRuleKey.manual, whenOccurs: 'El vendedor se pausa', resumeMode: 'Cuando quites la pausa manualmente' },
-    { ruleKey: ChatbotPauseRuleKey.handoff, whenOccurs: 'El vendedor se pausa', resumeMode: 'Después de 2 horas' },
+    { ruleKey: ChatbotPauseRuleKey.manual, whenOccurs: 'El vendedor se pausa', resumeMode: 'Después de 15 minutos' },
+    { ruleKey: ChatbotPauseRuleKey.handoff, whenOccurs: 'El vendedor se pausa', resumeMode: 'Después de 15 minutos' },
     { ruleKey: ChatbotPauseRuleKey.sale, whenOccurs: 'No se pausa por este motivo', resumeMode: 'Cuando quites la pausa manualmente' },
-    { ruleKey: ChatbotPauseRuleKey.cell_reply, whenOccurs: 'El vendedor se pausa', resumeMode: 'Después de 30 minutos' },
-    { ruleKey: ChatbotPauseRuleKey.history, whenOccurs: 'El vendedor se pausa', resumeMode: 'Cuando quites la pausa manualmente' },
+    { ruleKey: ChatbotPauseRuleKey.cell_reply, whenOccurs: 'El vendedor se pausa', resumeMode: 'Después de 15 minutos' },
+    { ruleKey: ChatbotPauseRuleKey.history, whenOccurs: 'El vendedor se pausa', resumeMode: 'Después de 15 minutos' },
   ]) {
     await prisma.chatbotPauseRule.upsert({
       where: { storeId_ruleKey: { storeId: STORE_ID, ruleKey: rl.ruleKey } },

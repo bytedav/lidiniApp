@@ -34,14 +34,14 @@ export const DEFAULT_SELLER_CHANNELS: SellerChannelsState = {
 };
 
 export const DEFAULT_SELLER_PAUSE_RULES: SellerPauseRulesState = {
-  manualResumeMode: 'Cuando quites la pausa manualmente',
+  manualResumeMode: 'Después de 15 minutos',
   handoffWhenOccurs: 'El vendedor se pausa',
-  handoffResumeMode: 'Cuando quites la pausa manualmente',
+  handoffResumeMode: 'Después de 15 minutos',
   saleWhenOccurs: 'No se pausa por este motivo',
   cellReplyWhenOccurs: 'El vendedor se pausa',
-  cellReplyResumeMode: 'Cuando quites la pausa manualmente',
+  cellReplyResumeMode: 'Después de 15 minutos',
   historyWhenOccurs: 'El vendedor se pausa',
-  historyResumeMode: 'Cuando quites la pausa manualmente',
+  historyResumeMode: 'Después de 15 minutos',
 };
 
 export interface ChatbotTagRecord {
@@ -362,24 +362,57 @@ function buildChannelsFromRows(
   return out;
 }
 
+export function normalizeSellerWhenOccurs(
+  raw?: string | null,
+  fallback = DEFAULT_SELLER_PAUSE_RULES.handoffWhenOccurs
+): 'El vendedor se pausa' | 'No se pausa por este motivo' {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (!clean) {
+    return fallback === 'No se pausa por este motivo'
+      ? 'No se pausa por este motivo'
+      : 'El vendedor se pausa';
+  }
+  if (clean.includes('no se pausa')) return 'No se pausa por este motivo';
+  if (clean.includes('se pausa')) return 'El vendedor se pausa';
+  return fallback === 'No se pausa por este motivo'
+    ? 'No se pausa por este motivo'
+    : 'El vendedor se pausa';
+}
+
+export function normalizeSellerResumeMode(
+  raw?: string | null,
+  fallback = DEFAULT_SELLER_PAUSE_RULES.manualResumeMode
+): string {
+  const clean = String(raw || '').trim();
+  if (!clean) return fallback;
+  const lower = clean.toLowerCase();
+  if (lower.includes('15 min')) return 'Después de 15 minutos';
+  if (lower.includes('30 min')) return 'Después de 30 minutos';
+  if (lower.includes('1 hora') || lower.includes('2 horas') || lower.includes('24 horas')) {
+    return 'Después de 1 hora';
+  }
+  if (lower.includes('manual')) return 'Cuando quites la pausa manualmente';
+  return fallback;
+}
+
 function buildRulesFromRows(
   rows: Array<{ ruleKey: string; whenOccurs: string; resumeMode: string }>
 ): SellerPauseRulesState {
   const out: SellerPauseRulesState = { ...DEFAULT_SELLER_PAUSE_RULES };
   for (const r of rows) {
     if (r.ruleKey === 'manual') {
-      out.manualResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.manualResumeMode;
+      out.manualResumeMode = normalizeSellerResumeMode(r.resumeMode, DEFAULT_SELLER_PAUSE_RULES.manualResumeMode);
     } else if (r.ruleKey === 'handoff') {
-      out.handoffWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.handoffWhenOccurs;
-      out.handoffResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.handoffResumeMode;
+      out.handoffWhenOccurs = normalizeSellerWhenOccurs(r.whenOccurs, DEFAULT_SELLER_PAUSE_RULES.handoffWhenOccurs);
+      out.handoffResumeMode = normalizeSellerResumeMode(r.resumeMode, DEFAULT_SELLER_PAUSE_RULES.handoffResumeMode);
     } else if (r.ruleKey === 'sale') {
-      out.saleWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.saleWhenOccurs;
+      out.saleWhenOccurs = normalizeSellerWhenOccurs(r.whenOccurs, DEFAULT_SELLER_PAUSE_RULES.saleWhenOccurs);
     } else if (r.ruleKey === 'cell_reply') {
-      out.cellReplyWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.cellReplyWhenOccurs;
-      out.cellReplyResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.cellReplyResumeMode;
+      out.cellReplyWhenOccurs = normalizeSellerWhenOccurs(r.whenOccurs, DEFAULT_SELLER_PAUSE_RULES.cellReplyWhenOccurs);
+      out.cellReplyResumeMode = normalizeSellerResumeMode(r.resumeMode, DEFAULT_SELLER_PAUSE_RULES.cellReplyResumeMode);
     } else if (r.ruleKey === 'history') {
-      out.historyWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.historyWhenOccurs;
-      out.historyResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.historyResumeMode;
+      out.historyWhenOccurs = normalizeSellerWhenOccurs(r.whenOccurs, DEFAULT_SELLER_PAUSE_RULES.historyWhenOccurs);
+      out.historyResumeMode = normalizeSellerResumeMode(r.resumeMode, DEFAULT_SELLER_PAUSE_RULES.historyResumeMode);
     }
   }
   return out;
@@ -447,7 +480,7 @@ async function ensureAndLoadSellerSettings(
     {
       ruleKey: 'sale',
       whenOccurs: DEFAULT_SELLER_PAUSE_RULES.saleWhenOccurs,
-      resumeMode: DEFAULT_SELLER_PAUSE_RULES.manualResumeMode,
+      resumeMode: 'Cuando quites la pausa manualmente',
     },
     {
       ruleKey: 'cell_reply',
@@ -631,6 +664,23 @@ export async function updateChatbotConfig(
   };
 }
 
+function normalizeSellerRulesPatch(
+  base: SellerPauseRulesState,
+  patch?: Partial<SellerPauseRulesState>
+): SellerPauseRulesState {
+  const raw = { ...base, ...(patch || {}) };
+  return {
+    manualResumeMode: normalizeSellerResumeMode(raw.manualResumeMode, base.manualResumeMode),
+    handoffWhenOccurs: normalizeSellerWhenOccurs(raw.handoffWhenOccurs, base.handoffWhenOccurs),
+    handoffResumeMode: normalizeSellerResumeMode(raw.handoffResumeMode, base.handoffResumeMode),
+    saleWhenOccurs: normalizeSellerWhenOccurs(raw.saleWhenOccurs, base.saleWhenOccurs),
+    cellReplyWhenOccurs: normalizeSellerWhenOccurs(raw.cellReplyWhenOccurs, base.cellReplyWhenOccurs),
+    cellReplyResumeMode: normalizeSellerResumeMode(raw.cellReplyResumeMode, base.cellReplyResumeMode),
+    historyWhenOccurs: normalizeSellerWhenOccurs(raw.historyWhenOccurs, base.historyWhenOccurs),
+    historyResumeMode: normalizeSellerResumeMode(raw.historyResumeMode, base.historyResumeMode),
+  };
+}
+
 export async function updateSellerConfig(
   prisma: PrismaClient,
   storeId: string,
@@ -649,10 +699,7 @@ export async function updateSellerConfig(
         ...cur.channels,
         ...(input.channels || {}),
       },
-      rules: {
-        ...cur.rules,
-        ...(input.rules || {}),
-      },
+      rules: normalizeSellerRulesPatch(cur.rules, input.rules),
     };
     memConfigs.set(storeId, updated);
     return cloneSellerConfigFields(updated);
@@ -682,7 +729,7 @@ export async function updateSellerConfig(
 
   if (input.rules) {
     const current = await ensureAndLoadSellerSettings(prisma, storeId);
-    const merged: SellerPauseRulesState = { ...current.rules, ...input.rules };
+    const merged = normalizeSellerRulesPatch(current.rules, input.rules);
     const ruleUpserts: Array<{
       ruleKey: ChatbotPauseRuleKeyType;
       whenOccurs: string;
@@ -701,7 +748,7 @@ export async function updateSellerConfig(
       {
         ruleKey: 'sale',
         whenOccurs: merged.saleWhenOccurs,
-        resumeMode: DEFAULT_SELLER_PAUSE_RULES.manualResumeMode,
+        resumeMode: 'Cuando quites la pausa manualmente',
       },
       {
         ruleKey: 'cell_reply',
@@ -735,10 +782,110 @@ export async function updateSellerConfig(
   return getOrCreateChatbotConfig(prisma, storeId);
 }
 
+export async function syncAutoResumeForChangedPauseRulesInRepo(
+  prisma: PrismaClient,
+  storeId: string,
+  params: {
+    prevRules: SellerPauseRulesState;
+    nextRules: SellerPauseRulesState;
+    excludedPhones?: string[] | null;
+    now?: Date;
+  }
+): Promise<Array<{ conversationId: string; autoResumeAt: string | null }>> {
+  const { prevRules, nextRules, excludedPhones } = params;
+  const now = params.now || new Date();
+  const changedByReason = new Map<ChatbotPauseReasonType, Date | null>();
+
+  if (
+    normalizeSellerResumeMode(prevRules.manualResumeMode) !==
+    normalizeSellerResumeMode(nextRules.manualResumeMode)
+  ) {
+    changedByReason.set('manual', computeAutoResumeAt(nextRules.manualResumeMode, now));
+  }
+  if (
+    normalizeSellerResumeMode(prevRules.handoffResumeMode) !==
+    normalizeSellerResumeMode(nextRules.handoffResumeMode)
+  ) {
+    changedByReason.set('handoff', computeAutoResumeAt(nextRules.handoffResumeMode, now));
+  }
+  if (
+    normalizeSellerResumeMode(prevRules.cellReplyResumeMode) !==
+    normalizeSellerResumeMode(nextRules.cellReplyResumeMode)
+  ) {
+    changedByReason.set('cell_reply', computeAutoResumeAt(nextRules.cellReplyResumeMode, now));
+  }
+  if (
+    normalizeSellerResumeMode(prevRules.historyResumeMode) !==
+    normalizeSellerResumeMode(nextRules.historyResumeMode)
+  ) {
+    changedByReason.set('history', computeAutoResumeAt(nextRules.historyResumeMode, now));
+  }
+
+  if (changedByReason.size === 0) return [];
+
+  const updates: Array<{ conversationId: string; autoResumeAt: string | null }> = [];
+  if (!useDb()) {
+    for (const conv of memConversations.values()) {
+      if (conv.storeId !== storeId || conv.completed || conv.mode !== 'PERSONAL') continue;
+      if (isPhoneExcludedFromBot(excludedPhones, conv.customerPhone, conv.realPhone)) continue;
+      const reason = conv.pauseReason || 'manual';
+      if (!changedByReason.has(reason)) continue;
+      const nextAt = changedByReason.get(reason) ?? null;
+      const nextIso = nextAt ? nextAt.toISOString() : null;
+      conv.autoResumeAt = nextIso;
+      memConversations.set(conv.id, conv);
+      updates.push({ conversationId: conv.id, autoResumeAt: nextIso });
+    }
+    return updates;
+  }
+
+  if (typeof (prisma as any)?.chatbotConversation?.findMany !== 'function') {
+    return [];
+  }
+
+  const openPaused = await prisma.chatbotConversation.findMany({
+    where: { storeId, completed: false, mode: 'PERSONAL' },
+    select: { id: true, customerPhone: true, realPhone: true, pauseReason: true },
+  });
+
+  const idsByTargetIso = new Map<string, { date: Date | null; ids: string[] }>();
+  for (const row of openPaused) {
+    if (isPhoneExcludedFromBot(excludedPhones, row.customerPhone, row.realPhone)) continue;
+    const reason = (row.pauseReason as ChatbotPauseReasonType | null) || 'manual';
+    if (!changedByReason.has(reason)) continue;
+    const nextAt = changedByReason.get(reason) ?? null;
+    const nextIso = nextAt ? nextAt.toISOString() : null;
+    const bucketKey = nextIso ?? '__NULL__';
+    let bucket = idsByTargetIso.get(bucketKey);
+    if (!bucket) {
+      bucket = { date: nextAt, ids: [] };
+      idsByTargetIso.set(bucketKey, bucket);
+    }
+    bucket.ids.push(row.id);
+    updates.push({ conversationId: row.id, autoResumeAt: nextIso });
+  }
+
+  for (const bucket of idsByTargetIso.values()) {
+    if (bucket.ids.length === 0) continue;
+    await prisma.chatbotConversation.updateMany({
+      where: { id: { in: bucket.ids } },
+      data: { autoResumeAt: bucket.date },
+    });
+  }
+
+  return updates;
+}
+
 export function computeAutoResumeAt(resumeMode: string, now: Date = new Date()): Date | null {
   const clean = String(resumeMode || '').trim().toLowerCase();
-  if (clean.includes('30 minutos')) {
+  if (clean.includes('15 min')) {
+    return new Date(now.getTime() + 15 * 60 * 1000);
+  }
+  if (clean.includes('30 min')) {
     return new Date(now.getTime() + 30 * 60 * 1000);
+  }
+  if (clean.includes('1 hora')) {
+    return new Date(now.getTime() + 60 * 60 * 1000);
   }
   if (clean.includes('2 horas')) {
     return new Date(now.getTime() + 2 * 60 * 60 * 1000);
@@ -1038,6 +1185,39 @@ export async function autoResumeExpiredConversations(
     });
   }
   return eligibleIds;
+}
+
+export async function findStoreIdsWithExpiredAutoResumeInRepo(
+  prisma: PrismaClient,
+  now: Date = new Date()
+): Promise<string[]> {
+  if (!useDb()) {
+    const storeIds = new Set<string>();
+    for (const conv of memConversations.values()) {
+      if (
+        !conv.completed &&
+        conv.mode === 'PERSONAL' &&
+        conv.autoResumeAt &&
+        new Date(conv.autoResumeAt).getTime() <= now.getTime()
+      ) {
+        storeIds.add(conv.storeId);
+      }
+    }
+    return Array.from(storeIds);
+  }
+  if (typeof (prisma as any)?.chatbotConversation?.findMany !== 'function') {
+    return [];
+  }
+  const rows = await prisma.chatbotConversation.findMany({
+    where: {
+      completed: false,
+      mode: 'PERSONAL',
+      autoResumeAt: { lte: now },
+    },
+    distinct: ['storeId'],
+    select: { storeId: true },
+  });
+  return rows.map((r) => r.storeId);
 }
 
 export async function listConversationsForStore(
@@ -2028,10 +2208,11 @@ export async function syncExcludedConversationsToPersonal(
       if (
         conv.storeId === storeId &&
         !conv.completed &&
-        conv.mode !== 'PERSONAL' &&
+        (conv.mode !== 'PERSONAL' || conv.autoResumeAt !== null) &&
         isPhoneExcludedFromBot(normalized, conv.customerPhone, conv.realPhone)
       ) {
         conv.mode = 'PERSONAL';
+        conv.autoResumeAt = null;
         memConversations.set(conv.id, conv);
         updatedIds.push(conv.id);
       }
@@ -2044,7 +2225,11 @@ export async function syncExcludedConversationsToPersonal(
   }
 
   const rows = await prisma.chatbotConversation.findMany({
-    where: { storeId, completed: false, mode: 'IA' },
+    where: {
+      storeId,
+      completed: false,
+      OR: [{ mode: 'IA' }, { autoResumeAt: { not: null } }],
+    },
     select: { id: true, customerPhone: true, realPhone: true },
   });
   const matchingIds = rows
@@ -2054,7 +2239,7 @@ export async function syncExcludedConversationsToPersonal(
   if (matchingIds.length > 0) {
     await prisma.chatbotConversation.updateMany({
       where: { id: { in: matchingIds } },
-      data: { mode: 'PERSONAL' },
+      data: { mode: 'PERSONAL', autoResumeAt: null },
     });
   }
   return matchingIds;

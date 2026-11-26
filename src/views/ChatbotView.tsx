@@ -650,6 +650,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     return map;
   }, [inboxTags]);
 
+  const normalizeClientResumeMode = useCallback((raw?: string | null, fallback = DEFAULT_SELLER_CONFIG.rules.manualResumeMode) => {
+    const clean = String(raw || '').trim();
+    if (!clean) return fallback;
+    const lower = clean.toLowerCase();
+    if (lower.includes('15 min')) return 'Después de 15 minutos';
+    if (lower.includes('30 min')) return 'Después de 30 minutos';
+    if (lower.includes('1 hora') || lower.includes('2 horas') || lower.includes('24 horas')) {
+      return 'Después de 1 hora';
+    }
+    if (lower.includes('manual')) return 'Cuando quites la pausa manualmente';
+    return fallback;
+  }, []);
+
   const sellerConfigState: SellerConfigState = useMemo(
     () => ({
       sellerActive: config?.sellerActive ?? DEFAULT_SELLER_CONFIG.sellerActive,
@@ -660,13 +673,32 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       rules: {
         ...DEFAULT_SELLER_CONFIG.rules,
         ...(config?.rules || {}),
+        manualResumeMode: normalizeClientResumeMode(
+          config?.rules?.manualResumeMode,
+          DEFAULT_SELLER_CONFIG.rules.manualResumeMode
+        ),
+        handoffResumeMode: normalizeClientResumeMode(
+          config?.rules?.handoffResumeMode,
+          DEFAULT_SELLER_CONFIG.rules.handoffResumeMode
+        ),
+        cellReplyResumeMode: normalizeClientResumeMode(
+          config?.rules?.cellReplyResumeMode,
+          DEFAULT_SELLER_CONFIG.rules.cellReplyResumeMode
+        ),
+        historyResumeMode: normalizeClientResumeMode(
+          config?.rules?.historyResumeMode,
+          DEFAULT_SELLER_CONFIG.rules.historyResumeMode
+        ),
       },
     }),
-    [config]
+    [config, normalizeClientResumeMode]
   );
 
   const sellerConfigRef = useRef<SellerConfigState>(sellerConfigState);
   sellerConfigRef.current = sellerConfigState;
+  const sellerConfigQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const sellerConfigWriteSeqRef = useRef<number>(0);
+  const sellerConfigPendingWritesRef = useRef<number>(0);
 
   const lastSyncedSellerActiveRef = useRef<boolean | null>(
     typeof sellerActive === 'boolean' ? sellerActive : null
@@ -1144,9 +1176,17 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             if (prev?.connectionStatus === 'connected' && res.config?.connectionStatus === 'qr') {
               return prev;
             }
+            if (sellerConfigPendingWritesRef.current > 0 && prev) {
+              return {
+                ...res.config,
+                sellerActive: sellerConfigRef.current.sellerActive,
+                channels: sellerConfigRef.current.channels,
+                rules: sellerConfigRef.current.rules,
+              };
+            }
             return res.config;
           });
-          if (typeof res.config?.sellerActive === 'boolean') {
+          if (sellerConfigPendingWritesRef.current === 0 && typeof res.config?.sellerActive === 'boolean') {
             notifyGlobalSellerActive(res.config.sellerActive);
           }
         }
@@ -1327,9 +1367,18 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             if (prev?.connectionStatus === 'connected' && event.config?.connectionStatus === 'qr') {
               return prev;
             }
+            if (sellerConfigPendingWritesRef.current > 0 && prev) {
+              return {
+                ...prev,
+                ...event.config,
+                sellerActive: sellerConfigRef.current.sellerActive,
+                channels: sellerConfigRef.current.channels,
+                rules: sellerConfigRef.current.rules,
+              };
+            }
             return prev ? { ...prev, ...event.config } : event.config;
           });
-          if (typeof event.config?.sellerActive === 'boolean') {
+          if (sellerConfigPendingWritesRef.current === 0 && typeof event.config?.sellerActive === 'boolean') {
             notifyGlobalSellerActive(event.config.sellerActive);
           }
           if (
@@ -1685,7 +1734,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       ? prevExcluded.filter((entry) => !isConversationPhoneExcluded([entry], conv))
       : prevExcluded;
 
-    applyConversationPatch(conv.id, { mode: nextMode, unreadCount: 0 });
+    applyConversationPatch(conv.id, {
+      mode: nextMode,
+      unreadCount: 0,
+      pauseReason: nextMode === 'IA' ? null : 'manual',
+      ...(nextMode === 'IA' ? { autoResumeAt: null } : {}),
+    });
     if (wasExcluded) {
       setConfig((prev) => (prev ? { ...prev, excludedPhones: nextExcludedOptimistic } : prev));
     }
@@ -2286,12 +2340,16 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     setSelectedChannel(ch);
   };
 
-  const handleUpdateSellerConfig = async (
+  const handleUpdateSellerConfig = (
     updater: (prev: SellerConfigState) => SellerConfigState
   ) => {
     const prevState = sellerConfigRef.current;
     const nextState = updater(prevState);
     sellerConfigRef.current = nextState;
+
+    const mySeq = ++sellerConfigWriteSeqRef.current;
+    sellerConfigPendingWritesRef.current += 1;
+    statusSyncSeqRef.current += 1;
 
     setConfig((prev) =>
       prev
@@ -2305,51 +2363,67 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
     );
     notifyGlobalSellerActive(nextState.sellerActive);
 
-    try {
-      const res = await updateSellerConfigApi(
-        {
-          sellerActive: nextState.sellerActive,
-          channels: nextState.channels,
-          rules: nextState.rules,
-        },
-        storeSlug,
-        storeId
-      );
-      if (res.success && res.config) {
-        setConfig(res.config);
-        if (typeof res.config.sellerActive === 'boolean') {
-          notifyGlobalSellerActive(res.config.sellerActive);
-        }
-      } else if (!res.success) {
-        sellerConfigRef.current = prevState;
-        setConfig((prev) =>
-          prev
-            ? {
-                ...prev,
-                sellerActive: prevState.sellerActive,
-                channels: prevState.channels,
-                rules: prevState.rules,
+    sellerConfigQueueRef.current = sellerConfigQueueRef.current
+      .catch(() => {})
+      .then(async () => {
+        try {
+          const res = await updateSellerConfigApi(
+            {
+              sellerActive: nextState.sellerActive,
+              channels: nextState.channels,
+              rules: nextState.rules,
+            },
+            storeSlug,
+            storeId
+          );
+          const isLatestWrite = mySeq === sellerConfigWriteSeqRef.current;
+          if (res.success && res.config) {
+            if (isLatestWrite) {
+              setConfig(res.config);
+              if (typeof res.config.sellerActive === 'boolean') {
+                notifyGlobalSellerActive(res.config.sellerActive);
               }
-            : prev
-        );
-        notifyGlobalSellerActive(prevState.sellerActive);
-        showToast(res.error || 'No se pudo guardar la configuración del vendedor', 'error');
-      }
-    } catch {
-      sellerConfigRef.current = prevState;
-      setConfig((prev) =>
-        prev
-          ? {
-              ...prev,
-              sellerActive: prevState.sellerActive,
-              channels: prevState.channels,
-              rules: prevState.rules,
             }
-          : prev
-      );
-      notifyGlobalSellerActive(prevState.sellerActive);
-      showToast('No se pudo guardar la configuración del vendedor', 'error');
-    }
+          } else if (!res.success) {
+            if (isLatestWrite) {
+              sellerConfigRef.current = prevState;
+              setConfig((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      sellerActive: prevState.sellerActive,
+                      channels: prevState.channels,
+                      rules: prevState.rules,
+                    }
+                  : prev
+              );
+              notifyGlobalSellerActive(prevState.sellerActive);
+            }
+            showToast(res.error || 'No se pudo guardar la configuración del vendedor', 'error');
+          }
+        } catch {
+          if (mySeq === sellerConfigWriteSeqRef.current) {
+            sellerConfigRef.current = prevState;
+            setConfig((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    sellerActive: prevState.sellerActive,
+                    channels: prevState.channels,
+                    rules: prevState.rules,
+                  }
+                : prev
+            );
+            notifyGlobalSellerActive(prevState.sellerActive);
+          }
+          showToast('No se pudo guardar la configuración del vendedor', 'error');
+        } finally {
+          sellerConfigPendingWritesRef.current = Math.max(
+            0,
+            sellerConfigPendingWritesRef.current - 1
+          );
+        }
+      });
   };
 
   const handleCreateTag = async (label: string, color = '#e0e7ff') => {

@@ -922,7 +922,7 @@ model ChatbotPauseRule {
   storeId    String
   ruleKey    ChatbotPauseRuleKey
   whenOccurs String              @default("El vendedor se pausa")
-  resumeMode String              @default("Cuando quites la pausa manualmente")
+  resumeMode String              @default("Después de 15 minutos")
   createdAt  DateTime            @default(now())
   updatedAt  DateTime            @default(now()) @updatedAt
   store      Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)

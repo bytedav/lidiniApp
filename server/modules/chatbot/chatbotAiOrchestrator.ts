@@ -233,43 +233,67 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       !isSimulated &&
         (mediaType === 'audio' || mediaType === 'image' || mediaType === 'video')
     );
+    const shouldPauseOnHandoff =
+      cfg.rules.handoffWhenOccurs !== 'No se pausa por este motivo';
+    const shouldPauseDirectMedia = isDirectToOwnerMedia && shouldPauseOnHandoff;
 
     let reopenedFromCompleted = false;
     const convPatch: Record<string, any> = {};
     if (conv.completed) {
+      const preserveSalePause =
+        !isExcluded &&
+        conv.pauseReason === 'sale' &&
+        cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
       const reopenedMode: 'IA' | 'PERSONAL' =
-        isExcluded || isDirectToOwnerMedia ? 'PERSONAL' : 'IA';
+        isExcluded || shouldPauseDirectMedia || preserveSalePause ? 'PERSONAL' : 'IA';
       reopenedFromCompleted = true;
       conv.completed = false;
       conv.mode = reopenedMode;
-      conv.autoResumeAt = null;
-      if (isDirectToOwnerMedia && !isExcluded) {
+      if (isExcluded) {
+        conv.autoResumeAt = null;
+        convPatch.autoResumeAt = null;
+      } else if (preserveSalePause) {
+        conv.pauseReason = 'sale';
+        conv.autoResumeAt = null;
+        convPatch.pauseReason = 'sale';
+        convPatch.autoResumeAt = null;
+      } else if (shouldPauseDirectMedia) {
+        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode);
         conv.pauseReason = 'handoff';
+        conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
         convPatch.pauseReason = 'handoff';
+        convPatch.autoResumeAt = handoffResumeAt;
+      } else {
+        conv.pauseReason = null;
+        conv.autoResumeAt = null;
+        convPatch.pauseReason = null;
+        convPatch.autoResumeAt = null;
       }
       conv.cartData = preserveCartCrmMeta(conv.cartData, createEmptyCartState());
       conv.cartUpdatedAt = null;
       convPatch.completed = false;
       convPatch.mode = reopenedMode;
-      convPatch.autoResumeAt = null;
       convPatch.cartData = conv.cartData;
       convPatch.cartUpdatedAt = null;
-    } else if (isExcluded && conv.mode !== 'PERSONAL') {
+    } else if (isExcluded && (conv.mode !== 'PERSONAL' || conv.autoResumeAt !== null)) {
       conv.mode = 'PERSONAL';
       conv.autoResumeAt = null;
       convPatch.mode = 'PERSONAL';
       convPatch.autoResumeAt = null;
-    } else if (isDirectToOwnerMedia && !isStaleIncoming) {
-      if (conv.mode !== 'PERSONAL') {
+    } else if (shouldPauseDirectMedia && !isStaleIncoming) {
+      const hasStricterExistingPause =
+        conv.mode === 'PERSONAL' &&
+        conv.autoResumeAt === null &&
+        (conv.pauseReason === 'manual' ||
+          (conv.pauseReason === 'sale' && cfg.rules.saleWhenOccurs === 'El vendedor se pausa'));
+      if (!hasStricterExistingPause) {
+        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode);
         conv.mode = 'PERSONAL';
         conv.pauseReason = 'handoff';
-        conv.autoResumeAt = null;
+        conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
         convPatch.mode = 'PERSONAL';
         convPatch.pauseReason = 'handoff';
-        convPatch.autoResumeAt = null;
-      } else if (conv.autoResumeAt) {
-        conv.autoResumeAt = null;
-        convPatch.autoResumeAt = null;
+        convPatch.autoResumeAt = handoffResumeAt;
       }
     } else if (
       cfg.isEnabled &&
@@ -350,7 +374,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       return { shouldReply: false, conversation: updated };
     }
 
-    if (isDirectToOwnerMedia) {
+    if (shouldPauseDirectMedia) {
       console.info(`[Chatbot AI] Skip auto-reply: media directa a dueño conv=${conv.id}`);
       cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const updated = (await getConversationById(prisma, conv.id)) || conv;
@@ -1428,19 +1452,19 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
 
     if (turn.escalateToPersonal) {
       const shouldPauseOnHandoff =
-        publishedAgentSnapshot.messages?.pauseOnTransfer !== undefined
-          ? publishedAgentSnapshot.messages.pauseOnTransfer &&
-            cfg.rules.handoffWhenOccurs !== 'No se pausa por este motivo'
-          : cfg.rules.handoffWhenOccurs !== 'No se pausa por este motivo';
+        cfg.rules.handoffWhenOccurs !== 'No se pausa por este motivo';
       const handoffResumeAt = shouldPauseOnHandoff
         ? computeAutoResumeAt(cfg.rules.handoffResumeMode)
-        : null;
+        : conv.autoResumeAt
+          ? new Date(conv.autoResumeAt)
+          : null;
       const targetMode: 'IA' | 'PERSONAL' = shouldPauseOnHandoff ? 'PERSONAL' : conv.mode;
       const nextCartData = preserveCartCrmMeta(currentCartData, turn.nextState);
       conv.mode = targetMode;
       conv.cartData = nextCartData;
       if (shouldPauseOnHandoff) {
         conv.pauseReason = 'handoff';
+        conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
       }
       await updateConversationFields(prisma, conv.id, {
         mode: targetMode,
@@ -1613,6 +1637,9 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         if (shouldPauseOnSale) {
           conv.pauseReason = 'sale';
           conv.autoResumeAt = null;
+        } else if (nextSaleMode === 'IA') {
+          conv.pauseReason = null;
+          conv.autoResumeAt = null;
         }
         conv.cartData = saleCartData;
         await updateConversationFields(prisma, conv.id, {
@@ -1620,7 +1647,11 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
           mode: nextSaleMode,
           unreadCount: 0,
           isSale: true,
-          ...(shouldPauseOnSale ? { pauseReason: 'sale' as const, autoResumeAt: null } : {}),
+          ...(shouldPauseOnSale
+            ? { pauseReason: 'sale' as const, autoResumeAt: null }
+            : nextSaleMode === 'IA'
+              ? { pauseReason: null, autoResumeAt: null }
+              : {}),
           cartData: saleCartData,
           cartUpdatedAt: null,
         });
@@ -1633,7 +1664,11 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
             mode: nextSaleMode,
             unreadCount: 0,
             isSale: true,
-            ...(shouldPauseOnSale ? { pauseReason: 'sale', autoResumeAt: null } : {}),
+            ...(shouldPauseOnSale
+              ? { pauseReason: 'sale', autoResumeAt: null }
+              : nextSaleMode === 'IA'
+                ? { pauseReason: null, autoResumeAt: null }
+                : {}),
           },
         });
         await dispatchBotReply(confirmMsg);

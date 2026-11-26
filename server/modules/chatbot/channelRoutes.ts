@@ -21,6 +21,7 @@ import {
   invalidateStoreFeatureFlagsCache,
   sendWithConditionalEtag,
 } from '../../core';
+import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import {
   autoResumeExpiredConversations,
   getAgentConfigForStore,
@@ -29,8 +30,11 @@ import {
   listConversationsForStore,
   listTagsForStore,
   normalizeExcludedPhonesList,
+  normalizeSellerResumeMode,
+  normalizeSellerWhenOccurs,
   reactivatePausedConversations,
   saveAgentConfigForStore,
+  syncAutoResumeForChangedPauseRulesInRepo,
   syncExcludedConversationsToPersonal,
   updateChatbotConfig,
   updateSellerConfig,
@@ -45,6 +49,7 @@ import {
   QR_STALE_RENEW_MS,
   buildWebhookUrl,
   cancelAllChatbotDebounceForStore,
+  invalidateAllChatbotRuntimeCaches,
   isSameQrPayload,
   type ChatbotRuntime,
 } from './chatbotRuntime';
@@ -118,8 +123,8 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
           const isExcluded =
             normalizedExcluded.length > 0 &&
             isPhoneExcludedFromBot(normalizedExcluded, c.customerPhone, c.realPhone);
-          if (isExcluded && c.mode !== 'PERSONAL') {
-            return { ...c, mode: 'PERSONAL' };
+          if (isExcluded && (c.mode !== 'PERSONAL' || c.autoResumeAt !== null)) {
+            return { ...c, mode: 'PERSONAL', autoResumeAt: null };
           }
           if (
             shouldAutoResume &&
@@ -128,7 +133,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
             c.autoResumeAt &&
             new Date(c.autoResumeAt).getTime() <= nowMs
           ) {
-            return { ...c, mode: 'IA', autoResumeAt: null };
+            return { ...c, mode: 'IA', pauseReason: null, autoResumeAt: null };
           }
           return c;
         });
@@ -518,7 +523,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
           type: 'conversation:updated',
           storeId: store.id,
           conversationId: convId,
-          patch: { mode: 'PERSONAL' },
+          patch: { mode: 'PERSONAL', autoResumeAt: null },
         });
       }
 
@@ -569,13 +574,23 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
         ];
         for (const key of allowedRuleKeys) {
           if (typeof body.rules[key] === 'string' && body.rules[key].trim()) {
-            cleanRules[key] = body.rules[key].trim().slice(0, 120);
+            const rawVal = body.rules[key].trim().slice(0, 120);
+            cleanRules[key] = key.endsWith('WhenOccurs')
+              ? normalizeSellerWhenOccurs(rawVal)
+              : normalizeSellerResumeMode(rawVal);
           }
         }
         patchInput.rules = cleanRules;
       }
 
+      const prevCfg = await getOrCreateChatbotConfig(prisma, store.id);
       const nextCfg: ChatbotConfigRecord = await updateSellerConfig(prisma, store.id, patchInput);
+      const syncedAutoResumes = await syncAutoResumeForChangedPauseRulesInRepo(prisma, store.id, {
+        prevRules: prevCfg.rules,
+        nextRules: nextCfg.rules,
+        excludedPhones: nextCfg.excludedPhones,
+      });
+
       if (typeof patchInput.rules?.handoffWhenOccurs === 'string') {
         try {
           const currentBundle = await getAgentConfigForStore(
@@ -584,10 +599,13 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
             store.businessName,
             store.username
           );
-          const nextPause = !patchInput.rules.handoffWhenOccurs
-            .toLowerCase()
-            .includes('no se pausa');
-          if (currentBundle.messages.pauseOnTransfer !== nextPause) {
+          const nextPause = nextCfg.rules.handoffWhenOccurs !== 'No se pausa por este motivo';
+          const draftDiffers = currentBundle.messages.pauseOnTransfer !== nextPause;
+          const publishedDiffers = Boolean(
+            currentBundle.publishedSnapshot &&
+              currentBundle.publishedSnapshot.messages.pauseOnTransfer !== nextPause
+          );
+          if (draftDiffers || publishedDiffers) {
             await saveAgentConfigForStore(prisma, store.id, {
               storeName: store.businessName,
               storeSlug: store.username,
@@ -604,14 +622,41 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
           /* non-fatal sync */
         }
       }
+
       invalidateStoreCache(store.id);
+      invalidateAllChatbotRuntimeCaches(store.id);
+      invalidateStoreContextCache(store.id);
       if (typeof patchInput.sellerActive === 'boolean') {
         invalidateStoreFeatureFlagsCache(store.id);
       }
       if (!nextCfg.isEnabled || !nextCfg.sellerActive || !nextCfg.channels.whatsapp) {
         cancelAllChatbotDebounceForStore(store.id);
       }
+
+      const resumedIds =
+        nextCfg.isEnabled && nextCfg.sellerActive && nextCfg.channels.whatsapp
+          ? await autoResumeExpiredConversations(prisma, store.id, nextCfg.excludedPhones)
+          : [];
+      const resumedSet = new Set(resumedIds);
+
       publishStoreEvent({ type: 'config:updated', storeId: store.id, config: nextCfg });
+      for (const convId of resumedIds) {
+        publishStoreEvent({
+          type: 'conversation:updated',
+          storeId: store.id,
+          conversationId: convId,
+          patch: { mode: 'IA', pauseReason: null, autoResumeAt: null },
+        });
+      }
+      for (const item of syncedAutoResumes) {
+        if (resumedSet.has(item.conversationId)) continue;
+        publishStoreEvent({
+          type: 'conversation:updated',
+          storeId: store.id,
+          conversationId: item.conversationId,
+          patch: { autoResumeAt: item.autoResumeAt },
+        });
+      }
 
       void domainEventBus.emit(
         'agent.config_changed',

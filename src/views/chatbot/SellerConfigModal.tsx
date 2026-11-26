@@ -52,14 +52,14 @@ export const DEFAULT_SELLER_CONFIG: SellerConfigState = {
     whatsapp: true,
   },
   rules: {
-    manualResumeMode: 'Cuando quites la pausa manualmente',
+    manualResumeMode: 'Después de 15 minutos',
     handoffWhenOccurs: 'El vendedor se pausa',
-    handoffResumeMode: 'Cuando quites la pausa manualmente',
+    handoffResumeMode: 'Después de 15 minutos',
     saleWhenOccurs: 'No se pausa por este motivo',
     cellReplyWhenOccurs: 'El vendedor se pausa',
-    cellReplyResumeMode: 'Cuando quites la pausa manualmente',
+    cellReplyResumeMode: 'Después de 15 minutos',
     historyWhenOccurs: 'El vendedor se pausa',
-    historyResumeMode: 'Cuando quites la pausa manualmente',
+    historyResumeMode: 'Después de 15 minutos',
   },
 };
 
@@ -84,10 +84,23 @@ const WHEN_OCCURS_OPTIONS = [
 
 const RESUME_OPTIONS = [
   'Cuando quites la pausa manualmente',
+  'Después de 15 minutos',
   'Después de 30 minutos',
-  'Después de 2 horas',
-  'Después de 24 horas',
+  'Después de 1 hora',
 ];
+
+function normalizeResumeModeOption(value: string | null | undefined): string {
+  const clean = String(value || '').trim();
+  if (RESUME_OPTIONS.includes(clean)) return clean;
+  const lower = clean.toLowerCase();
+  if (lower.includes('15 min')) return 'Después de 15 minutos';
+  if (lower.includes('30 min')) return 'Después de 30 minutos';
+  if (lower.includes('1 hora') || lower.includes('2 horas') || lower.includes('24 horas')) {
+    return 'Después de 1 hora';
+  }
+  if (lower.includes('manual')) return 'Cuando quites la pausa manualmente';
+  return 'Después de 15 minutos';
+}
 
 export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
   isOpen,
@@ -319,7 +332,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Volverá a responder
                     </Label>
                     <Select
-                      value={configState.rules.manualResumeMode}
+                      value={normalizeResumeModeOption(configState.rules.manualResumeMode)}
                       onValueChange={(val) =>
                         onUpdateConfigState((prev) => ({
                           ...prev,
@@ -344,7 +357,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                 <div className="border-t border-slate-100 pt-2.5 flex items-center justify-between gap-3 text-xs">
                   <span className="text-slate-500">Volverá a responder</span>
                   <span className="font-semibold text-slate-900 text-right">
-                    {configState.rules.manualResumeMode}
+                    {normalizeResumeModeOption(configState.rules.manualResumeMode)}
                   </span>
                 </div>
               </Card>
@@ -372,7 +385,13 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                 </div>
 
                 {editingRuleId === 'handoff' && (
-                  <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div
+                    className={`rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 ${
+                      configState.rules.handoffWhenOccurs !== 'No se pausa por este motivo'
+                        ? 'sm:grid-cols-2'
+                        : ''
+                    } gap-2.5`}
+                  >
                     <div className="space-y-1">
                       <Label className="block text-[11px] font-semibold text-[#164e43]">
                         Cuando esto ocurre
@@ -398,31 +417,33 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="space-y-1">
-                      <Label className="block text-[11px] font-semibold text-[#164e43]">
-                        Volverá a responder
-                      </Label>
-                      <Select
-                        value={configState.rules.handoffResumeMode}
-                        onValueChange={(val) =>
-                          onUpdateConfigState((prev) => ({
-                            ...prev,
-                            rules: { ...prev.rules, handoffResumeMode: val },
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="z-[160]">
-                          {RESUME_OPTIONS.map((opt) => (
-                            <SelectItem key={opt} value={opt}>
-                              {opt}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {configState.rules.handoffWhenOccurs !== 'No se pausa por este motivo' && (
+                      <div className="space-y-1">
+                        <Label className="block text-[11px] font-semibold text-[#164e43]">
+                          Volverá a responder
+                        </Label>
+                        <Select
+                          value={normalizeResumeModeOption(configState.rules.handoffResumeMode)}
+                          onValueChange={(val) =>
+                            onUpdateConfigState((prev) => ({
+                              ...prev,
+                              rules: { ...prev.rules, handoffResumeMode: val },
+                            }))
+                          }
+                        >
+                          <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="z-[160]">
+                            {RESUME_OPTIONS.map((opt) => (
+                              <SelectItem key={opt} value={opt}>
+                                {opt}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -433,12 +454,14 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       {configState.rules.handoffWhenOccurs}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-500">Volverá a responder</span>
-                    <span className="font-semibold text-slate-900 text-right">
-                      {configState.rules.handoffResumeMode}
-                    </span>
-                  </div>
+                  {configState.rules.handoffWhenOccurs !== 'No se pausa por este motivo' && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-500">Volverá a responder</span>
+                      <span className="font-semibold text-slate-900 text-right">
+                        {normalizeResumeModeOption(configState.rules.handoffResumeMode)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </Card>
 
@@ -523,7 +546,13 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                 </div>
 
                 {editingRuleId === 'cell' && (
-                  <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div
+                    className={`rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 ${
+                      configState.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo'
+                        ? 'sm:grid-cols-2'
+                        : ''
+                    } gap-2.5`}
+                  >
                     <div className="space-y-1">
                       <Label className="block text-[11px] font-semibold text-[#164e43]">
                         Cuando esto ocurre
@@ -549,31 +578,33 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="space-y-1">
-                      <Label className="block text-[11px] font-semibold text-[#164e43]">
-                        Volverá a responder
-                      </Label>
-                      <Select
-                        value={configState.rules.cellReplyResumeMode}
-                        onValueChange={(val) =>
-                          onUpdateConfigState((prev) => ({
-                            ...prev,
-                            rules: { ...prev.rules, cellReplyResumeMode: val },
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="z-[160]">
-                          {RESUME_OPTIONS.map((opt) => (
-                            <SelectItem key={opt} value={opt}>
-                              {opt}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {configState.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo' && (
+                      <div className="space-y-1">
+                        <Label className="block text-[11px] font-semibold text-[#164e43]">
+                          Volverá a responder
+                        </Label>
+                        <Select
+                          value={normalizeResumeModeOption(configState.rules.cellReplyResumeMode)}
+                          onValueChange={(val) =>
+                            onUpdateConfigState((prev) => ({
+                              ...prev,
+                              rules: { ...prev.rules, cellReplyResumeMode: val },
+                            }))
+                          }
+                        >
+                          <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="z-[160]">
+                            {RESUME_OPTIONS.map((opt) => (
+                              <SelectItem key={opt} value={opt}>
+                                {opt}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -584,12 +615,14 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       {configState.rules.cellReplyWhenOccurs}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-500">Volverá a responder</span>
-                    <span className="font-semibold text-slate-900 text-right">
-                      {configState.rules.cellReplyResumeMode}
-                    </span>
-                  </div>
+                  {configState.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo' && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-500">Volverá a responder</span>
+                      <span className="font-semibold text-slate-900 text-right">
+                        {normalizeResumeModeOption(configState.rules.cellReplyResumeMode)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </Card>
 
@@ -616,7 +649,13 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                 </div>
 
                 {editingRuleId === 'history' && (
-                  <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div
+                    className={`rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 ${
+                      configState.rules.historyWhenOccurs !== 'No se pausa por este motivo'
+                        ? 'sm:grid-cols-2'
+                        : ''
+                    } gap-2.5`}
+                  >
                     <div className="space-y-1">
                       <Label className="block text-[11px] font-semibold text-[#164e43]">
                         Cuando esto ocurre
@@ -642,31 +681,33 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="space-y-1">
-                      <Label className="block text-[11px] font-semibold text-[#164e43]">
-                        Volverá a responder
-                      </Label>
-                      <Select
-                        value={configState.rules.historyResumeMode}
-                        onValueChange={(val) =>
-                          onUpdateConfigState((prev) => ({
-                            ...prev,
-                            rules: { ...prev.rules, historyResumeMode: val },
-                          }))
-                        }
-                      >
-                        <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent className="z-[160]">
-                          {RESUME_OPTIONS.map((opt) => (
-                            <SelectItem key={opt} value={opt}>
-                              {opt}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {configState.rules.historyWhenOccurs !== 'No se pausa por este motivo' && (
+                      <div className="space-y-1">
+                        <Label className="block text-[11px] font-semibold text-[#164e43]">
+                          Volverá a responder
+                        </Label>
+                        <Select
+                          value={normalizeResumeModeOption(configState.rules.historyResumeMode)}
+                          onValueChange={(val) =>
+                            onUpdateConfigState((prev) => ({
+                              ...prev,
+                              rules: { ...prev.rules, historyResumeMode: val },
+                            }))
+                          }
+                        >
+                          <SelectTrigger className="h-8 border-emerald-200 text-xs font-normal">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="z-[160]">
+                            {RESUME_OPTIONS.map((opt) => (
+                              <SelectItem key={opt} value={opt}>
+                                {opt}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -677,12 +718,14 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       {configState.rules.historyWhenOccurs}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-500">Volverá a responder</span>
-                    <span className="font-semibold text-slate-900 text-right">
-                      {configState.rules.historyResumeMode}
-                    </span>
-                  </div>
+                  {configState.rules.historyWhenOccurs !== 'No se pausa por este motivo' && (
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-slate-500">Volverá a responder</span>
+                      <span className="font-semibold text-slate-900 text-right">
+                        {normalizeResumeModeOption(configState.rules.historyResumeMode)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </Card>
 

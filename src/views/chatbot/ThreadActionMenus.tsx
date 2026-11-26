@@ -48,6 +48,26 @@ function getPauseHeadline(reason?: ChatbotPauseReasonType | null): string {
   }
 }
 
+function getPauseResumeSubtext(autoResumeAt?: string | null): string {
+  if (!autoResumeAt) {
+    return 'Se reactiva solo manualmente';
+  }
+  const targetMs = new Date(autoResumeAt).getTime();
+  if (!Number.isFinite(targetMs)) {
+    return 'Se reactiva solo manualmente';
+  }
+  const diffMs = targetMs - Date.now();
+  if (diffMs <= 0) {
+    return 'Reactivación automática programada';
+  }
+  const diffMin = Math.max(1, Math.ceil(diffMs / 60_000));
+  const timeStr = new Date(targetMs).toLocaleTimeString('es-PE', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  return `Se reactiva automáticamente en ${diffMin} min (${timeStr})`;
+}
+
 /* ============================================================================
    1. DESKTOP THREE-DOTS POPOVER + SUBMENU ("Etiquetar conversación")
    ============================================================================ */
@@ -544,7 +564,9 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
             <p className="text-sm font-bold text-slate-900">
               {getPauseHeadline(conversation.pauseReason)}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">Se reactiva solo manualmente</p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {getPauseResumeSubtext(conversation.autoResumeAt)}
+            </p>
           </div>
 
           <Button

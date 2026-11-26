@@ -24,11 +24,13 @@ import {
   getConversationById,
   getEffectivePublishedAgentSnapshot,
   getOrCreateChatbotConfig,
+  isPhoneExcludedFromBot,
   listConversationsForStore,
   listCopilotSessionsForStore,
   markCopilotMessageAppliedForStore,
   saveAgentConfigForStore,
   updateCopilotAuthorizationForStore,
+  updateSellerConfig,
 } from './chatbotRepo';
 import { generateReminderRequestSchema, simulateTurnRequestSchema } from './chatbotSchemas';
 import { getPublicBaseUrl, type ChatbotRuntime } from './chatbotRuntime';
@@ -98,15 +100,25 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
       const { store, auth } = authCtx;
       const body = req.body || {};
 
+      const rawPatch = body.patch && typeof body.patch === 'object' ? body.patch : body;
       const bundle = await saveAgentConfigForStore(prisma, store.id, {
         storeName: store.businessName,
         storeSlug: store.username,
-        patch: body.patch && typeof body.patch === 'object' ? body.patch : body,
+        patch: rawPatch,
         publish: Boolean(body.publish),
         publishedAt: typeof body.publishedAt === 'string' ? body.publishedAt : undefined,
       });
 
       if (body.publish) {
+        if (typeof rawPatch?.messages?.pauseOnTransfer === 'boolean') {
+          await updateSellerConfig(prisma, store.id, {
+            rules: {
+              handoffWhenOccurs: rawPatch.messages.pauseOnTransfer
+                ? 'El vendedor se pausa'
+                : 'No se pausa por este motivo',
+            },
+          }).catch(() => {});
+        }
         fullStoreCache.delete(store.id);
         invalidateStoreContextCache(store.id);
         const updatedSellerCfg = await getOrCreateChatbotConfig(prisma, store.id);
@@ -813,7 +825,13 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
         sellerPaused || !snap.reminders.enabled || activeRules.length === 0
           ? []
           : conversations
-              .filter((c) => c.mode === 'IA' && !c.completed && !c.unsubscribed)
+              .filter(
+                (c) =>
+                  c.mode === 'IA' &&
+                  !c.completed &&
+                  !c.unsubscribed &&
+                  !isPhoneExcludedFromBot(sellerCfg.excludedPhones, c.customerPhone, c.realPhone)
+              )
               .filter((c) => {
                 const lastAt = new Date(c.lastMessageAt).getTime();
                 const idleMin = Math.floor((now - lastAt) / 60000);

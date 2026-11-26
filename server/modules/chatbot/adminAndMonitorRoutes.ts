@@ -11,12 +11,14 @@ import type { ChatbotConversationRecord } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent } from '../../chatbot/chatbotRealtime';
 import {
   appendChatMessage,
+  autoResumeExpiredConversations,
   findAdminChatbotConfigsWithStoreInRepo,
   findAllChatbotConfigInstanceStatesInRepo,
   findConnectedChatbotConfigsWithStoreInRepo,
   findConversationIdByStoreAndPhoneCandidateInRepo,
   findLatestConversationIdByRealPhoneInRepo,
   findOrderWithStoreForNotificationInRepo,
+  findStoreIdsWithExpiredAutoResumeInRepo,
   getConversationById,
   getOrCreateChatbotConfig,
   isPhoneExcludedFromBot,
@@ -361,6 +363,41 @@ export function registerChatbotAdminAndMonitor(
       void runCheck();
     }, ONE_HOUR_MS);
     timer.unref?.();
+
+    const AUTO_RESUME_SWEEP_MS = 60 * 1000;
+    let autoResumeSweepRunning = false;
+    const runAutoResumeSweep = async () => {
+      if (autoResumeSweepRunning) return;
+      autoResumeSweepRunning = true;
+      try {
+        const dueStoreIds = await findStoreIdsWithExpiredAutoResumeInRepo(prisma, new Date());
+        for (const storeId of dueStoreIds) {
+          const cfg = await getOrCreateChatbotConfig(prisma, storeId);
+          if (!cfg.isEnabled || !cfg.sellerActive || !cfg.channels.whatsapp) continue;
+          const resumedIds = await autoResumeExpiredConversations(
+            prisma,
+            storeId,
+            cfg.excludedPhones
+          );
+          for (const convId of resumedIds) {
+            publishStoreEvent({
+              type: 'conversation:updated',
+              storeId,
+              conversationId: convId,
+              patch: { mode: 'IA', pauseReason: null, autoResumeAt: null },
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('[Chatbot AutoResume]', (err as any)?.message || err);
+      } finally {
+        autoResumeSweepRunning = false;
+      }
+    };
+    const autoResumeTimer = setInterval(() => {
+      void runAutoResumeSweep();
+    }, AUTO_RESUME_SWEEP_MS);
+    autoResumeTimer.unref?.();
   }
 
   return {

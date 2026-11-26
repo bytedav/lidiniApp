@@ -26,6 +26,7 @@ import {
   getEffectivePublishedAgentSnapshot,
   getOrCreateChatbotConfig,
   getOrCreateConversation,
+  isPhoneExcludedFromBot,
   updateChatbotConfig,
   updateConversationFields,
   updateMessageDeliveryStatusByExternalId,
@@ -1228,35 +1229,86 @@ export function createEvolutionWebhookHandler(
             });
             if (!savedStoreMsg) return;
 
-            const shouldPauseOnCellReply =
-              cfg.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo';
-            const hasStricterExistingPause =
-              conv.mode === 'PERSONAL' &&
-              conv.autoResumeAt === null &&
-              (conv.pauseReason === 'manual' || conv.pauseReason === 'sale');
-            const applyCellPause = shouldPauseOnCellReply && !hasStricterExistingPause;
-            const nextCellMode: 'IA' | 'PERSONAL' = applyCellPause ? 'PERSONAL' : conv.mode;
-            const nextCellAutoResumeAt = applyCellPause
-              ? computeAutoResumeAt(cfg.rules.cellReplyResumeMode)
-              : conv.autoResumeAt
-                ? new Date(conv.autoResumeAt)
-                : null;
+            const isStaleFromMe = Boolean(
+              msgTimestampMs && Date.now() - msgTimestampMs > TEN_MINUTES_MS
+            );
+            const isExcluded = isPhoneExcludedFromBot(
+              cfg.excludedPhones,
+              conv.customerPhone,
+              conv.realPhone,
+              customerPhone,
+              realPhone
+            );
 
-            if (
-              conv.mode !== nextCellMode ||
-              conv.completed ||
-              (conv.unreadCount || 0) > 0 ||
-              applyCellPause
-            ) {
+            let nextCellMode: 'IA' | 'PERSONAL' = conv.mode;
+            let nextCompleted = conv.completed;
+            let nextUnreadCount = conv.unreadCount || 0;
+            let nextPauseReason = conv.pauseReason;
+            let nextCellAutoResumeAt: Date | null = conv.autoResumeAt
+              ? new Date(conv.autoResumeAt)
+              : null;
+            let stateChanged = false;
+
+            if (isExcluded) {
+              nextCellMode = 'PERSONAL';
+              nextCompleted = false;
+              nextUnreadCount = 0;
+              nextCellAutoResumeAt = null;
+              stateChanged =
+                conv.mode !== 'PERSONAL' ||
+                conv.completed ||
+                (conv.unreadCount || 0) > 0 ||
+                conv.autoResumeAt !== null;
+            } else if (isStaleFromMe) {
+              if (
+                convRes.isNew &&
+                cfg.rules.historyWhenOccurs !== 'No se pausa por este motivo'
+              ) {
+                nextCellMode = 'PERSONAL';
+                nextCompleted = false;
+                nextUnreadCount = 0;
+                nextPauseReason = 'history';
+                nextCellAutoResumeAt = computeAutoResumeAt(cfg.rules.historyResumeMode);
+                stateChanged = true;
+              }
+            } else {
+              const shouldPauseOnCellReply =
+                cfg.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo';
+              const hasStricterExistingPause =
+                conv.mode === 'PERSONAL' &&
+                conv.autoResumeAt === null &&
+                (conv.pauseReason === 'manual' ||
+                  (conv.pauseReason === 'sale' &&
+                    cfg.rules.saleWhenOccurs === 'El vendedor se pausa'));
+              const applyCellPause = shouldPauseOnCellReply && !hasStricterExistingPause;
+              nextCompleted = false;
+              nextUnreadCount = 0;
+              if (applyCellPause) {
+                nextCellMode = 'PERSONAL';
+                nextPauseReason = 'cell_reply';
+                nextCellAutoResumeAt = computeAutoResumeAt(cfg.rules.cellReplyResumeMode);
+                stateChanged = true;
+              } else {
+                stateChanged =
+                  conv.mode !== nextCellMode ||
+                  conv.completed ||
+                  (conv.unreadCount || 0) > 0;
+              }
+            }
+
+            if (stateChanged) {
               await updateConversationFields(prisma, conv.id, {
                 mode: nextCellMode,
-                completed: false,
-                unreadCount: 0,
+                completed: nextCompleted,
+                unreadCount: nextUnreadCount,
                 autoResumeAt: nextCellAutoResumeAt,
-                ...(applyCellPause ? { pauseReason: 'cell_reply' as const } : {}),
+                pauseReason: nextPauseReason,
               });
             }
 
+            const nextCellAutoResumeIso = nextCellAutoResumeAt
+              ? nextCellAutoResumeAt.toISOString()
+              : null;
             publishStoreEvent({
               type: 'message:created',
               storeId: store.id,
@@ -1267,10 +1319,10 @@ export function createEvolutionWebhookHandler(
                 realPhone: conv.realPhone,
                 customerName: conv.customerName,
                 mode: nextCellMode,
-                completed: false,
-                unreadCount: 0,
-                autoResumeAt: nextCellAutoResumeAt ? nextCellAutoResumeAt.toISOString() : null,
-                ...(applyCellPause ? { pauseReason: 'cell_reply' } : {}),
+                completed: nextCompleted,
+                unreadCount: nextUnreadCount,
+                autoResumeAt: nextCellAutoResumeIso,
+                pauseReason: nextPauseReason,
                 lastMessageAt: savedStoreMsg.createdAt,
                 lastMessagePreview: formatChatbotMessagePreview(
                   savedStoreMsg.text,
