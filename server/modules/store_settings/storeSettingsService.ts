@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import {
   StepTimer,
+  bumpStoreEtagVersion,
   createDistributedCache,
   distributedPubSub,
   domainEventBus,
   invalidateStoreFeatureFlagsCache,
+  notifyAuthMeStoreInvalidator,
   type DistributedCacheAdapter,
 } from '../../core';
 import { getOrCreateChatbotConfig, updateChatbotConfig } from '../../chatbot/chatbotStoreRepo';
@@ -277,6 +279,8 @@ function applyLocalScopedCacheInvalidation(
     publicStorefrontCache.clear();
     fullStoreCache.clear();
     storeSectionsCache.clear();
+    bumpStoreEtagVersion();
+    notifyAuthMeStoreInvalidator(null);
     return;
   }
 
@@ -323,6 +327,16 @@ function applyLocalScopedCacheInvalidation(
     if (scopeSet.has('settings')) sectionOverlapSet.add('core');
   }
   evictStoreEnvelopeCache(storeSectionsCache, aliases, sectionOverlapSet);
+
+  if (!scopeSet || scopeSet.has('catalog')) {
+    for (const alias of aliases) bumpStoreEtagVersion(`catalog:${alias}`);
+  }
+  if (!scopeSet || scopeSet.has('orders')) {
+    for (const alias of aliases) bumpStoreEtagVersion(`orders:${alias}`);
+  }
+  if (!scopeSet || scopeSet.has('core') || scopeSet.has('settings') || scopeSet.has('workspace')) {
+    notifyAuthMeStoreInvalidator(aliases);
+  }
 }
 
 distributedPubSub.subscribe(

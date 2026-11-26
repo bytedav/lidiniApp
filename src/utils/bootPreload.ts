@@ -1,4 +1,4 @@
-import { stateFromPath } from '../routing/dashboardRoutes';
+import { isAdminPath, stateFromPath } from '../routing/dashboardRoutes';
 
 const TAB_LOADERS: Record<string, () => Promise<unknown>> = {
   productos: () => import('../views/ProductsView'),
@@ -14,13 +14,44 @@ const TAB_LOADERS: Record<string, () => Promise<unknown>> = {
   caja: () => import('../views/CajaView'),
 };
 
+const SETTINGS_SUBTAB_LOADERS: Record<string, () => Promise<unknown>> = {
+  'vendedor-resumen': () => import('../views/settings/SellerOverviewView'),
+  'informacion-general': () => import('../views/settings/TuNegocioView'),
+  'envios-plazos': () => import('../views/settings/EnviosYPlazosView'),
+  'metodos-pago': () => import('../views/settings/MetodosDePagoView'),
+  'agente-personalidad': () => import('../views/settings/SellerAgentSubViews'),
+  'agente-mensajes': () => import('../views/settings/SellerAgentSubViews'),
+  'agente-flujos': () => import('../views/settings/SellerAgentSubViews'),
+  'vendedor-recordatorios': () => import('../views/settings/SellerRecordatoriosView'),
+  'vendedor-faq': () => import('../views/settings/SellerFaqTemplatesView'),
+  cuenta: () => import('../views/settings/BusinessConfigView'),
+  'cuenta-api-keys': () => import('../views/settings/BusinessConfigView'),
+};
+
 export function preloadActiveRouteChunk(pathname: string): void {
   try {
+    if (isAdminPath(pathname)) {
+      void import('../views/admin/AdminPortalView').catch(() => {});
+      return;
+    }
     const st = stateFromPath(pathname);
     if (!st) return;
-    const loader = st.tab === 'productos' && st.subtab === 'catalogo-visual'
-      ? () => import('../views/ExtraChannelsAndCatalogView')
-      : TAB_LOADERS[st.tab];
+
+    if (st.tab === 'inicio' && st.subtab === 'pedidos') {
+      void import('../views/orders/PedidosModule').catch(() => {});
+      return;
+    }
+
+    const loader =
+      st.tab === 'productos' && st.subtab === 'catalogo-visual'
+        ? () => import('../views/ExtraChannelsAndCatalogView')
+        : TAB_LOADERS[st.tab];
     if (loader) void loader().catch(() => {});
+
+    if (st.tab === 'configuracion' && st.subtab) {
+      const subLoader = SETTINGS_SUBTAB_LOADERS[st.subtab];
+      if (subLoader) void subLoader().catch(() => {});
+    }
   } catch {}
 }
+

@@ -4,6 +4,11 @@ import type { PrismaClient } from '@prisma/client';
 import { createServerClient } from '@supabase/ssr';
 import { LRUCache } from 'lru-cache';
 import {
+  addResponseTiming,
+  createDistributedCache,
+  registerAuthMeStoreInvalidator,
+} from '../../core';
+import {
   fetchFullStoreByOwner,
   fetchFullStoreBySlug,
   invalidateStoreLookupCache,
@@ -128,9 +133,66 @@ export function primeUserCache(
   }
 }
 
+const authMeCache = createDistributedCache<Record<string, any>>({
+  namespace: 'auth_me',
+  max: 400,
+  ttlMs: 15_000,
+});
+const userAuthMeEpoch = new Map<string, number>();
+let globalAuthMeEpoch = 0;
+
+function bumpAuthMeUserVersion(userId?: string) {
+  if (!userId) {
+    globalAuthMeEpoch += 1;
+    userAuthMeEpoch.clear();
+    authMeCache.clear();
+    return;
+  }
+  userAuthMeEpoch.set(userId, (userAuthMeEpoch.get(userId) ?? 0) + 1);
+  const keysToDelete: string[] = [];
+  for (const [k, v] of authMeCache.entries()) {
+    if (k.startsWith(`${userId}:`) || v?.user?.id === userId) {
+      keysToDelete.push(k);
+    }
+  }
+  for (const k of keysToDelete) {
+    authMeCache.deleteSync(k);
+  }
+}
+
+registerAuthMeStoreInvalidator((aliases) => {
+  if (!aliases) {
+    bumpAuthMeUserVersion();
+    return;
+  }
+  const keysToDelete: string[] = [];
+  for (const [k, v] of authMeCache.entries()) {
+    const storeId = String(v?.store?.id || '').toLowerCase();
+    const storeUser = String(v?.store?.username || '').toLowerCase();
+    const matchesPrimary = (storeId && aliases.has(storeId)) || (storeUser && aliases.has(storeUser));
+    const matchesList =
+      Array.isArray(v?.stores) &&
+      v.stores.some((s: any) => {
+        const sid = String(s?.id || '').toLowerCase();
+        const suser = String(s?.username || '').toLowerCase();
+        return (sid && aliases.has(sid)) || (suser && aliases.has(suser));
+      });
+    if (matchesPrimary || matchesList) {
+      keysToDelete.push(k);
+      if (v?.user?.id) {
+        userAuthMeEpoch.set(String(v.user.id), (userAuthMeEpoch.get(String(v.user.id)) ?? 0) + 1);
+      }
+    }
+  }
+  for (const k of keysToDelete) {
+    authMeCache.deleteSync(k);
+  }
+});
+
 export function invalidateUserCache(userId?: string) {
   if (userId) userCacheById.delete(userId);
   else userCacheById.clear();
+  bumpAuthMeUserVersion(userId);
 }
 
 export async function invalidateUserCacheForUsersOrEmails(
@@ -146,6 +208,7 @@ export async function invalidateUserCacheForUsersOrEmails(
 
   for (const id of userIds) {
     userCacheById.delete(id);
+    bumpAuthMeUserVersion(id);
   }
 
   for (const [key, cached] of userCacheById.entries()) {
@@ -155,6 +218,7 @@ export async function invalidateUserCacheForUsersOrEmails(
       (cached.email && emails.has(cached.email.trim().toLowerCase()))
     ) {
       userCacheById.delete(key);
+      bumpAuthMeUserVersion(cached.id);
     }
   }
 
@@ -171,6 +235,7 @@ export async function invalidateUserCacheForUsersOrEmails(
       .catch(() => []);
     for (const row of matched) {
       userCacheById.delete(row.id);
+      bumpAuthMeUserVersion(row.id);
     }
   }
 }
@@ -1784,10 +1849,21 @@ export async function getCurrentAuthSession(params: {
   user: any;
   includeStore: boolean;
   preferredSlug?: string;
+  res?: express.Response;
 }) {
-  const { prisma, user, includeStore, preferredSlug } = params;
+  const { prisma, user, includeStore, preferredSlug, res } = params;
   const cleanEmail = (user.email || '').toLowerCase().trim();
+  const userVer = userAuthMeEpoch.get(user.id) ?? 0;
+  const cacheKey = `${user.id}:${globalAuthMeEpoch}:${userVer}:${includeStore ? '1' : '0'}:${preferredSlug || ''}`;
 
+  const tCache0 = performance.now();
+  const cachedSession = await authMeCache.get(cacheKey);
+  if (cachedSession) {
+    if (res) addResponseTiming(res, 'auth_cache', performance.now() - tCache0, 'hit');
+    return cachedSession;
+  }
+
+  const tDb0 = performance.now();
   const cachedDbUser = getCachedDbUser(user.id);
   let dbUser = cachedDbUser
     ? cachedDbUser
@@ -1869,7 +1945,7 @@ export async function getCurrentAuthSession(params: {
 
   const onboardingFlags = buildUserOnboardingFlags(dbUser, user);
 
-  return {
+  const payload = {
     authenticated: true,
     user: dbUser || { id: user.id, email: user.email, role: 'user' },
     store,
@@ -1880,6 +1956,10 @@ export async function getCurrentAuthSession(params: {
     isAdmin,
     ...onboardingFlags,
   };
+
+  if (res) addResponseTiming(res, 'db', performance.now() - tDb0, 'miss');
+  await authMeCache.set(cacheKey, payload);
+  return payload;
 }
 
 export async function respondStoreInvitationForUser(

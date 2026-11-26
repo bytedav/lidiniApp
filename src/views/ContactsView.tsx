@@ -119,6 +119,7 @@ import {
   TableColumnVisibility,
 } from './contacts/CrmModals';
 import { ContactDetailView } from './contacts/ContactDetailView';
+import { createSessionSwrStore } from '../lib/swrStorage';
 
 interface ContactsViewProps {
   settings: StoreSettings;
@@ -135,16 +136,13 @@ interface ContactsViewProps {
 
 const COLUMNS_VISIBILITY_STORAGE_KEY = 'lidini_crm_columns_visibility_v1';
 
-const contactsSwrCache = new Map<
-  string,
-  {
-    contacts: CrmContact[];
-    tags: ContactTagDTO[];
-    customFields: ContactCustomFieldDTO[];
-    segments: ContactSegmentDTO[];
-    whatsappStatus: ContactsWhatsappStatusDTO;
-  }
->();
+const contactsSwrCache = createSessionSwrStore<{
+  contacts: CrmContact[];
+  tags: ContactTagDTO[];
+  customFields: ContactCustomFieldDTO[];
+  segments: ContactSegmentDTO[];
+  whatsappStatus: ContactsWhatsappStatusDTO;
+}>('contacts', { maxChars: 900_000 });
 
 /** Precarga en segundo plano: deja lista la caché para que la primera visita no muestre esqueleto. */
 export async function prefetchContactsData(storeSlug: string): Promise<void> {

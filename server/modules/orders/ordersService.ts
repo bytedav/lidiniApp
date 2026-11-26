@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Request } from 'express';
 import type { PrismaClient } from '@prisma/client';
-import { domainEventBus } from '../../core';
+import { bumpStoreEtagVersion, domainEventBus } from '../../core';
 import { getOrCreateChatbotConfig, updateConversationFields } from '../../chatbot/chatbotStoreRepo';
 import { publishStoreEvent, publishStoreInvalidate } from '../../chatbot/chatbotRealtime';
 import { cancelAllChatbotDebounceForStore } from '../chatbot/chatbotRuntime';
@@ -883,6 +883,7 @@ export async function patchFullOrder(
   } else {
     publishStoreInvalidate(updatedOrder.storeId, ['orders'], updatedOrder.id);
   }
+  bumpStoreEtagVersion(`orders:${updatedOrder.storeId}`);
 
   return { ok: true, order: serializeFullOrder(updatedOrder) };
 }

@@ -79,6 +79,7 @@ import {
   pathFromState,
   PromotionsStatusTab,
 } from '../routing/dashboardRoutes';
+import { createSessionSwrStore } from '../lib/swrStorage';
 
 export interface PromotionsViewProps {
   settings: StoreSettings;
@@ -95,10 +96,10 @@ type ViewStep = 'list' | 'step1' | 'step2' | 'review';
 type StatusFilterTab = PromotionsStatusTab;
 type SortMode = 'recent' | 'name_asc' | 'name_desc';
 
-const promotionsSwrCache = new Map<
-  string,
-  { promotions: Promotion[]; history: PromotionHistoryEntry[] }
->();
+const promotionsSwrCache = createSessionSwrStore<{
+  promotions: Promotion[];
+  history: PromotionHistoryEntry[];
+}>('promotions', { maxChars: 600_000 });
 
 /** Precarga en segundo plano: deja lista la caché para que la primera visita no muestre esqueleto. */
 export async function prefetchPromotionsData(storeSlug: string): Promise<void> {

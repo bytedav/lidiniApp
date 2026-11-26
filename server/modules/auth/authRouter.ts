@@ -320,9 +320,13 @@ export function createAuthRouter(deps: AuthRouterDeps) {
   // Auth API: Verificar usuario actual usando supabase.auth.getUser() y rol en DB
   router.get('/api/auth/me', async (req, res) => {
     try {
+      const tAuth0 = performance.now();
       const user = (req as any)._authChecked
         ? (req as any).authUser
         : await extractVerifiedUser(req, res);
+      if ((res.locals as any).addServerTiming) {
+        (res.locals as any).addServerTiming('auth', performance.now() - tAuth0);
+      }
       if (!user) {
         return res.status(401).json({ authenticated: false, user: null });
       }
@@ -335,6 +339,7 @@ export function createAuthRouter(deps: AuthRouterDeps) {
         user,
         includeStore,
         preferredSlug,
+        res,
       });
 
       return res.json(sessionData);

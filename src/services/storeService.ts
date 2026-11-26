@@ -2,6 +2,7 @@ import { clearSupabaseCookieMirror, supabase } from '../utils/supabase';
 import { authRedirectUrl } from './authRedirect';
 import { CLIENT_TAB_ID } from '../utils/clientTabId';
 import { clearBootSnapshot } from '../lib/bootSnapshot';
+import { clearAllSessionSwrStores } from '../lib/swrStorage';
 import { 
   Product, 
   StoreSettings, 
@@ -521,6 +522,7 @@ export function clearActiveSession(): Promise<void> {
   clearingPromise = (async () => {
     inMemorySession = null;
     clearBootSnapshot();
+    clearAllSessionSwrStores();
     setPreferredStoreSlug(null);
     clearClientAccessToken();
     clearPrefetchedStoreCache();
@@ -1843,7 +1845,7 @@ export async function fetchPaginatedProducts(
   try {
     const res = await fetchWithAuthRetry(`/api/products?${params.toString()}`, {
       method: 'GET',
-      cache: 'no-store',
+      cache: 'no-cache',
     });
     if (!res.ok) return null;
     const json = await res.json().catch(() => null);
@@ -1902,7 +1904,7 @@ export async function fetchPaginatedOrders(
   try {
     const res = await fetchWithAuthRetry(`/api/orders?${params.toString()}`, {
       method: 'GET',
-      cache: 'no-store',
+      cache: 'no-cache',
     });
     if (!res.ok) return null;
     const json = await res.json().catch(() => null);

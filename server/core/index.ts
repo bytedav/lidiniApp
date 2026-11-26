@@ -25,10 +25,23 @@ export {
 export {
   SLOW_TIMING_THRESHOLD_MS,
   StepTimer,
+  addResponseTiming,
   createRouteTimingMiddleware,
   measureDb,
   type RecordedStepTiming,
+  type ServerTimingSpan,
 } from './timing';
+export {
+  buildWeakPayloadEtag,
+  bumpStoreEtagVersion,
+  getStoreEtagVersion,
+  matchesIfNoneMatch,
+  notifyAuthMeStoreInvalidator,
+  registerAuthMeStoreInvalidator,
+  sendWithConditionalEtag,
+  trySendNotModifiedByVersion,
+  type ConditionalEtagOptions,
+} from './httpCache';
 export {
   INSTANCE_ID,
   createDistributedCache,

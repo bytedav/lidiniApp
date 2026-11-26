@@ -1,6 +1,14 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import {
+  addResponseTiming,
+  bumpStoreEtagVersion,
+  createDistributedCache,
+  getStoreEtagVersion,
+  sendWithConditionalEtag,
+  trySendNotModifiedByVersion,
+} from '../../core';
+import {
   findOrderWithItemsAndStoreByIdInRepo,
   findOrderWithStoreForStatusInRepo,
   findOrdersWithStoreByIdsInRepo,
@@ -52,6 +60,16 @@ export interface OrdersRouterDeps {
   maskShippingAddress: (address: string | null | undefined) => string | null;
   notifyOrderStatusChangeToWhatsapp: (orderId: string, newStatus: string) => Promise<void> | void;
 }
+
+const ordersFirstPageCache = createDistributedCache<{
+  orders: any[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}>({
+  namespace: 'orders_first_page',
+  max: 300,
+  ttlMs: 30_000,
+});
 
 export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
   const router = express.Router();
@@ -106,6 +124,38 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       const status = req.query.status ? String(req.query.status).trim() : null;
       const search = req.query.search ? String(req.query.search).trim() : null;
 
+      const isDefaultFirstPage = !cursor && !workflowStage && !status && !search;
+      if (isDefaultFirstPage) {
+        const ver = getStoreEtagVersion(`orders:${targetStore.id}`);
+        const etag = `W/"ord-${targetStore.id}-${ver}-${limit}"`;
+        if (trySendNotModifiedByVersion(req, res, etag)) {
+          return;
+        }
+        const cacheKey = `${targetStore.id}:${ver}:${limit}`;
+        const cached = await ordersFirstPageCache.get(cacheKey);
+        if (cached) {
+          addResponseTiming(res, 'orders_cache', 0, 'hit');
+          return sendWithConditionalEtag(req, res, { success: true, ...cached }, { etag });
+        }
+        const tDb = performance.now();
+        const result = await findPaginatedOrdersByStoreIdInRepo(prisma, targetStore.id, {
+          limit,
+          cursor,
+          workflowStage,
+          status,
+          search,
+        });
+        const payload = {
+          orders: result.rows.map(serializeFullOrder),
+          nextCursor: result.nextCursor,
+          hasMore: result.hasMore,
+        };
+        addResponseTiming(res, 'db', performance.now() - tDb, 'miss');
+        await ordersFirstPageCache.set(cacheKey, payload);
+        return sendWithConditionalEtag(req, res, { success: true, ...payload }, { etag });
+      }
+
+      const tDb = performance.now();
       const result = await findPaginatedOrdersByStoreIdInRepo(prisma, targetStore.id, {
         limit,
         cursor,
@@ -113,8 +163,9 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         status,
         search,
       });
+      addResponseTiming(res, 'db', performance.now() - tDb);
 
-      return res.json({
+      return sendWithConditionalEtag(req, res, {
         success: true,
         orders: result.rows.map(serializeFullOrder),
         nextCursor: result.nextCursor,
@@ -176,6 +227,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       if (!result.ok) {
         return res.status(result.httpStatus).json({ success: false, error: result.error });
       }
+      bumpStoreEtagVersion(`orders:${existing.storeId}`);
 
       return res.json({ success: true, order: result.order });
     } catch (err: any) {
@@ -240,6 +292,9 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       if (!result.ok) {
         return res.status(result.httpStatus).json({ success: false, error: result.error });
       }
+      for (const sid of new Set(targetOrders.map((o: any) => o.storeId || o.store?.id).filter(Boolean))) {
+        bumpStoreEtagVersion(`orders:${sid}`);
+      }
 
       return res.json({ success: true, orders: result.orders });
     } catch (err: any) {
@@ -294,6 +349,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       if (!result.ok) {
         return res.status(result.httpStatus).json({ success: false, error: result.error });
       }
+      bumpStoreEtagVersion(`orders:${existing.storeId}`);
 
       return res.json({ success: true, order: result.order });
     } catch (err: any) {
@@ -466,6 +522,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       if (!result.ok) {
         return res.status(result.httpStatus).json({ success: false, error: result.error });
       }
+      bumpStoreEtagVersion(`orders:${targetStore.id}`);
 
       res.status(201).json({
         success: true,

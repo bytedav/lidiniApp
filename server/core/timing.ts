@@ -94,15 +94,65 @@ export async function measureDb<T>(
   }
 }
 
+export interface ServerTimingSpan {
+  name: string;
+  dur: number;
+  desc?: string;
+}
+
+const responseTimingSpans = new WeakMap<express.Response, ServerTimingSpan[]>();
+
+export function addResponseTiming(
+  res: express.Response,
+  name: string,
+  durationMs: number,
+  desc?: string
+): void {
+  const list = responseTimingSpans.get(res);
+  if (!list) return;
+  const cleanName = name.replace(/[^a-zA-Z0-9_.-]/g, '') || 'step';
+  const cleanDur = Number(Math.max(0, durationMs).toFixed(1));
+  list.push({ name: cleanName, dur: cleanDur, ...(desc ? { desc } : {}) });
+}
+
 export function createRouteTimingMiddleware(
   thresholdMs = SLOW_TIMING_THRESHOLD_MS
 ): express.RequestHandler {
   return (req, res, next) => {
     // SSE streams remain open long-term and must not be timed as slow HTTP requests
-    if (req.path === '/api/chatbot/events') {
+    if (
+      req.path === '/api/chatbot/events' ||
+      req.path === '/chatbot/events' ||
+      req.originalUrl?.startsWith('/api/chatbot/events')
+    ) {
       return next();
     }
+
     const t0 = performance.now();
+    const spans: ServerTimingSpan[] = [];
+    responseTimingSpans.set(res, spans);
+    (res.locals as any).addServerTiming = (name: string, durationMs: number, desc?: string) => {
+      addResponseTiming(res, name, durationMs, desc);
+    };
+
+    const origWriteHead = res.writeHead.bind(res);
+    res.writeHead = ((...args: any[]) => {
+      if (!res.headersSent) {
+        try {
+          const totalMs = Number((performance.now() - t0).toFixed(1));
+          const entries = spans.map((s) =>
+            s.desc
+              ? `${s.name};dur=${s.dur};desc="${s.desc.replace(/"/g, '')}"`
+              : `${s.name};dur=${s.dur}`
+          );
+          entries.push(`total;dur=${totalMs}`);
+          const existing = String(res.getHeader('Server-Timing') || '').trim();
+          res.setHeader('Server-Timing', existing ? `${existing}, ${entries.join(', ')}` : entries.join(', '));
+        } catch {}
+      }
+      return (origWriteHead as any)(...args);
+    }) as any;
+
     res.on('finish', () => {
       const elapsed = Number((performance.now() - t0).toFixed(1));
       if (elapsed > thresholdMs) {
@@ -115,3 +165,4 @@ export function createRouteTimingMiddleware(
     next();
   };
 }
+

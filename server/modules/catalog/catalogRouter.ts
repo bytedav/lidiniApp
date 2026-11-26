@@ -1,6 +1,14 @@
 import express from 'express';
 import type { PrismaClient } from '@prisma/client';
 import {
+  addResponseTiming,
+  bumpStoreEtagVersion,
+  createDistributedCache,
+  getStoreEtagVersion,
+  sendWithConditionalEtag,
+  trySendNotModifiedByVersion,
+} from '../../core';
+import {
   findPaginatedCatalogProductsInRepo,
   findProductForDeleteInRepo,
   findStoreAndExistingProductForSyncInRepo,
@@ -45,6 +53,18 @@ export interface CatalogRouterDeps {
   invalidateStoreLookupCache: (keyOrId?: string) => void;
   deleteUnreferencedMediaUrls: (candidateUrls: Array<string | null | undefined>) => Promise<number>;
 }
+
+const productsFirstPageCache = createDistributedCache<{
+  products: any[];
+  categories?: any[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  totalCount?: number;
+}>({
+  namespace: 'products_first_page',
+  max: 300,
+  ttlMs: 60_000,
+});
 
 export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
   const router = express.Router();
@@ -95,6 +115,33 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       const category = req.query.category ? String(req.query.category).trim() : null;
       const includeArchived = req.query.includeArchived !== 'false';
 
+      const isDefaultFirstPage = !cursor && !search && !category && includeArchived;
+      if (isDefaultFirstPage) {
+        const ver = getStoreEtagVersion(`catalog:${store.id}`);
+        const etag = `W/"prod-${store.id}-${ver}-${limit}"`;
+        if (trySendNotModifiedByVersion(req, res, etag)) {
+          return;
+        }
+        const cacheKey = `${store.id}:${ver}:${limit}`;
+        const cached = await productsFirstPageCache.get(cacheKey);
+        if (cached) {
+          addResponseTiming(res, 'catalog_cache', 0, 'hit');
+          return sendWithConditionalEtag(req, res, { success: true, ...cached }, { etag });
+        }
+        const tDb = performance.now();
+        const result = await findPaginatedCatalogProductsInRepo(prisma, store.id, {
+          limit,
+          cursor,
+          search,
+          category,
+          includeArchived,
+        });
+        addResponseTiming(res, 'db', performance.now() - tDb, 'miss');
+        await productsFirstPageCache.set(cacheKey, result);
+        return sendWithConditionalEtag(req, res, { success: true, ...result }, { etag });
+      }
+
+      const tDb = performance.now();
       const result = await findPaginatedCatalogProductsInRepo(prisma, store.id, {
         limit,
         cursor,
@@ -102,8 +149,9 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         category,
         includeArchived,
       });
+      addResponseTiming(res, 'db', performance.now() - tDb);
 
-      return res.json({
+      return sendWithConditionalEtag(req, res, {
         success: true,
         ...result,
       });
@@ -183,6 +231,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         existingImages: allProductMedia,
         cleanSlug,
       });
+      if (resolvedStoreId) bumpStoreEtagVersion(`catalog:${resolvedStoreId}`);
 
       return res.json(result);
     } catch (err: any) {
@@ -250,6 +299,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         existingProdOwner,
         actorLabel: auth.user.email || 'Tienda',
       });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
 
       return res.json(result);
     } catch (err: any) {
@@ -295,6 +345,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         products: incomingProducts,
         actorLabel: auth.user.email || 'Tienda',
       });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
 
       return res.status(result.status).json(result.body);
     } catch (err: any) {
@@ -345,6 +396,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         orderedCategories,
         orderedProducts,
       });
+      bumpStoreEtagVersion(`catalog:${store.id}`);
 
       return res.json(result);
     } catch (err: any) {
@@ -383,6 +435,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       }
 
       const result = await createCategory(prisma, store.id, cleanName);
+      bumpStoreEtagVersion(`catalog:${store.id}`);
       invalidateStoreLookupCache(store.id);
       return res.json(result);
     } catch (err: any) {
@@ -422,6 +475,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       }
 
       const result = await renameCategory(prisma, store.id, cleanOld, cleanNew);
+      bumpStoreEtagVersion(`catalog:${store.id}`);
       invalidateStoreLookupCache(store.id);
       return res.json(result);
     } catch (err: any) {

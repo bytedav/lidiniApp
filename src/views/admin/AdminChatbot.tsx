@@ -9,6 +9,7 @@ import {
   ChatbotConnectionStatus,
   fetchAdminChatbotOverview,
 } from '../../services/chatbotService';
+import { createSessionSwrStore } from '../../lib/swrStorage';
 import { AnimatedNumber } from '../../components/dashboardblocks/animated-number';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -65,18 +66,20 @@ function getConnLabel(
   }
 }
 
-let adminChatbotSwrCache: {
+const ADMIN_CHATBOT_CACHE_KEY = 'overview';
+const adminChatbotSwrCache = createSessionSwrStore<{
   evolutionConfigured: boolean;
   configs: AdminChatbotConfigRow[];
-} | null = null;
+}>('admin-chatbot', { maxChars: 500_000 });
 
 export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast }) => {
-  const [isLoading, setIsLoading] = useState(() => !adminChatbotSwrCache);
+  const initialCached = adminChatbotSwrCache.get(ADMIN_CHATBOT_CACHE_KEY);
+  const [isLoading, setIsLoading] = useState(() => !initialCached);
   const [evolutionConfigured, setEvolutionConfigured] = useState(
-    () => adminChatbotSwrCache?.evolutionConfigured ?? false
+    () => initialCached?.evolutionConfigured ?? false
   );
   const [configs, setConfigs] = useState<AdminChatbotConfigRow[]>(
-    () => adminChatbotSwrCache?.configs ?? []
+    () => initialCached?.configs ?? []
   );
 
   const [storeSearch, setStoreSearch] = useState('');
@@ -92,7 +95,10 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast }) => {
           const rows = (data.configs || []).filter((c) => Boolean(c.evolutionInstanceName));
           setEvolutionConfigured(evo);
           setConfigs(rows);
-          adminChatbotSwrCache = { evolutionConfigured: evo, configs: rows };
+          adminChatbotSwrCache.set(ADMIN_CHATBOT_CACHE_KEY, {
+            evolutionConfigured: evo,
+            configs: rows,
+          });
         }
       } catch {
         if (!silent) onToast('No se pudo cargar el estado de chatbots', 'error');
@@ -104,7 +110,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast }) => {
   );
 
   useEffect(() => {
-    void loadOverview(Boolean(adminChatbotSwrCache));
+    void loadOverview(adminChatbotSwrCache.has(ADMIN_CHATBOT_CACHE_KEY));
   }, [loadOverview]);
 
   const metrics = useMemo(() => {

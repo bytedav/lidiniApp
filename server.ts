@@ -3,6 +3,7 @@ import http from 'http';
 import compression from 'compression';
 import path from 'path';
 import fs from 'fs';
+import zlib from 'node:zlib';
 import dotenv from 'dotenv';
 import cookieParser from 'cookie-parser';
 import { PrismaClient } from '@prisma/client';
@@ -245,6 +246,60 @@ app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
 app.use('/api', createRouteTimingMiddleware(200));
+
+// Compresión Brotli rápida para respuestas JSON >= 1.5 KB (ahorra 20-35% vs gzip)
+app.use('/api', (req, res, next) => {
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (
+    !/\bbr\b/i.test(accept) ||
+    req.path === '/chatbot/events' ||
+    req.path === '/media/private' ||
+    req.originalUrl?.startsWith('/api/chatbot/events') ||
+    req.originalUrl?.startsWith('/api/media/private')
+  ) {
+    return next();
+  }
+  const origJson = res.json.bind(res);
+  res.json = ((body: any) => {
+    if (
+      res.headersSent ||
+      res.statusCode === 204 ||
+      res.statusCode === 304 ||
+      res.getHeader('Content-Encoding') ||
+      /no-transform/i.test(String(res.getHeader('Cache-Control') || ''))
+    ) {
+      return origJson(body);
+    }
+    try {
+      const jsonStr = JSON.stringify(body);
+      const buf = Buffer.from(jsonStr, 'utf8');
+      if (buf.byteLength < 1536) {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Length', String(buf.byteLength));
+        return res.end(buf);
+      }
+      const compressed = zlib.brotliCompressSync(buf, {
+        params: {
+          [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
+          [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+        },
+      });
+      if (compressed.byteLength < buf.byteLength) {
+        res.setHeader('Content-Encoding', 'br');
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.vary('Accept-Encoding');
+        res.setHeader('Content-Length', String(compressed.byteLength));
+        return res.end(compressed);
+      }
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Length', String(buf.byteLength));
+      return res.end(buf);
+    } catch {
+      return origJson(body);
+    }
+  }) as any;
+  return next();
+});
 
 // Compresión gzip adaptativa estándar para respuestas JSON/texto >= 1 KB (omite SSE y media binaria/range)
 app.use(
