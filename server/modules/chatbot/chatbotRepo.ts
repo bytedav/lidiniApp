@@ -33,6 +33,7 @@ export {
   purgeInMemoryChatbotStore,
   reactivatePausedConversations,
   removeMatchingExcludedPhones,
+  resolveResumeModeForPauseReason,
   saveAgentConfigForStore,
   setConversationTags,
   syncAutoResumeForChangedPauseRulesInRepo,

@@ -782,6 +782,28 @@ export async function updateSellerConfig(
   return getOrCreateChatbotConfig(prisma, storeId);
 }
 
+export function resolveResumeModeForPauseReason(
+  rules: Pick<
+    SellerPauseRulesState,
+    'manualResumeMode' | 'handoffResumeMode' | 'cellReplyResumeMode' | 'historyResumeMode'
+  >,
+  pauseReason?: ChatbotPauseReasonType | null
+): string | null {
+  switch (pauseReason) {
+    case 'sale':
+      return null;
+    case 'handoff':
+      return rules.handoffResumeMode;
+    case 'cell_reply':
+      return rules.cellReplyResumeMode;
+    case 'history':
+      return rules.historyResumeMode;
+    case 'manual':
+    default:
+      return rules.manualResumeMode;
+  }
+}
+
 export async function syncAutoResumeForChangedPauseRulesInRepo(
   prisma: PrismaClient,
   storeId: string,
@@ -794,34 +816,40 @@ export async function syncAutoResumeForChangedPauseRulesInRepo(
 ): Promise<Array<{ conversationId: string; autoResumeAt: string | null }>> {
   const { prevRules, nextRules, excludedPhones } = params;
   const now = params.now || new Date();
-  const changedByReason = new Map<ChatbotPauseReasonType, Date | null>();
+  const changedByReason = new Map<ChatbotPauseReasonType, string>();
 
   if (
     normalizeSellerResumeMode(prevRules.manualResumeMode) !==
     normalizeSellerResumeMode(nextRules.manualResumeMode)
   ) {
-    changedByReason.set('manual', computeAutoResumeAt(nextRules.manualResumeMode, now));
+    changedByReason.set('manual', nextRules.manualResumeMode);
   }
   if (
     normalizeSellerResumeMode(prevRules.handoffResumeMode) !==
     normalizeSellerResumeMode(nextRules.handoffResumeMode)
   ) {
-    changedByReason.set('handoff', computeAutoResumeAt(nextRules.handoffResumeMode, now));
+    changedByReason.set('handoff', nextRules.handoffResumeMode);
   }
   if (
     normalizeSellerResumeMode(prevRules.cellReplyResumeMode) !==
     normalizeSellerResumeMode(nextRules.cellReplyResumeMode)
   ) {
-    changedByReason.set('cell_reply', computeAutoResumeAt(nextRules.cellReplyResumeMode, now));
+    changedByReason.set('cell_reply', nextRules.cellReplyResumeMode);
   }
   if (
     normalizeSellerResumeMode(prevRules.historyResumeMode) !==
     normalizeSellerResumeMode(nextRules.historyResumeMode)
   ) {
-    changedByReason.set('history', computeAutoResumeAt(nextRules.historyResumeMode, now));
+    changedByReason.set('history', nextRules.historyResumeMode);
   }
 
   if (changedByReason.size === 0) return [];
+
+  const computeAnchorDate = (rawLastMessageAt?: string | Date | null): Date => {
+    if (!rawLastMessageAt) return now;
+    const parsed = rawLastMessageAt instanceof Date ? rawLastMessageAt : new Date(rawLastMessageAt);
+    return Number.isFinite(parsed.getTime()) ? parsed : now;
+  };
 
   const updates: Array<{ conversationId: string; autoResumeAt: string | null }> = [];
   if (!useDb()) {
@@ -829,8 +857,10 @@ export async function syncAutoResumeForChangedPauseRulesInRepo(
       if (conv.storeId !== storeId || conv.completed || conv.mode !== 'PERSONAL') continue;
       if (isPhoneExcludedFromBot(excludedPhones, conv.customerPhone, conv.realPhone)) continue;
       const reason = conv.pauseReason || 'manual';
-      if (!changedByReason.has(reason)) continue;
-      const nextAt = changedByReason.get(reason) ?? null;
+      const nextResumeMode = changedByReason.get(reason);
+      if (!nextResumeMode) continue;
+      const anchor = computeAnchorDate(conv.lastMessageAt);
+      const nextAt = computeAutoResumeAt(nextResumeMode, anchor);
       const nextIso = nextAt ? nextAt.toISOString() : null;
       conv.autoResumeAt = nextIso;
       memConversations.set(conv.id, conv);
@@ -845,15 +875,23 @@ export async function syncAutoResumeForChangedPauseRulesInRepo(
 
   const openPaused = await prisma.chatbotConversation.findMany({
     where: { storeId, completed: false, mode: 'PERSONAL' },
-    select: { id: true, customerPhone: true, realPhone: true, pauseReason: true },
+    select: {
+      id: true,
+      customerPhone: true,
+      realPhone: true,
+      pauseReason: true,
+      lastMessageAt: true,
+    },
   });
 
   const idsByTargetIso = new Map<string, { date: Date | null; ids: string[] }>();
   for (const row of openPaused) {
     if (isPhoneExcludedFromBot(excludedPhones, row.customerPhone, row.realPhone)) continue;
     const reason = (row.pauseReason as ChatbotPauseReasonType | null) || 'manual';
-    if (!changedByReason.has(reason)) continue;
-    const nextAt = changedByReason.get(reason) ?? null;
+    const nextResumeMode = changedByReason.get(reason);
+    if (!nextResumeMode) continue;
+    const anchor = computeAnchorDate(row.lastMessageAt);
+    const nextAt = computeAutoResumeAt(nextResumeMode, anchor);
     const nextIso = nextAt ? nextAt.toISOString() : null;
     const bucketKey = nextIso ?? '__NULL__';
     let bucket = idsByTargetIso.get(bucketKey);

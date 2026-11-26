@@ -48,7 +48,7 @@ function getPauseHeadline(reason?: ChatbotPauseReasonType | null): string {
   }
 }
 
-function getPauseResumeSubtext(autoResumeAt?: string | null): string {
+function getPauseResumeSubtext(autoResumeAt?: string | null, nowMs: number = Date.now()): string {
   if (!autoResumeAt) {
     return 'Se reactiva solo manualmente';
   }
@@ -56,7 +56,7 @@ function getPauseResumeSubtext(autoResumeAt?: string | null): string {
   if (!Number.isFinite(targetMs)) {
     return 'Se reactiva solo manualmente';
   }
-  const diffMs = targetMs - Date.now();
+  const diffMs = targetMs - nowMs;
   if (diffMs <= 0) {
     return 'Reactivación automática programada';
   }
@@ -534,6 +534,17 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
   onReactivate,
   onOpenContactDrawer,
 }) => {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!isOpen || !conversation?.autoResumeAt) return;
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [isOpen, conversation?.autoResumeAt]);
+
   if (!conversation) return null;
 
   return (
@@ -565,7 +576,7 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
               {getPauseHeadline(conversation.pauseReason)}
             </p>
             <p className="text-xs text-slate-500 mt-0.5">
-              {getPauseResumeSubtext(conversation.autoResumeAt)}
+              {getPauseResumeSubtext(conversation.autoResumeAt, nowMs)}
             </p>
           </div>
 

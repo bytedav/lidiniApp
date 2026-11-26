@@ -52,6 +52,7 @@ import {
   getOrCreateConversation,
   isPhoneExcludedFromBot,
   preserveCartCrmMeta,
+  resolveResumeModeForPauseReason,
   updateConversationFields,
   updateMessageById,
   upsertCustomerMemorySummaryInRepo,
@@ -237,6 +238,11 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       cfg.rules.handoffWhenOccurs !== 'No se pausa por este motivo';
     const shouldPauseDirectMedia = isDirectToOwnerMedia && shouldPauseOnHandoff;
 
+    const parsedSavedIncomingDate = new Date(savedIncoming.createdAt);
+    const savedMsgAnchor = Number.isFinite(parsedSavedIncomingDate.getTime())
+      ? parsedSavedIncomingDate
+      : new Date();
+
     let reopenedFromCompleted = false;
     const convPatch: Record<string, any> = {};
     if (conv.completed) {
@@ -258,7 +264,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         convPatch.pauseReason = 'sale';
         convPatch.autoResumeAt = null;
       } else if (shouldPauseDirectMedia) {
-        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode);
+        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode, savedMsgAnchor);
         conv.pauseReason = 'handoff';
         conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
         convPatch.pauseReason = 'handoff';
@@ -287,7 +293,7 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
         (conv.pauseReason === 'manual' ||
           (conv.pauseReason === 'sale' && cfg.rules.saleWhenOccurs === 'El vendedor se pausa'));
       if (!hasStricterExistingPause) {
-        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode);
+        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode, savedMsgAnchor);
         conv.mode = 'PERSONAL';
         conv.pauseReason = 'handoff';
         conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
@@ -317,13 +323,28 @@ export function createChatbotAiOrchestrator(runtime: ChatbotRuntime) {
       !isExcluded &&
       cfg.rules.historyWhenOccurs !== 'No se pausa por este motivo'
     ) {
-      const historyResumeAt = computeAutoResumeAt(cfg.rules.historyResumeMode);
+      const historyResumeAt = computeAutoResumeAt(cfg.rules.historyResumeMode, savedMsgAnchor);
       conv.mode = 'PERSONAL';
       conv.pauseReason = 'history';
       conv.autoResumeAt = historyResumeAt ? historyResumeAt.toISOString() : null;
       convPatch.mode = 'PERSONAL';
       convPatch.pauseReason = 'history';
       convPatch.autoResumeAt = historyResumeAt;
+    } else if (
+      !isExcluded &&
+      !isStaleIncoming &&
+      conv.mode === 'PERSONAL' &&
+      conv.pauseReason !== 'sale'
+    ) {
+      const activeResumeMode = resolveResumeModeForPauseReason(cfg.rules, conv.pauseReason);
+      const nextAutoResumeAt = activeResumeMode
+        ? computeAutoResumeAt(activeResumeMode, savedMsgAnchor)
+        : null;
+      const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
+      if (nextAutoResumeIso !== conv.autoResumeAt) {
+        conv.autoResumeAt = nextAutoResumeIso;
+        convPatch.autoResumeAt = nextAutoResumeAt;
+      }
     }
 
     if (customerName && (!conv.customerName || conv.customerName === 'Cliente de prueba')) {

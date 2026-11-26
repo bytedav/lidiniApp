@@ -842,26 +842,28 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
         conv.pauseReason === 'sale' &&
         cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
       const nextPauseReason: ChatbotPauseReasonType = preserveSalePause ? 'sale' : 'manual';
+      const savedMsg = await appendChatMessage(prisma, {
+        conversationId: conv.id,
+        sender: 'store',
+        text,
+        externalMessageId: null,
+        deliveryStatus: 'sent',
+      });
+      const parsedReplyDate = savedMsg?.createdAt ? new Date(savedMsg.createdAt) : new Date();
+      const replyAnchor = Number.isFinite(parsedReplyDate.getTime())
+        ? parsedReplyDate
+        : new Date();
       const nextAutoResumeAt = preserveSalePause
         ? null
-        : computeAutoResumeAt(cfg.rules.manualResumeMode);
+        : computeAutoResumeAt(cfg.rules.manualResumeMode, replyAnchor);
       const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
 
-      const [savedMsg] = await Promise.all([
-        appendChatMessage(prisma, {
-          conversationId: conv.id,
-          sender: 'store',
-          text,
-          externalMessageId: null,
-          deliveryStatus: 'sent',
-        }),
-        updateConversationFields(prisma, conv.id, {
-          mode: 'PERSONAL',
-          pauseReason: nextPauseReason,
-          autoResumeAt: nextAutoResumeAt,
-          unreadCount: 0,
-        }),
-      ]);
+      await updateConversationFields(prisma, conv.id, {
+        mode: 'PERSONAL',
+        pauseReason: nextPauseReason,
+        autoResumeAt: nextAutoResumeAt,
+        unreadCount: 0,
+      });
 
       if (savedMsg) {
         publishStoreEvent({
@@ -1043,30 +1045,32 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
           conv.pauseReason === 'sale' &&
           cfg.rules.saleWhenOccurs === 'El vendedor se pausa';
         const nextPauseReason: ChatbotPauseReasonType = preserveSalePause ? 'sale' : 'manual';
+        const savedMsg = await appendChatMessage(prisma, {
+          conversationId: conv.id,
+          sender: 'store',
+          text: caption,
+          mediaUrl,
+          mediaType: storedMediaType,
+          mediaMimeType: mime,
+          mediaFileName: cleanFileName,
+          externalMessageId: null,
+          deliveryStatus: 'sent',
+        });
+        const parsedReplyDate = savedMsg?.createdAt ? new Date(savedMsg.createdAt) : new Date();
+        const replyAnchor = Number.isFinite(parsedReplyDate.getTime())
+          ? parsedReplyDate
+          : new Date();
         const nextAutoResumeAt = preserveSalePause
           ? null
-          : computeAutoResumeAt(cfg.rules.manualResumeMode);
+          : computeAutoResumeAt(cfg.rules.manualResumeMode, replyAnchor);
         const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
 
-        const [savedMsg] = await Promise.all([
-          appendChatMessage(prisma, {
-            conversationId: conv.id,
-            sender: 'store',
-            text: caption,
-            mediaUrl,
-            mediaType: storedMediaType,
-            mediaMimeType: mime,
-            mediaFileName: cleanFileName,
-            externalMessageId: null,
-            deliveryStatus: 'sent',
-          }),
-          updateConversationFields(prisma, conv.id, {
-            mode: 'PERSONAL',
-            pauseReason: nextPauseReason,
-            autoResumeAt: nextAutoResumeAt,
-            unreadCount: 0,
-          }),
-        ]);
+        await updateConversationFields(prisma, conv.id, {
+          mode: 'PERSONAL',
+          pauseReason: nextPauseReason,
+          autoResumeAt: nextAutoResumeAt,
+          unreadCount: 0,
+        });
 
         const preview = formatChatbotMessagePreview(caption, storedMediaType, cleanFileName);
 

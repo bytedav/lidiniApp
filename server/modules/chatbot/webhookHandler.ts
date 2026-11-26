@@ -27,6 +27,7 @@ import {
   getOrCreateChatbotConfig,
   getOrCreateConversation,
   isPhoneExcludedFromBot,
+  resolveResumeModeForPauseReason,
   updateChatbotConfig,
   updateConversationFields,
   updateMessageDeliveryStatusByExternalId,
@@ -1249,6 +1250,11 @@ export function createEvolutionWebhookHandler(
               : null;
             let stateChanged = false;
 
+            const parsedSavedStoreDate = new Date(savedStoreMsg.createdAt);
+            const savedStoreMsgAnchor = Number.isFinite(parsedSavedStoreDate.getTime())
+              ? parsedSavedStoreDate
+              : new Date();
+
             if (isExcluded) {
               nextCellMode = 'PERSONAL';
               nextCompleted = false;
@@ -1268,7 +1274,10 @@ export function createEvolutionWebhookHandler(
                 nextCompleted = false;
                 nextUnreadCount = 0;
                 nextPauseReason = 'history';
-                nextCellAutoResumeAt = computeAutoResumeAt(cfg.rules.historyResumeMode);
+                nextCellAutoResumeAt = computeAutoResumeAt(
+                  cfg.rules.historyResumeMode,
+                  savedStoreMsgAnchor
+                );
                 stateChanged = true;
               }
             } else {
@@ -1286,10 +1295,32 @@ export function createEvolutionWebhookHandler(
               if (applyCellPause) {
                 nextCellMode = 'PERSONAL';
                 nextPauseReason = 'cell_reply';
-                nextCellAutoResumeAt = computeAutoResumeAt(cfg.rules.cellReplyResumeMode);
+                nextCellAutoResumeAt = computeAutoResumeAt(
+                  cfg.rules.cellReplyResumeMode,
+                  savedStoreMsgAnchor
+                );
                 stateChanged = true;
               } else {
+                let timerChanged = false;
+                if (conv.mode === 'PERSONAL' && conv.pauseReason !== 'sale') {
+                  const activeResumeMode = resolveResumeModeForPauseReason(
+                    cfg.rules,
+                    conv.pauseReason
+                  );
+                  const refreshedResumeAt = activeResumeMode
+                    ? computeAutoResumeAt(activeResumeMode, savedStoreMsgAnchor)
+                    : null;
+                  const prevIso = conv.autoResumeAt
+                    ? new Date(conv.autoResumeAt).toISOString()
+                    : null;
+                  const nextIso = refreshedResumeAt ? refreshedResumeAt.toISOString() : null;
+                  if (nextIso !== prevIso) {
+                    nextCellAutoResumeAt = refreshedResumeAt;
+                    timerChanged = true;
+                  }
+                }
                 stateChanged =
+                  timerChanged ||
                   conv.mode !== nextCellMode ||
                   conv.completed ||
                   (conv.unreadCount || 0) > 0;
