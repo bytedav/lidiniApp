@@ -164,7 +164,7 @@ export const DesktopThreadMoreMenu: React.FC<DesktopThreadMoreMenuProps> = ({
                   onClose();
                   onAnalyzeWithMaya();
                 }}
-                className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+                className="w-full h-auto justify-start rounded-none px-3 py-2 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
               >
                 Analizar este chat con Maya
               </Button>
@@ -177,7 +177,7 @@ export const DesktopThreadMoreMenu: React.FC<DesktopThreadMoreMenuProps> = ({
                   onClose();
                   onOpenContactDrawer();
                 }}
-                className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+                className="w-full h-auto justify-start rounded-none px-3 py-2 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
               >
                 Ver ficha del contacto
               </Button>
@@ -189,7 +189,7 @@ export const DesktopThreadMoreMenu: React.FC<DesktopThreadMoreMenuProps> = ({
                     onClose();
                     onToggleNeverReply();
                   }}
-                  className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+                  className="w-full h-auto justify-start rounded-none px-3 py-2 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
                 >
                   {isExcluded ? 'Permitir respuestas de IA' : 'Nunca responderle'}
                 </Button>
@@ -307,16 +307,16 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
       <SheetContent
         side="bottom"
         showCloseButton={false}
-        className="px-4 pt-2.5 pb-5 max-h-[88dvh] overflow-y-auto gap-0"
+        className="px-3.5 pt-2 pb-4 max-h-[88dvh] overflow-y-auto gap-0"
       >
         <SheetTitle className="sr-only">Acciones de conversación</SheetTitle>
-        <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-3 shrink-0" />
+        <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-2.5 shrink-0" />
 
         {view === 'main' ? (
           <>
             {/* Header identity */}
-            <div className="flex items-center gap-3 pb-3">
-              <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 pb-2.5">
+              <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center shrink-0">
                 {title.charAt(0).toUpperCase() || '#'}
               </div>
               <div className="min-w-0">
@@ -332,7 +332,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                   onClose();
                   onToggleSale();
                 }}
-                className="w-full px-3.5 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
               >
                 <span className="w-5 h-5 rounded-full border border-slate-400 text-slate-600 text-[11px] font-bold flex items-center justify-center shrink-0">
                   S
@@ -346,7 +346,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                   onClose();
                   onMarkUnattended();
                 }}
-                className="w-full px-3.5 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
               >
                 <span className="w-5 h-5 rounded-full border border-slate-400 text-slate-600 text-[11px] font-bold flex items-center justify-center shrink-0">
                   !
@@ -393,7 +393,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                   onClose();
                   onOpenNewOrder();
                 }}
-                className="w-full px-3.5 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
               >
                 <span className="flex items-center gap-3">
                   <span className="w-5 text-center text-lg leading-none text-slate-600">+</span>
@@ -405,7 +405,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
               <button
                 type="button"
                 onClick={() => setView('tags')}
-                className="w-full px-3.5 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
               >
                 <span className="flex items-center gap-3">
                   <IoPricetagOutline className="w-5 h-5 text-slate-600 shrink-0" />
@@ -423,7 +423,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                   onClose();
                   onCopyLink();
                 }}
-                className="w-full px-3.5 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
               >
                 <span className="w-5 text-center text-slate-600">🔗</span>
                 <span>Copiar enlace de la conversación</span>
@@ -435,7 +435,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                   onClose();
                   onAnalyzeWithMaya();
                 }}
-                className="w-full px-3.5 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
+                className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center gap-3 cursor-pointer"
               >
                 <IoSparklesOutline className="w-5 h-5 text-[#164e43] shrink-0" />
                 <span>Analizar este chat con Maya</span>
@@ -447,7 +447,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                   onClose();
                   onOpenContactDrawer();
                 }}
-                className="w-full px-3.5 py-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
+                className="w-full px-3 py-2.5 text-left text-sm font-medium text-slate-800 hover:bg-slate-50 flex items-center justify-between cursor-pointer"
               >
                 <span>Ver ficha del contacto</span>
                 <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
@@ -559,11 +559,11 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-[400px] max-h-[90dvh] overflow-y-auto px-5 py-5 gap-0">
+      <DialogContent className="sm:max-w-[400px] max-h-[90dvh] overflow-y-auto px-4 py-4 gap-0">
         <DialogTitle className="sr-only">Estado de pausa del vendedor</DialogTitle>
-        <div className="flex items-center justify-between gap-2 pb-4 pr-8">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center shrink-0">
+        <div className="flex items-center justify-between gap-2 pb-3 pr-8">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center shrink-0">
               {title.charAt(0).toUpperCase() || '#'}
             </div>
             <div className="min-w-0">
@@ -580,7 +580,7 @@ export const PauseStatusSheet: React.FC<PauseStatusSheetProps> = ({
           )}
         </div>
 
-        <Card className="p-4 space-y-3 shadow-none">
+        <Card className="p-3 space-y-2.5 shadow-none">
           <div>
             <p className="text-sm font-bold text-slate-900">
               {getPauseHeadline(conversation.pauseReason)}
@@ -655,7 +655,7 @@ export const AnalyzeChatModal: React.FC<AnalyzeChatModalProps> = ({
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-[460px] max-h-[90dvh] flex flex-col p-0 gap-0 overflow-hidden">
-        <DialogHeader className="px-5 py-3.5 pr-12 border-b border-slate-100 shrink-0">
+        <DialogHeader className="px-4 py-2.5 pr-12 border-b border-slate-100 shrink-0">
           <div className="flex items-center gap-2.5">
             <span className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
               <IoSparklesOutline className="w-4 h-4" />
@@ -671,7 +671,7 @@ export const AnalyzeChatModal: React.FC<AnalyzeChatModalProps> = ({
           </div>
         </DialogHeader>
 
-        <div className="p-5 space-y-3.5 text-sm flex-1 min-h-0 overflow-y-auto">
+        <div className="p-3.5 space-y-2.5 text-sm flex-1 min-h-0 overflow-y-auto">
           {loading ? (
             <div className="space-y-3 py-1">
               <div className="flex items-center justify-between gap-2">
@@ -767,7 +767,7 @@ export const Window24hInfoModal: React.FC<Window24hInfoModalProps> = ({
 }) => {
   return (
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="sm:max-w-[420px] max-h-[90dvh] overflow-y-auto p-5 gap-4">
+      <DialogContent className="sm:max-w-[420px] max-h-[90dvh] overflow-y-auto p-3.5 gap-3">
         <DialogHeader className="pr-6">
           <DialogTitle className="text-base">
             ¿Por qué aparece esta ventana de 24 h?

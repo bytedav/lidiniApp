@@ -342,13 +342,13 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
           className="w-full sm:w-[500px] sm:max-w-[540px] md:w-[540px] p-0 flex flex-col z-[141]"
         >
           {/* Header */}
-          <div className="p-4 sm:p-5 pb-3 pr-12 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
+          <div className="p-3.5 sm:p-4 pb-2.5 pr-12 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100 shadow-2xs">
-                <IoWalletOutline className="w-5 h-5" />
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100 shadow-2xs">
+                <IoWalletOutline className="w-4.5 h-4.5" />
               </div>
               <div>
-                <SheetTitle className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                <SheetTitle className="text-[15px] sm:text-base font-bold text-slate-900 leading-tight">
                   Mi Saldo y Recargas
                 </SheetTitle>
               </div>
@@ -357,15 +357,15 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
           {/* Radix Tab switch */}
           {canManageBilling && (
-            <div className="px-5 pt-3.5 pb-2 shrink-0 bg-white">
+            <div className="px-4 pt-2.5 pb-1.5 shrink-0 bg-white">
               <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'resumen' | 'recargar')}>
                 <TabsList className="w-full grid grid-cols-2 h-auto p-1">
-                  <TabsTrigger value="resumen" className="py-2 text-xs font-bold">
+                  <TabsTrigger value="resumen" className="py-1.5 text-xs font-bold">
                     Mi Saldo
                   </TabsTrigger>
                   <TabsTrigger
                     value="recargar"
-                    className="py-2 text-xs font-bold data-[state=active]:bg-[#1b4d3e] data-[state=active]:text-white"
+                    className="py-1.5 text-xs font-bold data-[state=active]:bg-[#1b4d3e] data-[state=active]:text-white"
                   >
                     + Recargar
                   </TabsTrigger>
@@ -376,7 +376,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
         {/* Success Alert */}
         {successMessage && (
-          <Alert className="mx-5 my-2 w-auto p-3 bg-emerald-50 border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold flex items-start gap-2 animate-fade-in shrink-0 shadow-2xs">
+          <Alert className="mx-4 my-1.5 w-auto p-2.5 bg-emerald-50 border-emerald-200 text-emerald-900 rounded-xl text-xs font-semibold flex items-start gap-2 animate-fade-in shrink-0 shadow-2xs">
             <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <AlertDescription className="flex-1 text-xs font-semibold text-emerald-900">
               {successMessage}
@@ -396,7 +396,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
         {/* Error Alert */}
         {errorMessage && (
-          <Alert variant="destructive" className="mx-5 my-2 w-auto p-3 bg-rose-50 border-rose-200 text-rose-900 rounded-xl text-xs font-semibold flex items-center gap-2 shrink-0">
+          <Alert variant="destructive" className="mx-4 my-1.5 w-auto p-2.5 bg-rose-50 border-rose-200 text-rose-900 rounded-xl text-xs font-semibold flex items-center gap-2 shrink-0">
             <IoCloseCircleOutline className="w-4 h-4 text-rose-600 shrink-0" />
             <AlertDescription className="flex-1 text-xs font-semibold text-rose-900">
               {errorMessage}
@@ -405,37 +405,37 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
         )}
 
         {/* Body content scrollable */}
-        <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 py-2.5 space-y-3">
           {!canManageBilling ? (
-            <div className="p-5 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-2 mt-4">
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-1.5 mt-2">
               <div className="text-sm font-bold text-slate-900">
                 Acceso restringido · Rol Usuario
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-snug">
                 Solo el propietario o un administrador del negocio puede consultar el saldo, historial de pagos o realizar recargas.
               </p>
             </div>
           ) : activeTab === 'resumen' ? (
             <>
               {/* Balance Card */}
-              <Card className="p-4 sm:p-5 rounded-2xl border-0 bg-gradient-to-br from-[#1b4d3e] via-[#164134] to-[#0f2e25] text-white space-y-3 shadow-lg relative overflow-hidden">
-                <div className="absolute top-0 right-0 -mr-6 -mt-6 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
+              <Card className="p-3.5 sm:p-4 rounded-2xl border-0 bg-gradient-to-br from-[#1b4d3e] via-[#164134] to-[#0f2e25] text-white space-y-2 shadow-md relative overflow-hidden">
+                <div className="absolute top-0 right-0 -mr-6 -mt-6 w-28 h-28 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
                 <div className="flex items-center justify-between text-xs text-emerald-200 font-medium">
                   <span>Saldo disponible en tu cuenta</span>
-                  <Badge variant="outline" className="bg-emerald-500/20 text-emerald-200 border-emerald-400/20 px-2 py-0.5 text-xs font-semibold flex items-center gap-1">
+                  <Badge variant="outline" className="bg-emerald-500/20 text-emerald-200 border-emerald-400/20 px-2 py-0.5 text-[11px] font-semibold flex items-center gap-1">
                     <IoShieldCheckmarkOutline className="w-3.5 h-3.5" />
                     Activo
                   </Badge>
                 </div>
-                <div className="text-3xl sm:text-4xl font-bold tabular-nums tracking-tight">
+                <div className="text-2xl sm:text-3xl font-bold tabular-nums tracking-tight">
                   S/ {balance.toFixed(2)}
                 </div>
               </Card>
 
               {/* Transactions History */}
-              <div className="space-y-2.5 pt-2">
+              <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  <h4 className="text-[11.5px] font-bold text-slate-700 uppercase tracking-wider">
                     Historial de Movimientos
                   </h4>
                   <span className="text-xs text-slate-400 tabular-nums">
@@ -452,7 +452,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     </EmptyHeader>
                   </Empty>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="space-y-1.5">
                     {transactions.map((tx) => {
                       const isPositive = tx.amount > 0;
                       const isApproved = tx.status === 'completado';
@@ -462,9 +462,9 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       return (
                         <Card
                           key={tx.id}
-                          className="flex items-center justify-between p-3 bg-white border-slate-200/90 rounded-xl hover:border-slate-300 transition-colors text-xs shadow-none"
+                          className="flex items-center justify-between p-2.5 bg-white border-slate-200/90 rounded-xl hover:border-slate-300 transition-colors text-xs shadow-none"
                         >
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-2.5">
                             <div
                               className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                                 isRejected 
@@ -555,7 +555,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               <Skeleton className="w-full h-24 rounded-xl" />
             </div>
           ) : !yapeEnabled && !transferEnabled ? (
-            <div className="p-5 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-2">
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-center space-y-1.5">
               <div className="text-sm font-bold text-slate-800">
                 No hay medios de pago habilitados por el momento
               </div>
@@ -565,7 +565,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
             </div>
           ) : (
             /* RECHARGE FORM */
-            <form onSubmit={handleSubmitRecharge} className="space-y-4">
+            <form onSubmit={handleSubmitRecharge} className="space-y-3">
               {/* Payment Method Selector */}
               <div>
                 <Label className="block text-xs font-bold text-slate-800 mb-1.5">
@@ -577,14 +577,14 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       type="button"
                       variant="outline"
                       onClick={() => setRechargeMethod('yape')}
-                      className={`h-auto p-3 rounded-xl justify-start text-left flex items-center gap-2.5 ${
+                      className={`h-auto p-2.5 rounded-xl justify-start text-left flex items-center gap-2 ${
                         rechargeMethod === 'yape'
                           ? 'border-[#1b4d3e] bg-purple-50/50 hover:bg-purple-50/70 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
                           : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                       }`}
                     >
-                      <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center shrink-0">
-                        <IoQrCodeOutline className="w-5 h-5 text-purple-700" />
+                      <div className="w-7 h-7 rounded-lg bg-purple-100 flex items-center justify-center shrink-0">
+                        <IoQrCodeOutline className="w-4 h-4 text-purple-700" />
                       </div>
                       <div>
                         <div className="text-xs font-bold text-slate-900">YAPE</div>
@@ -597,14 +597,14 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       type="button"
                       variant="outline"
                       onClick={() => setRechargeMethod('transferencia')}
-                      className={`h-auto p-3 rounded-xl justify-start text-left flex items-center gap-2.5 ${
+                      className={`h-auto p-2.5 rounded-xl justify-start text-left flex items-center gap-2 ${
                         rechargeMethod === 'transferencia'
                           ? 'border-[#1b4d3e] bg-blue-50/50 hover:bg-blue-50/70 text-[#1b4d3e] ring-2 ring-[#1b4d3e]'
                           : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
                       }`}
                     >
-                      <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
-                        <IoWalletOutline className="w-5 h-5 text-blue-700" />
+                      <div className="w-7 h-7 rounded-lg bg-blue-100 flex items-center justify-center shrink-0">
+                        <IoWalletOutline className="w-4 h-4 text-blue-700" />
                       </div>
                       <div>
                         <div className="text-xs font-bold text-slate-900">TRANSFERENCIA</div>
@@ -616,7 +616,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
               {/* Bank Account / Yape info box */}
               {rechargeMethod === 'yape' && yapeEnabled ? (
-                <div className="p-3.5 bg-purple-50/80 border border-purple-200 rounded-xl space-y-2">
+                <div className="p-3 bg-purple-50/80 border border-purple-200 rounded-xl space-y-1.5">
                   <div className="flex items-center gap-3">
                     <div className="hidden sm:flex w-14 h-14 bg-white border border-purple-200 rounded-lg p-1 flex-col items-center justify-center shrink-0 shadow-2xs">
                       <IoQrCodeOutline className="w-9 h-9 text-purple-800" />
@@ -649,7 +649,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                   </div>
                 </div>
               ) : transferEnabled ? (
-                <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-2 text-xs text-blue-950">
+                <div className="p-3 bg-blue-50/80 border border-blue-200 rounded-xl space-y-1.5 text-xs text-blue-950">
                   <div className="font-bold text-blue-900 flex items-center justify-between">
                     <span>{bankAccountTitle}</span>
                     <Badge variant="outline" className="text-xs text-blue-700 bg-blue-100 border-blue-200 px-1.5 py-0.5 font-semibold">
@@ -704,7 +704,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               ) : null}
 
               {/* MONTOS FIJOS */}
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <div>
                   <Label className="block text-xs font-bold text-slate-800">
                     2. Selecciona el monto a recargar
@@ -720,21 +720,21 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         type="button"
                         variant="outline"
                         onClick={() => handleSelectTier(tier.amount)}
-                        className={`h-auto p-3 rounded-2xl text-center flex flex-col items-center justify-center ${
+                        className={`h-auto p-2.5 rounded-xl text-center flex flex-col items-center justify-center ${
                           isSelected
                             ? 'border-[#1b4d3e] bg-emerald-50/80 hover:bg-emerald-50 ring-2 ring-[#1b4d3e] shadow-xs'
                             : 'border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50/50'
                         }`}
                       >
                         <div className="w-full text-center">
-                          <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block truncate">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block truncate">
                             {tier.label}
                           </span>
-                          <div className="text-lg font-bold tabular-nums text-slate-900 mt-0.5">
+                          <div className="text-base font-bold tabular-nums text-slate-900 mt-0.5">
                             S/ {tier.amount}
                           </div>
                           {tier.bonus > 0 && (
-                            <span className="text-xs font-bold tabular-nums text-emerald-700 block mt-0.5">
+                            <span className="text-[11px] font-bold tabular-nums text-emerald-700 block mt-0.5">
                               +S/ {tier.bonus.toFixed(2)} bono
                             </span>
                           )}

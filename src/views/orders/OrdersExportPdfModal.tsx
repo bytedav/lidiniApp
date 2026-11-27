@@ -108,13 +108,13 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
       }}
     >
       <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[90dvh] flex flex-col">
-        <DialogHeader className="px-5 pt-4 pb-3 pr-10 border-b border-slate-100 text-left space-y-0 shrink-0">
+        <DialogHeader className="px-4 pt-3 pb-2.5 pr-10 border-b border-slate-100 text-left space-y-0 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
               <IoDocumentTextOutline className="w-4 h-4" />
             </div>
             <div>
-              <DialogTitle className="text-[16px] font-bold text-slate-900">
+              <DialogTitle className="text-[15.5px] font-bold text-slate-900">
                 Pedidos en PDF
               </DialogTitle>
               <DialogDescription className="text-xs text-slate-500">
@@ -124,7 +124,7 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
           </div>
         </DialogHeader>
 
-        <div className="px-5 pt-4 pb-2 space-y-3 border-b border-slate-100 shrink-0">
+        <div className="px-4 pt-3 pb-2 space-y-2.5 border-b border-slate-100 shrink-0">
           <div className="grid grid-cols-2 gap-2">
             <Button
               type="button"
@@ -170,15 +170,15 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 px-5">
+        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 px-4">
           {visibleOrders.map((order) => {
             const checked = selectedIds.includes(order.id);
             return (
               <label
                 key={order.id}
-                className="flex items-center justify-between gap-3 py-3 cursor-pointer"
+                className="flex items-center justify-between gap-2.5 py-2 cursor-pointer"
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <Checkbox
                     checked={checked}
                     onCheckedChange={() => toggleOne(order.id)}
@@ -203,7 +203,7 @@ export const OrdersExportPdfModal: React.FC<OrdersExportPdfModalProps> = ({
           })}
         </div>
 
-        <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2.5 shrink-0">
+        <DialogFooter className="px-4 py-2.5 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2 shrink-0">
           <Button
             type="button"
             variant="outline"

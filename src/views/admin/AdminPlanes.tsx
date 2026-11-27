@@ -52,9 +52,9 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
   const selectedPlan = selectedPlanId ? plans.find((p) => p.id === selectedPlanId) || null : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Cabecera */}
-      <Card className="p-4 rounded-xl border-slate-200/80 shadow-2xs flex items-center justify-between gap-3">
+      <Card className="p-3 rounded-xl border-slate-200/80 shadow-2xs flex items-center justify-between gap-2.5">
         <div className="min-w-0 flex-1">
           <h3 className="font-bold text-slate-900 text-base flex items-center gap-2">
             <IoLayersOutline className="w-5 h-5 text-[#164e43] shrink-0" />
@@ -77,10 +77,10 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
       </Card>
 
       {/* Tarjetas resumidas */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
         {isLoading ? (
           [0, 1, 2, 3].map((i) => (
-            <Card key={i} className="rounded-xl border-slate-200/80 shadow-2xs p-5 space-y-4">
+            <Card key={i} className="rounded-xl border-slate-200/80 shadow-2xs p-3 sm:p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <Skeleton className="w-24 h-6 rounded-md" />
                 <Skeleton className="w-16 h-5 rounded-full" />
@@ -101,12 +101,12 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
               <Card
                 key={plan.id}
                 onClick={() => setSelectedPlanId(plan.id)}
-                className={`rounded-xl border-slate-200/80 shadow-2xs p-5 flex flex-col justify-between hover:border-emerald-300/80 transition cursor-pointer ${
+                className={`rounded-xl border-slate-200/80 shadow-2xs p-3 sm:p-3.5 flex flex-col justify-between hover:border-emerald-300/80 transition cursor-pointer ${
                   plan.isActive === false ? 'opacity-75 bg-slate-50/60' : 'bg-white'
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center justify-between gap-2 mb-2">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <Badge
                         appearance="solid"
@@ -138,7 +138,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                     </Button>
                   </div>
 
-                  <div className="space-y-3 pb-4 border-b border-slate-100">
+                  <div className="space-y-2 pb-2.5 border-b border-slate-100">
                     <div>
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                         {isFreePlan ? 'Plan Permanente' : 'Tarifa Mensual'}
@@ -181,7 +181,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
                   <Button
                     type="button"
                     variant="link"
@@ -219,7 +219,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
         <SheetContent side="right" className="p-0 overflow-y-auto flex flex-col justify-between">
           {selectedPlan && (
             <>
-              <SheetHeader className="p-5 sm:p-6 pr-12 border-b border-slate-200 sticky top-0 bg-white z-20">
+              <SheetHeader className="px-3.5 sm:px-4 py-2.5 pr-11 border-b border-slate-200 sticky top-0 bg-white z-20">
                 <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                   <Badge
                     appearance="solid"
@@ -239,14 +239,14 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="p-5 sm:p-6 divide-y divide-slate-100 flex-1 text-xs">
+              <div className="px-3.5 sm:px-4 py-3 divide-y divide-slate-100 flex-1 text-xs">
                 {(() => {
                   const isFreePlan =
                     selectedPlan.planKey === 'gratuito' || Number(selectedPlan.monthlyRatePEN || 0) === 0;
                   const activeCount = getActiveStoresForPlan(selectedPlan.planKey, metrics);
                   return (
                     <>
-                      <div className="pb-4 space-y-2.5">
+                      <div className="pb-3 space-y-2">
                         <div className="flex items-center justify-between">
                           <span className="text-slate-500 font-medium">Nombre comercial:</span>
                           <span className="font-bold text-slate-900">{selectedPlan.name}</span>
@@ -315,7 +315,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                         )}
                       </div>
 
-                      <div className="pt-4 space-y-2.5">
+                      <div className="pt-3 space-y-2">
                         <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                           Beneficios incluidos ({selectedPlan.features.length})
                         </span>
@@ -331,7 +331,7 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 })()}
               </div>
 
-              <SheetFooter className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <SheetFooter className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <Button
                   type="button"
                   onClick={() => {

@@ -373,7 +373,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
   return (
     <div className="divide-y divide-slate-100">
       {/* 1. Enlace con nombre y subdominio (fusionado) */}
-      <form onSubmit={handleApplySlug} className="px-5 py-4 space-y-3">
+      <form onSubmit={handleApplySlug} className="px-3.5 sm:px-4 py-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-[14px] font-semibold text-slate-900">Enlace y subdominio</span>
@@ -456,7 +456,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       </form>
 
       {/* 3. Dominio propio */}
-      <div className="px-5 py-4 space-y-3">
+      <div className="px-3.5 sm:px-4 py-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="text-[14px] font-semibold text-slate-900">Dominio propio</span>

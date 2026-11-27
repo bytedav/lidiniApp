@@ -183,7 +183,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
 
   return (
     <div className="min-h-screen bg-background text-slate-900 flex flex-col">
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between">
+      <header className="bg-white border-b border-slate-200 px-3 sm:px-4 h-12 flex items-center justify-between">
         <div className="flex items-center gap-2.5 min-w-0">
           {order?.store?.logoUrl ? (
             <img
@@ -219,26 +219,26 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
         </Button>
       </header>
 
-      <main className="flex-1 max-w-2xl w-full mx-auto px-4 py-6 sm:py-8 space-y-5">
+      <main className="flex-1 max-w-2xl w-full mx-auto px-3 py-3 sm:py-4 space-y-3">
         {loading && !order ? (
-          <div className="space-y-4">
-            <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+          <div className="space-y-3">
+            <Card className="rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3">
               <div className="flex items-start justify-between gap-3">
-                <div className="space-y-2">
+                <div className="space-y-1.5">
                   <Skeleton className="w-28 h-3 rounded" />
                   <Skeleton className="w-36 h-7 rounded-lg" />
                 </div>
                 <Skeleton className="w-24 h-7 rounded-full" />
               </div>
-              <div className="grid grid-cols-4 gap-2 pt-2">
+              <div className="grid grid-cols-4 gap-2 pt-1">
                 {[0, 1, 2, 3].map((i) => (
-                  <div key={i} className="space-y-2">
+                  <div key={i} className="space-y-1.5">
                     <Skeleton className="w-full h-2 rounded-full" />
                     <Skeleton className="w-14 h-3 rounded mx-auto" />
                   </div>
                 ))}
               </div>
-              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+              <div className="pt-2.5 border-t border-slate-100 space-y-2">
                 {[0, 1, 2].map((row) => (
                   <div key={row} className="flex items-center justify-between gap-3">
                     <Skeleton className="w-44 h-4 rounded" />
@@ -249,8 +249,8 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
             </Card>
           </div>
         ) : error ? (
-          <Card className="rounded-2xl p-8 text-center space-y-4">
-            <div className="w-12 h-12 mx-auto rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center">
+          <Card className="rounded-2xl p-5 text-center space-y-3">
+            <div className="w-11 h-11 mx-auto rounded-xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center">
               <IoCloseCircleOutline className="w-6 h-6" />
             </div>
             <div>
@@ -268,7 +268,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
         ) : order ? (
           <>
             {/* Status summary */}
-            <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-5">
+            <Card className="rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
@@ -306,7 +306,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
               </div>
 
               {order.isCancelled ? (
-                <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-800 flex items-start gap-2.5">
+                <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 flex items-start gap-2.5">
                   <IoCloseCircleOutline className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
                   <div>
                     <p className="font-bold">Pedido {order.status.toLowerCase()}</p>
@@ -357,11 +357,11 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
             </Card>
 
             {/* Items & Totals */}
-            <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-4">
+            <Card className="rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-2.5">
               <h2 className="text-sm font-bold text-slate-900">Detalle del pedido</h2>
               <div className="divide-y divide-slate-100">
                 {order.items.map((it) => (
-                  <div key={it.id} className="py-2.5 flex items-start justify-between gap-3 text-xs sm:text-sm">
+                  <div key={it.id} className="py-2 flex items-start justify-between gap-3 text-xs sm:text-sm">
                     <div className="min-w-0">
                       <span className="font-bold text-slate-900 tabular-nums">{it.quantity}×</span>{' '}
                       <span className="text-slate-800 font-medium">{it.name}</span>
@@ -373,7 +373,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
                 ))}
               </div>
 
-              <div className="pt-3 border-t border-slate-200 flex items-center justify-between">
+              <div className="pt-2.5 border-t border-slate-200 flex items-center justify-between">
                 <span className="text-sm font-bold text-slate-900">Total</span>
                 <span className="text-lg font-bold text-slate-900 tabular-nums">
                   {formatMoney(order.amount, order.currency)}
@@ -383,7 +383,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
 
             {/* Pago en línea (Mercado Pago) */}
             {showPendingMpPayBox && (
-              <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3">
+              <Card className="rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-2.5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
@@ -436,9 +436,9 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({ orderId, o
             )}
 
             {/* Customer & Delivery Details */}
-            <Card className="rounded-2xl p-5 sm:p-6 shadow-2xs space-y-3 text-xs">
+            <Card className="rounded-2xl p-3.5 sm:p-4 shadow-2xs space-y-2.5 text-xs">
               <h2 className="text-sm font-bold text-slate-900">Datos de entrega y pago</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-slate-600">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-slate-600">
                 {order.customerName && (
                   <div>
                     <span className="text-slate-400 block">Cliente</span>

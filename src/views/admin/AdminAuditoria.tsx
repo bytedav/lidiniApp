@@ -425,7 +425,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <SubTabsNav
         tabs={[
           { id: 'bitacora', label: 'Bitácora de Auditoría' },
@@ -462,8 +462,8 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
       />
 
       {subTab === 'bitacora' && (
-        <div className="space-y-4">
-          <Card className="p-3.5 rounded-xl border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="space-y-2.5">
+          <Card className="p-2.5 sm:p-3 rounded-xl border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="relative flex-1 min-w-0">
               <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
               <Input
@@ -499,7 +499,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
             getRowId={(row) => row.id}
             onRowClick={(log) => setSelectedLog(log)}
             emptyState={
-              <Empty className="py-8">
+              <Empty className="py-5">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <IoShieldCheckmarkOutline className="size-5 text-slate-400" />
@@ -518,10 +518,10 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
       )}
 
       {subTab === 'limpieza' && (
-        <div className="space-y-6">
+        <div className="space-y-3">
           {/* Bloque 1: Auditoría de R2 y Referencias de Fotos */}
-          <Card className="rounded-xl border-slate-200/80 shadow-2xs p-5 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <Card className="rounded-xl border-slate-200/80 shadow-2xs p-3 sm:p-3.5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
                   <IoImagesOutline className="w-5 h-5" />
@@ -549,7 +549,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-4 pt-2 border-t border-slate-100 text-xs">
+            <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-xs">
               <label className="flex items-center gap-2 text-slate-700">
                 <span className="font-semibold">Margen de gracia:</span>
                 <InputGroup className="w-28 h-8">
@@ -577,9 +577,9 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
             </div>
 
             {r2Report && (
-              <div className="space-y-4 pt-2">
+              <div className="space-y-2.5 pt-1.5">
                 {r2Report.warnings.length > 0 && (
-                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">
                     {r2Report.warnings.map((w, i) => (
                       <div key={i} className="flex items-start gap-2">
                         <IoCloudOfflineOutline className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
@@ -589,38 +589,38 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-semibold text-slate-500 block">Objetos R2</span>
                     <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2ObjectsScanned} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                  <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
                     <span className="text-[11px] font-semibold text-amber-700 block">Huérfanos R2</span>
                     <span className="text-lg font-bold font-mono text-amber-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2OrphanObjectsFound} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/70">
+                  <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/70">
                     <span className="text-[11px] font-semibold text-rose-700 block">Rotos en R2</span>
                     <span className="text-lg font-bold font-mono text-rose-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2BrokenObjectsFound} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-rose-50/70 border border-rose-200/70">
+                  <div className="p-2.5 rounded-xl bg-rose-50/70 border border-rose-200/70">
                     <span className="text-[11px] font-semibold text-rose-700 block">Refs rotas BD</span>
                     <span className="text-lg font-bold font-mono text-rose-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.dbBrokenRefsFound + r2Report.summary.dbDuplicateImagesFound} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-semibold text-slate-500 block">Locales huérf./rotos</span>
                     <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.localOrphanFilesFound + r2Report.summary.localBrokenFilesFound} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                  <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
                     <span className="text-[11px] font-semibold text-emerald-700 block">En gracia (omitidos)</span>
                     <span className="text-lg font-bold font-mono text-emerald-900 tabular-nums">
                       <AnimatedNumber value={r2Report.summary.r2SkippedRecentGrace} />
@@ -640,7 +640,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 )}
 
                 {r2Report.mode === 'DRY_RUN' && r2TotalCleanable > 0 && r2Report.databaseConnected && (
-                  <div className="p-4 rounded-xl bg-rose-50/60 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-3 rounded-xl bg-rose-50/60 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div className="flex items-start gap-2.5 text-xs text-rose-900">
                       <IoWarningOutline className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
                       <div>
@@ -698,7 +698,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 {(r2Report.samples.r2OrphanKeys.length > 0 ||
                   r2Report.samples.r2BrokenKeys.length > 0 ||
                   r2Report.samples.dbBrokenRefs.length > 0) && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-1">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
                     {(r2Report.samples.r2OrphanKeys.length > 0 || r2Report.samples.r2BrokenKeys.length > 0) && (
                       <div className="border border-slate-200/80 rounded-xl overflow-hidden">
                         <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
@@ -756,8 +756,8 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
           </Card>
 
           {/* Bloque 2: Auditoría de Datos Huérfanos en Base de Datos */}
-          <Card className="rounded-xl border-slate-200/80 shadow-2xs p-5 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <Card className="rounded-xl border-slate-200/80 shadow-2xs p-3 sm:p-3.5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex items-start gap-3">
                 <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#164e43] flex items-center justify-center shrink-0">
                   <IoServerOutline className="w-5 h-5" />
@@ -821,9 +821,9 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
             </div>
 
             {dbReport && (
-              <div className="space-y-4 pt-2">
+              <div className="space-y-2.5 pt-1.5">
                 {dbReport.warnings.length > 0 && (
-                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1">
                     {dbReport.warnings.map((w, i) => (
                       <div key={i} className="flex items-start gap-2">
                         <IoCloudOfflineOutline className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
@@ -833,26 +833,26 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                   </div>
                 )}
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70">
                     <span className="text-[11px] font-semibold text-amber-700 block">Filas huérfanas</span>
                     <span className="text-lg font-bold font-mono text-amber-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.totalOrphanRows} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-sky-50/70 border border-sky-200/70">
+                  <div className="p-2.5 rounded-xl bg-sky-50/70 border border-sky-200/70">
                     <span className="text-[11px] font-semibold text-sky-700 block">FKs rotas reparables</span>
                     <span className="text-lg font-bold font-mono text-sky-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.totalBrokenFkFixes} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-semibold text-slate-500 block">Tiendas en papelera</span>
                     <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.softDeletedStores} />
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
                     <span className="text-[11px] font-semibold text-slate-500 block">Usuarios sin empresa</span>
                     <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
                       <AnimatedNumber value={dbReport.counts.orphanPublicUsers + dbReport.counts.orphanAuthUsers} />
@@ -872,7 +872,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 )}
 
                 {dbReport.mode === 'DRY_RUN' && dbTotalCleanable > 0 && dbReport.databaseConnected && (
-                  <div className="p-4 rounded-xl bg-rose-50/60 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-3 rounded-xl bg-rose-50/60 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                     <div className="flex items-start gap-2.5 text-xs text-rose-900">
                       <IoWarningOutline className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
                       <div>
@@ -931,7 +931,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 )}
 
                 {dbTotalCleanable > 0 && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                     <div className="border border-slate-200/80 rounded-xl overflow-hidden">
                       <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-700">
                         Desglose por tabla operacional
@@ -1004,7 +1004,7 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
         >
           {selectedLog && (
             <>
-              <SheetHeader className="p-5 sm:p-6 pr-12 border-b border-slate-200 sticky top-0 bg-white z-20 text-left">
+              <SheetHeader className="px-3.5 sm:px-4 py-2.5 pr-11 border-b border-slate-200 sticky top-0 bg-white z-20 text-left">
                 <div className="flex items-center gap-2 min-w-0">
                   <IoCodeWorkingOutline className="w-5 h-5 text-[#164e43] shrink-0" />
                   <SheetTitle className="text-lg md:text-xl font-bold text-slate-900 truncate">
@@ -1016,8 +1016,8 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="px-5 sm:px-6 divide-y divide-slate-100 flex-1 text-xs">
-                <div className="py-5 space-y-3">
+              <div className="px-3.5 sm:px-4 divide-y divide-slate-100 flex-1 text-xs">
+                <div className="py-3 space-y-2">
                   <Badge
                     variant="outline"
                     className={`px-2.5 py-1 text-xs font-bold tracking-wider border-0 ${getActionBadgeClass(
@@ -1073,23 +1073,23 @@ export const AdminAuditoria: React.FC<AdminAuditoriaProps> = ({
                   </div>
                 </div>
 
-                <div className="py-5">
-                  <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-2">
+                <div className="py-3">
+                  <span className="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1.5">
                     Payload JSON
                   </span>
                   {selectedLog.details ? (
-                    <pre className="p-4 bg-slate-900 text-emerald-400 text-xs rounded-xl overflow-x-auto max-h-96 font-mono leading-relaxed">
+                    <pre className="p-3 bg-slate-900 text-emerald-400 text-xs rounded-xl overflow-x-auto max-h-96 font-mono leading-relaxed">
                       {JSON.stringify(selectedLog.details, null, 2)}
                     </pre>
                   ) : (
-                    <div className="p-4 bg-slate-50 rounded-xl text-slate-400 italic">
+                    <div className="p-3 bg-slate-50 rounded-xl text-slate-400 italic">
                       Sin payload adicional registrado.
                     </div>
                   )}
                 </div>
               </div>
 
-              <SheetFooter className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-row justify-end">
+              <SheetFooter className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 sticky bottom-0 flex-row justify-end">
                 <Button
                   type="button"
                   variant="outline"

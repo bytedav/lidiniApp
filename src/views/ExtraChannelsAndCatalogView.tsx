@@ -262,12 +262,12 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     type === 'pdf' ? 'PDF' : type === 'image' ? 'Imagen' : 'Enlace';
 
   return (
-    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-16 space-y-5">
+    <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-10 space-y-3">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-3 relative">
-            <h1 className="text-[24px] sm:text-[26px] font-bold tracking-tight text-slate-900">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2 relative">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
               Catálogo visual
             </h1>
 
@@ -277,7 +277,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className={`px-3 rounded-xl text-[13px] font-medium ${
+                  className={`px-2.5 h-7.5 rounded-lg text-[12.5px] font-medium ${
                     isHowItWorksOpen
                       ? 'bg-slate-100 text-slate-900'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
@@ -289,7 +289,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
               </PopoverTrigger>
               <PopoverContent
                 align="start"
-                className="w-[340px] max-w-[calc(100vw-28px)] rounded-2xl border-slate-200/90 shadow-2xl p-5 space-y-4"
+                className="w-[320px] max-w-[calc(100vw-24px)] rounded-xl border-slate-200/90 shadow-2xl p-3.5 space-y-2.5"
               >
                 <div>
                   <h3 className="text-[15px] font-bold text-slate-900">
@@ -353,27 +353,27 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
       </div>
 
       {/* Main Container Card */}
-      <Card className="rounded-2xl border-slate-200/85 overflow-hidden shadow-2xs">
+      <Card className="rounded-xl border-slate-200/85 overflow-hidden shadow-2xs">
         {/* Card Header */}
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
-          <h2 className="text-[15px] font-bold text-slate-900">Archivos del catálogo</h2>
+        <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2.5">
+          <h2 className="text-[14px] font-bold text-slate-900">Archivos del catálogo</h2>
           <Badge variant="outline" size="sm" className="rounded-full bg-slate-50 text-slate-600 tabular-nums">
             {items.length} {items.length === 1 ? 'archivo' : 'archivos'}
           </Badge>
         </div>
 
         {/* Ordered Items List */}
-        <div className="p-5 space-y-3">
+        <div className="p-3.5 space-y-2.5">
           {items.length === 0 ? (
-            <Empty className="rounded-xl border border-dashed border-slate-200 py-10 px-4 gap-2">
+            <Empty className="rounded-xl border border-dashed border-slate-200 py-7 px-4 gap-1.5">
               <EmptyHeader>
-                <EmptyTitle className="text-[13.5px] font-normal text-slate-400">
+                <EmptyTitle className="text-[13px] font-normal text-slate-400">
                   Arrastra o agrega archivos a tu catálogo.
                 </EmptyTitle>
               </EmptyHeader>
             </Empty>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {items.map((item, idx) => {
                 const isDragged = draggedId === item.id;
                 const isOver = dragOverId === item.id && draggedId !== item.id;
@@ -396,7 +396,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                       setDraggedId(null);
                       setDragOverId(null);
                     }}
-                    className={`rounded-xl border bg-white p-3.5 transition-all flex items-center gap-3 ${
+                    className={`rounded-xl border bg-white p-2.5 transition-all flex items-center gap-2.5 ${
                       isOver
                         ? 'border-[#164e43] ring-2 ring-[#10b981]/20'
                         : 'border-slate-200/90 hover:border-slate-300'
@@ -500,19 +500,19 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
           <Collapsible
             open={isAddSectionOpen}
             onOpenChange={setIsAddSectionOpen}
-            className="rounded-xl border border-slate-200/85 overflow-hidden bg-white mt-3"
+            className="rounded-xl border border-slate-200/85 overflow-hidden bg-white mt-2"
           >
             <CollapsibleTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
-                className="w-full h-auto px-4 py-3 flex items-center justify-between rounded-none text-left hover:bg-slate-50/70"
+                className="w-full h-auto px-3.5 py-2.5 flex items-center justify-between rounded-none text-left hover:bg-slate-50/70"
               >
-                <span className="inline-flex items-center gap-2 text-[14px] font-semibold text-slate-900">
+                <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold text-slate-900">
                   <IoAddOutline className="w-4 h-4 text-slate-600" />
                   <span>Agregar archivo</span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-[12.5px] font-medium text-slate-500">
+                <span className="inline-flex items-center gap-1 text-[12px] font-medium text-slate-500">
                   <span>{isAddSectionOpen ? 'Cerrar' : 'Abrir'}</span>
                   {isAddSectionOpen ? (
                     <IoChevronUpOutline className="w-3.5 h-3.5" />
@@ -528,9 +528,9 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                 <Tabs
                   value={activeAddTab}
                   onValueChange={(v) => setActiveAddTab(v as VisualCatalogItemType)}
-                  className="px-4 border-b border-slate-100"
+                  className="px-3.5 border-b border-slate-100"
                 >
-                  <TabsList className="h-auto bg-transparent p-0 gap-4 rounded-none">
+                  <TabsList className="h-auto bg-transparent p-0 gap-3.5 rounded-none">
                     {(
                       [
                         { id: 'pdf', label: 'PDF', icon: <IoDocumentTextOutline className="w-4 h-4" /> },
@@ -541,7 +541,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                       <TabsTrigger
                         key={tab.id}
                         value={tab.id}
-                        className="inline-flex items-center gap-1.5 py-2.5 px-1 rounded-none border-b-2 border-transparent text-[13px] font-semibold text-slate-500 hover:text-slate-800 data-[state=active]:border-[#164e43] data-[state=active]:text-slate-900 data-[state=active]:shadow-none bg-transparent"
+                        className="inline-flex items-center gap-1.5 py-2 px-1 rounded-none border-b-2 border-transparent text-[12.5px] font-semibold text-slate-500 hover:text-slate-800 data-[state=active]:border-[#164e43] data-[state=active]:text-slate-900 data-[state=active]:shadow-none bg-transparent"
                       >
                         {tab.icon}
                         <span>{tab.label}</span>
@@ -551,7 +551,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                 </Tabs>
 
                 {/* Tab Body */}
-                <div className="p-4">
+                <div className="p-3.5">
                   {activeAddTab === 'pdf' && (
                     <FileUpload
                       accept=".pdf,application/pdf"

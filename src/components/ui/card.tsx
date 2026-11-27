@@ -18,7 +18,7 @@ export function CardHeader({ className, ...props }: React.HTMLAttributes<HTMLDiv
   return (
     <div
       data-slot="card-header"
-      className={cn('flex flex-col space-y-1 py-3.5 px-5', className)}
+      className={cn('flex flex-col space-y-0.5 py-2.5 px-3.5 sm:py-3 sm:px-4', className)}
       {...props}
     />
   );
@@ -28,7 +28,7 @@ export function CardTitle({ className, ...props }: React.HTMLAttributes<HTMLHead
   return (
     <h3
       data-slot="card-title"
-      className={cn('text-base font-bold leading-snug tracking-tight text-slate-900', className)}
+      className={cn('text-[15px] font-bold leading-snug tracking-tight text-slate-900', className)}
       {...props}
     />
   );
@@ -45,14 +45,14 @@ export function CardDescription({ className, ...props }: React.HTMLAttributes<HT
 }
 
 export function CardContent({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div data-slot="card-content" className={cn('pb-3.5 px-5 pt-0', className)} {...props} />;
+  return <div data-slot="card-content" className={cn('pb-3 px-3.5 sm:px-4 pt-0', className)} {...props} />;
 }
 
 export function CardFooter({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       data-slot="card-footer"
-      className={cn('flex items-center pb-3.5 px-5 pt-0', className)}
+      className={cn('flex items-center pb-3 px-3.5 sm:px-4 pt-0', className)}
       {...props}
     />
   );

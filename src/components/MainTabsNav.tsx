@@ -65,16 +65,16 @@ export const MainTabsNav: React.FC<MainTabsNavProps> = ({
 }) => {
   return (
     <div className={`bg-background border-t border-slate-200/70 ${className}`}>
-      <div className="max-w-[1480px] mx-auto px-3.5 sm:px-5">
+      <div className="max-w-[1480px] mx-auto px-3 sm:px-4">
         <nav
           role="tablist"
           aria-label="Navegación principal"
-          className="flex space-x-1 sm:space-x-2 overflow-x-auto pt-1 pb-1.5 md:py-1"
+          className="flex space-x-1 sm:space-x-1.5 overflow-x-auto pt-1 pb-1 md:py-0.5"
         >
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             const href = tab.href ?? getTabHref?.(tab.id);
-            const itemClassName = `flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 text-base font-semibold rounded-t-lg transition-all whitespace-nowrap cursor-pointer shrink-0 ${
+            const itemClassName = `flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-sm font-semibold rounded-t-lg transition-all whitespace-nowrap cursor-pointer shrink-0 ${
               isActive
                 ? 'bg-white text-[#164e43] border-t-2 border-r border-l border-slate-200 border-t-[#164e43] shadow-[0_1px_0_0_#ffffff]'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'

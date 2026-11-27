@@ -190,7 +190,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
         className="w-full sm:max-w-[440px] p-0 gap-0 flex flex-col overflow-hidden"
       >
         {/* Top Bar Actions */}
-        <div className="px-5 pt-3.5 pb-1 pr-12 flex items-center justify-end gap-1 shrink-0">
+        <div className="px-4 pt-2.5 pb-1 pr-12 flex items-center justify-end gap-1 shrink-0">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -219,20 +219,20 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 pb-6 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-4 space-y-3">
           {/* Identity Header */}
-          <div className="flex items-start gap-3.5">
-            <div className="w-12 h-12 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200/70 flex items-center justify-center text-lg font-bold shrink-0">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200/70 flex items-center justify-center text-base font-bold shrink-0">
               {initialChar}
             </div>
             <div className="min-w-0 flex-1">
-              <SheetTitle className="text-lg font-bold text-slate-950 truncate leading-tight">
+              <SheetTitle className="text-base font-bold text-slate-950 truncate leading-tight">
                 {displayTitle}
               </SheetTitle>
               <p className="text-xs text-slate-500 mt-0.5 tabular-nums truncate">
                 {convPhoneDigits ? `+${convPhoneDigits}` : 'Sin número'} · {channelLabel}
               </p>
-              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <Badge
                   variant="primary"
                   appearance={hasPurchased ? 'solid' : 'light'}
@@ -250,7 +250,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
           </div>
 
           {/* Dates Row */}
-          <div className="grid grid-cols-2 gap-4 pt-1">
+          <div className="grid grid-cols-2 gap-3 pt-0.5">
             <div>
               <p className="text-[11.5px] text-slate-500">Contacto creado</p>
               <p className="text-sm font-bold text-slate-900 mt-0.5">{createdLabel}</p>
@@ -346,7 +346,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
             <button
               type="button"
               onClick={() => setOpenDataSection((v) => !v)}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
+              className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
             >
               <div>
                 <p className="text-sm font-bold text-slate-900">Datos del contacto</p>
@@ -362,7 +362,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
             </button>
 
             {openDataSection && (
-              <div className="px-4 pb-4 pt-2 space-y-3 border-t border-slate-100">
+              <div className="px-3.5 pb-3 pt-2 space-y-2.5 border-t border-slate-100">
                 <div className="space-y-1">
                   <Label className="text-xs text-slate-500 font-normal">Nombre</Label>
                   <Input
@@ -433,7 +433,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
             <button
               type="button"
               onClick={() => setOpenOrdersSection((v) => !v)}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
+              className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
             >
               <div>
                 <p className="text-sm font-bold text-slate-900">Pedidos</p>
@@ -495,7 +495,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
             <button
               type="button"
               onClick={() => setOpenHistorySection((v) => !v)}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
+              className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/60 transition-colors cursor-pointer"
             >
               <div>
                 <p className="text-sm font-bold text-slate-900">Historial</p>

@@ -37,7 +37,7 @@ export const OnboardingCleanStage: React.FC<{
     {!hideHeader && (
       <LidiniBrandHeader topRightAction={topRightAction || <OnboardingLocaleBadge />} />
     )}
-    <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:px-6 sm:py-10">
+    <div className="flex-1 flex flex-col items-center justify-center px-3 py-4 sm:px-4 sm:py-6">
       {children}
     </div>
   </main>

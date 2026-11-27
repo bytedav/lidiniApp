@@ -61,14 +61,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
       )}
 
       <Dialog open={showIOSGuide} onOpenChange={setShowIOSGuide}>
-        <DialogContent className="w-full max-w-sm rounded-2xl p-6 border-slate-100 space-y-4">
+        <DialogContent className="w-full max-w-sm rounded-2xl p-4 sm:p-5 border-slate-100 space-y-3">
           <DialogHeader className="text-left pr-8">
-            <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-[#1e5144] text-white flex items-center justify-center text-xl font-bold shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-xl bg-[#1e5144] text-white flex items-center justify-center text-lg font-bold shrink-0">
                 L
               </div>
               <div>
-                <DialogTitle className="text-base font-bold text-slate-900">
+                <DialogTitle className="text-[15px] font-bold text-slate-900">
                   Instalar LIDINI en iPhone / iPad
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-500">
@@ -78,7 +78,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 'h
             </div>
           </DialogHeader>
 
-          <div className="space-y-2.5 text-sm text-slate-700 bg-slate-50 rounded-xl p-4 border border-slate-200/80">
+          <div className="space-y-2 text-[13px] text-slate-700 bg-slate-50 rounded-xl p-3 border border-slate-200/80">
             <p className="flex items-start gap-2">
               <span className="font-bold text-[#1e5144]">1.</span>
               <span>

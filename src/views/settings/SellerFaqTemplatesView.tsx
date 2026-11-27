@@ -941,21 +941,21 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   };
 
   return (
-    <div className="w-full space-y-5 animate-fade-in">
+    <div className="w-full space-y-2.5 animate-fade-in">
       {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900">
+          <h1 className="text-[18px] sm:text-[21px] font-bold tracking-tight text-slate-900">
             Preguntas frecuentes
           </h1>
-          <p className="text-[13.5px] text-slate-500 mt-1">
+          <p className="text-[12px] sm:text-[12.5px] text-slate-500 mt-0.5">
             Preguntas y respuestas que el vendedor usa para responder con precisión.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {!canEdit ? (
-            <span className="inline-flex items-center px-3 py-1.5 rounded-full border border-slate-200 bg-slate-100 text-[12px] font-semibold text-slate-600">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-slate-200 bg-slate-100 text-[11.5px] font-semibold text-slate-600">
               Solo lectura · Rol Usuario
             </span>
           ) : (
@@ -966,7 +966,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                   variant="outline"
                   disabled={isPublishingFaqs}
                   onClick={handlePublishFaqs}
-                  className="h-auto px-4 py-2.5 rounded-xl border-[#164e43]/30 bg-[#ecfdf5] hover:bg-[#d1fae5]/70 text-[#164e43] text-[13.5px] font-semibold cursor-pointer"
+                  className="h-8.5 px-3 rounded-xl border-[#164e43]/30 bg-[#ecfdf5] hover:bg-[#d1fae5]/70 text-[#164e43] text-[12.5px] font-semibold cursor-pointer"
                 >
                   <span>{isPublishingFaqs ? 'Publicando...' : 'Publicar cambios'}</span>
                 </Button>
@@ -974,7 +974,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
               <Button
                 type="button"
                 onClick={openAddModal}
-                className="h-auto px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs cursor-pointer"
+                className="h-8.5 px-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-2xs cursor-pointer"
               >
                 <Plus className="w-4 h-4" strokeWidth={2.2} />
                 <span>Agregar instrucción</span>
@@ -985,8 +985,8 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
       </div>
 
       {/* Search Bar */}
-      <InputGroup className="h-10 rounded-xl border-slate-200 bg-white shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
-        <InputGroupAddon align="inline-start" className="pl-3.5 text-slate-400">
+      <InputGroup className="h-9 rounded-xl border-slate-200 bg-white shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+        <InputGroupAddon align="inline-start" className="pl-3 text-slate-400">
           <Search className="w-4 h-4" />
         </InputGroupAddon>
         <InputGroupInput
@@ -994,7 +994,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Buscar instrucciones..."
-          className="text-[13.5px] text-slate-900 placeholder:text-slate-400"
+          className="text-[13px] text-slate-900 placeholder:text-slate-400"
         />
         {searchQuery && (
           <InputGroupAddon align="inline-end" className="pr-2">
@@ -1011,7 +1011,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
       </InputGroup>
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2.5 relative">
+      <div className="flex flex-wrap items-center gap-2 relative">
         <span className="text-[13px] text-slate-500 font-medium">Filtros:</span>
 
         {/* Categorías filter */}
@@ -1105,18 +1105,18 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
 
       {/* Bulk selection bar */}
       {selectedIds.length > 0 && (
-        <div className="rounded-xl border border-[#164e43]/25 bg-[#ecfdf5]/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-[13px] font-semibold text-[#164e43]">
+        <div className="rounded-xl border border-[#164e43]/25 bg-[#ecfdf5]/80 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[12.5px] font-semibold text-[#164e43]">
             {selectedIds.length}{' '}
             {selectedIds.length === 1 ? 'instrucción seleccionada' : 'instrucciones seleccionadas'}
           </span>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => handleBulkStatus('activo')}
-              className="h-auto px-3 py-1.5 rounded-lg bg-white border-slate-200 hover:border-emerald-500 text-[12px] font-medium text-slate-700 cursor-pointer"
+              className="h-auto px-2.5 py-1 rounded-lg bg-white border-slate-200 hover:border-emerald-500 text-[12px] font-medium text-slate-700 cursor-pointer"
             >
               Activar
             </Button>
@@ -1125,7 +1125,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
               variant="outline"
               size="sm"
               onClick={() => handleBulkStatus('pausado')}
-              className="h-auto px-3 py-1.5 rounded-lg bg-white border-slate-200 hover:border-amber-500 text-[12px] font-medium text-slate-700 cursor-pointer"
+              className="h-auto px-2.5 py-1 rounded-lg bg-white border-slate-200 hover:border-amber-500 text-[12px] font-medium text-slate-700 cursor-pointer"
             >
               Pausar
             </Button>
@@ -1134,7 +1134,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
               variant="outline"
               size="sm"
               onClick={() => handleBulkStatus('borrador')}
-              className="h-auto px-3 py-1.5 rounded-lg bg-white border-slate-200 hover:border-slate-400 text-[12px] font-medium text-slate-700 cursor-pointer"
+              className="h-auto px-2.5 py-1 rounded-lg bg-white border-slate-200 hover:border-slate-400 text-[12px] font-medium text-slate-700 cursor-pointer"
             >
               Pasar a borrador
             </Button>
@@ -1143,7 +1143,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
               variant="outline"
               size="sm"
               onClick={handleBulkDelete}
-              className="h-auto px-3 py-1.5 rounded-lg bg-white border-rose-200 hover:bg-rose-50 text-[12px] font-medium text-rose-600 hover:text-rose-700 cursor-pointer"
+              className="h-auto px-2.5 py-1 rounded-lg bg-white border-rose-200 hover:bg-rose-50 text-[12px] font-medium text-rose-600 hover:text-rose-700 cursor-pointer"
             >
               Eliminar
             </Button>
@@ -1164,8 +1164,8 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
       <div className="rounded-2xl border border-slate-200/90 bg-white overflow-hidden">
         <Table className="min-w-[720px]">
           <TableHeader>
-            <TableRow className="border-b border-slate-200/80 bg-slate-50/70 hover:bg-slate-50/70 text-[12.5px] font-semibold text-slate-800">
-              <TableHead className="py-3 pl-4 pr-2 w-12">
+            <TableRow className="border-b border-slate-200/80 bg-slate-50/70 hover:bg-slate-50/70 text-[12px] font-semibold text-slate-800">
+              <TableHead className="py-2 pl-3.5 pr-2 w-10">
                 {canEdit && (
                   <Checkbox
                     checked={allVisibleSelected}
@@ -1175,32 +1175,32 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                   />
                 )}
               </TableHead>
-              <TableHead className="py-3 px-3 text-slate-800 font-semibold">
+              <TableHead className="py-2 px-2.5 text-slate-800 font-semibold">
                 Preguntas frecuentes
               </TableHead>
-              <TableHead className="py-3 px-3 w-44 text-slate-800 font-semibold">
+              <TableHead className="py-2 px-2.5 w-44 text-slate-800 font-semibold">
                 Multimedia
               </TableHead>
-              <TableHead className="py-3 px-3 w-36 text-slate-800 font-semibold">
+              <TableHead className="py-2 px-2.5 w-36 text-slate-800 font-semibold">
                 Categoría
               </TableHead>
-              <TableHead className="py-3 px-3 w-36 text-slate-800 font-semibold">
+              <TableHead className="py-2 px-2.5 w-36 text-slate-800 font-semibold">
                 Estado
               </TableHead>
-              <TableHead className="py-3 pr-4 pl-2 w-14"></TableHead>
+              <TableHead className="py-2 pr-3.5 pl-2 w-12"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody className="divide-y divide-slate-100 text-[13px]">
             {totalVisible === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={6} className="p-0">
-                  <Empty className="py-10 px-4 border-0 gap-2">
+                  <Empty className="py-6 px-4 border-0 gap-1.5">
                     <EmptyHeader>
                       <EmptyMedia variant="icon" className="bg-slate-100 text-slate-500">
                         <FileText className="w-5 h-5" />
                       </EmptyMedia>
-                      <EmptyTitle className="text-[14px]">Sin instrucciones</EmptyTitle>
-                      <EmptyDescription className="text-[13px]">
+                      <EmptyTitle className="text-[13.5px]">Sin instrucciones</EmptyTitle>
+                      <EmptyDescription className="text-[12.5px]">
                         No hay preguntas que coincidan con el filtro actual.
                       </EmptyDescription>
                     </EmptyHeader>
@@ -1222,7 +1222,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                       key={faq.id}
                       className="hover:bg-slate-50/60 transition-colors group border-slate-100"
                     >
-                      <TableCell className="py-3.5 pl-4 pr-2 align-middle">
+                      <TableCell className="py-2.5 pl-3.5 pr-2 align-middle">
                         {canEdit && (
                           <Checkbox
                             checked={checked}
@@ -1234,20 +1234,20 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                       </TableCell>
 
                       <TableCell
-                        className={`py-3.5 px-3 ${canEdit ? 'cursor-pointer' : ''}`}
+                        className={`py-2.5 px-2.5 ${canEdit ? 'cursor-pointer' : ''}`}
                         onClick={() => {
                           if (canEdit) openEditModal(faq);
                         }}
                       >
-                        <p className="font-semibold text-[13.5px] text-slate-900 whitespace-normal">
+                        <p className="font-semibold text-[13px] text-slate-900 whitespace-normal">
                           {faq.question}
                         </p>
-                        <p className="text-[12.5px] text-slate-500 line-clamp-1 mt-0.5 whitespace-normal">
+                        <p className="text-[12px] text-slate-500 line-clamp-1 mt-0.5 whitespace-normal">
                           {faq.answer}
                         </p>
                       </TableCell>
 
-                      <TableCell className="py-3.5 px-3 text-slate-500">
+                      <TableCell className="py-2.5 px-2.5 text-slate-500">
                         {faq.mediaUrl && rowMediaType ? (
                           <a
                             href={faq.mediaUrl}
@@ -1279,13 +1279,13 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                         )}
                       </TableCell>
 
-                      <TableCell className="py-3.5 px-3">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
+                      <TableCell className="py-2 px-2.5">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
                           {faq.category}
                         </span>
                       </TableCell>
 
-                      <TableCell className="py-3.5 px-3">
+                      <TableCell className="py-2 px-2.5">
                         {canEdit ? (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -1322,7 +1322,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                         )}
                       </TableCell>
 
-                      <TableCell className="py-3.5 pr-4 pl-2 text-right">
+                      <TableCell className="py-2 pr-3.5 pl-2 text-right">
                         {canEdit && (
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
@@ -1338,18 +1338,18 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
                               align="end"
-                              className="w-44 rounded-2xl border-slate-200 bg-white shadow-xl p-1.5"
+                              className="w-44 rounded-2xl border-slate-200 bg-white shadow-xl p-1"
                             >
                               <DropdownMenuItem
                                 onSelect={() => openEditModal(faq)}
-                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 cursor-pointer"
+                                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium text-slate-700 cursor-pointer"
                               >
                                 <Pencil className="w-4 h-4 text-slate-500" />
                                 <span>Editar</span>
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onSelect={() => handleDuplicateFaq(faq)}
-                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 cursor-pointer"
+                                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium text-slate-700 cursor-pointer"
                               >
                                 <Copy className="w-4 h-4 text-slate-500" />
                                 <span>Duplicar</span>
@@ -1357,7 +1357,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                               <DropdownMenuSeparator className="my-1 bg-slate-100" />
                               <DropdownMenuItem
                                 onSelect={() => handleDeleteFaq(faq.id)}
-                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
+                                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-[12.5px] font-medium text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
                               >
                                 <Trash2 className="w-4 h-4" />
                                 <span>Eliminar</span>
@@ -1377,7 +1377,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                       className="bg-white hover:bg-slate-50/50 transition-colors cursor-pointer border-slate-100"
                       onClick={() => setShippingGroupExpanded((v) => !v)}
                     >
-                      <TableCell className="py-3.5 pl-4 pr-2 align-middle">
+                      <TableCell className="py-2 pl-3.5 pr-2 align-middle">
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1398,29 +1398,29 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                           )}
                         </button>
                       </TableCell>
-                      <TableCell className="py-3.5 px-3">
+                      <TableCell className="py-2 px-2.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-[13.5px] text-slate-900">
+                          <span className="font-semibold text-[13px] text-slate-900">
                             Envíos y cobertura
                           </span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] border border-[#164e43]/15 text-[11.5px] font-semibold">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] border border-[#164e43]/15 text-[11px] font-semibold">
                             <Sparkles className="w-3 h-3" />
                             <span>Automáticas</span>
                           </span>
                         </div>
-                        <p className="text-[12.5px] text-slate-500 mt-0.5 whitespace-normal">
+                        <p className="text-[12px] text-slate-500 mt-0.5 whitespace-normal">
                           {filteredAutoFaqs.length}{' '}
                           {filteredAutoFaqs.length === 1 ? 'pregunta' : 'preguntas'} · El vendedor las
                           arma con tus zonas, costos y datos de entrega.
                         </p>
                       </TableCell>
-                      <TableCell className="py-3.5 px-3 text-slate-400">—</TableCell>
-                      <TableCell className="py-3.5 px-3">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
+                      <TableCell className="py-2 px-2.5 text-slate-400">—</TableCell>
+                      <TableCell className="py-2 px-2.5">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
                           Envíos
                         </span>
                       </TableCell>
-                      <TableCell colSpan={2} className="py-3.5 pr-4 pl-3 text-right">
+                      <TableCell colSpan={2} className="py-2 pr-3.5 pl-2.5 text-right">
                         <Button
                           type="button"
                           variant="outline"
@@ -1429,7 +1429,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                             e.stopPropagation();
                             onNavigateSubTab('envios-plazos');
                           }}
-                          className="h-auto px-3 py-1.5 rounded-xl border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-[12.5px] font-medium text-slate-800 cursor-pointer whitespace-nowrap"
+                          className="h-8 px-2.5 rounded-xl border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-[12px] font-medium text-slate-800 cursor-pointer whitespace-nowrap"
                         >
                           <span>Editar en Envíos y plazos</span>
                           <ExternalLink className="w-3.5 h-3.5" />
@@ -1444,30 +1444,30 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                           onClick={() => setInspectAutoFaq(item)}
                           className="hover:bg-slate-50/70 transition-colors cursor-pointer border-slate-100"
                         >
-                          <TableCell className="py-3 pl-4 pr-2" />
-                          <TableCell className="py-3 px-3 pl-5">
-                            <div className="flex items-start gap-2.5">
+                          <TableCell className="py-2 pl-3.5 pr-2" />
+                          <TableCell className="py-2 px-2.5 pl-4">
+                            <div className="flex items-start gap-2">
                               <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
                               <div className="min-w-0">
-                                <p className="font-semibold text-[13.5px] text-slate-900 whitespace-normal">
+                                <p className="font-semibold text-[13px] text-slate-900 whitespace-normal">
                                   {item.question}
                                 </p>
-                                <p className="text-[12.5px] text-slate-500 line-clamp-1 mt-0.5 whitespace-normal">
+                                <p className="text-[12px] text-slate-500 line-clamp-1 mt-0.5 whitespace-normal">
                                   {item.answer}
                                 </p>
                               </div>
                             </div>
                           </TableCell>
-                          <TableCell className="py-3 px-3 text-slate-400">—</TableCell>
-                          <TableCell className="py-3 px-3">
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
+                          <TableCell className="py-2 px-2.5 text-slate-400">—</TableCell>
+                          <TableCell className="py-2 px-2.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-slate-100/90 border border-slate-200/70 text-slate-700 text-[12px] font-medium">
                               Envíos
                             </span>
                           </TableCell>
-                          <TableCell className="py-3 px-3">
+                          <TableCell className="py-2 px-2.5">
                             <StatusBadge status="activo" />
                           </TableCell>
-                          <TableCell className="py-3 pr-4 pl-2" />
+                          <TableCell className="py-2 pr-3.5 pl-2" />
                         </TableRow>
                       ))}
                   </>
@@ -1477,7 +1477,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
 
             {/* Footer Summary Row */}
             <TableRow className="bg-slate-50/40 hover:bg-slate-50/40 border-0">
-              <TableCell colSpan={6} className="py-3 px-4 text-[13px] text-slate-600">
+              <TableCell colSpan={6} className="py-2 px-3.5 text-[12.5px] text-slate-600">
                 <span className="font-medium">Total de preguntas frecuentes</span>
                 <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 rounded-lg bg-slate-100 border border-slate-200/70 text-slate-700 text-[12px] font-semibold">
                   {totalVisible}
@@ -1490,7 +1490,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
 
       {/* Empty shipping zones hint if none configured */}
       {activeShippingZones.length === 0 && (
-        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <p className="text-[12.5px] text-amber-900">
             Aún no tienes zonas de envío activas. Configura tus modalidades en Envíos y plazos para que {sellerName} genere y responda las preguntas automáticas de envíos y cobertura.
           </p>
@@ -1508,20 +1508,20 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
       )}
 
       {/* Aprende en 3 minutos footer */}
-      <div className="pt-4 border-t border-slate-200/80 space-y-3">
+      <div className="pt-3 border-t border-slate-200/80 space-y-2.5">
         <div>
-          <p className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
-            <IoSchoolOutline className="w-4 h-4" />
+          <p className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#164e43]">
+            <IoSchoolOutline className="w-3.5 h-3.5" />
             <span>APRENDE EN 3 MINUTOS</span>
           </p>
-          <h3 className="text-[17px] font-bold text-slate-900 mt-0.5">
+          <h3 className="text-[15.5px] font-bold text-slate-900 mt-0.5">
             Saca el máximo de tu vendedor
           </h3>
-          <p className="text-[12.5px] text-slate-500">
+          <p className="text-[12px] text-slate-500">
             Guías rápidas de esta sección para mejorar respuestas y cierres por chat.
           </p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {[
             {
               title: `Cómo responde ${sellerName} los envíos`,
@@ -1545,12 +1545,12 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
               key={i}
               type="button"
               onClick={card.action}
-              className="text-left rounded-2xl border border-slate-200/90 bg-white hover:border-[#164e43] p-4 transition-colors cursor-pointer space-y-1.5"
+              className="text-left rounded-2xl border border-slate-200/90 bg-white hover:border-[#164e43] p-3 sm:p-3.5 transition-colors cursor-pointer space-y-1"
             >
-              <span className="inline-flex px-2 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] text-[11px] font-semibold">
+              <span className="inline-flex px-2 py-0.5 rounded-lg bg-[#ecfdf5] text-[#164e43] text-[10.5px] font-semibold">
                 Guía práctica
               </span>
-              <p className="text-[13.5px] font-bold text-slate-900">{card.title}</p>
+              <p className="text-[13px] font-bold text-slate-900">{card.title}</p>
               <p className="text-[12px] text-slate-500 leading-snug">{card.desc}</p>
             </button>
           ))}
@@ -1565,26 +1565,26 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
         }}
       >
         <DialogContent className="sm:max-w-[540px] rounded-2xl p-0 gap-0 overflow-hidden max-h-[88dvh] flex flex-col">
-          <div className="px-6 pt-6 pb-4 overflow-y-auto space-y-5">
-            <DialogHeader className="text-left space-y-1">
-              <DialogTitle className="text-[20px] font-bold text-slate-900 leading-snug">
+          <div className="px-3.5 sm:px-4 pt-3.5 pb-2.5 overflow-y-auto space-y-2.5">
+            <DialogHeader className="text-left space-y-0.5">
+              <DialogTitle className="text-[16px] sm:text-[18px] font-bold text-slate-900 leading-snug">
                 {inspectAutoFaq?.question}
               </DialogTitle>
-              <DialogDescription className="text-[13.5px] text-slate-500">
+              <DialogDescription className="text-[12px] text-slate-500">
                 Pregunta generada por tu vendedor
               </DialogDescription>
             </DialogHeader>
 
             {/* Theme-tinted automated info box */}
-            <div className="rounded-2xl bg-[#ecfdf5]/85 border border-[#164e43]/20 p-4 flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-full bg-white border border-[#164e43]/15 flex items-center justify-center shrink-0 text-[#164e43] shadow-2xs">
+            <div className="rounded-2xl bg-[#ecfdf5]/85 border border-[#164e43]/20 p-3 flex items-start gap-3">
+              <div className="w-8 h-8 rounded-full bg-white border border-[#164e43]/15 flex items-center justify-center shrink-0 text-[#164e43] shadow-2xs">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-[14px] font-semibold text-slate-900">
+                <p className="text-[13.5px] font-semibold text-slate-900">
                   Tu vendedor escribe esta respuesta solo
                 </p>
-                <p className="text-[13px] text-slate-600 mt-1 leading-relaxed">
+                <p className="text-[12.5px] text-slate-600 mt-0.5 leading-snug">
                   La arma con lo que tienes configurado en Envíos y plazos. Cambia el dato ahí y la respuesta se actualiza al publicar.
                 </p>
                 <Button
@@ -1593,7 +1593,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                     setInspectAutoFaq(null);
                     onNavigateSubTab('envios-plazos');
                   }}
-                  className="mt-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold gap-1.5"
+                  className="mt-2.5 h-8 px-3 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold gap-1.5"
                 >
                   <span>Editar en Envíos y plazos</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1601,40 +1601,40 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
               </div>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-2.5">
               <div>
-                <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                <Label className="block text-[12.5px] font-medium text-slate-800 mb-1">
                   Pregunta
                 </Label>
-                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13.5px] text-slate-600">
+                <div className="px-3 py-2 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13px] text-slate-600">
                   {inspectAutoFaq?.question}
                 </div>
               </div>
               <div>
-                <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                <Label className="block text-[12.5px] font-medium text-slate-800 mb-1">
                   Respuesta que dará el vendedor
                 </Label>
-                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13.5px] text-slate-600 leading-relaxed">
+                <div className="px-3 py-2 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13px] text-slate-600 leading-snug">
                   {inspectAutoFaq?.answer}
                 </div>
               </div>
               <div>
-                <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
+                <Label className="block text-[12.5px] font-medium text-slate-800 mb-1">
                   Categoría
                 </Label>
-                <div className="px-3.5 py-2.5 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13.5px] text-slate-600">
+                <div className="px-3 py-2 rounded-xl bg-slate-50/90 border border-slate-200/80 text-[13px] text-slate-600">
                   Envíos
                 </div>
               </div>
             </div>
           </div>
 
-          <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-white sm:justify-end">
+          <DialogFooter className="px-3.5 sm:px-4 py-2.5 border-t border-slate-100 bg-white sm:justify-end">
             <Button
               type="button"
               variant="outline"
               onClick={() => setInspectAutoFaq(null)}
-              className="rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13.5px] font-medium text-slate-700"
+              className="h-8.5 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[12.5px] font-medium text-slate-700"
             >
               Cerrar
             </Button>
@@ -1652,18 +1652,18 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
         <DialogContent className="sm:max-w-[540px] rounded-2xl p-0 gap-0 overflow-hidden max-h-[90dvh] flex flex-col">
           <form onSubmit={handleSaveFaq} className="flex flex-col max-h-[90dvh] overflow-hidden">
             {/* Scrollable body */}
-            <div className="px-6 pt-6 pb-5 overflow-y-auto space-y-4">
-              <DialogHeader className="text-left space-y-1">
-                <DialogTitle className="text-[20px] font-bold text-slate-900">
+            <div className="px-3.5 sm:px-4 pt-3.5 pb-2.5 overflow-y-auto space-y-2.5">
+              <DialogHeader className="text-left space-y-0.5">
+                <DialogTitle className="text-[16px] sm:text-[18px] font-bold text-slate-900">
                   {editingModalFaq ? 'Editar' : 'Añadir'}
                 </DialogTitle>
-                <DialogDescription className="text-[13.5px] text-slate-500">
+                <DialogDescription className="text-[12px] text-slate-500">
                   Lo que tu vendedor IA necesita saber para responder con precisión.
                 </DialogDescription>
               </DialogHeader>
 
               {/* Categoría & Estado de la pregunta */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* Categoría Popover */}
                 <div>
                   <Label className="block text-[13px] font-medium text-slate-800 mb-1.5">
@@ -2025,19 +2025,19 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
             </div>
 
             {/* Pinned footer */}
-            <DialogFooter className="px-6 py-4 border-t border-slate-100 bg-white sm:justify-end gap-2.5">
+            <DialogFooter className="px-3.5 sm:px-4 py-2.5 border-t border-slate-100 bg-white sm:justify-end gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={closeAddEditModal}
-                className="rounded-xl border-slate-200 bg-slate-50 hover:bg-slate-100 text-[13.5px] font-medium text-slate-700"
+                className="h-8.5 rounded-xl border-slate-200 bg-slate-50 hover:bg-slate-100 text-[13px] font-medium text-slate-700"
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
                 disabled={!canSaveFaq}
-                className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold"
+                className="h-8.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
               >
                 Guardar pregunta frecuente
               </Button>

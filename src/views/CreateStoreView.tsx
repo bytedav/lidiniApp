@@ -195,7 +195,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
   if (limitReached) {
     return (
       <AuthFramedStage topRightAction={backButton}>
-        <Card className="w-full max-w-[440px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-8 gap-4">
+        <Card className="w-full max-w-[440px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-3">
           <div>
             <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">
               Ya tienes un negocio registrado
@@ -224,12 +224,12 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
 
   return (
     <AuthFramedStage topRightAction={backButton}>
-      <Card className="w-full max-w-[460px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-8 gap-0">
-        <div className="mb-5">
-          <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">
+      <Card className="w-full max-w-[460px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-0">
+        <div className="mb-3.5">
+          <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
             Crea tu tienda
           </h1>
-          <p className="text-[13.5px] text-slate-500 mt-1">
+          <p className="text-[13px] text-slate-500 mt-0.5">
             Configura los datos de tu comercio{accountEmail ? ` en ${accountEmail}` : ''}.
           </p>
         </div>
@@ -237,7 +237,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
         {errorMessage && (
           <Alert
             variant="destructive"
-            className="mb-4 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
+            className="mb-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
           >
             <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
               {errorMessage}
@@ -245,7 +245,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
           </Alert>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-2.5">
           <Field className="gap-1.5">
             <FieldLabel className="text-[13px] font-semibold text-slate-800">
               Nombre del negocio
@@ -396,7 +396,7 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
           <Button
             type="submit"
             disabled={isLoading}
-            className="w-full h-11 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-2"
+            className="w-full h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-1"
           >
             {isLoading ? (
               <>

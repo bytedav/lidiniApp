@@ -3,7 +3,7 @@ import React from 'react';
 export const LidiniBrandHeader: React.FC<{ topRightAction?: React.ReactNode }> = ({
   topRightAction,
 }) => (
-  <header className="relative w-full h-14 sm:h-16 px-4 sm:px-6 flex items-center justify-center shrink-0">
+  <header className="relative w-full h-12 sm:h-14 px-3.5 sm:px-5 flex items-center justify-center shrink-0">
     <div className="inline-flex items-center gap-2 select-none">
       <svg
         width={24}
@@ -30,7 +30,7 @@ export const LidiniBrandHeader: React.FC<{ topRightAction?: React.ReactNode }> =
     </div>
 
     {topRightAction && (
-      <div className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 flex items-center">
+      <div className="absolute right-3.5 sm:right-5 top-1/2 -translate-y-1/2 flex items-center">
         {topRightAction}
       </div>
     )}
@@ -44,8 +44,8 @@ export const AuthFramedStage: React.FC<{
   <main className="min-h-screen flex-1 bg-background flex flex-col">
     <LidiniBrandHeader topRightAction={topRightAction} />
 
-    <div className="flex-1 flex flex-col px-3 sm:px-6">
-      <section className="relative flex-1 rounded-2xl sm:rounded-[28px] bg-[#090d0c] overflow-hidden flex items-center justify-center px-4 py-10 sm:p-8">
+    <div className="flex-1 flex flex-col px-2.5 sm:px-5">
+      <section className="relative flex-1 rounded-2xl sm:rounded-3xl bg-[#090d0c] overflow-hidden flex items-center justify-center px-3 py-6 sm:p-6">
         {/* Ambient forest-emerald top glow */}
         <div
           aria-hidden="true"
@@ -55,7 +55,7 @@ export const AuthFramedStage: React.FC<{
       </section>
     </div>
 
-    <footer className="py-3.5 px-4 text-center text-[11.5px] text-slate-400 shrink-0">
+    <footer className="py-2.5 px-4 text-center text-[11.5px] text-slate-400 shrink-0">
       © {new Date().getFullYear()} LIDINI · Gestión de tiendas y ventas
     </footer>
   </main>

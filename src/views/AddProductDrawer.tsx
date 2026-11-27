@@ -965,19 +965,19 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         {/* Top Action Header: Desktop (Title + Cancelar / Guardar) & Mobile (<- Title | Guardar) */}
         <header className="sticky top-0 z-20 bg-white border-b border-slate-200/80 shrink-0">
           {/* Mobile Header */}
-          <div className="flex md:hidden items-center justify-between h-14 px-4">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="flex md:hidden items-center justify-between h-12 px-3">
+            <div className="flex items-center gap-2 min-w-0">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
                 onClick={handleRequestClose}
-                className="-ml-1.5 text-slate-700"
+                className="-ml-1 text-slate-700"
                 aria-label="Volver"
               >
                 <IoArrowBackOutline className="w-5 h-5" />
               </Button>
-              <h2 className="text-base font-bold text-slate-900 truncate">{viewTitle}</h2>
+              <h2 className="text-sm font-bold text-slate-900 truncate">{viewTitle}</h2>
             </div>
 
             {readOnly ? (
@@ -990,7 +990,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 variant="ghost"
                 size="sm"
                 disabled={isSaving || (isCreatingNew && isLimitReached)}
-                className="text-sm font-semibold text-[#1b4d3e] hover:text-[#153e32] hover:bg-[#ecfdf5]"
+                className="h-8 text-xs font-semibold text-[#1b4d3e] hover:text-[#153e32] hover:bg-[#ecfdf5]"
               >
                 {isSaving ? 'Guardando...' : 'Guardar'}
               </Button>
@@ -998,29 +998,31 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
           </div>
 
           {/* Desktop Header */}
-          <div className="hidden md:flex items-center justify-between h-[72px] px-8">
-            <div className="flex items-center gap-3">
-              <h2 className="text-xl font-bold tracking-tight text-slate-900">{viewTitle}</h2>
+          <div className="hidden md:flex items-center justify-between h-14 px-5">
+            <div className="flex items-center gap-2.5">
+              <h2 className="text-lg font-bold tracking-tight text-slate-900">{viewTitle}</h2>
               {readOnly && (
                 <Badge variant="secondary" appearance="light" size="sm">
                   Solo lectura · Rol Usuario
                 </Badge>
               )}
             </div>
-            <div className="flex items-center gap-2.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <Button
                 type="button"
                 variant="outline"
+                size="sm"
                 onClick={handleRequestClose}
-                className="rounded-xl font-medium"
+                className="rounded-lg font-medium"
               >
                 {readOnly ? 'Cerrar' : 'Cancelar'}
               </Button>
               {!readOnly && (
                 <Button
                   type="submit"
+                  size="sm"
                   disabled={isSaving || (isCreatingNew && isLimitReached)}
-                  className="rounded-xl px-5"
+                  className="rounded-lg px-4"
                 >
                   {isSaving ? (
                     <>
@@ -1037,11 +1039,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         </header>
 
         {/* Scrollable Content Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 pb-12 sm:px-8 sm:py-8">
-          <div className="max-w-5xl mx-auto space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 pb-10 sm:px-5 sm:py-4">
+          <div className="max-w-5xl mx-auto space-y-3.5">
             {/* Limit Reached Warning */}
             {!readOnly && !initialProduct && isLimitReached && (
-              <Alert className="p-4 bg-amber-50 border-amber-200 rounded-2xl text-amber-900">
+              <Alert className="p-3 bg-amber-50 border-amber-200 rounded-xl text-amber-900">
                 <IoAlertCircleOutline className="w-5 h-5 text-amber-600" />
                 <AlertTitle className="font-bold text-xs sm:text-sm text-amber-900">
                   Límite de productos alcanzado
@@ -1054,7 +1056,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
             {/* Save Error Alert */}
             {saveError && (
-              <Alert variant="destructive" className="p-3.5 bg-rose-50 border-rose-200 rounded-2xl text-rose-800">
+              <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
                 <IoAlertCircleOutline className="w-5 h-5 text-rose-600" />
                 <AlertDescription className="text-xs sm:text-sm text-rose-800">
                   {saveError}
@@ -1063,7 +1065,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             )}
 
             {/* 2-Column Split on Desktop, 1-Column Stack on Mobile */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-10 items-start">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-start">
               {/* Left Column: Photo Uploader (aligned with Fotos / Portada / Usar de portada design) */}
               <div className="md:col-span-5 space-y-3">
                 <input
@@ -1297,7 +1299,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               </div>
 
               {/* Right Column: Main Product Form Fields */}
-              <div className="md:col-span-7 space-y-4">
+              <div className="md:col-span-7 space-y-2.5">
                 {/* 1. Nombre del producto */}
                 <div>
                   <Input
@@ -1309,7 +1311,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       setIsDirty(true);
                     }}
                     placeholder="Nombre del producto"
-                    className="h-11 px-4 rounded-xl border-slate-300"
+                    className="h-9.5 px-3.5 rounded-xl border-slate-300"
                     required
                   />
                 </div>
@@ -1326,12 +1328,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     placeholder="Descripción"
                     rows={2}
                     maxLength={1400}
-                    className="px-4 py-3 rounded-xl border-slate-300 resize-y min-h-[50px]"
+                    className="px-3.5 py-2 rounded-xl border-slate-300 resize-y min-h-[44px]"
                   />
                 </div>
 
                 {/* 3. Tipo y Precio por unidad (+ Precio original si Promocional) */}
-                <div className="space-y-3">
+                <div className="space-y-2">
                   <div
                     className={
                       isAvailable !== 'Promocional:' && isAvailable !== 'A consultar:'
@@ -1450,7 +1452,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 {/* 4. Categoría (seleccionar, cambiar o crear nueva directamente aquí) */}
                 <div ref={categoryComboboxRef} className="relative">
                   <div
-                    className={`flex items-center gap-1.5 bg-white rounded-xl border px-4 py-3 transition-all ${
+                    className={`flex items-center gap-1.5 bg-white rounded-xl border px-3.5 py-2 transition-all ${
                       isCategoryMenuOpen
                         ? 'border-[#1b4d3e] ring-2 ring-[#1b4d3e]/10'
                         : 'border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10'
@@ -1544,7 +1546,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             setIsCategoryMenuOpen(false);
                             setIsDirty(true);
                           }}
-                          className="w-full flex items-center gap-2 px-3.5 py-2.5 text-sm font-semibold text-[#1b4d3e] bg-[#ecfdf5]/70 hover:bg-[#ecfdf5] border-b border-slate-100 text-left cursor-pointer transition-colors"
+                          className="w-full flex items-center gap-2 px-3 py-2 text-sm font-semibold text-[#1b4d3e] bg-[#ecfdf5]/70 hover:bg-[#ecfdf5] border-b border-slate-100 text-left cursor-pointer transition-colors"
                         >
                           <IoAddOutline className="w-4 h-4 shrink-0" />
                           <span className="truncate">Crear categoría “{trimmedCategory}”</span>
@@ -1566,7 +1568,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                   setIsCategoryMenuOpen(false);
                                   setIsDirty(true);
                                 }}
-                                className={`w-full flex items-center justify-between px-3.5 py-2.5 text-sm text-left cursor-pointer transition-colors ${
+                                className={`w-full flex items-center justify-between px-3 py-2 text-sm text-left cursor-pointer transition-colors ${
                                   selected
                                     ? 'bg-[#ecfdf5] text-[#1b4d3e] font-semibold'
                                     : 'hover:bg-slate-50 text-slate-700'
@@ -1580,7 +1582,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         </div>
                       ) : (
                         !trimmedCategory && (
-                          <div className="px-3.5 py-3 text-xs text-slate-500">
+                          <div className="px-3 py-2.5 text-xs text-slate-500">
                             Aún no tienes categorías. Escribe arriba el nombre para crear la primera.
                           </div>
                         )
@@ -1596,7 +1598,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             setIsDirty(true);
                             categoryInputRef.current?.focus();
                           }}
-                          className="w-full flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-[#1b4d3e] hover:bg-slate-50 border-t border-slate-100 text-left cursor-pointer transition-colors"
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-semibold text-[#1b4d3e] hover:bg-slate-50 border-t border-slate-100 text-left cursor-pointer transition-colors"
                         >
                           <IoAddOutline className="w-4 h-4 shrink-0" />
                           <span>Agregar nueva categoría</span>
@@ -1608,11 +1610,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
                 {/* 5. Precios al por mayor (solo cuando Módulo Mayoristas está activo) */}
                 {moduleMayoristas && (
-                  <div className="pt-1 space-y-2.5">
+                  <div className="pt-0.5 space-y-2">
                     <button
                       type="button"
                       onClick={() => setIsWholesaleExpanded((prev) => !prev)}
-                      className="w-full flex items-center justify-between gap-2 py-1 text-left cursor-pointer group"
+                      className="w-full flex items-center justify-between gap-2 py-0.5 text-left cursor-pointer group"
                     >
                       <div className="flex items-baseline gap-2 min-w-0">
                         <span className="text-sm font-bold text-slate-900 group-hover:text-[#1b4d3e] transition-colors">
@@ -1643,9 +1645,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     </button>
 
                     {isWholesaleExpanded && (
-                      <div className="space-y-2.5 animate-fade-in">
+                      <div className="space-y-2 animate-fade-in">
                         {/* Fila base fija (no editable): 1 unidad siempre usa el precio normal */}
-                        <div className="rounded-2xl border border-slate-200/90 bg-white px-4 py-3 flex items-center justify-between gap-3">
+                        <div className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 flex items-center justify-between gap-2.5">
                           <div className="min-w-0">
                             <div className="text-sm font-bold text-slate-900">
                               Desde 1 unidad
@@ -1666,7 +1668,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         {wholesaleTiers.map((tier) => (
                           <div
                             key={tier.id}
-                            className="rounded-2xl border border-slate-200/90 bg-white px-4 py-3 flex items-center justify-between gap-3"
+                            className="rounded-xl border border-slate-200/90 bg-white px-3.5 py-2 flex items-center justify-between gap-2.5"
                           >
                             <span className="text-sm font-bold text-slate-900 tabular-nums">
                               Desde {tier.minQuantity} unidades
@@ -2060,7 +2062,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
           </div>
 
-          <DialogHeader className="px-5 pt-2 sm:pt-4 pb-3.5 border-b border-slate-100 shrink-0 flex-row items-center justify-between space-y-0">
+          <DialogHeader className="px-4 pt-2 sm:pt-3.5 pb-2.5 border-b border-slate-100 shrink-0 flex-row items-center justify-between space-y-0">
             <DialogTitle className="text-base font-bold text-slate-900">
               {moreOptionsPage === 'menu'
                 ? 'Más opciones'
@@ -2082,14 +2084,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             </button>
           </DialogHeader>
 
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3">
             {moreOptionsPage !== 'menu' && (
               <Button
                 type="button"
                 variant="link"
                 size="xs"
                 onClick={() => setMoreOptionsPage('menu')}
-                className="h-auto p-0 mb-4"
+                className="h-auto p-0 mb-2.5"
               >
                 <IoChevronBackOutline className="w-3.5 h-3.5" />
                 <span>Más opciones</span>
@@ -2097,12 +2099,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             )}
 
             {moreOptionsPage === 'menu' && (
-              <div className="divide-y divide-slate-100 -my-2">
+              <div className="divide-y divide-slate-100 -my-1">
                 {moduleMayoristas && (
                   <button
                     type="button"
                     onClick={() => setMoreOptionsPage('minOrder')}
-                    className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                    className="w-full flex items-center justify-between gap-3 py-2.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
                   >
                     <div className="min-w-0">
                       <div className="text-sm font-semibold text-slate-900">
@@ -2119,7 +2121,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setMoreOptionsPage('variants')}
-                  className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                  className="w-full flex items-center justify-between gap-3 py-2.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900">
@@ -2135,7 +2137,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setMoreOptionsPage('dimensions')}
-                  className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                  className="w-full flex items-center justify-between gap-3 py-2.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900">
@@ -2151,7 +2153,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 <button
                   type="button"
                   onClick={() => setMoreOptionsPage('codes')}
-                  className="w-full flex items-center justify-between gap-3 py-3.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
+                  className="w-full flex items-center justify-between gap-3 py-2.5 text-left hover:bg-slate-50/80 px-2 -mx-2 rounded-xl cursor-pointer transition-colors"
                 >
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-slate-900">
@@ -2962,11 +2964,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
             )}
           </div>
 
-          <DialogFooter className="px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-slate-100 shrink-0 bg-white">
+          <DialogFooter className="px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-100 shrink-0 bg-white">
             <Button
               type="button"
               onClick={() => setShowMoreOptionsModal(false)}
-              className="w-full sm:w-auto h-11 sm:h-9 px-6 rounded-xl"
+              className="w-full sm:w-auto h-9.5 sm:h-8.5 px-5 rounded-xl"
             >
               Listo
             </Button>

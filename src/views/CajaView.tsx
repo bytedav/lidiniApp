@@ -1441,8 +1441,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
         {/* Pinned Top Header + Search/Scan Bar on mobile */}
         <div className="sticky top-0 z-30 lg:static bg-background lg:bg-transparent border-b border-slate-200/70 lg:border-b-0 shrink-0">
         {/* Top Bar */}
-        <header className="px-3.5 sm:px-7 pt-2.5 sm:pt-3.5 pb-2 sm:pb-2.5 flex items-center justify-between gap-2 sm:gap-4 shrink-0 relative min-w-0 w-full">
-          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+        <header className="px-3 sm:px-5 pt-2 sm:pt-3 pb-1.5 sm:pb-2 flex items-center justify-between gap-2 sm:gap-3 shrink-0 relative min-w-0 w-full">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
             <Button
               type="button"
               variant="ghost"
@@ -1457,18 +1457,18 @@ export const CajaView: React.FC<CajaViewProps> = ({
             <Button
               type="button"
               variant="outline"
-              size="icon"
+              size="icon-sm"
               onClick={handleCloseClick}
               aria-label="Cerrar Caja"
               title="Volver al panel"
               className="hidden lg:flex shrink-0"
             >
-              <IoCloseOutline className="w-5 h-5" />
+              <IoCloseOutline className="w-4 h-4" />
             </Button>
-            <h1 className="text-[19px] sm:text-[22px] font-bold tracking-tight text-slate-950 whitespace-nowrap">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-950 whitespace-nowrap">
               Caja
             </h1>
-            <Badge variant="secondary" className="text-[10.5px] tracking-wide uppercase shrink-0">
+            <Badge variant="secondary" className="text-[10px] tracking-wide uppercase shrink-0">
               BETA
             </Badge>
           </div>
@@ -1479,9 +1479,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
               type="button"
               onClick={() => setShowMobileNotifications((v) => !v)}
               aria-label="Notificaciones"
-              className="relative w-9 h-9 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+              className="relative w-8 h-8 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
             >
-              <IoNotificationsOutline className="w-[20px] h-[20px]" />
+              <IoNotificationsOutline className="w-[19px] h-[19px]" />
               {pendingOrdersCount + unreadAnnouncementsCount > 0 && (
                 <span
                   className={`absolute top-1.5 right-1.5 w-2 h-2 rounded-full ${
@@ -1496,9 +1496,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 type="button"
                 onClick={() => setDiscardModalMode('clear')}
                 aria-label="Descartar venta"
-                className="w-9 h-9 rounded-xl text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-xl text-rose-600 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
               >
-                <IoTrashOutline className="w-[19px] h-[19px]" />
+                <IoTrashOutline className="w-[18px] h-[18px]" />
               </button>
             )}
 
@@ -1509,15 +1509,15 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 setShowMobileMoreMenu(true);
               }}
               aria-label="Más opciones"
-              className="w-9 h-9 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-xl text-slate-700 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
             >
-              <IoEllipsisHorizontal className="w-[20px] h-[20px]" />
+              <IoEllipsisHorizontal className="w-[19px] h-[19px]" />
             </button>
           </div>
 
           {/* Mobile Bell Popover */}
           {showMobileNotifications && (
-            <div className="lg:hidden absolute top-14 right-3.5 z-[65] w-80 max-w-[calc(100vw-1.75rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-xl p-3.5 animate-scale-in">
+            <div className="lg:hidden absolute top-12 right-3 z-[65] w-80 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-xl p-3 animate-scale-in">
               <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[13.5px] font-bold text-slate-900">Notificaciones</span>
@@ -1657,22 +1657,22 @@ export const CajaView: React.FC<CajaViewProps> = ({
         </header>
 
         {/* Search + Scan Bar */}
-        <div className="px-3.5 sm:px-7 pb-2.5 lg:pb-3 flex items-center gap-2 sm:gap-3 shrink-0 min-w-0 w-full">
-          <div className="flex-1 min-w-0 flex items-center gap-2 px-3 sm:px-3.5 py-2.5 bg-white border border-slate-200/95 rounded-xl focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 transition-all">
-            <IoSearchOutline className="w-[18px] h-[18px] text-slate-400 shrink-0" />
+        <div className="px-3 sm:px-5 pb-2 lg:pb-2.5 flex items-center gap-2 shrink-0 min-w-0 w-full">
+          <div className="flex-1 min-w-0 flex items-center gap-2 px-3 py-2 bg-white border border-slate-200/95 rounded-xl focus-within:border-[#164e43] focus-within:ring-2 focus-within:ring-[#164e43]/15 transition-all">
+            <IoSearchOutline className="w-[17px] h-[17px] text-slate-400 shrink-0" />
             <Input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar"
-              className="lg:hidden flex-1 w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
+              className="lg:hidden flex-1 w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-[13px] text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
             />
             <Input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar modelo"
-              className="hidden lg:block flex-1 w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
+              className="hidden lg:block flex-1 w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-[13px] text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
             />
             {searchQuery && (
               <button
@@ -1690,9 +1690,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
             type="button"
             variant="outline"
             onClick={() => setShowScanModal(true)}
-            className="h-auto px-3 sm:px-4 py-2.5 bg-[#ecfdf5] hover:bg-[#d1fae5] border-[#a7f3d0] text-[#164e43] hover:text-[#164e43] font-semibold text-[13.5px] sm:text-sm whitespace-nowrap shrink-0"
+            className="h-auto px-3 sm:px-3.5 py-2 bg-[#ecfdf5] hover:bg-[#d1fae5] border-[#a7f3d0] text-[#164e43] hover:text-[#164e43] font-semibold text-[13px] whitespace-nowrap shrink-0"
           >
-            <BarcodeScanIcon className="w-[17px] h-[17px] sm:w-[18px] sm:h-[18px] shrink-0" />
+            <BarcodeScanIcon className="w-4 h-4 shrink-0" />
             <span>Escanear</span>
           </Button>
         </div>
@@ -1701,7 +1701,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
         {/* Product Grid */}
         <div
           ref={cajaGridScrollRef}
-          className="flex-1 lg:overflow-y-auto px-4 sm:px-7 pt-3 lg:pt-0 pb-28 lg:pb-6"
+          className="flex-1 lg:overflow-y-auto px-3 sm:px-5 pt-2 lg:pt-0 pb-24 lg:pb-4"
         >
           {visibleProducts.length === 0 ? (
             searchQuery.trim() ? (
@@ -1813,16 +1813,16 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     )}
                   </div>
 
-                  <div className="px-3 sm:px-3.5 py-2.5 bg-white min-w-0 w-full">
-                    <div className="text-[13.5px] font-semibold text-slate-900 truncate leading-snug">
+                  <div className="px-2.5 sm:px-3 py-2 bg-white min-w-0 w-full">
+                    <div className="text-[13px] font-semibold text-slate-900 truncate leading-snug">
                       {product.name}
                     </div>
                     <div className="flex items-center gap-1.5 mt-0.5 tabular-nums">
-                      <span className="text-[12.5px] text-slate-500">
+                      <span className="text-xs text-slate-500">
                         S/ {formatCajaMoney(product.price)}
                       </span>
                       {isPromo && (
-                        <span className="text-[11px] text-slate-400 line-through">
+                        <span className="text-[10.5px] text-slate-400 line-through">
                           S/ {formatCajaMoney(product.previousPrice || 0)}
                         </span>
                       )}
@@ -1856,9 +1856,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                           width: '100%',
                           transform: `translateY(${vi.start}px)`,
                         }}
-                        className="pb-3 sm:pb-3.5"
+                        className="pb-2.5 sm:pb-3"
                       >
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3">
                           {rowProducts.map(renderCajaProductCard)}
                         </div>
                       </div>
@@ -1869,7 +1869,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
             }
 
             return (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-2.5 sm:gap-3">
                 {visibleProducts.map(renderCajaProductCard)}
               </div>
             );
@@ -1879,8 +1879,8 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
       {/* MOBILE FLOATING UNDO SNACKBAR (matching 154537) */}
       {mobileStep === 'catalog' && mobileUndoNotice && !productModalState && !showScanModal && (
-        <div className="lg:hidden fixed bottom-[82px] left-3 right-3 z-30 bg-[#0b0b0c] text-white rounded-xl px-4 py-3 flex items-center justify-between gap-3 shadow-xl animate-fade-in">
-          <span className="text-[13px] font-medium truncate">
+        <div className="lg:hidden fixed bottom-[72px] left-3 right-3 z-30 bg-[#0b0b0c] text-white rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 shadow-xl animate-fade-in">
+          <span className="text-[12.5px] font-medium truncate">
             {mobileUndoNotice.productName} · {mobileUndoNotice.addedQty}{' '}
             {mobileUndoNotice.addedQty === 1 ? 'prenda' : 'prendas'} en la venta
           </span>
@@ -1890,7 +1890,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
               setCartItems(mobileUndoNotice.prevCart);
               setMobileUndoNotice(null);
             }}
-            className="text-[13px] font-bold text-white hover:text-[#6ee7b7] shrink-0 cursor-pointer"
+            className="text-[12.5px] font-bold text-white hover:text-[#6ee7b7] shrink-0 cursor-pointer"
           >
             Deshacer
           </button>
@@ -1899,13 +1899,13 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
       {/* MOBILE STICKY BOTTOM CHECKOUT BAR (matching 154411 & 154537) */}
       {mobileStep === 'catalog' && !completedSale && (
-        <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200/95 px-3.5 sm:px-4 py-3 flex items-center justify-between gap-2.5">
+        <div className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200/95 px-3 py-2 flex items-center justify-between gap-2.5">
           <div className="min-w-0">
-            <div className="text-xs text-slate-500 tabular-nums truncate">
+            <div className="text-[11px] text-slate-500 tabular-nums truncate">
               {distinctModelCount} {distinctModelCount === 1 ? 'modelo' : 'modelos'} · {totalUnits}{' '}
               {totalUnits === 1 ? 'prenda' : 'prendas'}
             </div>
-            <div className="text-[19px] sm:text-[20px] font-bold text-slate-950 leading-tight tabular-nums">
+            <div className="text-[17px] font-bold text-slate-950 leading-tight tabular-nums">
               S/ {formatCajaMoney(totalAmount)}
             </div>
           </div>
@@ -1917,7 +1917,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
               setActivePopover(null);
               setMobileStep('checkout');
             }}
-            className="h-auto px-5 sm:px-6 py-3 text-[13.5px] sm:text-[14px] shrink-0 whitespace-nowrap"
+            className="h-9 px-4 text-[13px] shrink-0 whitespace-nowrap"
           >
             Cerrar venta
           </Button>
@@ -1932,7 +1932,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
         } w-full min-w-0 lg:w-[370px] xl:w-[390px] shrink-0 bg-white lg:border-l border-slate-200 flex-col relative lg:min-h-0`}
       >
         {/* Mobile Cerrar venta Header */}
-        <div className="lg:hidden px-4 pt-3.5 pb-3 flex items-center gap-3 shrink-0">
+        <div className="lg:hidden px-3.5 pt-2.5 pb-2 flex items-center gap-2.5 shrink-0 border-b border-slate-100">
           <button
             type="button"
             onClick={() => {
@@ -1944,13 +1944,13 @@ export const CajaView: React.FC<CajaViewProps> = ({
           >
             <IoChevronBackOutline className="w-5 h-5" />
           </button>
-          <h2 className="text-[19px] font-bold text-slate-950">Cerrar venta</h2>
+          <h2 className="text-[17px] font-bold text-slate-950">Cerrar venta</h2>
         </div>
 
         {/* Desktop Venta Header */}
-        <div className="hidden lg:flex px-5 pt-3.5 pb-2.5 items-center justify-between gap-3 shrink-0">
-          <h2 className="text-[17px] font-bold text-slate-950">Venta</h2>
-          <div className="flex items-center gap-2.5 text-xs text-slate-500 tabular-nums">
+        <div className="hidden lg:flex px-4 pt-3 pb-2 items-center justify-between gap-2.5 shrink-0">
+          <h2 className="text-[16px] font-bold text-slate-950">Venta</h2>
+          <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
             <span>
               {distinctModelCount} {distinctModelCount === 1 ? 'modelo' : 'modelos'} · {totalUnits}{' '}
               {totalUnits === 1 ? 'prenda' : 'prendas'}
@@ -1970,12 +1970,12 @@ export const CajaView: React.FC<CajaViewProps> = ({
         </div>
 
         {/* Cart Items List */}
-        <div className="lg:flex-1 overflow-y-auto px-4 lg:px-5 py-2 space-y-3 max-h-[42dvh] lg:max-h-none">
+        <div className="lg:flex-1 overflow-y-auto px-3.5 lg:px-4 py-1.5 space-y-2.5 max-h-[42dvh] lg:max-h-none">
           {cartItems.length === 0 ? (
-            <p className="text-sm text-slate-500">Toca un modelo para empezar</p>
+            <p className="text-[13px] text-slate-500">Toca un modelo para empezar</p>
           ) : (
             cartItems.map((item) => (
-              <div key={item.key} className="space-y-2.5">
+              <div key={item.key} className="space-y-1.5">
                 <div className="flex items-start justify-between gap-3">
                   <button
                     type="button"
@@ -2046,7 +2046,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
         </div>
 
         {/* Bottom Checkout Footer (Anchored to bottom on Desktop, flows right after items on Mobile) */}
-        <div className="border-t border-slate-100 lg:border-slate-200 p-4 space-y-2.5 bg-white shrink-0">
+        <div className="border-t border-slate-100 lg:border-slate-200 p-3 lg:p-3.5 space-y-2 bg-white shrink-0">
           {/* Customer Row */}
           <button
             type="button"
@@ -2055,7 +2055,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
               setShowCustomerExtraAccordion(false);
               setActivePopover((prev) => (prev === 'customer' ? null : 'customer'));
             }}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/95 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-3 transition-colors cursor-pointer text-left"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200/95 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-2.5 transition-colors cursor-pointer text-left"
           >
             {selectedCustomer ? (
               <div className="flex items-center gap-3 min-w-0">
@@ -2097,9 +2097,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
           {/* POPOVER: Cliente (Right below Customer row on Mobile, above footer on Desktop) */}
           {activePopover === 'customer' && (
-            <Card className="lg:absolute lg:bottom-[174px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-200px)] lg:overflow-y-auto z-40 rounded-2xl border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-[15px] font-bold text-slate-950">Cliente</h3>
+            <Card className="lg:absolute lg:bottom-[174px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-200px)] lg:overflow-y-auto z-40 rounded-2xl border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-3 animate-scale-in">
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-[14.5px] font-bold text-slate-950">Cliente</h3>
                 <Button
                   type="button"
                   variant="ghost"
@@ -2115,7 +2115,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
               </div>
 
               {customerPopoverMode === 'search' ? (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   <div className="relative">
                     <IoSearchOutline className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10" />
                     <Input
@@ -2417,22 +2417,22 @@ export const CajaView: React.FC<CajaViewProps> = ({
             onClick={() => {
               setActivePopover((prev) => (prev === 'payment' ? null : 'payment'));
             }}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200/95 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-3 transition-colors cursor-pointer text-left"
+            className="w-full px-3 py-2 rounded-xl border border-slate-200/95 bg-white hover:bg-slate-50/70 flex items-center justify-between gap-2.5 transition-colors cursor-pointer text-left"
           >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <IoWalletOutline className="w-[18px] h-[18px] text-[#164e43] shrink-0" />
-              <span className="text-[13.5px] font-semibold text-slate-900 truncate">
+            <div className="flex items-center gap-2 min-w-0">
+              <IoWalletOutline className="w-[17px] h-[17px] text-[#164e43] shrink-0" />
+              <span className="text-[13px] font-semibold text-slate-900 truncate">
                 {selectedPaymentMethod || 'Cómo pagó'}
               </span>
             </div>
-            <span className="text-[13px] font-semibold text-[#164e43] shrink-0">
+            <span className="text-[12.5px] font-semibold text-[#164e43] shrink-0">
               Cambiar
             </span>
           </button>
 
           {/* POPOVER: Cómo pagó (Right below Payment row on Mobile, above footer on Desktop) */}
           {activePopover === 'payment' && (
-            <Card className="lg:absolute lg:bottom-[114px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto z-40 rounded-2xl border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-4 animate-scale-in">
+            <Card className="lg:absolute lg:bottom-[110px] lg:left-3 lg:right-3 lg:max-h-[calc(100dvh-140px)] lg:overflow-y-auto z-40 rounded-2xl border-slate-200/95 shadow-[0_14px_40px_rgba(15,23,42,0.14)] p-3.5 animate-scale-in">
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-1.5 relative">
                   <h3 className="text-[15px] font-bold text-slate-950">Cómo pagó</h3>
@@ -2590,12 +2590,12 @@ export const CajaView: React.FC<CajaViewProps> = ({
         <DialogContent className="max-w-[500px] p-0 gap-0 overflow-hidden max-h-[90dvh] flex flex-col max-sm:top-auto max-sm:bottom-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-3xl sm:rounded-2xl">
           {productModalState && (
             <>
-              <div className="lg:hidden pt-2.5 pb-1 flex justify-center shrink-0">
+              <div className="lg:hidden pt-2 pb-0.5 flex justify-center shrink-0">
                 <span className="w-10 h-1 rounded-full bg-slate-200" />
               </div>
-              <DialogHeader className="px-5 lg:px-6 pt-3 lg:pt-5 pb-4 pr-12 flex-row items-center justify-between gap-4 space-y-0 shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-[#f1f2f3] flex items-center justify-center shrink-0 overflow-hidden">
+              <DialogHeader className="px-4 lg:px-5 pt-2.5 lg:pt-4 pb-2.5 pr-11 flex-row items-center justify-between gap-3 space-y-0 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#f1f2f3] flex items-center justify-center shrink-0 overflow-hidden">
                     {productModalState.product.imageUrl || productModalState.product.images?.[0] ? (
                       <img
                         src={
@@ -2607,20 +2607,20 @@ export const CajaView: React.FC<CajaViewProps> = ({
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <HangerIcon className="w-5 h-5 text-slate-400" />
+                      <HangerIcon className="w-4.5 h-4.5 text-slate-400" />
                     )}
                   </div>
-                  <DialogTitle className="text-base font-bold text-slate-950 truncate text-left">
+                  <DialogTitle className="text-[15px] font-bold text-slate-950 truncate text-left">
                     {productModalState.product.name}
                   </DialogTitle>
                 </div>
 
-                <span className="text-sm font-medium text-slate-500 tabular-nums shrink-0">
+                <span className="text-[13px] font-medium text-slate-500 tabular-nums shrink-0">
                   S/ {formatCajaMoney(modalComputedPrice)}
                 </span>
               </DialogHeader>
 
-              <div className="px-6 pb-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
+              <div className="px-4 lg:px-5 pb-3.5 space-y-3 flex-1 min-h-0 overflow-y-auto">
                 {/* Optional Variants if product defines them */}
                 {productModalState.product.variants &&
                   productModalState.product.variants.length > 0 && (
@@ -2811,17 +2811,17 @@ export const CajaView: React.FC<CajaViewProps> = ({
           setShowFieldsModal(open);
         }}
       >
-        <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-6 rounded-2xl">
+        <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-4 sm:p-5 rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="text-[17px] font-bold text-slate-950">
+            <DialogTitle className="text-[16px] font-bold text-slate-950">
               Campos del pedido
             </DialogTitle>
-            <DialogDescription className="text-[13px] text-slate-500 mt-1 leading-relaxed">
+            <DialogDescription className="text-[12.5px] text-slate-500 mt-0.5 leading-snug">
               Elige qué pide Cerrar pedido. Vale para todos en esta tienda.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="mt-2 rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+          <div className="mt-1.5 rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
             {(
               [
                 { key: 'nombre', label: 'Nombre' },
@@ -2833,11 +2833,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
               return (
                 <div
                   key={field.key}
-                  className="px-4 py-3.5 flex items-center justify-between gap-3 bg-white"
+                  className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-white"
                 >
                   <Label
                     htmlFor={`caja-field-${field.key}`}
-                    className="text-[14px] font-semibold text-slate-900 cursor-pointer"
+                    className="text-[13.5px] font-semibold text-slate-900 cursor-pointer"
                   >
                     {field.label}
                   </Label>
@@ -2861,9 +2861,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
           if (!isSubmittingSale) setShowCloseOrderFieldsModal(open);
         }}
       >
-        <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-6 rounded-2xl">
+        <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-4 sm:p-5 rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="text-[17px] font-bold text-slate-950">
+            <DialogTitle className="text-[16px] font-bold text-slate-950">
               Cerrar pedido
             </DialogTitle>
           </DialogHeader>
@@ -2876,11 +2876,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 notes: checkoutNotes,
               });
             }}
-            className="space-y-4 mt-1"
+            className="space-y-3 mt-1"
           >
             {fieldsConfig.nombre && (
-              <div className="space-y-1.5">
-                <Label htmlFor="caja-checkout-name" className="text-[13px] font-semibold text-slate-800">
+              <div className="space-y-1">
+                <Label htmlFor="caja-checkout-name" className="text-[12.5px] font-semibold text-slate-800">
                   Nombre
                 </Label>
                 <Input
@@ -2889,14 +2889,14 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   value={checkoutName}
                   onChange={(e) => setCheckoutName(e.target.value)}
                   placeholder="Nombre del cliente"
-                  className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+                  className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
                 />
               </div>
             )}
 
             {fieldsConfig.correo && (
-              <div className="space-y-1.5">
-                <Label htmlFor="caja-checkout-email" className="text-[13px] font-semibold text-slate-800">
+              <div className="space-y-1">
+                <Label htmlFor="caja-checkout-email" className="text-[12.5px] font-semibold text-slate-800">
                   Correo
                 </Label>
                 <Input
@@ -2905,14 +2905,14 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   value={checkoutEmail}
                   onChange={(e) => setCheckoutEmail(e.target.value)}
                   placeholder="cliente@correo.com"
-                  className="h-10 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+                  className="h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
                 />
               </div>
             )}
 
             {fieldsConfig.observacion && (
-              <div className="space-y-1.5">
-                <Label htmlFor="caja-checkout-notes" className="text-[13px] font-semibold text-slate-800">
+              <div className="space-y-1">
+                <Label htmlFor="caja-checkout-notes" className="text-[12.5px] font-semibold text-slate-800">
                   Observación
                 </Label>
                 <Textarea
@@ -2926,19 +2926,19 @@ export const CajaView: React.FC<CajaViewProps> = ({
               </div>
             )}
 
-            <DialogFooter className="pt-2 gap-2.5">
+            <DialogFooter className="pt-1.5 gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setShowCloseOrderFieldsModal(false)}
-                className="h-auto px-4 py-2.5 rounded-xl border-slate-200 text-[13.5px] font-semibold text-slate-800"
+                className="h-9 px-3.5 rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800"
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
                 disabled={isSubmittingSale}
-                className="h-auto px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold tabular-nums"
+                className="h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold tabular-nums"
               >
                 {isSubmittingSale ? 'Registrando...' : `Cobrar S/ ${formatCajaMoney(totalAmount)}`}
               </Button>
@@ -2949,22 +2949,22 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
       {/* MODAL 4: Así vendes en el mostrador */}
       <Dialog open={showHelpModal} onOpenChange={setShowHelpModal}>
-        <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-6 rounded-2xl">
-          <DialogHeader className="mb-2">
-            <DialogTitle className="text-[17px] font-bold text-slate-950">
+        <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-4 sm:p-5 rounded-2xl">
+          <DialogHeader className="mb-1.5">
+            <DialogTitle className="text-[16px] font-bold text-slate-950">
               Así vendes en el mostrador
             </DialogTitle>
           </DialogHeader>
 
-          <ol className="space-y-3.5 text-[13.5px] text-slate-700">
+          <ol className="space-y-2.5 text-[13px] text-slate-700">
             {[
               'Busca la prenda por nombre o código.',
               'Revisa las prendas y las cantidades.',
               'Toca Confirmar venta, indica cómo pagó la clienta y regístrala.',
               'La venta entra en Pedidos y descuenta el stock.',
             ].map((step, idx) => (
-              <li key={idx} className="flex items-start gap-3">
-                <span className="w-6 h-6 rounded-full bg-[#ecfdf5] text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+              <li key={idx} className="flex items-start gap-2.5">
+                <span className="w-5.5 h-5.5 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11.5px] font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                   {idx + 1}
                 </span>
                 <span className="leading-snug">{step}</span>
@@ -2972,11 +2972,11 @@ export const CajaView: React.FC<CajaViewProps> = ({
             ))}
           </ol>
 
-          <DialogFooter className="mt-4">
+          <DialogFooter className="mt-3">
             <Button
               type="button"
               onClick={() => setShowHelpModal(false)}
-              className="h-auto px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold"
+              className="h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
             >
               Empezar
             </Button>
@@ -2991,26 +2991,26 @@ export const CajaView: React.FC<CajaViewProps> = ({
           if (!open) setDiscardModalMode(null);
         }}
       >
-        <AlertDialogContent className="max-w-[440px] rounded-2xl p-6">
+        <AlertDialogContent className="max-w-[440px] rounded-2xl p-4 sm:p-5">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-[17px] font-bold text-slate-950">
+            <AlertDialogTitle className="text-[16px] font-bold text-slate-950">
               ¿Descartar esta venta?
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-[13.5px] text-slate-500">
+            <AlertDialogDescription className="text-[13px] text-slate-500">
               Quitas {totalUnits} {totalUnits === 1 ? 'prenda' : 'prendas'} y la venta empieza de cero.
             </AlertDialogDescription>
           </AlertDialogHeader>
 
-          <AlertDialogFooter className="mt-4 gap-2.5">
+          <AlertDialogFooter className="mt-3 gap-2">
             <AlertDialogCancel
               onClick={() => setDiscardModalMode(null)}
-              className="h-auto px-4 py-2.5 rounded-xl border-slate-200 text-[13.5px] font-semibold text-slate-800"
+              className="h-9 px-3.5 rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800"
             >
               Cancelar
             </AlertDialogCancel>
             <AlertDialogAction
               onClick={handleConfirmDiscard}
-              className="h-auto px-5 py-2.5 rounded-xl bg-[#c54136] hover:bg-[#b0352b] text-white text-[13.5px] font-semibold"
+              className="h-9 px-4 rounded-xl bg-[#c54136] hover:bg-[#b0352b] text-white text-[13px] font-semibold"
             >
               Descartar
             </AlertDialogAction>
@@ -3025,26 +3025,26 @@ export const CajaView: React.FC<CajaViewProps> = ({
           if (!open) setCompletedSale(null);
         }}
       >
-        <DialogContent className="max-sm:h-[100dvh] max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-w-[440px] sm:max-h-[90dvh] overflow-y-auto p-5 sm:p-6 sm:rounded-2xl flex flex-col justify-between sm:justify-start text-center">
+        <DialogContent className="max-sm:h-[100dvh] max-sm:max-w-none max-sm:rounded-none max-sm:border-0 sm:max-w-[420px] sm:max-h-[90dvh] overflow-y-auto p-4 sm:p-5 sm:rounded-2xl flex flex-col justify-between sm:justify-start text-center">
           {completedSale && (
             <>
-              <div className="pt-14 sm:pt-0">
-                <div className="w-12 h-12 mx-auto rounded-full bg-[#ecfdf5] text-[#16a34a] flex items-center justify-center">
-                  <IoCheckmarkOutline className="w-6 h-6" />
+              <div className="pt-8 sm:pt-0">
+                <div className="w-11 h-11 mx-auto rounded-full bg-[#ecfdf5] text-[#16a34a] flex items-center justify-center">
+                  <IoCheckmarkOutline className="w-5 h-5" />
                 </div>
 
-                <DialogHeader className="items-center text-center mt-4 sm:mt-3.5">
-                  <DialogTitle className="text-[22px] sm:text-xl font-bold text-slate-950">
+                <DialogHeader className="items-center text-center mt-3 sm:mt-2.5">
+                  <DialogTitle className="text-xl font-bold text-slate-950">
                     Venta registrada
                   </DialogTitle>
-                  <DialogDescription className="text-[13.5px] text-slate-500 mt-1 tabular-nums">
+                  <DialogDescription className="text-[13px] text-slate-500 mt-0.5 tabular-nums">
                     S/ {formatCajaMoney(completedSale.total)} · {completedSale.units}{' '}
                     {completedSale.units === 1 ? 'prenda' : 'prendas'} · {completedSale.paymentMethod}
                   </DialogDescription>
                 </DialogHeader>
 
-                <div className="mt-6 sm:mt-5 rounded-2xl border border-slate-200 divide-y divide-slate-100 text-left overflow-hidden">
-                  <div className="px-4 py-3.5 sm:py-3 flex items-center gap-3 text-[13.5px] font-medium text-slate-900">
+                <div className="mt-4 rounded-2xl border border-slate-200 divide-y divide-slate-100 text-left overflow-hidden">
+                  <div className="px-3.5 py-2.5 flex items-center gap-2.5 text-[13px] font-medium text-slate-900">
                     <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
                     <span>Stock actualizado</span>
                   </div>
@@ -3061,9 +3061,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                         onClose();
                       }
                     }}
-                    className="w-full h-auto rounded-none px-4 py-3.5 sm:py-3 flex items-center justify-between gap-3 text-[13.5px] font-medium text-slate-900 hover:bg-slate-50 text-left"
+                    className="w-full h-auto rounded-none px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-[13px] font-medium text-slate-900 hover:bg-slate-50 text-left"
                   >
-                    <span className="flex items-center gap-3 min-w-0">
+                    <span className="flex items-center gap-2.5 min-w-0">
                       <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
                       <span className="truncate tabular-nums">
                         Pedido #{getOrderDisplayNumber(completedSale.order)} en «Terminados»
@@ -3072,7 +3072,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
                   </Button>
 
-                  <div className="px-4 py-3.5 sm:py-3 flex items-center gap-3 text-[13.5px] font-medium text-slate-900">
+                  <div className="px-3.5 py-2.5 flex items-center gap-2.5 text-[13px] font-medium text-slate-900">
                     <IoCheckmarkOutline className="w-4 h-4 text-[#16a34a] shrink-0" />
                     <span className="truncate">
                       {completedSale.customerName
@@ -3083,7 +3083,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 </div>
               </div>
 
-              <div className="mt-6 sm:mt-5 flex flex-col-reverse sm:grid sm:grid-cols-2 gap-2.5 pb-2 sm:pb-0">
+              <div className="mt-4 flex flex-col-reverse sm:grid sm:grid-cols-2 gap-2 pb-1 sm:pb-0">
                 <Button
                   type="button"
                   variant="outline"
@@ -3097,7 +3097,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                       setIsPrintingReceipt(false);
                     }
                   }}
-                  className={`h-auto py-3 sm:py-2.5 px-4 rounded-xl text-[13.5px] font-semibold ${
+                  className={`h-auto py-2.5 px-3.5 rounded-xl text-[13px] font-semibold ${
                     isPrintingReceipt
                       ? 'border-[#164e43]/30 bg-[#f0fdf4] text-[#164e43] cursor-wait'
                       : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-900'
@@ -3118,7 +3118,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 <Button
                   type="button"
                   onClick={() => setCompletedSale(null)}
-                  className="h-auto py-3 sm:py-2.5 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold"
+                  className="h-auto py-2.5 px-3.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
                 >
                   Nueva venta
                 </Button>
@@ -3235,16 +3235,16 @@ export const CajaView: React.FC<CajaViewProps> = ({
 
       {/* MOBILE BOTTOM SHEET: Más opciones */}
       <Sheet open={showMobileMoreMenu} onOpenChange={setShowMobileMoreMenu}>
-        <SheetContent side="bottom" className="lg:hidden rounded-t-3xl max-h-[88dvh] overflow-y-auto px-5 pt-3 pb-7 space-y-4">
+        <SheetContent side="bottom" className="lg:hidden rounded-t-3xl max-h-[88dvh] overflow-y-auto px-3.5 pt-2.5 pb-5 space-y-3">
           <div className="flex justify-center">
             <span className="w-10 h-1 rounded-full bg-slate-200" />
           </div>
 
           <SheetHeader className="text-left p-0">
-            <SheetTitle className="text-[16px] font-bold text-slate-950">Más opciones</SheetTitle>
+            <SheetTitle className="text-[15px] font-bold text-slate-950">Más opciones</SheetTitle>
           </SheetHeader>
 
-          <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+          <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
             {canEditStoreSettings && (
               <button
                 type="button"
@@ -3252,9 +3252,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   setShowMobileMoreMenu(false);
                   setShowFieldsModal(true);
                 }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+                className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left text-[13.5px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
               >
-                <IoSettingsOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <IoSettingsOutline className="w-[17px] h-[17px] text-slate-500 shrink-0" />
                 <span>Configurar campos del pedido</span>
               </button>
             )}
@@ -3265,14 +3265,14 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 setShowMobileMoreMenu(false);
                 setShowHelpModal(true);
               }}
-              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left text-[13.5px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
             >
-              <IoHelpCircleOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              <IoHelpCircleOutline className="w-[17px] h-[17px] text-slate-500 shrink-0" />
               <span>Cómo funciona</span>
             </button>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+          <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
             <button
               type="button"
               onClick={() => {
@@ -3283,9 +3283,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   onClose();
                 }
               }}
-              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left text-[13.5px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
             >
-              <IoSparklesOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+              <IoSparklesOutline className="w-[17px] h-[17px] text-slate-500 shrink-0" />
               <span>Maya</span>
             </button>
 
@@ -3300,9 +3300,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                     onClose();
                   }
                 }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+                className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left text-[13.5px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
               >
-                <IoCardOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <IoCardOutline className="w-[17px] h-[17px] text-slate-500 shrink-0" />
                 <span>Planes y precios</span>
               </button>
             )}
@@ -3314,9 +3314,9 @@ export const CajaView: React.FC<CajaViewProps> = ({
                   setShowMobileMoreMenu(false);
                   onOpenHelp();
                 }}
-                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+                className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left text-[13.5px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
               >
-                <IoOpenOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <IoOpenOutline className="w-[17px] h-[17px] text-slate-500 shrink-0" />
                 <span>Soporte</span>
               </button>
             )}

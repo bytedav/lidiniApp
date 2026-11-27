@@ -240,17 +240,17 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[640px] max-h-[90dvh] rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
-        <DialogHeader className="px-6 pt-5 pb-3 pr-12">
-          <DialogTitle className="text-[17px] font-bold text-slate-900">
+      <DialogContent className="max-w-[640px] max-h-[90dvh] rounded-2xl sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-4 sm:px-5 pt-4 pb-2.5 pr-11">
+          <DialogTitle className="text-[16px] font-bold text-slate-900">
             {mode === 'segment' ? 'Nuevo segmento' : 'Filtros avanzados'}
           </DialogTitle>
         </DialogHeader>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 pb-5 space-y-4">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-5 pb-4 space-y-3">
           {mode === 'segment' && (
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <Label htmlFor="crm-segment-name" className="text-[13px] font-semibold text-slate-800">
                 Nombre del segmento
               </Label>
@@ -261,15 +261,15 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                 onChange={(e) => setSegmentName(e.target.value)}
                 placeholder="Nombre del segmento"
                 autoFocus
-                className="h-10 rounded-xl border-2 border-[#164e43]/80 focus-visible:border-[#164e43]"
+                className="h-9 rounded-xl border-2 border-[#164e43]/80 focus-visible:border-[#164e43]"
               />
             </div>
           )}
 
           {/* Condition Groups */}
           {groups.map((group, gIdx) => (
-            <div key={group.id} className="flex flex-col sm:flex-row sm:items-start gap-2.5">
-              <div className="sm:w-12 shrink-0 sm:pt-3">
+            <div key={group.id} className="flex flex-col sm:flex-row sm:items-start gap-2">
+              <div className="sm:w-12 shrink-0 sm:pt-2.5">
                 {gIdx === 0 ? (
                   <span className="text-xs font-medium text-slate-500">Donde</span>
                 ) : (
@@ -286,7 +286,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
                 )}
               </div>
 
-              <div className="flex-1 rounded-2xl border border-slate-200/90 bg-slate-50/40 p-3.5 space-y-2.5">
+              <div className="flex-1 rounded-2xl border border-slate-200/90 bg-slate-50/40 p-2.5 sm:p-3 space-y-2">
                 {group.conditions.map((cond, cIdx) => {
                   const fieldDef = getFieldDef(cond.fieldKey, customFields);
                   const opDef = getOperatorDef(cond.fieldKey, cond.operator, customFields);
@@ -468,7 +468,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
           )}
 
           {mode === 'segment' && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-[13px] text-slate-700 tabular-nums">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-[13px] text-slate-700 tabular-nums">
               {liveMatchPreview ? (
                 <span className="font-medium text-slate-900">
                   {liveMatchPreview.total} {liveMatchPreview.total === 1 ? 'contacto' : 'contactos'} · a{' '}
@@ -482,7 +482,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
         </div>
 
         {/* Footer */}
-        <DialogFooter className="px-6 py-4 border-t border-slate-100 flex-row flex-wrap items-center justify-between gap-2.5 bg-white">
+        <DialogFooter className="px-4 sm:px-5 py-3 border-t border-slate-100 flex-row flex-wrap items-center justify-between gap-2 bg-white">
           <div>
             {mode === 'filter' && hasActiveFilter && (
               <Button
@@ -611,16 +611,16 @@ export const CreateContactModal: React.FC<CreateContactModalProps> = ({
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[480px] rounded-3xl p-6">
+      <DialogContent className="max-w-[480px] rounded-2xl sm:rounded-3xl p-4 sm:p-5">
         <DialogHeader className="pr-8">
-          <DialogTitle className="text-[17px] font-bold text-slate-900">Crear contacto</DialogTitle>
-          <DialogDescription className="text-[13px] text-slate-500 mt-1 leading-snug">
+          <DialogTitle className="text-[16px] font-bold text-slate-900">Crear contacto</DialogTitle>
+          <DialogDescription className="text-xs text-slate-500 mt-0.5 leading-snug">
             Pasa por la misma validación que la importación: teléfono con código de país.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-3.5 pt-1">
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <div className="space-y-2.5 pt-0.5">
             <Field className="gap-1">
               <FieldLabel htmlFor="crm-create-phone" className="text-[13px] font-semibold text-slate-800">
                 Teléfono
@@ -757,9 +757,9 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[600px] max-h-[90dvh] rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
-        <DialogHeader className="px-6 py-4 pr-12 border-b border-slate-100">
-          <DialogTitle className="text-[17px] font-bold text-slate-900">
+      <DialogContent className="max-w-[600px] max-h-[90dvh] rounded-2xl sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-4 sm:px-5 py-3 pr-11 border-b border-slate-100">
+          <DialogTitle className="text-[16px] font-bold text-slate-900">
             Importar contactos desde CSV
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500 mt-0.5">
@@ -767,7 +767,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
           <div className="flex justify-end">
             <Button
               type="button"
@@ -840,7 +840,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
           )}
         </div>
 
-        <DialogFooter className="px-6 py-4 border-t border-slate-100 gap-2.5 bg-white">
+        <DialogFooter className="px-4 sm:px-5 py-3 border-t border-slate-100 gap-2 bg-white">
           <Button
             type="button"
             variant="outline"
@@ -933,9 +933,9 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[460px] max-h-[90dvh] rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
-        <DialogHeader className="px-6 py-4 pr-12 border-b border-slate-100">
-          <DialogTitle className="text-[17px] font-bold text-slate-900">
+      <DialogContent className="max-w-[460px] max-h-[90dvh] rounded-2xl sm:rounded-3xl p-0 gap-0 flex flex-col overflow-hidden">
+        <DialogHeader className="px-4 sm:px-5 py-3 pr-11 border-b border-slate-100">
+          <DialogTitle className="text-[16px] font-bold text-slate-900">
             Campos y columnas
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500 mt-0.5">
@@ -943,8 +943,8 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
-          <div className="space-y-2">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+          <div className="space-y-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               Columnas del sistema
             </span>
@@ -954,9 +954,9 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
                 return (
                   <label
                     key={col.key}
-                    className="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+                    className="w-full px-3.5 py-2 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
                   >
-                    <span className="text-[13.5px] font-medium text-slate-800">{col.label}</span>
+                    <span className="text-[13px] font-medium text-slate-800">{col.label}</span>
                     <Checkbox
                       checked={checked}
                       onCheckedChange={() =>
@@ -969,7 +969,7 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               Campos personalizados ({customFields.length})
             </span>
@@ -978,7 +978,7 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
                 {customFields.map((cf) => (
                   <div
                     key={cf.id}
-                    className="px-4 py-2.5 flex items-center justify-between gap-2 bg-white"
+                    className="px-3.5 py-2 flex items-center justify-between gap-2 bg-white"
                   >
                     <label
                       className={`flex items-center gap-2.5 flex-1 text-left min-w-0 ${
@@ -1099,23 +1099,23 @@ export const CrmGuideModal: React.FC<{ open: boolean; onClose: () => void }> = (
         if (!nextOpen) onClose();
       }}
     >
-      <DialogContent className="max-w-[480px] rounded-3xl p-6 space-y-4">
+      <DialogContent className="max-w-[480px] rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-3">
         <DialogHeader className="pr-8">
-          <DialogTitle className="text-[17px] font-bold text-slate-900">
+          <DialogTitle className="text-[16px] font-bold text-slate-900">
             Guía de Contactos CRM
           </DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <div className="space-y-2">
           {tips.map((t) => (
-            <div key={t.title} className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3.5">
+            <div key={t.title} className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3">
               <p className="text-[13px] font-bold text-[#164e43]">{t.title}</p>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">{t.body}</p>
+              <p className="text-xs text-slate-600 mt-0.5 leading-snug">{t.body}</p>
             </div>
           ))}
         </div>
 
-        <DialogFooter className="pt-1">
+        <DialogFooter className="pt-0.5">
           <Button
             type="button"
             size="sm"

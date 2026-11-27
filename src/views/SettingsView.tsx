@@ -744,10 +744,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
       ref={rootRef}
       className={
         activeSubTab === 'agente-flujos'
-          ? 'w-full flex-1 flex flex-col min-h-0 px-0 md:px-4 lg:px-5 pt-0 md:pt-2 pb-0 md:pb-3 overflow-hidden'
+          ? 'w-full flex-1 flex flex-col min-h-0 px-0 md:px-3.5 lg:px-4 pt-0 md:pt-1.5 pb-0 md:pb-2 overflow-hidden'
           : isModernSellerPage
-            ? 'w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-24 md:pb-8'
-            : 'w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-8 space-y-5'
+            ? 'w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-12 md:pb-4'
+            : 'w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-4 space-y-2.5'
       }
     >
       {/* Horizontal Subtabs Scrollbar */}
@@ -756,7 +756,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           activeTab={activeSubTab}
           onChange={handleSubTabChange}
           getTabHref={(id) => pathFromState({ tab: 'configuracion', subtab: id })}
-          labelClassName="text-base sm:text-lg"
+          labelClassName="text-[14px] sm:text-[15px]"
           tabs={[
             { id: 'informacion-general', label: 'Tu negocio' },
             { id: 'envios-plazos', label: 'Envíos y plazos' },
@@ -937,7 +937,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
 
           {/* Modal Cambiar E-mail */}
           <Dialog open={showEmailModal} onOpenChange={setShowEmailModal}>
-            <DialogContent className="max-w-sm rounded-xl py-4 px-6 text-xs">
+            <DialogContent className="max-w-sm rounded-xl p-4 sm:p-5 text-xs">
               <DialogHeader>
                 <DialogTitle>Cambiar e-mail</DialogTitle>
                 <DialogDescription>
@@ -946,8 +946,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               </DialogHeader>
 
               {emailChangeSentTo ? (
-                <div className="space-y-3 pt-1">
-                  <div className="py-3 px-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs space-y-1">
+                <div className="space-y-2.5 pt-1">
+                  <div className="py-2.5 px-3.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs space-y-1">
                     <p className="font-bold">Revisa tu correo para confirmar el cambio</p>
                     <p>
                       Enviamos un enlace de confirmación a <span className="font-semibold">{emailChangeSentTo}</span>.
@@ -959,7 +959,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
                       type="button"
                       size="sm"
                       onClick={() => setShowEmailModal(false)}
-                      className="px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded"
+                      className="px-4 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded"
                     >
                       Entendido
                     </Button>
@@ -1046,7 +1046,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               if (!open && !isTogglingAccount) setShowEnableAccountModal(false);
             }}
           >
-            <AlertDialogContent className="max-w-sm rounded-xl py-4 px-6 text-xs">
+            <AlertDialogContent className="max-w-sm rounded-xl p-4 sm:p-5 text-xs">
               <AlertDialogHeader>
                 <AlertDialogTitle>Habilitar tienda web</AlertDialogTitle>
                 <AlertDialogDescription>
@@ -1113,7 +1113,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
               if (!open && !isTogglingAccount) setShowDisableAccountModal(false);
             }}
           >
-            <AlertDialogContent className="max-w-sm rounded-xl py-4 px-6 text-xs">
+            <AlertDialogContent className="max-w-sm rounded-xl p-4 sm:p-5 text-xs">
               <AlertDialogHeader>
                 <AlertDialogTitle>Pausar tienda web</AlertDialogTitle>
                 <AlertDialogDescription>

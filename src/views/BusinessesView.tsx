@@ -170,12 +170,12 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
 
   return (
     <AuthFramedStage topRightAction={topRightLogout}>
-      <Card className="w-full max-w-[440px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-8 gap-0">
+      <Card className="w-full max-w-[440px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-0">
         <div>
-          <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">
+          <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
             Selecciona una cuenta
           </h1>
-          <p className="text-[13.5px] text-slate-500 mt-1">
+          <p className="text-[13px] text-slate-500 mt-0.5">
             Elige el negocio al que deseas acceder.
           </p>
         </div>
@@ -183,7 +183,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
         {errorMessage && (
           <Alert
             variant="destructive"
-            className="mt-4 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
+            className="mt-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
           >
             <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
               {errorMessage}
@@ -192,7 +192,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
         )}
 
         {pendingInvites.length > 0 && onRespondInvitation && (
-          <div className="mt-4 space-y-2">
+          <div className="mt-3 space-y-2">
             <div className="text-[11.5px] font-bold uppercase tracking-wider text-slate-400">
               Invitaciones pendientes ({pendingInvites.length})
             </div>
@@ -280,7 +280,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
         )}
 
         {filteredBusinesses.length > 0 ? (
-          <div className="mt-5 space-y-2.5 max-h-[340px] overflow-y-auto pr-0.5">
+          <div className="mt-3.5 space-y-2 max-h-[340px] overflow-y-auto pr-0.5">
             {filteredBusinesses.map((biz) => {
               const displayName = biz.businessName?.trim() || biz.username;
               const initial = displayName.charAt(0).toUpperCase() || 'N';
@@ -292,7 +292,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
                   type="button"
                   disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
                   onClick={() => handleSelect(biz.username)}
-                  className="w-full flex items-center gap-3.5 px-3.5 py-3 rounded-xl border border-slate-200/90 bg-white hover:border-[#164e43]/45 hover:bg-slate-50/80 transition-all text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 cursor-pointer disabled:opacity-65 disabled:cursor-wait"
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white hover:border-[#164e43]/45 hover:bg-slate-50/80 transition-all text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#164e43]/25 cursor-pointer disabled:opacity-65 disabled:cursor-wait"
                 >
                   <div className="w-9 h-9 rounded-full shrink-0 overflow-hidden flex items-center justify-center bg-[#ecfdf5] text-[#164e43] font-bold text-sm border border-[#164e43]/15">
                     {biz.logoUrl ? (
@@ -342,7 +342,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
             })}
           </div>
         ) : (
-          <div className="mt-5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-4 py-6 text-center space-y-3">
+          <div className="mt-3.5 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-4 text-center space-y-2.5">
             <p className="text-[13.5px] font-medium text-slate-700">
               {activeBusinesses.length === 0
                 ? 'Aún no tienes un negocio activo en esta cuenta.'
@@ -365,7 +365,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
             type="button"
             disabled={Boolean(selectingSlug) || Boolean(respondingMemberId) || isLoggingOut}
             onClick={onOpenAdmin}
-            className="mt-3 w-full flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl border border-slate-200/80 bg-slate-50/60 hover:border-[#164e43]/40 hover:bg-slate-50 transition-all text-left group cursor-pointer disabled:opacity-60"
+            className="mt-2.5 w-full flex items-center gap-2.5 px-3 py-2 rounded-xl border border-slate-200/80 bg-slate-50/60 hover:border-[#164e43]/40 hover:bg-slate-50 transition-all text-left group cursor-pointer disabled:opacity-60"
           >
             <div className="w-9 h-9 rounded-full shrink-0 flex items-center justify-center bg-slate-900 text-white">
               <IoShieldCheckmarkOutline className="w-4 h-4" />
@@ -382,7 +382,7 @@ export const BusinessesView: React.FC<BusinessesViewProps> = ({
           </button>
         )}
 
-        <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+        <div className="mt-3.5 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
           <span className="text-[12px] text-slate-400 truncate">
             {userEmail || 'Sesión activa'}
           </span>

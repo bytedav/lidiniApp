@@ -3002,28 +3002,28 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     <div
       className={
         isDrawerOpen
-          ? 'w-full flex-1 min-h-0 min-w-0 flex flex-col md:px-5 md:py-2 overflow-hidden'
-          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3.5 sm:px-5 pt-0 md:pt-2 pb-2 md:pb-2.5 md:overflow-hidden'
+          ? 'w-full flex-1 min-h-0 min-w-0 flex flex-col md:px-4 md:py-1.5 overflow-hidden'
+          : 'w-full flex-1 min-h-0 min-w-0 flex flex-col px-3 sm:px-4 pt-0 md:pt-1.5 pb-1.5 md:pb-2 md:overflow-hidden'
       }
     >
       {!isDrawerOpen && (
         <>
           {/* Header & Controls (pinned on mobile from search bar upwards, fixed above scroll area on desktop) */}
-          <div className={`sticky top-0 z-30 md:static bg-background md:bg-transparent -mx-3.5 px-3.5 sm:-mx-5 sm:px-5 md:mx-0 md:px-0 pt-2 pb-2 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 ${hasOrderChanges ? 'mb-2 md:mb-2.5' : 'mb-2 md:mb-2.5'} space-y-2 md:space-y-2.5 shrink-0`}>
+          <div className={`sticky top-0 z-30 md:static bg-background md:bg-transparent -mx-3 px-3 sm:-mx-4 sm:px-4 md:mx-0 md:px-0 pt-1.5 pb-1.5 md:pt-0 md:pb-0 border-b border-slate-200/70 md:border-b-0 ${hasOrderChanges ? 'mb-1.5 md:mb-2' : 'mb-1.5 md:mb-2'} space-y-1.5 md:space-y-2 shrink-0`}>
             {/* Mobile Header */}
             <div className="flex md:hidden items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <h1 className="text-xl font-bold tracking-tight text-slate-900">Productos</h1>
+                <h1 className="text-lg font-bold tracking-tight text-slate-900">Productos</h1>
                 <Badge variant="secondary" appearance="light" size="sm" className="bg-[#ecfdf5] text-[#164e43] border-transparent tabular-nums">
                   {products.length}
                 </Badge>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <Button
                   type="button"
                   variant="outline"
-                  size="icon"
+                  size="icon-sm"
                   onClick={() => setShowMobileActionsSheet(true)}
                   aria-label="Más acciones"
                   title="Más acciones"
@@ -3034,6 +3034,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 {canManageCatalog && (
                   <Button
                     type="button"
+                    size="sm"
                     onClick={() => {
                       if (isLimitReached) {
                         setShowLimitModal(true);
@@ -3053,10 +3054,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
 
             {/* Desktop Header */}
-            <div className="hidden md:flex items-start justify-between gap-4 flex-wrap">
+            <div className="hidden md:flex items-start justify-between gap-3 flex-wrap">
               <div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h1 className="text-2xl font-bold tracking-tight text-slate-900">Productos</h1>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-xl font-bold tracking-tight text-slate-900">Productos</h1>
                   <Badge variant="secondary" appearance="light" size="sm" className="bg-[#ecfdf5] text-[#164e43] border-transparent tabular-nums">
                     {products.length}
                   </Badge>
@@ -3066,7 +3067,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     </Badge>
                   )}
                 </div>
-                <p className="text-sm text-slate-500 mt-1">
+                <p className="text-xs text-slate-500 mt-0.5">
                   {canManageCatalog
                     ? 'Añade, edita, ordena o importa tus productos.'
                     : 'Consulta el catálogo, precios y disponibilidad de la tienda.'}
@@ -3760,18 +3761,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
 
           {/* Mobile Public Catalog Banner Card (scrolls with list) */}
-          <Card className="flex md:hidden flex-row items-center justify-between gap-3 rounded-2xl bg-white border-slate-200/90 px-3.5 py-2.5 mb-2.5 shrink-0 shadow-none">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <IoStorefrontOutline className="w-5 h-5 text-[#1b4d3e] shrink-0" />
-              <span className="text-sm font-semibold text-slate-800 truncate">
+          <Card className="flex md:hidden flex-row items-center justify-between gap-2 rounded-2xl bg-white border-slate-200/90 px-3 py-2 mb-2 shrink-0 shadow-none">
+            <div className="flex items-center gap-2 min-w-0">
+              <IoStorefrontOutline className="w-4 h-4 text-[#1b4d3e] shrink-0" />
+              <span className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
                 Catálogo publicado
               </span>
             </div>
             <Button
               type="button"
-              size="sm"
+              size="xs"
               onClick={() => setShowCatalogLinkModal(true)}
-              className="bg-slate-900 hover:bg-slate-800 text-white shrink-0"
+              className="bg-slate-900 hover:bg-slate-800 text-white shrink-0 h-7 px-2.5 text-xs"
             >
               <IoStorefrontOutline className="w-3.5 h-3.5" />
               <span>Mi catálogo</span>
@@ -3819,7 +3820,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           {products.length === 0 && !catalogReady ? (
             <ProductsTableSkeleton />
           ) : products.length === 0 ? (
-            <Empty className="max-w-xl mx-auto my-12 bg-white border border-solid border-slate-200/90 rounded-2xl p-6 sm:p-8 shadow-none">
+            <Empty className="max-w-xl mx-auto my-6 bg-white border border-solid border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-none">
               <EmptyHeader>
                 <EmptyMedia variant="icon" className="size-16 rounded-2xl bg-white border border-slate-200 shadow-xs">
                   <IoCubeOutline className="size-8 text-[#1b4d3e]" />
@@ -4236,10 +4237,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             const sorted = header.column.getIsSorted();
                             const thClass =
                               id === 'select'
-                                ? 'py-2.5 pl-4 pr-2 w-10 normal-case tracking-normal font-semibold whitespace-nowrap'
+                                ? 'py-2 pl-3.5 pr-1.5 w-9 normal-case tracking-normal font-semibold whitespace-nowrap'
                                 : id === 'actions'
-                                  ? 'py-2.5 pl-3 pr-4 bg-slate-100 text-right w-36 normal-case tracking-normal font-semibold whitespace-nowrap'
-                                  : 'py-2.5 px-3 normal-case tracking-normal font-semibold whitespace-nowrap';
+                                  ? 'py-2 pl-2.5 pr-3.5 bg-slate-100 text-right w-32 normal-case tracking-normal font-semibold whitespace-nowrap'
+                                  : 'py-2 px-2.5 normal-case tracking-normal font-semibold whitespace-nowrap';
                             return (
                               <TableHead key={header.id} className={thClass}>
                                 {header.isPlaceholder ? null : canSort ? (
@@ -4286,18 +4287,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               const id = cell.column.id;
                               const tdClass =
                                 id === 'select'
-                                  ? 'py-2.5 pl-4 pr-2'
+                                  ? 'py-2 pl-3.5 pr-1.5'
                                   : id === 'product'
-                                    ? 'py-2.5 px-3 max-w-[300px]'
+                                    ? 'py-2 px-2.5 max-w-[300px]'
                                     : id === 'category'
-                                      ? 'py-2.5 px-3 max-w-[180px] truncate'
+                                      ? 'py-2 px-2.5 max-w-[180px] truncate'
                                       : id === 'price' || id === 'stock'
-                                        ? 'py-2.5 px-3 whitespace-nowrap'
+                                        ? 'py-2 px-2.5 whitespace-nowrap'
                                         : id === 'status'
-                                          ? 'py-2.5 px-3 whitespace-nowrap relative'
+                                          ? 'py-2 px-2.5 whitespace-nowrap relative'
                                           : id === 'actions'
-                                            ? 'py-2.5 pl-3 pr-4 bg-slate-50/70 text-right whitespace-nowrap relative'
-                                            : 'py-2.5 px-3';
+                                            ? 'py-2 pl-2.5 pr-3.5 bg-slate-50/70 text-right whitespace-nowrap relative'
+                                            : 'py-2 px-2.5';
                               return (
                                 <TableCell key={cell.id} className={tdClass}>
                                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -4465,7 +4466,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 }
                               : undefined
                           }
-                          className={`p-3.5 flex items-start justify-between gap-2.5 ${
+                          className={`p-2.5 flex items-start justify-between gap-2 ${
                             virtualMeta && virtualMeta.index > 0
                               ? 'border-t border-slate-100 '
                               : ''
@@ -4517,7 +4518,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               )}
                             </div>
 
-                            <div className="min-w-0 flex-1 space-y-1.5">
+                            <div className="min-w-0 flex-1 space-y-1">
                               <button
                                 type="button"
                                 onClick={() => {
@@ -4803,9 +4804,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           MODAL 1: ACTUALIZACIÓN MASIVA DE PRECIOS
           ======================================================== */}
       <Dialog open={showPriceModal} onOpenChange={setShowPriceModal}>
-        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 gap-3.5 sm:gap-4">
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-5 gap-3">
           <DialogHeader className="text-left pr-6">
-            <DialogTitle className="text-lg md:text-xl font-bold text-slate-900 leading-snug">
+            <DialogTitle className="text-base md:text-lg font-bold text-slate-900 leading-snug">
               Actualización masiva de precios
             </DialogTitle>
           </DialogHeader>
@@ -4998,9 +4999,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           MODAL 2: ACTUALIZACIÓN MASIVA DE DIMENSIONES
           ======================================================== */}
       <Dialog open={showDimensionsModal} onOpenChange={setShowDimensionsModal}>
-        <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6 gap-3 sm:gap-4">
+        <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-5 gap-2.5 sm:gap-3">
           <DialogHeader className="text-left pr-6">
-            <DialogTitle className="text-lg md:text-xl font-bold text-slate-900 leading-snug">
+            <DialogTitle className="text-base md:text-lg font-bold text-slate-900 leading-snug">
               Actualización masiva de dimensiones
             </DialogTitle>
           </DialogHeader>
@@ -5225,9 +5226,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           MODAL 3: ACTUALIZACIÓN MASIVA DE STOCK
           ======================================================== */}
       <Dialog open={showStockModal} onOpenChange={setShowStockModal}>
-        <DialogContent className="sm:max-w-md max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-6 gap-3 sm:gap-4">
+        <DialogContent className="sm:max-w-md max-h-[90dvh] flex flex-col overflow-hidden p-4 sm:p-5 gap-2.5 sm:gap-3">
           <DialogHeader className="text-left pr-8 shrink-0">
-            <DialogTitle className="text-lg md:text-xl font-bold text-slate-900 tracking-tight leading-snug">
+            <DialogTitle className="text-base md:text-lg font-bold text-slate-900 tracking-tight leading-snug">
               Actualización masiva de stock
             </DialogTitle>
           </DialogHeader>
@@ -5240,7 +5241,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               placeholder="Buscar producto por nombre..."
               value={stockSearchTerm}
               onChange={(e) => setStockSearchTerm(e.target.value)}
-              className="pl-9 pr-3 py-2 h-9 md:text-sm border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus-visible:border-emerald-600"
+              className="pl-9 pr-3 py-1.5 h-9 md:text-sm border-slate-200 rounded-lg text-slate-800 placeholder:text-slate-400 focus-visible:border-emerald-600"
             />
           </div>
 
@@ -5250,9 +5251,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
 
           {/* Products list scrollable area */}
-          <div className="space-y-2.5 sm:space-y-3 overflow-y-auto pr-1 flex-1 min-h-0">
+          <div className="space-y-2 overflow-y-auto pr-1 flex-1 min-h-0">
             {filteredStockProducts.length === 0 ? (
-              <div className="text-center py-8 text-sm text-slate-400">
+              <div className="text-center py-6 text-sm text-slate-400">
                 No se encontraron productos coincidentes.
               </div>
             ) : (
@@ -5268,7 +5269,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 return (
                   <Card
                     key={prod.id}
-                    className="border-slate-200 rounded-lg p-3.5 sm:p-4 bg-white space-y-2.5 sm:space-y-3 shadow-2xs"
+                    className="border-slate-200 rounded-lg p-3 bg-white space-y-2 shadow-2xs"
                   >
                     {/* Product Name bold */}
                     <div className="font-bold text-sm sm:text-base text-slate-900">
@@ -5434,16 +5435,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           }
         }}
       >
-        <DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto p-5 sm:p-6 gap-4">
+        <DialogContent className="sm:max-w-3xl max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3">
           <DialogHeader className="text-left pr-8">
-            <DialogTitle className="text-lg font-bold text-slate-900">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Actualización masiva por planilla
             </DialogTitle>
           </DialogHeader>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-stretch">
             {/* Columna izquierda: Instrucciones */}
-            <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-4 space-y-2 text-xs text-slate-700 leading-relaxed">
+            <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3 space-y-1.5 text-xs text-slate-700 leading-snug">
               <span className="font-bold text-slate-900 block">Instrucciones:</span>
               <div className="flex items-start gap-2">
                 <IoCheckmarkCircle className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -5464,7 +5465,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
 
             {/* Columna derecha: Descargar y Subir planilla */}
-            <div className="border border-slate-200/80 rounded-xl p-4 flex flex-col justify-between gap-4 bg-white">
+            <div className="border border-slate-200/80 rounded-xl p-3 flex flex-col justify-between gap-3 bg-white">
               <div className="space-y-2">
                 <span className="text-xs font-bold text-slate-900 block">
                   1. Descargar planilla actual
@@ -5574,9 +5575,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           }
         }}
       >
-        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-6 gap-4">
+          <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3">
           <DialogHeader className="text-left pr-8">
-            <DialogTitle className="text-lg font-bold text-slate-900">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Importar catálogo
             </DialogTitle>
           </DialogHeader>
@@ -5606,7 +5607,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </Alert>
           )}
 
-          <p className="text-xs text-slate-600 leading-relaxed">
+          <p className="text-xs text-slate-600 leading-snug">
             El archivo .CSV tiene que tener un formato particular. Si no sabés cual es{' '}
             <Button
               type="button"
@@ -5621,7 +5622,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </p>
 
           {products.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-3">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2.5">
               <span className="text-xs text-slate-500">
                 ¿Querés llevar tu catálogo a otra tienda?
               </span>
@@ -5649,9 +5650,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           if (!open) setRenameCategoryTarget(null);
         }}
       >
-        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-6 gap-4">
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3">
           <DialogHeader className="text-left pr-8">
-            <DialogTitle className="text-lg font-bold text-slate-900">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Cambiar nombre de categoría
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-600">
@@ -5674,7 +5675,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             />
           </div>
 
-          <DialogFooter className="pt-2 flex-row justify-end gap-3">
+          <DialogFooter className="pt-1 flex-row justify-end gap-2">
             <Button
               type="button"
               variant="secondary"
@@ -5686,7 +5687,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <Button
               type="button"
               onClick={handleConfirmCategoryRename}
-              className="px-5 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
+              className="px-4 rounded-xl bg-[#1b4d3e] text-white text-xs font-bold hover:bg-[#164034]"
             >
               Confirmar cambio
             </Button>
@@ -5703,19 +5704,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           if (!open && !isDeletingProduct) setProductToDelete(null);
         }}
       >
-        <AlertDialogContent className="sm:max-w-md p-6 gap-4">
+        <AlertDialogContent className="sm:max-w-md p-4 sm:p-5 gap-3">
           <AlertDialogHeader className="text-left">
             <AlertDialogTitle className="text-base font-bold text-slate-900">
               ¿Eliminar este producto?
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+            <AlertDialogDescription className="text-xs sm:text-sm text-slate-500 leading-snug">
               El producto va a desaparecer de tu tienda y no vas a poder recuperarlo.
             </AlertDialogDescription>
           </AlertDialogHeader>
 
           {productToDelete && (
-            <div className="flex items-center gap-3 py-1">
-              <div className="w-12 h-12 bg-slate-100 rounded-lg overflow-hidden shrink-0 flex items-center justify-center border border-slate-200">
+            <div className="flex items-center gap-2.5 py-0.5">
+              <div className="w-10 h-10 bg-slate-100 rounded-lg overflow-hidden shrink-0 flex items-center justify-center border border-slate-200">
                 {productToDelete.images?.[0] || productToDelete.imageUrl ? (
                   <img
                     src={productToDelete.images?.[0] || productToDelete.imageUrl}
@@ -5724,7 +5725,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   />
                 ) : (
                   <div className="w-full h-full bg-[#edf2f7] flex items-center justify-center text-slate-300">
-                    <IoCubeOutline className="w-6 h-6 text-slate-300" />
+                    <IoCubeOutline className="w-5 h-5 text-slate-300" />
                   </div>
                 )}
               </div>
@@ -5734,7 +5735,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
           )}
 
-          <AlertDialogFooter className="pt-2 flex-row justify-end gap-3">
+          <AlertDialogFooter className="pt-1 flex-row justify-end gap-2">
             <AlertDialogCancel disabled={isDeletingProduct} className="rounded-lg text-xs sm:text-sm font-semibold">
               Cancelar
             </AlertDialogCancel>
@@ -5753,7 +5754,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   setProductToDelete(null);
                 }
               }}
-              className="px-5 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold"
+              className="px-4 bg-[#dc2626] hover:bg-[#b91c1c] text-white rounded-lg text-xs sm:text-sm font-semibold"
             >
               {isDeletingProduct ? (
                 <>
@@ -5770,16 +5771,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       {/* Modal de Límite de Productos Alcanzado */}
       <Dialog open={showLimitModal} onOpenChange={setShowLimitModal}>
-        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-6 gap-5">
-          <div className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
-            <IoAlertCircleOutline className="w-7 h-7" />
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
+            <IoAlertCircleOutline className="w-6 h-6" />
           </div>
 
-          <DialogHeader className="text-left space-y-2">
-            <DialogTitle className="text-lg font-bold text-slate-900">
+          <DialogHeader className="text-left space-y-1.5">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Límite de productos alcanzado
             </DialogTitle>
-            <DialogDescription className="text-sm text-slate-600 leading-relaxed">
+            <DialogDescription className="text-xs sm:text-sm text-slate-600 leading-snug">
               Tu{' '}
               <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase align-middle ${planMeta.badgeClass}`}>
                 {planDisplayName}
@@ -5788,7 +5789,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </DialogDescription>
           </DialogHeader>
 
-          <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-1">
+          <DialogFooter className="flex-col sm:flex-row gap-2 pt-0.5">
             {canManageBilling && onOpenPlanModal && (
               <Button
                 type="button"
@@ -5796,7 +5797,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   setShowLimitModal(false);
                   onOpenPlanModal();
                 }}
-                className="w-full sm:flex-1 h-10 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold"
+                className="w-full sm:flex-1 h-9 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold"
               >
                 Mejorar mi Plan
               </Button>
@@ -5805,7 +5806,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               variant="outline"
               onClick={() => setShowLimitModal(false)}
-              className="w-full sm:w-auto h-10 rounded-xl text-xs font-semibold"
+              className="w-full sm:w-auto h-9 rounded-xl text-xs font-semibold"
             >
               Entendido
             </Button>
@@ -5820,16 +5821,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           if (!open) setLockedArchivedProduct(null);
         }}
       >
-        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-6 gap-4">
-          <div className="w-12 h-12 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
-            <IoArchiveOutline className="w-7 h-7" />
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto p-4 sm:p-5 gap-3">
+          <div className="w-10 h-10 rounded-xl bg-amber-100 border border-amber-200 flex items-center justify-center text-amber-700 shrink-0">
+            <IoArchiveOutline className="w-6 h-6" />
           </div>
 
-          <DialogHeader className="text-left space-y-2">
-            <DialogTitle className="text-lg font-bold text-slate-900">
+          <DialogHeader className="text-left space-y-1.5">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Producto archivado por límite de plan
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-600 leading-relaxed">
+            <DialogDescription className="text-xs text-slate-600 leading-snug">
               El producto <strong className="text-slate-900 font-semibold">&quot;{lockedArchivedProduct?.name}&quot;</strong> fue archivado automáticamente porque supera la capacidad de <strong className="text-slate-900 font-semibold">{effectiveProductLimit ?? 15} productos</strong> de tu{' '}
               <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase align-middle ${planMeta.badgeClass}`}>
                 {planDisplayName}
@@ -5838,7 +5839,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </DialogDescription>
           </DialogHeader>
 
-          <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-3 border-t border-slate-100">
+          <DialogFooter className="flex-col sm:flex-row gap-2 pt-2.5 border-t border-slate-100">
             {canManageBilling && onOpenPlanModal && (
               <Button
                 type="button"
@@ -5846,7 +5847,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   setLockedArchivedProduct(null);
                   onOpenPlanModal();
                 }}
-                className="w-full sm:flex-1 h-10 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold"
+                className="w-full sm:flex-1 h-9 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold"
               >
                 Mejorar mi Plan
               </Button>
@@ -5855,7 +5856,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               variant="outline"
               onClick={() => setLockedArchivedProduct(null)}
-              className="w-full sm:w-auto h-10 rounded-xl text-xs font-semibold"
+              className="w-full sm:w-auto h-9 rounded-xl text-xs font-semibold"
             >
               Entendido
             </Button>
@@ -5865,21 +5866,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       {/* Modal: Tu catálogo público */}
       <Dialog open={showCatalogLinkModal} onOpenChange={setShowCatalogLinkModal}>
-        <DialogContent className="sm:max-w-md p-6 text-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center mx-auto">
-            <IoCheckmarkCircle className="w-7 h-7" />
+        <DialogContent className="sm:max-w-md p-4 sm:p-5 text-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center mx-auto">
+            <IoCheckmarkCircle className="w-6 h-6" />
           </div>
 
-          <DialogHeader className="text-center sm:text-center space-y-1.5">
-            <DialogTitle className="text-lg font-bold text-slate-900">
+          <DialogHeader className="text-center sm:text-center space-y-1">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Tu catálogo público
             </DialogTitle>
-            <DialogDescription className="text-sm text-slate-500 leading-relaxed">
+            <DialogDescription className="text-xs sm:text-sm text-slate-500 leading-snug">
               Comparte este enlace por WhatsApp o redes sociales para que tus clientes vean tus productos.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="rounded-2xl border border-slate-200 p-3 bg-slate-50/50 space-y-2.5 text-left">
+          <div className="rounded-2xl border border-slate-200 p-2.5 bg-slate-50/50 space-y-2 text-left">
             <div className="text-xs sm:text-sm font-medium text-slate-800 break-all px-1">
               {publicCatalogUrl}
             </div>
@@ -5891,7 +5892,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 notifyAction('Enlace de catálogo copiado', 'success', { durationMs: 2000 });
                 setTimeout(() => setCopiedCatalogUrl(false), 2000);
               }}
-              className="w-full h-10 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
+              className="w-full h-9 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
             >
               {copiedCatalogUrl ? (
                 <>
@@ -5907,11 +5908,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </Button>
           </div>
 
-          <DialogFooter className="flex-col sm:flex-row items-center justify-center gap-2 pt-1">
+          <DialogFooter className="flex-col sm:flex-row items-center justify-center gap-2 pt-0.5">
             <Button
               asChild
               variant="outline"
-              className="w-full sm:flex-1 h-10 rounded-xl text-sm font-medium"
+              className="w-full sm:flex-1 h-9 rounded-xl text-sm font-medium"
             >
               <a
                 href={publicCatalogUrl}
@@ -5925,7 +5926,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <Button
               type="button"
               onClick={() => setShowCatalogLinkModal(false)}
-              className="w-full sm:w-auto h-10 px-6 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
+              className="w-full sm:w-auto h-9 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold"
             >
               Ok
             </Button>
@@ -5937,9 +5938,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       <Sheet open={showMobileActionsSheet} onOpenChange={setShowMobileActionsSheet}>
         <SheetContent
           side="bottom"
-          className="md:max-w-md md:mx-auto rounded-t-3xl md:rounded-2xl md:mb-6 max-h-[85dvh] overflow-y-auto p-5 gap-3"
+          className="md:max-w-md md:mx-auto rounded-t-3xl md:rounded-2xl md:mb-6 max-h-[85dvh] overflow-y-auto p-3.5 pb-5 gap-2"
         >
-          <SheetHeader className="text-left pb-2 border-b border-slate-100 pr-8">
+          <SheetHeader className="text-left pb-1.5 border-b border-slate-100 pr-8">
             <SheetTitle className="text-base font-bold text-slate-900">Acciones</SheetTitle>
             <SheetDescription className="sr-only">
               Acciones rápidas del catálogo de productos
@@ -6124,19 +6125,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
       {/* Modal: Guía rápida de Productos */}
       <Dialog open={showHelpModal} onOpenChange={setShowHelpModal}>
-        <DialogContent className="sm:max-w-md p-6 gap-4">
+        <DialogContent className="sm:max-w-md p-4 sm:p-5 gap-3">
           <DialogHeader className="text-left pr-8">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center shrink-0">
-                <IoBookOutline className="w-5 h-5" />
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#1b4d3e] flex items-center justify-center shrink-0">
+                <IoBookOutline className="w-4 h-4" />
               </div>
-              <DialogTitle className="text-lg font-bold text-slate-900">
+              <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
                 Guía rápida de Productos
               </DialogTitle>
             </div>
           </DialogHeader>
 
-          <ul className="space-y-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+          <ul className="space-y-2 text-xs sm:text-sm text-slate-600 leading-snug">
             <li className="flex gap-2">
               <span className="font-bold text-[#1b4d3e]">1.</span>
               <span>
@@ -6176,7 +6177,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           if (!open && !isAddingCategory) setShowAddCategoryModal(false);
         }}
       >
-        <DialogContent className="sm:max-w-sm p-5 gap-4">
+        <DialogContent className="sm:max-w-sm p-4 sm:p-5 gap-3">
           <DialogHeader className="text-left pr-8">
             <DialogTitle className="text-base font-bold text-slate-900">
               Nueva categoría
@@ -6201,7 +6202,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 }
               }
             }}
-            className="h-10 rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] text-sm text-slate-900"
+            className="h-9 rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] text-sm text-slate-900"
           />
 
           <DialogFooter className="flex-row justify-end gap-2">
@@ -6243,12 +6244,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           if (!open && !isBulkProcessing) setShowBulkDeleteModal(false);
         }}
       >
-        <AlertDialogContent className="sm:max-w-md p-6 gap-4">
+        <AlertDialogContent className="sm:max-w-md p-4 sm:p-5 gap-3">
           <AlertDialogHeader className="text-left">
-            <AlertDialogTitle className="text-lg font-bold text-slate-900">
+            <AlertDialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               Eliminar {selectedIds.size} producto(s)
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-sm text-slate-600 leading-relaxed">
+            <AlertDialogDescription className="text-xs sm:text-sm text-slate-600 leading-snug">
               ¿Estás seguro de eliminar los productos seleccionados? Esta acción no se puede deshacer.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -6306,7 +6307,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
               </div>
 
-              <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100">
+              <div className="flex items-center justify-between px-4 py-2.5 border-b border-slate-100">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
                   <h3 className="text-base font-bold text-slate-900 truncate">
@@ -6325,11 +6326,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 </Button>
               </div>
 
-              <div className="p-5 space-y-4">
+              <div className="p-3.5 sm:p-4 space-y-3">
                 {/* Product summary & live crossed-out price preview */}
-                <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-2.5 flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
                       {promoSheetProduct.images?.[0] || promoSheetProduct.imageUrl ? (
                         <img
                           src={promoSheetProduct.images?.[0] || promoSheetProduct.imageUrl}
@@ -6337,7 +6338,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <IoCubeOutline className="w-5 h-5 text-slate-400" />
+                        <IoCubeOutline className="w-4 h-4 text-slate-400" />
                       )}
                     </div>
                     <span className="text-sm font-semibold text-slate-900 truncate">
@@ -6359,12 +6360,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </div>
                 </div>
 
-                <div className="space-y-3">
-                  <div className="space-y-1.5">
+                <div className="space-y-2.5">
+                  <div className="space-y-1">
                     <Label className="text-xs font-semibold text-slate-700 block">
                       Precio original (tachado)
                     </Label>
-                    <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-3.5 py-2.5">
+                    <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-3 py-2">
                       <span className="text-sm font-medium text-slate-400 mr-2">S/</span>
                       <Input
                         type="number"
@@ -6382,11 +6383,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
+                  <div className="space-y-1">
                     <Label className="text-xs font-semibold text-slate-700 block">
                       Precio promocional (nuevo)
                     </Label>
-                    <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-3.5 py-2.5">
+                    <div className="flex items-center bg-white rounded-xl border border-slate-300 focus-within:border-[#1b4d3e] focus-within:ring-2 focus-within:ring-[#1b4d3e]/10 px-3 py-2">
                       <span className="text-sm font-medium text-slate-400 mr-2">S/</span>
                       <Input
                         type="number"
@@ -6415,20 +6416,20 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 )}
               </div>
 
-              <div className="px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] border-t border-slate-100 flex items-center gap-2.5">
+              <div className="px-4 pt-2.5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 flex items-center gap-2">
                 <Button
                   type="button"
                   variant="outline"
                   disabled={isSavingPromo}
                   onClick={() => setPromoSheetProduct(null)}
-                  className="px-4 h-11 rounded-xl text-sm font-semibold"
+                  className="px-4 h-10 rounded-xl text-sm font-semibold"
                 >
                   Cancelar
                 </Button>
                 <Button
                   type="submit"
                   disabled={isSavingPromo}
-                  className="flex-1 h-11 px-4 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
+                  className="flex-1 h-10 px-4 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm font-semibold"
                 >
                   {isSavingPromo ? (
                     <>
@@ -6456,12 +6457,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           showCloseButton={false}
           className="sm:max-w-lg max-h-[90dvh] flex flex-col overflow-hidden p-0 gap-0 z-[145] max-sm:inset-x-0 max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-fade-in"
         >
-          <div className="pt-2.5 pb-1 sm:hidden shrink-0">
+          <div className="pt-2 pb-0.5 sm:hidden shrink-0">
             <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
           </div>
 
-          <DialogHeader className="px-5 sm:px-6 pt-2 sm:pt-4 pb-3.5 border-b border-slate-100 text-left flex-row items-start justify-between gap-3 space-y-0 shrink-0">
-            <div className="space-y-1 min-w-0">
+          <DialogHeader className="px-4 sm:px-5 pt-2 sm:pt-3.5 pb-2.5 border-b border-slate-100 text-left flex-row items-start justify-between gap-2.5 space-y-0 shrink-0">
+            <div className="space-y-0.5 min-w-0">
               <DialogTitle className="text-base font-bold text-slate-900">
                 Precios al por mayor
               </DialogTitle>
@@ -6481,7 +6482,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </DialogHeader>
 
           {wholesaleModalProduct && (
-            <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-5">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-3.5">
               {/* Resumen del producto */}
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -6749,13 +6750,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
           )}
 
-          <DialogFooter className="px-5 sm:px-6 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-slate-100 flex-row justify-end gap-2.5 shrink-0 bg-white">
+          <DialogFooter className="px-4 sm:px-5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-100 flex-row justify-end gap-2 shrink-0 bg-white">
             <Button
               type="button"
               variant="outline"
               disabled={isSavingWholesaleModal}
               onClick={() => setWholesaleModalProduct(null)}
-              className="flex-1 sm:flex-none h-11 sm:h-9 rounded-xl text-xs font-semibold"
+              className="flex-1 sm:flex-none h-10 sm:h-8.5 rounded-xl text-xs font-semibold"
             >
               Cancelar
             </Button>
@@ -6763,7 +6764,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               disabled={isSavingWholesaleModal}
               onClick={() => void handleSaveWholesaleModal()}
-              className="flex-1 sm:flex-none h-11 sm:h-9 px-5 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-semibold"
+              className="flex-1 sm:flex-none h-10 sm:h-8.5 px-4 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-semibold"
             >
               {isSavingWholesaleModal ? (
                 <>
@@ -6784,12 +6785,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           showCloseButton={false}
           className="sm:max-w-4xl max-h-[90dvh] flex flex-col overflow-hidden p-0 gap-0 z-[135] max-sm:inset-x-0 max-sm:left-0 max-sm:right-0 max-sm:top-auto max-sm:bottom-0 max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-t-3xl max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 max-sm:animate-fade-in"
         >
-          <div className="pt-2.5 pb-1 sm:hidden shrink-0">
+          <div className="pt-2 pb-0.5 sm:hidden shrink-0">
             <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto" />
           </div>
 
-          <DialogHeader className="px-5 sm:px-6 pt-2 sm:pt-4 pb-3.5 border-b border-slate-100 text-left flex-row items-start justify-between gap-3 space-y-0 shrink-0">
-            <div className="space-y-1 min-w-0">
+          <DialogHeader className="px-4 sm:px-5 pt-2 sm:pt-3.5 pb-2.5 border-b border-slate-100 text-left flex-row items-start justify-between gap-2.5 space-y-0 shrink-0">
+            <div className="space-y-0.5 min-w-0">
               <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
                 Tabla de precios al por mayor
               </DialogTitle>
@@ -6807,7 +6808,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </button>
           </DialogHeader>
 
-          <div className="px-6 py-3 border-b border-slate-100 bg-slate-50/50">
+          <div className="px-4 sm:px-5 py-2.5 border-b border-slate-100 bg-slate-50/50">
             <InputGroup className="h-9 rounded-xl bg-white border-slate-200 shadow-none">
               <InputGroupAddon align="inline-start" className="text-slate-400">
                 <IoSearchOutline className="w-4 h-4" />
@@ -6825,12 +6826,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <Table noWrapper>
               <TableHeader className="sticky top-0 z-10 bg-slate-50 shadow-[0_1px_0_0_#e2e8f0]">
                 <TableRow className="border-b border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-500">
-                  <TableHead className="py-2.5 pl-6 pr-3">Producto</TableHead>
-                  <TableHead className="py-2.5 px-3">Precio base</TableHead>
-                  <TableHead className="py-2.5 px-3">Pedido mínimo</TableHead>
-                  <TableHead className="py-2.5 px-3">Tramos mayoristas</TableHead>
-                  <TableHead className="py-2.5 px-3">Variantes</TableHead>
-                  <TableHead className="py-2.5 pl-3 pr-6 text-right">Acción</TableHead>
+                  <TableHead className="py-1.5 pl-3.5 sm:pl-4 pr-2.5">Producto</TableHead>
+                  <TableHead className="py-1.5 px-2.5">Precio base</TableHead>
+                  <TableHead className="py-1.5 px-2.5">Pedido mínimo</TableHead>
+                  <TableHead className="py-1.5 px-2.5">Tramos mayoristas</TableHead>
+                  <TableHead className="py-1.5 px-2.5">Variantes</TableHead>
+                  <TableHead className="py-1.5 pl-2.5 pr-3.5 sm:pr-4 text-right">Acción</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -6844,9 +6845,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     const hasVariants = Array.isArray(prod.variants) && prod.variants.length > 0;
                     return (
                       <TableRow key={prod.id} className="text-xs">
-                        <TableCell className="py-2.5 pl-6 pr-3">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                        <TableCell className="py-2 pl-3.5 sm:pl-4 pr-2.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="w-7.5 h-7.5 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
                               {prod.images?.[0] || prod.imageUrl ? (
                                 <img
                                   src={prod.images?.[0] || prod.imageUrl}
@@ -6868,15 +6869,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             </div>
                           </div>
                         </TableCell>
-                        <TableCell className="py-2.5 px-3 font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                        <TableCell className="py-2 px-2.5 font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                           {prod.productType === 'A consultar:'
                             ? 'A consultar'
                             : `${currencySymbol} ${Number(prod.price || 0).toFixed(2)}`}
                         </TableCell>
-                        <TableCell className="py-2.5 px-3 text-slate-700 tabular-nums whitespace-nowrap">
+                        <TableCell className="py-2 px-2.5 text-slate-700 tabular-nums whitespace-nowrap">
                           {minQty} {minQty === 1 ? 'unidad' : 'unidades'}
                         </TableCell>
-                        <TableCell className="py-2.5 px-3 text-slate-700 tabular-nums">
+                        <TableCell className="py-2 px-2.5 text-slate-700 tabular-nums">
                           {tiers.length === 0 ? (
                             <span className="text-slate-400">Sin tramos</span>
                           ) : (
@@ -6892,14 +6893,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             </div>
                           )}
                         </TableCell>
-                        <TableCell className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                        <TableCell className="py-2 px-2.5 text-slate-600 whitespace-nowrap">
                           {hasVariants
                             ? prod.wholesaleSumVariants !== false
                               ? 'Se suman juntas'
                               : 'Individual por variante'
                             : '—'}
                         </TableCell>
-                        <TableCell className="py-2.5 pl-3 pr-6 text-right">
+                        <TableCell className="py-2 pl-2.5 pr-3.5 sm:pr-4 text-right">
                           <Button
                             type="button"
                             variant="outline"
@@ -6918,12 +6919,12 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </Table>
           </div>
 
-          <DialogFooter className="px-5 sm:px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-3.5 border-t border-slate-100 flex-row justify-end shrink-0 bg-white">
+          <DialogFooter className="px-4 sm:px-5 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-3 border-t border-slate-100 flex-row justify-end shrink-0 bg-white">
             <Button
               type="button"
               variant="outline"
               onClick={() => setShowWholesaleTableModal(false)}
-              className="w-full sm:w-auto h-11 sm:h-9 rounded-xl text-xs font-semibold"
+              className="w-full sm:w-auto h-10 sm:h-8.5 rounded-xl text-xs font-semibold"
             >
               Cerrar
             </Button>

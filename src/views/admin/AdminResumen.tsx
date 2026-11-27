@@ -57,15 +57,15 @@ const MetricCard: React.FC<{
   value: React.ReactNode;
   footer?: React.ReactNode;
 }> = ({ label, icon, iconClass, value, footer }) => (
-  <Card className="rounded-xl border-slate-200/80 p-5 shadow-2xs gap-0 bg-white">
-    <div className="flex items-center justify-between gap-2 mb-3">
+  <Card className="rounded-xl border-slate-200/80 p-3 sm:p-3.5 shadow-2xs gap-0 bg-white">
+    <div className="flex items-center justify-between gap-2 mb-2">
       <span className="text-xs font-bold uppercase tracking-wider text-slate-500">{label}</span>
-      <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconClass}`}>{icon}</div>
+      <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${iconClass}`}>{icon}</div>
     </div>
-    <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-slate-900 whitespace-nowrap">
+    <div className="text-2xl font-bold font-mono tabular-nums text-slate-900 whitespace-nowrap">
       {value}
     </div>
-    {footer && <div className="flex items-center gap-2 mt-2 text-xs font-medium flex-wrap">{footer}</div>}
+    {footer && <div className="flex items-center gap-2 mt-1.5 text-xs font-medium flex-wrap">{footer}</div>}
   </Card>
 );
 
@@ -102,7 +102,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
   const waWaitingQr = Number(metrics.waWaitingQr || 0);
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-3 animate-fade-in">
       <SubTabsNav<ResumenSubTab>
         tabs={[
           { id: 'general', label: 'Resumen' },
@@ -127,13 +127,13 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
       {/* SUB-TAB 1: RESUMEN GENERAL                                            */}
       {/* ===================================================================== */}
       {subTab === 'general' && (
-        <div className="space-y-6">
+        <div className="space-y-3">
           {metrics.pendingRecharges > 0 && (
             <Button
               type="button"
               variant="ghost"
               onClick={() => onNavigateTab('recargas')}
-              className="w-full h-auto text-left bg-amber-50 border border-amber-200/90 rounded-xl p-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-amber-100/70 shadow-2xs"
+              className="w-full h-auto text-left bg-amber-50 border border-amber-200/90 rounded-xl p-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 hover:bg-amber-100/70 shadow-2xs"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-lg bg-amber-500 text-white flex items-center justify-center shrink-0">
@@ -155,7 +155,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
           )}
 
           {/* 4 KPIs esenciales */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <MetricCard
               label="Empresas"
               icon={<IoStorefrontOutline className="w-5 h-5" />}
@@ -239,16 +239,16 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
             {/* Cola de Atención Prioritaria */}
-            <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
+            <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200/80 p-3 sm:p-3.5 shadow-2xs space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-slate-900">Cola de Atención Operativa</h3>
                 <span className="text-xs text-slate-500 font-medium">Estado en tiempo real</span>
               </div>
 
               <div className="divide-y divide-slate-100 text-xs">
-                <div className="py-3 flex items-center justify-between gap-3">
+                <div className="py-2.5 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
                       <IoReceiptOutline className="w-4 h-4" />
@@ -273,8 +273,8 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   </Button>
                 </div>
 
-                <div className="py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                <div className="py-2.5 flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
                       <IoTimeOutline className="w-4 h-4" />
                     </div>
@@ -298,8 +298,8 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   </Button>
                 </div>
 
-                <div className="py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
+                <div className="py-2.5 flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center shrink-0">
                       <IoLogoWhatsapp className="w-4 h-4" />
                     </div>
@@ -321,7 +321,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   </Button>
                 </div>
 
-                <div className="py-3 flex items-center justify-between gap-3">
+                <div className="py-2.5 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                       <IoCubeOutline className="w-4 h-4" />
@@ -347,7 +347,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             </div>
 
             {/* Últimos feedbacks */}
-            <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-3">
+            <div className="lg:col-span-6 bg-white rounded-xl border border-slate-200/80 p-3 sm:p-3.5 shadow-2xs space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2 min-w-0">
                   <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
@@ -365,7 +365,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               </div>
 
               {feedbacks.length === 0 ? (
-                <Empty className="py-8 md:py-8 p-4 gap-2">
+                <Empty className="py-5 md:py-5 p-3 gap-1.5">
                   <EmptyHeader>
                     <EmptyDescription className="text-sm text-slate-500">Sin feedbacks.</EmptyDescription>
                   </EmptyHeader>
@@ -376,7 +376,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                     <div
                       key={f.id}
                       onClick={() => setSelectedFeedback(f)}
-                      className="py-3 px-2 -mx-2 rounded-lg hover:bg-slate-50 transition flex items-center justify-between gap-3 cursor-pointer text-xs"
+                      className="py-2 px-2 -mx-2 rounded-lg hover:bg-slate-50 transition flex items-center justify-between gap-2.5 cursor-pointer text-xs"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
@@ -401,7 +401,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
       {/* SUB-TAB 2: INGRESOS REALES Y CRECIMIENTO                              */}
       {/* ===================================================================== */}
       {subTab === 'finanzas' && (
-        <div className="space-y-6">
+        <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
@@ -413,7 +413,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
             <MetricCard
               label="Ingresos reales (mes)"
               icon={<IoCashOutline className="w-5 h-5" />}
@@ -510,7 +510,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
           </div>
 
           {/* Gráfico de evolución mensual (últimos 6 meses) */}
-          <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
+          <div className="bg-white rounded-xl border border-slate-200/80 p-3 sm:p-3.5 shadow-2xs space-y-2.5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
@@ -533,7 +533,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             </div>
 
             {monthlySeries.length === 0 ? (
-              <Empty className="py-8 p-4 gap-1">
+              <Empty className="py-5 p-3 gap-1">
                 <EmptyHeader>
                   <EmptyDescription className="text-xs text-slate-500">
                     Sin movimientos mensuales registrados todavía.
@@ -591,37 +591,37 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
           </div>
 
           {/* Distribución de planes */}
-          <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-5">
+          <div className="bg-white rounded-xl border border-slate-200/80 p-3 sm:p-3.5 shadow-2xs space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
               <h3 className="text-base font-bold text-slate-900">Distribución de Suscripciones</h3>
               <span className="text-xs font-bold text-[#1b4d3e] font-mono tabular-nums">
                 Conversión a pago: {metrics.conversionRate}% ({metrics.paidSubs} de pago)
               </span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
                   {CANONICAL_PLAN_META.gratuito.name}
                 </span>
-                <div className="text-xl font-bold font-mono tabular-nums text-emerald-950 mt-2">{metrics.freeSubs}</div>
+                <div className="text-xl font-bold font-mono tabular-nums text-emerald-950 mt-1.5">{metrics.freeSubs}</div>
               </div>
-              <div className="p-3.5 rounded-lg bg-[#86efac]/20 border border-[#86efac]">
+              <div className="p-2.5 rounded-lg bg-[#86efac]/20 border border-[#86efac]">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
                   {CANONICAL_PLAN_META.inicial.name}
                 </span>
-                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-2">{metrics.inicialSubs}</div>
+                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">{metrics.inicialSubs}</div>
               </div>
-              <div className="p-3.5 rounded-lg bg-[#ff7b72]/10 border border-[#ff7b72]/40">
+              <div className="p-2.5 rounded-lg bg-[#ff7b72]/10 border border-[#ff7b72]/40">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
                   {CANONICAL_PLAN_META.comercial.name}
                 </span>
-                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-2">{metrics.commercialSubs}</div>
+                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">{metrics.commercialSubs}</div>
               </div>
-              <div className="p-3.5 rounded-lg bg-[#a855f7]/10 border border-[#a855f7]/35">
+              <div className="p-2.5 rounded-lg bg-[#a855f7]/10 border border-[#a855f7]/35">
                 <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
                   {CANONICAL_PLAN_META.premium.name}
                 </span>
-                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-2">{metrics.premiumSubs}</div>
+                <div className="text-xl font-bold font-mono tabular-nums text-slate-900 mt-1.5">{metrics.premiumSubs}</div>
               </div>
             </div>
 
@@ -705,7 +705,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             const otherDetails = onb?.otherAcquisitionDetails || [];
 
             return (
-              <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs space-y-5">
+              <div className="bg-white rounded-xl border border-slate-200/80 p-3 sm:p-3.5 shadow-2xs space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
                   <div>
                     <h3 className="text-base font-bold text-slate-900">
@@ -726,7 +726,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 </div>
 
                 {acqList.length === 0 ? (
-                  <Empty className="py-6 md:py-6 p-4 gap-1">
+                  <Empty className="py-5 md:py-5 p-3 gap-1">
                     <EmptyHeader>
                       <EmptyDescription className="text-xs text-slate-500">
                         Aún no hay respuestas de origen de adquisición registradas.
@@ -734,8 +734,8 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                     </EmptyHeader>
                   </Empty>
                 ) : (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <div className="space-y-3">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                    <div className="space-y-2">
                       <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                         Canales de descubrimiento
                       </h4>
@@ -761,17 +761,17 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                       </div>
                     </div>
 
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       {modelsList.length > 0 && (
-                        <div className="space-y-2.5">
+                        <div className="space-y-2">
                           <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                             Modelos de negocio declarados
                           </h4>
-                          <div className="grid grid-cols-2 gap-2.5 text-xs">
+                          <div className="grid grid-cols-2 gap-2 text-xs">
                             {modelsList.map((m) => (
                               <div
                                 key={m.model}
-                                className="p-3 rounded-lg bg-slate-50 border border-slate-200/80"
+                                className="p-2.5 rounded-lg bg-slate-50 border border-slate-200/80"
                               >
                                 <div className="text-slate-600 font-medium truncate">
                                   {ONBOARDING_MODEL_LABELS[m.model] || m.model}
@@ -821,7 +821,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
       {/* SUB-TAB 3: VENCIMIENTOS DE PLANES DE PAGO                             */}
       {/* ===================================================================== */}
       {subTab === 'vencimientos' && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
@@ -843,9 +843,9 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
             </Button>
           </div>
 
-          <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-2xs">
+          <div className="bg-white rounded-xl border border-slate-200/80 p-3 sm:p-3.5 shadow-2xs">
             {expiringAll.length === 0 ? (
-              <Empty className="py-10 md:py-10 p-4 gap-2">
+              <Empty className="py-6 md:py-6 p-3 gap-1.5">
                 <EmptyHeader>
                   <IoCheckmarkCircleOutline className="w-8 h-8 text-emerald-600 mx-auto" />
                   <EmptyDescription className="text-sm text-slate-500">
@@ -866,7 +866,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   return (
                     <div
                       key={item.storeId}
-                      className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -939,7 +939,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
         <SheetContent side="right" className="w-full sm:max-w-lg p-0 gap-0 flex flex-col justify-between">
           {selectedFeedback && (
             <>
-              <SheetHeader className="p-5 sm:p-6 pr-14 border-b border-slate-200 bg-white">
+              <SheetHeader className="px-3.5 sm:px-4 py-2.5 pr-11 border-b border-slate-200 bg-white">
                 <div className="flex items-center gap-2 min-w-0">
                   <IoChatbubbleEllipsesOutline className="w-5 h-5 text-rose-600 shrink-0" />
                   <SheetTitle className="text-lg md:text-xl font-bold text-slate-900 truncate">
@@ -951,8 +951,8 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="p-5 sm:p-6 divide-y divide-slate-100 flex-1 overflow-y-auto text-xs">
-                <div className="pb-4 flex items-center gap-3">
+              <div className="px-3.5 sm:px-4 py-3 divide-y divide-slate-100 flex-1 overflow-y-auto text-xs">
+                <div className="pb-3 flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-lg bg-emerald-50 text-[#1b4d3e] flex items-center justify-center shrink-0">
                     <IoStorefrontOutline className="w-4 h-4" />
                   </div>
@@ -965,7 +965,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-4 space-y-2">
+                <div className="pt-3 space-y-1.5">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Sugerencia o comentario completo
                   </span>
@@ -975,7 +975,7 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                 </div>
               </div>
 
-              <SheetFooter className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 flex-col sm:flex-row gap-2">
+              <SheetFooter className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex-col sm:flex-row gap-2">
                 {onInspectStore && selectedFeedback.storeId && (
                   <Button
                     type="button"

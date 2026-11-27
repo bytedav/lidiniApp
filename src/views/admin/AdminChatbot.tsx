@@ -286,9 +286,9 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header bar */}
-      <Card className="rounded-xl border-slate-200/80 shadow-2xs p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <Card className="rounded-xl border-slate-200/80 shadow-2xs p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[#1b4d3e] flex items-center justify-center shrink-0">
             <IoLogoWhatsapp className="w-5 h-5" />
@@ -332,20 +332,20 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
       </Card>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <Card className="rounded-xl border-slate-200/80 shadow-2xs p-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <Card className="rounded-xl border-slate-200/80 shadow-2xs p-3">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Instancias activas</p>
           <p className="text-2xl font-bold font-mono text-slate-900 mt-1 tabular-nums">
             <AnimatedNumber value={metrics.total} />
           </p>
         </Card>
-        <Card className="rounded-xl border-slate-200/80 shadow-2xs p-4">
+        <Card className="rounded-xl border-slate-200/80 shadow-2xs p-3">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">WhatsApp en línea</p>
           <p className="text-2xl font-bold font-mono text-[#1b4d3e] mt-1 tabular-nums">
             <AnimatedNumber value={metrics.connectedWa} />
           </p>
         </Card>
-        <Card className="rounded-xl border-slate-200/80 shadow-2xs p-4">
+        <Card className="rounded-xl border-slate-200/80 shadow-2xs p-3">
           <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Esperando QR</p>
           <p className="text-2xl font-bold font-mono text-amber-700 mt-1 tabular-nums">
             <AnimatedNumber value={metrics.waitingQr} />
@@ -354,8 +354,8 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
       </div>
 
       {/* Store Configs Filter + DataTable */}
-      <div className="space-y-3">
-        <Card className="rounded-xl border-slate-200/80 px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white shadow-2xs">
+      <div className="space-y-2.5">
+        <Card className="rounded-xl border-slate-200/80 px-3 sm:px-3.5 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5 bg-white shadow-2xs">
           <div>
             <h3 className="text-sm font-bold text-slate-900">Instancias de WhatsApp activas</h3>
             <p className="text-xs text-slate-500">
@@ -410,7 +410,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
           getRowId={(row) => row.id}
           tableClassName="text-xs"
           emptyState={
-            <Empty className="py-8">
+            <Empty className="py-5">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <IoLogoWhatsapp className="size-5 text-slate-400" />
@@ -431,7 +431,7 @@ export const AdminChatbot: React.FC<AdminChatbotProps> = ({ onToast, onInspectSt
         open={Boolean(instanceToDisconnect)}
         onOpenChange={(open) => !open && !isDisconnecting && setInstanceToDisconnect(null)}
       >
-        <AlertDialogContent className="max-w-md p-6">
+        <AlertDialogContent className="max-w-md p-4">
           {instanceToDisconnect && (
             <>
               <AlertDialogHeader>

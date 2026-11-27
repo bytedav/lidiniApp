@@ -299,15 +299,15 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
           {/* LEFT COLUMN: Identity, KPI Metrics, Favorite Products, Tags */}
-          <Card className="lg:col-span-7 rounded-2xl border-slate-200/85 bg-white p-5 sm:p-6 space-y-5 shadow-none">
+          <Card className="lg:col-span-7 rounded-2xl border-slate-200/85 bg-white p-3.5 sm:p-4 space-y-3.5 shadow-none">
             {/* Avatar & Header */}
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200/80 flex items-center justify-center text-lg font-bold shrink-0">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200/80 flex items-center justify-center text-base font-bold shrink-0">
                 {initial}
               </div>
-              <div className="min-w-0 space-y-1.5">
+              <div className="min-w-0 space-y-1">
                 <h1 className="text-[22px] font-bold text-slate-900 leading-tight truncate">
                   {contact.name || contact.phone || 'Sin nombre'}
                 </h1>
@@ -336,7 +336,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
 
             {/* Summary KPI Metrics: With orders vs Without orders */}
             {hasOrders ? (
-              <div className="space-y-4 pt-1">
+              <div className="space-y-3 pt-0.5">
                 <div>
                   <div className="flex items-center gap-1.5 text-xs text-slate-500">
                     <span>Total en compras</span>
@@ -344,12 +344,12 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                       <IoInformationCircleOutline className="w-3.5 h-3.5 text-slate-400" />
                     </span>
                   </div>
-                  <p className="text-[26px] font-bold text-slate-900 tabular-nums leading-tight mt-0.5">
+                  <p className="text-[22px] font-bold text-slate-900 tabular-nums leading-tight mt-0.5">
                     {formatCurrencyPen(contact.totalSpent)}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-8">
+                <div className="flex flex-wrap items-center gap-6">
                   <div>
                     <p className="text-xs text-slate-500">Compras</p>
                     <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
@@ -371,9 +371,9 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                 </div>
 
                 {favoriteItemsToShow.length > 0 && (
-                  <div className="pt-2 space-y-2 max-w-md">
+                  <div className="pt-1.5 space-y-1.5 max-w-md">
                     <h3 className="text-[13px] font-bold text-slate-900">Productos favoritos</h3>
-                    <div className="space-y-1.5">
+                    <div className="space-y-1">
                       {favoriteItemsToShow.map((prod) => (
                         <div
                           key={prod.name}
@@ -390,7 +390,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                 )}
               </div>
             ) : (
-              <div className="flex items-center gap-10 pt-1">
+              <div className="flex items-center gap-8 pt-0.5">
                 <div>
                   <p className="text-xs text-slate-500">Contacto creado</p>
                   <p className="text-sm font-bold text-slate-900 tabular-nums mt-0.5">
@@ -407,13 +407,13 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             )}
 
             {/* Tags Section */}
-            <div className="space-y-2.5 pt-2">
+            <div className="space-y-2 pt-1">
               {contact.tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                   {contact.tags.map((t) => (
                     <span
                       key={t.id}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-medium"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-xs font-medium"
                     >
                       <span>{t.name}</span>
                       <button
@@ -436,7 +436,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   value={newTagInput}
                   onChange={(e) => setNewTagInput(e.target.value)}
                   placeholder="Nueva etiqueta"
-                  className="flex-1 h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[13px]"
+                  className="flex-1 h-8.5 rounded-xl border-slate-200 focus-visible:border-[#164e43] bg-slate-50/70 text-[13px]"
                 />
                 <datalist id="crm-available-tags">
                   {availableTags.map((t) => (
@@ -447,7 +447,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   type="submit"
                   variant="outline"
                   disabled={!newTagInput.trim() || addingTag}
-                  className={`h-9 px-3.5 rounded-xl text-[13px] font-semibold whitespace-nowrap ${
+                  className={`h-8.5 px-3 rounded-xl text-[13px] font-semibold whitespace-nowrap ${
                     newTagInput.trim() && !addingTag
                       ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-emerald-100'
                       : 'border-slate-200 bg-slate-50 text-slate-400'
@@ -460,9 +460,9 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           </Card>
 
           {/* RIGHT COLUMN: Datos del contacto, Pedidos, Historial */}
-          <div className="lg:col-span-5 space-y-4">
+          <div className="lg:col-span-5 space-y-3">
             {/* Datos del contacto */}
-            <Card className="rounded-2xl border-slate-200/85 bg-white p-5 space-y-3 shadow-none">
+            <Card className="rounded-2xl border-slate-200/85 bg-white p-3.5 sm:p-4 space-y-2.5 shadow-none">
               <h2 className="text-[14px] font-bold text-slate-900">Datos del contacto</h2>
 
               <div className="space-y-1">
@@ -541,7 +541,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             </Card>
 
             {/* Pedidos */}
-            <Card className="rounded-2xl border-slate-200/85 bg-white p-5 space-y-3 shadow-none">
+            <Card className="rounded-2xl border-slate-200/85 bg-white p-3.5 sm:p-4 space-y-2.5 shadow-none">
               <h2 className="text-[14px] font-bold text-slate-900">Pedidos</h2>
               {contact.recentOrders.length === 0 ? (
                 <p className="text-[13px] text-slate-400">Sin pedidos</p>
@@ -555,10 +555,10 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                         key={ord.id}
                         type="button"
                         onClick={() => onSelectOrder?.(ord)}
-                        className="w-full px-4 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50 text-left transition-colors cursor-pointer"
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 bg-white hover:bg-slate-50 text-left transition-colors cursor-pointer"
                       >
-                        <div className="min-w-0 space-y-1">
-                          <p className="text-[13.5px] font-bold text-slate-900 tabular-nums">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-[13px] font-bold text-slate-900 tabular-nums">
                             #{ord.orderNumber}
                           </p>
                           <p className="text-xs text-slate-500 truncate">
@@ -571,7 +571,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                           </span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-[13.5px] font-bold text-slate-900 tabular-nums">
+                          <span className="text-[13px] font-bold text-slate-900 tabular-nums">
                             {formatCurrencyPen(ord.amount)}
                           </span>
                           <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
@@ -584,7 +584,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             </Card>
 
             {/* Historial (Collapsible to reduce visual clutter) */}
-            <Card className="rounded-2xl border-slate-200/85 bg-white p-5 shadow-none">
+            <Card className="rounded-2xl border-slate-200/85 bg-white p-3.5 sm:p-4 shadow-none">
               <Collapsible open={historialExpanded} onOpenChange={setHistorialExpanded}>
                 <CollapsibleTrigger asChild>
                   <button
@@ -605,11 +605,11 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                   </button>
                 </CollapsibleTrigger>
                 {!historialExpanded && timelineEvents[0] && (
-                  <p className="text-xs text-slate-400 mt-1.5 tabular-nums truncate">
+                  <p className="text-xs text-slate-400 mt-1 tabular-nums truncate">
                     {timelineEvents[0].title}: {formatShortDateEs(timelineEvents[0].occurredAt)}
                   </p>
                 )}
-                <CollapsibleContent className="pt-3.5 space-y-3 animate-fade-in">
+                <CollapsibleContent className="pt-2.5 space-y-2.5 animate-fade-in">
                   {timelineEvents.map((ev, idx) => (
                     <div key={ev.id} className="flex items-start gap-3 relative">
                       <div className="flex flex-col items-center pt-1.5">
@@ -642,7 +642,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
       {/* =====================================================================
           MOBILE VIEW (Level 3 Detail matching mobile screenshots - zero purple)
          ===================================================================== */}
-      <div className="md:hidden pb-24 px-4 pt-3 space-y-4">
+      <div className="md:hidden pb-20 px-3 pt-2 space-y-2.5">
         {/* Top Row: < Contactos   ⋮ */}
         <div className="flex items-center justify-between gap-2">
           <Button
@@ -650,7 +650,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             variant="ghost"
             size="sm"
             onClick={onBack}
-            className="gap-1.5 text-[14px] font-medium text-slate-700 px-1"
+            className="gap-1 text-[13.5px] font-medium text-slate-700 px-1 h-8"
           >
             <IoChevronBackOutline className="w-4 h-4" />
             <span>Contactos</span>
@@ -662,34 +662,34 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             size="icon"
             onClick={() => setActionsMenuOpen(true)}
             aria-label="Acciones"
-            className="w-9 h-9 rounded-full text-slate-700"
+            className="w-8 h-8 rounded-full text-slate-700"
           >
             <IoEllipsisVerticalOutline className="w-4 h-4" />
           </Button>
         </div>
 
         {/* Identity Row */}
-        <div className="flex items-start gap-3.5">
-          <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200 flex items-center justify-center text-base font-bold shrink-0">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-full bg-[#ecfdf5] text-[#164e43] border border-emerald-200 flex items-center justify-center text-sm font-bold shrink-0">
             {initial}
           </div>
-          <div className="min-w-0 space-y-1">
-            <h1 className="text-[19px] font-bold text-slate-900 leading-tight truncate">
+          <div className="min-w-0 space-y-0.5">
+            <h1 className="text-[18px] font-bold text-slate-900 leading-tight truncate">
               {contact.name || contact.phone || 'Sin nombre'}
             </h1>
-            <p className="text-[13px] text-slate-500">
+            <p className="text-xs text-slate-500">
               {contact.name ? `${contact.phone} · WhatsApp` : 'WhatsApp'}
             </p>
             <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <button
                 type="button"
                 onClick={() => onJumpToSegment?.(segmentBadge.id)}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ecfdf5] border border-emerald-200 text-[#164e43] text-xs font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#ecfdf5] border border-emerald-200 text-[#164e43] text-xs font-semibold cursor-pointer"
               >
                 <span>{segmentBadge.label}</span>
                 <IoChevronForwardOutline className="w-3 h-3" />
               </button>
-              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${optInBadgeCls}`}>
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${optInBadgeCls}`}>
                 {optInLabel}
               </span>
             </div>
@@ -698,13 +698,13 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
 
         {/* Metrics */}
         {hasOrders ? (
-          <div className="space-y-3 pt-1">
+          <div className="space-y-2 pt-0.5">
             <div>
               <div className="flex items-center gap-1 text-xs text-slate-500">
                 <span>Total en compras</span>
                 <IoInformationCircleOutline className="w-3.5 h-3.5 text-slate-400" />
               </div>
-              <p className="text-[24px] font-bold text-slate-900 tabular-nums mt-0.5">
+              <p className="text-[22px] font-bold text-slate-900 tabular-nums mt-0.5">
                 {formatCurrencyPen(contact.totalSpent)}
               </p>
             </div>
@@ -728,7 +728,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             </div>
 
             {favoriteItemsToShow.length > 0 && (
-              <div className="space-y-1.5 pt-1">
+              <div className="space-y-1 pt-0.5">
                 <p className="text-[13px] font-bold text-slate-900">Productos favoritos</p>
                 {favoriteItemsToShow.map((prod) => (
                   <div key={prod.name} className="flex items-center justify-between text-xs">
@@ -742,7 +742,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             )}
           </div>
         ) : (
-          <div className="flex items-center gap-8 pt-1">
+          <div className="flex items-center gap-6 pt-0.5">
             <div>
               <p className="text-[11px] text-slate-500">Contacto creado</p>
               <p className="text-sm font-bold text-slate-900 tabular-nums">
@@ -759,11 +759,11 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
         )}
 
         {/* Tags + "+ Etiqueta" pill */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {contact.tags.map((t) => (
             <span
               key={t.id}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 text-slate-800 text-xs font-medium"
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 text-xs font-medium"
             >
               <span>{t.name}</span>
               <button
@@ -778,7 +778,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           <button
             type="button"
             onClick={() => setMobileTagModalOpen(true)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-200 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
           >
             <IoAddOutline className="w-3.5 h-3.5" />
             <span>Etiqueta</span>
@@ -790,7 +790,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           <button
             type="button"
             onClick={() => setDatosExpanded((v) => !v)}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-left cursor-pointer"
+            className="w-full px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer"
           >
             <div>
               <p className="text-[14px] font-bold text-slate-900">Datos del contacto</p>
@@ -806,7 +806,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           </button>
 
           {datosExpanded && (
-            <div className="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">
+            <div className="px-3.5 pb-3 space-y-2.5 border-t border-slate-100 pt-2.5">
               <div className="space-y-1">
                 <Label className="text-xs font-normal text-slate-500">Nombre</Label>
                 <Input
@@ -870,7 +870,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           <button
             type="button"
             onClick={() => setPedidosExpanded((v) => !v)}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-left cursor-pointer"
+            className="w-full px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer"
           >
             <div>
               <p className="text-[14px] font-bold text-slate-900">Pedidos</p>
@@ -892,7 +892,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           {pedidosExpanded && (
             <div className="border-t border-slate-100 divide-y divide-slate-100">
               {contact.recentOrders.length === 0 ? (
-                <p className="px-4 py-3 text-xs text-slate-400">Sin pedidos</p>
+                <p className="px-3.5 py-2.5 text-xs text-slate-400">Sin pedidos</p>
               ) : (
                 contact.recentOrders.map((ord) => {
                   const badge = getOrderBadgeStyle(ord);
@@ -902,10 +902,10 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                       key={ord.id}
                       type="button"
                       onClick={() => onSelectOrder?.(ord)}
-                      className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-white hover:bg-slate-50 text-left cursor-pointer"
+                      className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white hover:bg-slate-50 text-left cursor-pointer"
                     >
-                      <div className="min-w-0 space-y-1">
-                        <p className="text-[13.5px] font-bold text-slate-900 tabular-nums">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-[13px] font-bold text-slate-900 tabular-nums">
                           #{ord.orderNumber}
                         </p>
                         <p className="text-xs text-slate-500 truncate">
@@ -918,7 +918,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[13.5px] font-bold text-slate-900 tabular-nums">
+                        <span className="text-[13px] font-bold text-slate-900 tabular-nums">
                           {formatCurrencyPen(ord.amount)}
                         </span>
                         <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
@@ -936,7 +936,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           <button
             type="button"
             onClick={() => setHistorialExpanded((v) => !v)}
-            className="w-full px-4 py-3.5 flex items-center justify-between text-left cursor-pointer"
+            className="w-full px-3.5 py-2.5 flex items-center justify-between text-left cursor-pointer"
           >
             <div>
               <p className="text-[14px] font-bold text-slate-900">Historial</p>
@@ -956,9 +956,9 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
           </button>
 
           {historialExpanded && (
-            <div className="px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+            <div className="px-3.5 pb-3 pt-2.5 border-t border-slate-100 space-y-2.5">
               {timelineEvents.map((ev, idx) => (
-                <div key={ev.id} className="flex items-start gap-3">
+                <div key={ev.id} className="flex items-start gap-2.5">
                   <div className="flex flex-col items-center pt-1.5">
                     <span
                       className={`w-2.5 h-2.5 rounded-full shrink-0 ${
@@ -983,11 +983,11 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
       </div>
 
       {/* Mobile Sticky Bottom Button: Ir a la conversación */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-4 py-3">
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-3 py-2">
         <Button
           type="button"
           onClick={() => onGoToConversation(contact)}
-          className="w-full h-auto py-3 rounded-2xl bg-[#164e43] hover:bg-[#123e35] text-white text-[14px] font-semibold gap-2 shadow-sm"
+          className="w-full h-auto py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold gap-2 shadow-sm"
         >
           <IoChatbubbleEllipsesOutline className="w-4 h-4" />
           <span>Ir a la conversación</span>
@@ -996,16 +996,16 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
 
       {/* Mobile Actions Bottom Sheet (⋮) */}
       <Sheet open={actionsMenuOpen} onOpenChange={setActionsMenuOpen}>
-        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 space-y-2">
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl px-3.5 pt-2.5 pb-5 space-y-1">
           <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
           <SheetHeader className="text-left p-0 pb-1">
-            <SheetTitle className="text-base font-bold text-slate-900">Acciones</SheetTitle>
+            <SheetTitle className="text-sm font-bold text-slate-900">Acciones</SheetTitle>
           </SheetHeader>
           {contact.optInStatus !== 'confirmado' ? (
             <button
               type="button"
               onClick={() => void handleOptInAction('confirmado', 'formulario')}
-              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
+              className="w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium text-slate-800 hover:bg-[#ecfdf5] hover:text-[#164e43] cursor-pointer"
             >
               Marcar con permiso (opt-in)
             </button>
@@ -1013,7 +1013,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             <button
               type="button"
               onClick={() => void handleOptInAction('sin_confirmar')}
-              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+              className="w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
             >
               Marcar sin confirmar
             </button>
@@ -1022,7 +1022,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             <button
               type="button"
               onClick={() => void handleOptInAction('de_baja')}
-              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+              className="w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
             >
               Dar de baja
             </button>
@@ -1031,7 +1031,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             <button
               type="button"
               onClick={() => void handleDelete()}
-              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+              className="w-full px-3 py-2.5 rounded-xl text-left text-sm font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
             >
               Eliminar contacto
             </button>
@@ -1041,12 +1041,12 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
 
       {/* Mobile Add Tag Bottom Sheet */}
       <Sheet open={mobileTagModalOpen} onOpenChange={setMobileTagModalOpen}>
-        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 space-y-4">
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl px-3.5 pt-2.5 pb-5 space-y-2.5">
           <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
           <SheetHeader className="text-left p-0">
-            <SheetTitle className="text-base font-bold text-slate-900">Agregar etiqueta</SheetTitle>
+            <SheetTitle className="text-sm font-bold text-slate-900">Agregar etiqueta</SheetTitle>
           </SheetHeader>
-          <form onSubmit={handleSubmitTag} className="space-y-4">
+          <form onSubmit={handleSubmitTag} className="space-y-2.5">
             <Input
               type="text"
               autoFocus
@@ -1054,7 +1054,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
               value={newTagInput}
               onChange={(e) => setNewTagInput(e.target.value)}
               placeholder="Ej. vip, mayorista, frecuente"
-              className="h-11 px-4 rounded-2xl border-slate-200 focus-visible:border-[#164e43]"
+              className="h-10 px-3.5 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
             />
             <datalist id="crm-mobile-tags">
               {availableTags.map((t) => (
@@ -1064,7 +1064,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
             <Button
               type="submit"
               disabled={!newTagInput.trim() || addingTag}
-              className="w-full h-auto py-3 rounded-2xl bg-[#164e43] hover:bg-[#123e35] text-sm font-semibold text-white"
+              className="w-full h-auto py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-sm font-semibold text-white"
             >
               {addingTag ? 'Agregando...' : 'Agregar'}
             </Button>

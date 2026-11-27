@@ -360,9 +360,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
     >
       <DialogContent className="sm:max-w-4xl p-0 gap-0 overflow-hidden max-h-[94dvh] flex flex-col">
         {/* Header */}
-        <DialogHeader className="px-5 sm:px-6 py-4 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
+        <DialogHeader className="px-4 sm:px-5 py-2.5 pr-12 border-b border-slate-100 text-left space-y-0 shrink-0">
           <div className="flex items-center gap-2.5">
-            <DialogTitle className="text-lg font-bold text-slate-900">
+            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900">
               {initialPreset === 'caja' ? 'Nuevo pedido en Caja' : 'Nuevo pedido'}
             </DialogTitle>
             {isTestOrder && (
@@ -378,9 +378,9 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
 
         {/* Scrollable Form */}
         <form onSubmit={handleCreate} className="flex flex-col min-h-0 flex-1">
-          <div className="overflow-y-auto px-5 sm:px-6 py-5 space-y-6 flex-1">
+          <div className="overflow-y-auto px-4 sm:px-5 py-3 space-y-3.5 flex-1">
             {/* Cliente */}
-            <section className="space-y-3">
+            <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900">Cliente</h3>
                 <Button
@@ -456,7 +456,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShippingOpen((v) => !v)}
-                className="w-full px-4 py-3 bg-slate-50/60 hover:bg-slate-50 flex items-center justify-between text-left cursor-pointer transition-colors"
+                className="w-full px-3.5 py-2.5 bg-slate-50/60 hover:bg-slate-50 flex items-center justify-between text-left cursor-pointer transition-colors"
               >
                 <div className="text-sm font-bold text-slate-900">
                   Envío y dirección{' '}
@@ -470,8 +470,8 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               </button>
 
               {shippingOpen && (
-                <div className="p-4 space-y-3 border-t border-slate-200 bg-white">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div className="p-3 space-y-2.5 border-t border-slate-200 bg-white">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                     <div className="space-y-1.5">
                       <Label className="text-xs font-semibold text-slate-700">
                         Tipo de envío
@@ -679,14 +679,14 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               {/* Product List */}
               <div className="border border-slate-200 rounded-2xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
                 {catalogProducts.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-slate-500">
+                  <div className="py-6 text-center text-xs text-slate-500">
                     No se encontraron productos en tu catálogo.
                   </div>
                 ) : (
                   catalogProducts.map((product) => {
                     const thumb = product.imageUrl || product.images?.[0];
                     return (
-                      <div key={product.id} className="p-3.5 flex items-center justify-between gap-3">
+                      <div key={product.id} className="p-2.5 flex items-center justify-between gap-2.5">
                         <div className="flex items-center gap-3 min-w-0">
                           {thumb ? (
                             <img
@@ -896,7 +896,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
             </section>
 
             {/* Promoción / Descuento */}
-            <section className="border border-slate-200 rounded-2xl p-4 space-y-3">
+            <section className="border border-slate-200 rounded-2xl p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
                   <IoPricetagOutline className="w-4 h-4 text-[#164e43]" />
@@ -914,7 +914,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               </div>
 
               {showPromoSection && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
                   <div className="space-y-1">
                     <Label className="text-xs font-semibold text-slate-700">
                       Promoción activa
@@ -927,7 +927,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                         if (next) setManualDiscountStr('');
                       }}
                     >
-                      <SelectTrigger className="w-full h-10 rounded-xl border-slate-200 bg-white text-xs">
+                      <SelectTrigger className="w-full h-9 rounded-xl border-slate-200 bg-white text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -953,7 +953,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
                       value={manualDiscountStr}
                       onChange={(e) => setManualDiscountStr(e.target.value)}
                       placeholder="0.00"
-                      className="h-10 rounded-xl border-slate-200 bg-white disabled:bg-slate-50 text-xs tabular-nums"
+                      className="h-9 rounded-xl border-slate-200 bg-white disabled:bg-slate-50 text-xs tabular-nums"
                     />
                   </div>
                 </div>
@@ -961,7 +961,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
             </section>
 
             {/* Facturación */}
-            <section className="border border-slate-200 rounded-2xl p-4 space-y-3">
+            <section className="border border-slate-200 rounded-2xl p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-sm font-bold text-slate-900">Facturación</h3>
                 <Button
@@ -976,7 +976,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
               </div>
 
               {showBilling && (
-                <div className="space-y-3 pt-1">
+                <div className="space-y-2.5 pt-1">
                   <div className="grid grid-cols-3 gap-2">
                     {(['Boleta', 'Factura', 'Nota de venta'] as const).map((bt) => (
                       <Button
@@ -1064,7 +1064,7 @@ export const ManualOrderModal: React.FC<ManualOrderModalProps> = ({
           </div>
 
           {/* Sticky Footer */}
-          <DialogFooter className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-white flex-row items-center justify-between sm:justify-between gap-4 shrink-0">
+          <DialogFooter className="px-4 sm:px-5 py-2.5 border-t border-slate-200 bg-white flex-row items-center justify-between sm:justify-between gap-3 shrink-0">
             <div>
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 TOTAL

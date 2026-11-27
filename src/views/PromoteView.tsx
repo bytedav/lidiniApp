@@ -266,7 +266,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-10 space-y-5">
+    <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-8 space-y-3">
       {/* Subtab Navigation Row */}
       <SubTabsNav<PromocionarSubTab>
         activeTab={activeSubTab}
@@ -282,24 +282,24 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
           SUBTAB 1: COMPARTIR
           =================================================== */}
       {activeSubTab === 'compartir' && (
-        <div className="space-y-5 text-xs text-slate-800">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="space-y-3 text-xs text-slate-800">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Link de tu sitio */}
-            <Card className="bg-white border-slate-200/90 rounded-2xl p-5 space-y-3 shadow-none">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#ecfdf5] flex items-center justify-center text-[#164e43]">
+            <Card className="bg-white border-slate-200/90 rounded-xl p-3.5 sm:p-4 space-y-2 shadow-none">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-[#ecfdf5] flex items-center justify-center text-[#164e43]">
                   <IoShareSocialOutline className="w-4 h-4" />
                 </div>
-                <h3 className="font-bold text-base text-slate-900">
+                <h3 className="font-bold text-sm sm:text-base text-slate-900">
                   Link de tu sitio
                 </h3>
               </div>
 
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-snug">
                 Compartir el link de tu sitio en tus redes sociales te ayudará a recibir más pedidos y potenciar tu canal de ventas.
               </p>
 
-              <div className="flex items-center justify-between p-3 bg-white rounded-xl border border-slate-200">
+              <div className="flex items-center justify-between px-3 py-2 bg-white rounded-lg border border-slate-200">
                 <span className="font-bold text-slate-800 text-xs truncate">
                   {storeUrl}
                 </span>
@@ -317,18 +317,18 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
             </Card>
 
             {/* Compartir en Whatsapp y Facebook */}
-            <Card className="rounded-xl border-slate-200 p-5 space-y-3 shadow-2xs">
-              <h3 className="font-bold text-base text-slate-900">
+            <Card className="rounded-xl border-slate-200 p-3.5 sm:p-4 space-y-2 shadow-2xs">
+              <h3 className="font-bold text-sm sm:text-base text-slate-900">
                 Compartir en Whatsapp y Facebook
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-snug">
                 Envía el link de tu tienda a tus contactos para promocionar tu sitio y conseguir más ventas.
               </p>
 
-              <div className="flex gap-3 pt-2">
+              <div className="flex gap-2.5 pt-1">
                 <Button
                   asChild
-                  className="flex-1 h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-xs rounded-lg"
+                  className="flex-1 h-8 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-xs rounded-lg"
                 >
                   <a
                     href={`https://api.whatsapp.com/send?text=${encodeURIComponent('¡Conoce mi espacio aquí!  ' + storeUrl)}`}
@@ -340,7 +340,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                 </Button>
                 <Button
                   asChild
-                  className="flex-1 h-9 bg-[#1877f2] hover:bg-[#1565cf] text-white font-bold text-xs rounded-lg"
+                  className="flex-1 h-8 bg-[#1877f2] hover:bg-[#1565cf] text-white font-bold text-xs rounded-lg"
                 >
                   <a
                     href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(storeUrl)}`}
@@ -355,31 +355,31 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
           </div>
 
           {/* Agrega tu link a tu biografía de Instagram */}
-          <Card className="rounded-xl border-slate-200 p-6 shadow-2xs grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-            <div className="md:col-span-8 space-y-4">
-              <h3 className="font-bold text-base text-slate-900">
+          <Card className="rounded-xl border-slate-200 p-4 shadow-2xs grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+            <div className="md:col-span-8 space-y-2.5">
+              <h3 className="font-bold text-sm sm:text-base text-slate-900">
                 Agrega tu link a tu biografía de Instagram
               </h3>
               <p className="text-xs text-slate-600">
                 Comparte el link de tu sitio en el Instagram de tu comercio para que tus seguidores puedan visitarlo y pedir.
               </p>
 
-              <ul className="space-y-2 text-xs text-slate-700 list-disc list-inside">
+              <ul className="space-y-1 text-xs text-slate-700 list-disc list-inside">
                 <li>Ve a tu perfil de Instagram</li>
                 <li>Toca Editar Perfil en la parte superior de la pantalla</li>
                 <li>En la sección de página web, pega el link de tu cuenta Lidini</li>
                 <li>Guarda los cambios</li>
               </ul>
 
-              <div className="pt-2 font-bold text-xs text-slate-800">
+              <div className="pt-1 font-bold text-xs text-slate-800">
                 {storeUrl}
               </div>
             </div>
 
             {/* Illustration on Right */}
             <div className="md:col-span-4 flex justify-center">
-              <div className="w-48 bg-[#edf2f7] rounded-3xl p-3 border-2 border-slate-300 text-center space-y-2">
-                <div className="w-12 h-12 rounded-full bg-slate-700 text-white font-bold mx-auto flex items-center justify-center text-xs">
+              <div className="w-44 bg-[#edf2f7] rounded-2xl p-2.5 border-2 border-slate-300 text-center space-y-1.5">
+                <div className="w-10 h-10 rounded-full bg-slate-700 text-white font-bold mx-auto flex items-center justify-center text-xs">
                   LD
                 </div>
                 <div className="font-bold text-xs text-slate-800">Mi.tienda</div>
@@ -400,11 +400,11 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
           SUBTAB 2: DISEÑOS IMPRESOS
           =================================================== */}
       {activeSubTab === 'disenos-impresos' && (
-        <div className="space-y-5 text-xs text-slate-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-3 text-xs text-slate-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
-              <h2 className="text-lg md:text-xl font-bold text-slate-900">Diseños impresos</h2>
-              <p className="text-xs text-slate-500 mt-1">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">Diseños impresos</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
                 Imprime los diseños y colócalos en tu comercio para que tus clientes pidan al instante.
               </p>
             </div>
@@ -413,17 +413,17 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
               value={printedFormat}
               onValueChange={(val) => setPrintedFormat(val as 'menu' | 'tienda')}
             >
-              <TabsList className="h-9 p-1 bg-slate-200/70 rounded-xl">
+              <TabsList className="h-8 p-0.5 bg-slate-200/70 rounded-lg">
                 <TabsTrigger
                   value="menu"
-                  className="gap-1.5 px-3 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
+                  className="gap-1.5 px-2.5 rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
                 >
                   <IoDocumentTextOutline className="w-3.5 h-3.5" />
                   <span>Menú Digital</span>
                 </TabsTrigger>
                 <TabsTrigger
                   value="tienda"
-                  className="gap-1.5 px-3 rounded-lg text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
+                  className="gap-1.5 px-2.5 rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
                 >
                   <IoBagHandleOutline className="w-3.5 h-3.5" />
                   <span>Tienda Online</span>
@@ -432,8 +432,8 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
             </Tabs>
           </div>
 
-          <Card className="rounded-2xl border-slate-200/90 bg-white overflow-hidden shadow-none p-4 sm:p-6 flex flex-col items-center justify-between space-y-5">
-              <div className="relative flex items-center justify-center w-full px-6 sm:px-10 min-h-[290px]">
+          <Card className="rounded-xl border-slate-200/90 bg-white overflow-hidden shadow-none p-3.5 sm:p-4 flex flex-col items-center justify-between space-y-3">
+              <div className="relative flex items-center justify-center w-full px-4 sm:px-8 min-h-[250px]">
                 {/* Previous slide button */}
                 <Button
                   type="button"
@@ -573,7 +573,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
               </div>
 
               {/* Specifications (Collapsible) */}
-              <Collapsible defaultOpen={false} className="w-full max-w-md border border-slate-200/80 rounded-xl px-4 py-2.5 bg-slate-50/60">
+              <Collapsible defaultOpen={false} className="w-full max-w-md border border-slate-200/80 rounded-xl px-3 py-2 bg-slate-50/60">
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"
@@ -585,7 +585,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                     <IoChevronDownOutline className="w-4 h-4 text-slate-400 transition-transform [[data-state=open]_&]:rotate-180" />
                   </button>
                 </CollapsibleTrigger>
-                <CollapsibleContent className="pt-2.5 animate-fade-in">
+                <CollapsibleContent className="pt-2 animate-fade-in">
                   <ul className="list-disc list-inside text-slate-600 text-xs space-y-1">
                     <li>Diseño impreso: 1 por hoja</li>
                     <li>Tamaño A4 ({printedSlideIndex === 0 ? 'horizontal' : 'vertical'})</li>
@@ -598,7 +598,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
               <Button
                 type="button"
                 onClick={handleDownloadPrintDesign}
-                className="px-6 py-2.5 h-auto bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold rounded-xl shadow-xs"
+                className="px-4 py-2 h-8.5 bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold rounded-lg shadow-xs"
               >
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar diseño</span>

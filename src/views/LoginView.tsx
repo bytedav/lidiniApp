@@ -241,28 +241,28 @@ export const LoginView: React.FC<LoginViewProps> = ({
   if (isPasswordRecoveryMode) {
     return (
       <AuthFramedStage>
-        <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-8 gap-0">
-          <div className="mb-6">
-            <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center mb-4">
-              <IoKeyOutline className="w-5 h-5" />
+        <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-0">
+          <div className="mb-4">
+            <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center mb-2.5">
+              <IoKeyOutline className="w-4.5 h-4.5" />
             </div>
-            <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
+            <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
               Nueva contraseña
             </h1>
-            <p className="text-[13.5px] text-slate-500 mt-1">
+            <p className="text-[13px] text-slate-500 mt-1">
               Ingresa tu nueva clave de acceso de al menos 8 caracteres.
             </p>
           </div>
 
           {recoverySuccess ? (
-            <Alert className="p-4 bg-emerald-50 border-emerald-200 text-emerald-800 rounded-xl text-center">
-              <AlertDescription className="col-span-full justify-items-center text-sm font-semibold text-emerald-800 space-y-1.5">
+            <Alert className="p-3 bg-emerald-50 border-emerald-200 text-emerald-800 rounded-xl text-center">
+              <AlertDescription className="col-span-full justify-items-center text-sm font-semibold text-emerald-800 space-y-1">
                 <p>✓ ¡Contraseña actualizada con éxito!</p>
                 <p className="text-xs text-emerald-600 font-normal">Entrando a tu panel...</p>
               </AlertDescription>
             </Alert>
           ) : (
-            <form onSubmit={handleUpdatePassword} className="space-y-4">
+            <form onSubmit={handleUpdatePassword} className="space-y-3">
               {recoveryError && (
                 <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl">
                   <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
@@ -318,7 +318,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <Button
                 type="submit"
                 disabled={isUpdatingPassword}
-                className="w-full h-11 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-1"
+                className="w-full h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-1"
               >
                 {isUpdatingPassword ? (
                   <>
@@ -354,7 +354,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           }
         }}
       >
-        <DialogContent className="max-w-sm rounded-2xl p-6 text-slate-800 space-y-4 border-slate-200/90">
+        <DialogContent className="max-w-sm rounded-2xl p-4 sm:p-5 text-slate-800 space-y-3 border-slate-200/90">
           <DialogHeader className="text-left">
             <DialogTitle className="text-lg font-bold text-slate-900">
               Recuperar contraseña
@@ -420,23 +420,23 @@ export const LoginView: React.FC<LoginViewProps> = ({
       </Dialog>
 
       {/* Centered White Login Card */}
-      <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-8 gap-0">
+      <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-0">
         {invitePreview && (
-          <div className="mb-4 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-[12.5px] text-emerald-950 leading-normal">
+          <div className="mb-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-[12px] text-emerald-950 leading-normal">
             Inicia sesión con <strong>{invitePreview.invitedEmail}</strong> para unirte a{' '}
             <strong>{invitePreview.storeName}</strong> ({invitePreview.role}).
           </div>
         )}
-        <div className="mb-6">
-          <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">
+        <div className="mb-3.5">
+          <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
             ¡Bienvenido de nuevo!
           </h1>
-          <p className="text-[13.5px] text-slate-500 mt-1">
+          <p className="text-[13px] text-slate-500 mt-0.5">
             Ingresa tus credenciales para acceder a tu tienda.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3">
           {errorMessage && (
             <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl">
               <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
@@ -533,7 +533,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <Button
             type="submit"
             disabled={isLoading || isGoogleLoading || !canSubmit}
-            className="w-full h-11 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] disabled:bg-slate-300 disabled:text-white disabled:opacity-100 shadow-none transition-colors mt-1"
+            className="w-full h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] disabled:bg-slate-300 disabled:text-white disabled:opacity-100 shadow-none transition-colors mt-1"
           >
             {isLoading ? (
               <>
@@ -546,7 +546,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </Button>
         </form>
 
-        <div className="my-5 flex items-center gap-3">
+        <div className="my-3.5 flex items-center gap-3">
           <Separator className="flex-1" />
           <span className="text-xs font-medium text-slate-400">o</span>
           <Separator className="flex-1" />
@@ -557,7 +557,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           variant="outline"
           disabled={isLoading || isGoogleLoading}
           onClick={handleGoogleSignIn}
-          className="w-full h-11 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm shadow-none gap-2.5"
+          className="w-full h-10 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm shadow-none gap-2.5"
         >
           {isGoogleLoading ? (
             <>
@@ -573,7 +573,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         </Button>
 
         {onNavigateToSignup && (
-          <p className="mt-5 text-center text-[13px] text-slate-500">
+          <p className="mt-3.5 text-center text-[13px] text-slate-500">
             ¿Aún no tienes una cuenta?{' '}
             <Button
               type="button"
@@ -586,7 +586,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           </p>
         )}
 
-        <div className="mt-4 empty:hidden">
+        <div className="mt-3 empty:hidden">
           <PWAInstallButton variant="card" />
         </div>
       </Card>

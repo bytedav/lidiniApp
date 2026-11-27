@@ -51,8 +51,8 @@ export const FlowAnalysisDrawer: React.FC<FlowAnalysisDrawerProps> = ({
 
   return (
     <div className="fixed inset-0 md:inset-auto md:top-0 md:right-0 md:bottom-0 z-[75] md:z-40 w-full md:max-w-[400px] bg-white md:border-l border-slate-200 shadow-2xl flex flex-col animate-fade-in">
-      <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-        <h3 className="text-[15.5px] font-bold text-slate-900">Análisis del asistente</h3>
+      <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+        <h3 className="text-[14.5px] font-bold text-slate-900">Análisis del asistente</h3>
         <button
           type="button"
           onClick={onClose}
@@ -63,19 +63,19 @@ export const FlowAnalysisDrawer: React.FC<FlowAnalysisDrawerProps> = ({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 pb-8 md:pb-4 space-y-3">
+      <div className="flex-1 overflow-y-auto p-3 pb-10 md:pb-3 space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-bold tracking-wider uppercase text-slate-500">
+          <span className="text-[10.5px] font-bold tracking-wider uppercase text-slate-500">
             Avisos ({diagnostics.length})
           </span>
         </div>
 
         {diagnostics.length === 0 ? (
-          <div className="rounded-2xl border border-[#bbf7d0] bg-[#ecfdf5]/70 p-4 flex items-start gap-3">
-            <IoCheckmarkCircleOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="text-[13.5px] font-bold text-[#164e43]">Todo en orden</p>
-              <p className="text-[12.5px] text-[#14532d] leading-relaxed">
+          <div className="rounded-xl border border-[#bbf7d0] bg-[#ecfdf5]/70 p-3 flex items-start gap-2.5">
+            <IoCheckmarkCircleOutline className="w-4.5 h-4.5 text-[#164e43] shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="text-[13px] font-bold text-[#164e43]">Todo en orden</p>
+              <p className="text-[12px] text-[#14532d] leading-snug">
                 Tu flujo conversacional, métodos de pago, zonas de envío y catálogo están configurados sin bloqueos.
               </p>
             </div>
@@ -86,31 +86,31 @@ export const FlowAnalysisDrawer: React.FC<FlowAnalysisDrawerProps> = ({
             return (
               <div
                 key={item.id}
-                className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-2.5 shadow-2xs"
+                className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 shadow-2xs"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2 min-w-0">
                     <IoWarningOutline className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                    <p className="text-[13.5px] font-bold text-slate-900 leading-snug">
+                    <p className="text-[13px] font-bold text-slate-900 leading-snug">
                       {item.title}
                     </p>
                   </div>
                   {item.outsideCanvas && (
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10.5px] font-semibold whitespace-nowrap shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold whitespace-nowrap shrink-0">
                       Fuera del canvas
                     </span>
                   )}
                 </div>
 
-                <p className="text-[12.5px] text-slate-600 leading-relaxed pl-6">
+                <p className="text-[12px] text-slate-600 leading-snug pl-6">
                   {item.description}
                 </p>
 
-                <div className="pl-6 space-y-2">
+                <div className="pl-6 space-y-1.5">
                   <button
                     type="button"
                     onClick={() => toggleExpand(item.id)}
-                    className="inline-flex items-center gap-1 text-[12px] font-semibold text-slate-600 hover:text-[#164e43] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-slate-600 hover:text-[#164e43] cursor-pointer"
                   >
                     <span>Sugerencia</span>
                     <IoChevronDownOutline
@@ -119,8 +119,8 @@ export const FlowAnalysisDrawer: React.FC<FlowAnalysisDrawerProps> = ({
                   </button>
 
                   {expanded && (
-                    <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5">
-                      <p className="text-[12px] text-slate-700 leading-relaxed">{item.suggestion}</p>
+                    <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-2.5 space-y-2">
+                      <p className="text-[12px] text-slate-700 leading-snug">{item.suggestion}</p>
                       {(item.nodeId || item.edgeId || item.subTab) && (
                         <button
                           type="button"
@@ -134,7 +134,7 @@ export const FlowAnalysisDrawer: React.FC<FlowAnalysisDrawerProps> = ({
                               onSelectEdge(item.edgeId);
                             }
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[11.5px] font-semibold cursor-pointer"
                         >
                           <span>{item.actionLabel || 'Resolver ahora'}</span>
                         </button>
@@ -180,11 +180,11 @@ export const TextRulesModal: React.FC<TextRulesModalProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <DialogContent className="sm:max-w-2xl rounded-2xl p-0 overflow-hidden gap-0 flex flex-col max-h-[84dvh]">
-        <DialogHeader className="px-5 py-4 border-b border-slate-100 flex-row items-center justify-between gap-3 flex-wrap space-y-0 pr-10 text-left">
+      <DialogContent className="sm:max-w-2xl rounded-2xl p-0 overflow-hidden gap-0 flex flex-col max-h-[86dvh]">
+        <DialogHeader className="px-3.5 py-2.5 border-b border-slate-100 flex-row items-center justify-between gap-2 flex-wrap space-y-0 pr-10 text-left">
           <div className="flex items-center gap-2 min-w-0">
-            <IoDocumentTextOutline className="w-5 h-5 text-[#164e43] shrink-0" />
-            <DialogTitle className="text-[16px] font-bold text-slate-900 truncate">
+            <IoDocumentTextOutline className="w-4.5 h-4.5 text-[#164e43] shrink-0" />
+            <DialogTitle className="text-[15px] font-bold text-slate-900 truncate">
               Tus reglas en texto
             </DialogTitle>
             {Boolean(customRulesOverride?.trim()) && (
@@ -196,7 +196,7 @@ export const TextRulesModal: React.FC<TextRulesModalProps> = ({
               Visualiza, copia o edita en texto plano las reglas generadas por tu flujo.
             </DialogDescription>
           </div>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {Boolean(customRulesOverride?.trim()) && onResetOverride && !isEditing && (
               <Button
                 type="button"
@@ -240,22 +240,22 @@ export const TextRulesModal: React.FC<TextRulesModalProps> = ({
             </Button>
           </div>
         </DialogHeader>
-        <div className="flex-1 overflow-y-auto p-5 bg-slate-50/70">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-3.5 bg-slate-50/70">
           {isEditing ? (
             <Textarea
               rows={18}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              className="w-full h-full min-h-[340px] px-3.5 py-3 rounded-xl border-slate-200 bg-white font-sans text-[13px] text-slate-800 leading-relaxed shadow-none focus-visible:border-[#164e43] resize-y"
+              className="w-full h-full min-h-[260px] px-3 py-2 rounded-xl border-slate-200 bg-white font-sans text-[12.5px] text-slate-800 leading-relaxed shadow-none focus-visible:border-[#164e43] resize-y"
             />
           ) : (
-            <pre className="whitespace-pre-wrap font-sans text-[13px] text-slate-800 leading-relaxed">
+            <pre className="whitespace-pre-wrap font-sans text-[12.5px] text-slate-800 leading-relaxed">
               {rulesText}
             </pre>
           )}
         </div>
         {isEditing && onSaveOverride && (
-          <DialogFooter className="px-5 py-3 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2">
+          <DialogFooter className="px-3.5 py-2 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2">
             <Button
               type="button"
               variant="outline"
@@ -323,23 +323,23 @@ export const OrderSummaryEditModal: React.FC<OrderSummaryEditModalProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <DialogContent className="sm:max-w-lg rounded-2xl p-5 space-y-4 gap-0">
+      <DialogContent className="sm:max-w-lg rounded-2xl p-3.5 space-y-2.5 gap-0">
         <DialogHeader className="text-left">
-          <DialogTitle className="text-[16px] font-bold text-slate-900">
+          <DialogTitle className="text-[15px] font-bold text-slate-900">
             Editar resumen del pedido
           </DialogTitle>
-          <DialogDescription className="text-[12.5px] text-slate-600">
+          <DialogDescription className="text-[12px] text-slate-600">
             Personaliza cómo se presenta el resumen de la orden en WhatsApp. Puedes insertar variables dinámicas:
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1">
           {vars.map((v) => (
             <button
               key={v}
               type="button"
               onClick={() => setDraft((prev) => `${prev}${prev.endsWith('\n') || !prev ? '' : ' '}${v}`)}
-              className="px-2.5 py-1 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] text-[11.5px] font-semibold cursor-pointer hover:bg-[#d1fae5]"
+              className="px-2 py-0.5 rounded-md bg-[#ecfdf5] border border-[#bbf7d0] text-[#164e43] text-[11px] font-semibold cursor-pointer hover:bg-[#d1fae5]"
             >
               {v}
             </button>
@@ -347,10 +347,10 @@ export const OrderSummaryEditModal: React.FC<OrderSummaryEditModalProps> = ({
         </div>
 
         <Textarea
-          rows={8}
+          rows={7}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          className="px-3.5 py-2.5 rounded-xl border-slate-200 text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43] leading-relaxed"
+          className="px-3 py-2 rounded-xl border-slate-200 text-[12.5px] text-slate-900 shadow-none focus-visible:border-[#164e43] leading-relaxed"
         />
 
         <div className="flex items-center justify-between gap-2 pt-1">
@@ -403,16 +403,16 @@ export const GuideAndTutorialsModals: React.FC<GuideAndTutorialsModalsProps> = (
   return (
     <>
       <Dialog open={guideOpen} onOpenChange={(isOpen) => { if (!isOpen) onCloseGuide(); }}>
-        <DialogContent className="sm:max-w-lg rounded-2xl p-6 space-y-4 gap-0">
+        <DialogContent className="sm:max-w-lg rounded-2xl p-3.5 space-y-2.5 gap-0">
           <DialogHeader className="text-left">
-            <DialogTitle className="text-[16px] font-bold text-slate-900">
+            <DialogTitle className="text-[15px] font-bold text-slate-900">
               Cómo diseñar tus Flujos y Reglas
             </DialogTitle>
             <DialogDescription className="sr-only">
               Guía de referencia rápida para editar el lienzo visual de flujos y rutas.
             </DialogDescription>
           </DialogHeader>
-          <ul className="space-y-2.5 text-[13px] text-slate-600 list-disc pl-5 leading-relaxed">
+          <ul className="space-y-1.5 text-[12.5px] text-slate-600 list-disc pl-4 leading-snug">
             <li>
               Cada tarjeta representa una etapa de atención (Saludo, Catálogo, Carrito y Checkout, Entrega/flete, Confirmación o un flujo propio).
             </li>
@@ -430,7 +430,7 @@ export const GuideAndTutorialsModals: React.FC<GuideAndTutorialsModalsProps> = (
             <Button
               type="button"
               onClick={onCloseGuide}
-              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold"
             >
               Entendido
             </Button>
@@ -439,11 +439,11 @@ export const GuideAndTutorialsModals: React.FC<GuideAndTutorialsModalsProps> = (
       </Dialog>
 
       <Dialog open={tutorialsOpen} onOpenChange={(isOpen) => { if (!isOpen) onCloseTutorials(); }}>
-        <DialogContent className="sm:max-w-md rounded-2xl p-6 space-y-4 gap-0">
+        <DialogContent className="sm:max-w-md rounded-2xl p-3.5 space-y-2.5 gap-0">
           <DialogHeader className="text-left">
             <div className="flex items-center gap-2">
-              <IoSchoolOutline className="w-5 h-5 text-[#164e43]" />
-              <DialogTitle className="text-[16px] font-bold text-slate-900">
+              <IoSchoolOutline className="w-4.5 h-4.5 text-[#164e43]" />
+              <DialogTitle className="text-[15px] font-bold text-slate-900">
                 Tutoriales rápidos
               </DialogTitle>
             </div>
@@ -451,12 +451,12 @@ export const GuideAndTutorialsModals: React.FC<GuideAndTutorialsModalsProps> = (
               Tutoriales breves para configurar y publicar tu vendedor IA.
             </DialogDescription>
           </DialogHeader>
-          <div className="rounded-xl border border-slate-200 p-4 space-y-1.5 bg-slate-50/70">
-            <p className="text-[13.5px] font-bold text-slate-900 flex items-center gap-1.5">
+          <div className="rounded-xl border border-slate-200 p-3 space-y-1 bg-slate-50/70">
+            <p className="text-[13px] font-bold text-slate-900 flex items-center gap-1.5">
               <IoSparklesOutline className="w-4 h-4 text-[#164e43]" />
               1. Cómo armar tu flujo de ventas con Maya
             </p>
-            <p className="text-[12.5px] text-slate-600 leading-relaxed">
+            <p className="text-[12px] text-slate-600 leading-snug">
               Configura tu saludo de bienvenida, conecta Catálogo y Carrito y Checkout, prueba la conversación en la pestaña Chat y publica cuando esté listo.
             </p>
           </div>
@@ -464,7 +464,7 @@ export const GuideAndTutorialsModals: React.FC<GuideAndTutorialsModalsProps> = (
             <Button
               type="button"
               onClick={onCloseTutorials}
-              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
+              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold"
             >
               Cerrar
             </Button>

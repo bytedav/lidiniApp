@@ -52,23 +52,23 @@ export const AuthResultView: React.FC<AuthResultViewProps> = ({ kind, message, o
   const isError = tone === 'error';
 
   return (
-    <main className="min-h-screen flex-1 bg-background flex flex-col justify-center items-center px-4 py-16 sm:py-20 relative">
-      <Card className="w-full max-w-[390px] bg-white rounded-2xl border-slate-100 shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-7 pt-16 relative">
+    <main className="min-h-screen flex-1 bg-background flex flex-col justify-center items-center px-3 py-10 sm:py-12 relative">
+      <Card className="w-full max-w-[390px] bg-white rounded-2xl border-slate-100 shadow-[0_4px_25px_rgba(0,0,0,0.06)] p-4 sm:p-5 pt-14 relative">
         <div
-          className={`w-24 h-24 rounded-full text-white flex items-center justify-center absolute -top-12 left-1/2 -translate-x-1/2 shadow-sm ${
+          className={`w-20 h-20 rounded-full text-white flex items-center justify-center absolute -top-10 left-1/2 -translate-x-1/2 shadow-sm ${
             isError ? 'bg-amber-600' : 'bg-[#1e5144]'
           }`}
         >
-          <Icon className="w-10 h-10" />
+          <Icon className="w-9 h-9" />
         </div>
 
-        <div className="text-center mb-6">
+        <div className="text-center mb-3.5">
           <h2 className="text-lg md:text-xl font-bold text-slate-900">{title}</h2>
           <p className="text-sm text-slate-600 mt-1">{message || text}</p>
         </div>
 
         <div
-          className={`p-3 mb-5 rounded-xl border text-center text-sm font-semibold ${
+          className={`p-2.5 mb-3.5 rounded-xl border text-center text-sm font-semibold ${
             isError
               ? 'bg-amber-50 border-amber-200 text-amber-800'
               : 'bg-emerald-50 border-emerald-200 text-emerald-800'
@@ -80,7 +80,7 @@ export const AuthResultView: React.FC<AuthResultViewProps> = ({ kind, message, o
         <Button
           type="button"
           onClick={onContinue}
-          className="w-full h-auto py-3.5 px-4 rounded-xl text-base font-bold text-white bg-[#1e5144] hover:bg-[#164034] shadow-sm"
+          className="w-full h-10 px-4 rounded-xl text-sm font-bold text-white bg-[#1e5144] hover:bg-[#164034] shadow-sm"
         >
           {cta}
         </Button>

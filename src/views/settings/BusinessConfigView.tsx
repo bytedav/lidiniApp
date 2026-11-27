@@ -512,8 +512,8 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   };
 
   return (
-    <div className="w-full space-y-5">
-      <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900">
+    <div className="w-full space-y-2.5">
+      <h1 className="text-[18px] sm:text-[21px] font-bold tracking-tight text-slate-900">
         Configuración de tu negocio
       </h1>
 
@@ -523,7 +523,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
         onValueChange={(val) => setActiveTab(val as BusinessConfigTabId)}
         className="w-full"
       >
-        <TabsList className="w-full justify-start bg-slate-100/90 border border-slate-200/70 rounded-2xl p-1 h-auto overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
+        <TabsList className="w-full justify-start bg-slate-100/90 border border-slate-200/70 rounded-xl p-0.5 h-auto overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none]">
           {tabs.map((tab) => {
             const href = pathFromState({
               tab: 'configuracion',
@@ -535,7 +535,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 key={tab.id}
                 value={tab.id}
                 asChild
-                className="rounded-xl px-3.5 py-1.5 text-[13px] font-semibold data-[state=active]:text-slate-900"
+                className="rounded-lg px-2.5 py-1 text-[12px] font-semibold data-[state=active]:text-slate-900"
               >
                 <a
                   href={href}
@@ -555,11 +555,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
       {/* TAB 1: Cuenta */}
       {activeTab === 'cuenta' && (
-        <div className="space-y-5 animate-fade-in">
-          <div className="bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 space-y-4">
-            <h2 className="text-[16px] font-bold text-slate-900">Mi negocio</h2>
+        <div className="space-y-2.5 animate-fade-in">
+          <div className="bg-white rounded-2xl border border-slate-200/85 p-3 sm:p-3.5 space-y-2.5">
+            <h2 className="text-[14.5px] font-bold text-slate-900">Mi negocio</h2>
 
-            <Field className="gap-1.5">
+            <Field className="gap-1">
               <FieldLabel className="text-[12.5px] font-semibold text-slate-800">
                 Nombre de tu negocio
               </FieldLabel>
@@ -568,22 +568,22 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 value={businessName}
                 disabled={!perms.canEditStoreSettings}
                 onChange={(e) => setBusinessName(e.target.value)}
-                className="h-10 rounded-xl bg-slate-50 border-slate-200 focus:bg-white text-[13.5px] text-slate-900 disabled:opacity-65"
+                className="h-9 rounded-xl bg-slate-50 border-slate-200 focus:bg-white text-[13px] text-slate-900 disabled:opacity-65"
               />
               <FieldDescription className="text-[11.5px] text-slate-400">
                 Este nombre aparece en tus comprobantes de pedido y etiquetas de envío. El nombre que ven tus clientes en WhatsApp se gestiona con Meta.
               </FieldDescription>
             </Field>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
               <div>
-                <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">País</Label>
+                <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1">País</Label>
                 <Select
                   value={country || COUNTRY_OPTIONS[0]}
                   disabled={!perms.canEditStoreSettings}
                   onValueChange={setCountry}
                 >
-                  <SelectTrigger className="h-10 rounded-xl border-slate-200 text-[13px] font-normal text-slate-800 disabled:opacity-65">
+                  <SelectTrigger className="h-9 rounded-xl border-slate-200 text-[13px] font-normal text-slate-800 disabled:opacity-65">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -597,7 +597,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               </div>
 
               <div>
-                <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">Moneda</Label>
+                <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1">Moneda</Label>
                 <Select
                   value={
                     CURRENCY_OPTIONS.find((opt) =>
@@ -612,7 +612,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     updateBusiness({ currency: selected });
                   }}
                 >
-                  <SelectTrigger className="h-10 rounded-xl border-slate-200 text-[13px] font-normal text-slate-800 disabled:opacity-65">
+                  <SelectTrigger className="h-9 rounded-xl border-slate-200 text-[13px] font-normal text-slate-800 disabled:opacity-65">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -626,9 +626,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               </div>
             </div>
 
-            <div className="pt-1 border-t border-slate-100 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div className="pt-1.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
               <div className="flex-1">
-                <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">
+                <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1">
                   Correo electrónico de acceso del propietario
                 </Label>
                 <div className="flex items-center gap-2">
@@ -644,7 +644,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     disabled={!canEditIdentity}
                     onClick={onOpenEmailModal}
                     title={!canEditIdentity ? 'Solo el propietario del negocio puede cambiar el correo principal' : undefined}
-                    className="rounded-xl text-[12.5px] font-semibold disabled:opacity-50"
+                    className="h-9 rounded-xl text-[12.5px] font-semibold disabled:opacity-50"
                   >
                     Modificar
                   </Button>
@@ -655,7 +655,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 type="button"
                 disabled={!perms.canEditStoreSettings}
                 onClick={() => void onSaveBusinessBasics()}
-                className="h-10 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold disabled:opacity-50"
+                className="h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold disabled:opacity-50"
               >
                 Guardar cambios
               </Button>
@@ -677,23 +677,23 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             <CollapsibleTrigger asChild>
               <button
                 type="button"
-                className="group w-full p-5 sm:p-6 flex items-center justify-between gap-4 text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
+                className="group w-full p-3 sm:p-3.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50/70 transition-colors cursor-pointer"
               >
                 <div>
-                  <h3 className="text-[15px] font-bold text-slate-900">Zona de peligro</h3>
-                  <p className="text-[12.5px] text-slate-500 mt-0.5">
+                  <h3 className="text-[14px] font-bold text-slate-900">Zona de peligro</h3>
+                  <p className="text-[12px] text-slate-500 mt-0.5">
                     {isAccountDisabled
                       ? 'Tu tienda web se encuentra pausada y no es visible para tus clientes.'
                       : 'Pausa temporalmente tu catálogo público o solicita la baja permanente.'}
                   </p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-500 shrink-0">
+                <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-slate-500 shrink-0">
                   <span className="hidden sm:inline">Opciones</span>
                   <IoChevronDownOutline className="w-4 h-4 transition-transform group-data-[state=open]:rotate-180" />
                 </span>
               </button>
             </CollapsibleTrigger>
-            <CollapsibleContent className="px-5 sm:px-6 pb-5 sm:pb-6 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2.5">
+            <CollapsibleContent className="px-3 sm:px-3.5 pb-3 pt-2 border-t border-slate-100 flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -721,10 +721,10 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           </Collapsible>
 
           {/* Sesiones de tu cuenta */}
-          <div className="bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 space-y-3">
+          <div className="bg-white rounded-2xl border border-slate-200/85 p-3 sm:p-3.5 space-y-2">
             <div>
-              <h3 className="text-[15px] font-bold text-slate-900">Sesiones de tu cuenta</h3>
-              <p className="text-[12.5px] text-slate-500 mt-0.5">
+              <h3 className="text-[14px] font-bold text-slate-900">Sesiones de tu cuenta</h3>
+              <p className="text-[12px] text-slate-500 mt-0.5">
                 Cierra las sesiones de tu cuenta en todos tus dispositivos y negocios.
               </p>
             </div>
@@ -732,7 +732,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               type="button"
               variant="secondary"
               onClick={() => setLogoutEverywhereModalOpen(true)}
-              className="rounded-xl text-[12.5px] font-semibold"
+              className="rounded-xl text-[12px] font-semibold"
             >
               Cerrar sesión en todos los dispositivos
             </Button>
@@ -742,16 +742,16 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
       {/* TAB 2: Gestión de miembros */}
       {activeTab === 'miembros' && (
-        <div className="space-y-4 animate-fade-in">
+        <div className="space-y-2.5 animate-fade-in">
           {isReadOnlyMember && (
-            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-[12.5px] text-amber-900">
+            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2 text-[12px] text-amber-900">
               Tienes rol <strong>Usuario</strong> en este negocio. Puedes consultar el equipo, pero solo propietarios o administradores pueden invitar miembros o cambiar roles.
             </div>
           )}
 
-          <div className="bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 space-y-3">
-            <h2 className="text-[15px] font-bold text-slate-900">Invita a tu equipo</h2>
-            <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="bg-white rounded-2xl border border-slate-200/85 p-3 sm:p-3.5 space-y-2">
+            <h2 className="text-[14px] font-bold text-slate-900">Invita a tu equipo</h2>
+            <div className="flex flex-col sm:flex-row gap-2">
               <Input
                 type="email"
                 value={inviteEmail}
@@ -759,14 +759,14 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 data-dirty-ignore
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="nuevousuario@email.com"
-                className="flex-1 h-10 rounded-xl bg-slate-50 border-slate-200 focus:bg-white text-[13px] disabled:opacity-60"
+                className="flex-1 h-9 rounded-xl bg-slate-50 border-slate-200 focus:bg-white text-[13px] disabled:opacity-60"
               />
               <Select
                 value={inviteRole}
                 disabled={!canInviteMore}
                 onValueChange={(v) => setInviteRole(v as 'Admin' | 'Usuario')}
               >
-                <SelectTrigger className="w-full sm:w-[130px] h-10 rounded-xl border-slate-200 text-[13px] font-medium text-slate-800 disabled:opacity-60">
+                <SelectTrigger className="w-full sm:w-[130px] h-9 rounded-xl border-slate-200 text-[13px] font-medium text-slate-800 disabled:opacity-60">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -778,13 +778,13 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 type="button"
                 disabled={!canInviteMore || isCreatingInvite}
                 onClick={() => void handleInviteMember()}
-                className="h-11 sm:h-10 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold disabled:opacity-50"
+                className="h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold disabled:opacity-50"
               >
                 {isCreatingInvite ? 'Creando enlace...' : 'Invitar'}
               </Button>
             </div>
             {lastCreatedInvite && lastCreatedInvite.inviteToken && (
-              <div className="rounded-xl border border-emerald-200/90 bg-emerald-50/70 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="rounded-xl border border-emerald-200/90 bg-emerald-50/70 px-3 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[12.5px] font-semibold text-emerald-950 truncate">
                     Enlace creado para {lastCreatedInvite.email}
@@ -799,7 +799,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     variant="outline"
                     size="sm"
                     onClick={() => void handleCopyInviteLink(lastCreatedInvite)}
-                    className="h-10 sm:h-8 px-3 rounded-lg border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-950 text-[12px] font-semibold gap-1.5"
+                    className="h-8 px-2.5 rounded-lg border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-950 text-[12px] font-semibold gap-1.5"
                   >
                     {copiedInviteId === lastCreatedInvite.id ? (
                       <>
@@ -816,7 +816,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   <Button
                     asChild
                     size="sm"
-                    className="h-10 sm:h-8 px-3 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold gap-1.5"
+                    className="h-8 px-2.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold gap-1.5"
                   >
                     <a
                       href={buildWhatsappInviteHref(lastCreatedInvite)}
@@ -835,10 +835,10 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/85 p-3 sm:p-3.5 space-y-2">
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-[15.5px] font-bold text-slate-900">Usuarios</h2>
+                <h2 className="text-[14px] font-bold text-slate-900">Usuarios</h2>
                 <p className="text-[12px] text-slate-500 mt-0.5">
                   {biz.members.length} de 15 usuarios de tu plan
                 </p>
@@ -848,7 +848,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 variant="link"
                 size="xs"
                 onClick={() => setRoleHelpOpen(true)}
-                className="px-0 h-auto text-[12.5px] font-semibold text-[#164e43]"
+                className="px-0 h-auto text-[12px] font-semibold text-[#164e43]"
               >
                 ¿Qué puede hacer cada rol?
               </Button>
@@ -861,24 +861,24 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   : Boolean(m.isOwner);
                 const displayName = (m.name || m.email.split('@')[0] || 'Usuario').trim();
                 return (
-                <div key={m.id} className="py-3 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar className="size-10 shrink-0">
-                      <AvatarFallback className="bg-[#164e43] text-white font-bold">
+                <div key={m.id} className="py-2 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Avatar className="size-8 shrink-0">
+                      <AvatarFallback className="bg-[#164e43] text-white text-xs font-bold">
                         {(displayName[0] || 'U').toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-[13.5px] font-bold text-slate-900 truncate">{displayName}</span>
+                        <span className="text-[13px] font-bold text-slate-900 truncate">{displayName}</span>
                         {isCurrentUser && (
                           <Badge variant="secondary" size="xs" className="rounded-full">
                             Tú
                           </Badge>
                         )}
                       </div>
-                      {m.phone && <p className="text-[11.5px] text-slate-500">{m.phone}</p>}
-                      <p className="text-[11.5px] text-slate-400 truncate">{m.email}</p>
+                      {m.phone && <p className="text-[11px] text-slate-500">{m.phone}</p>}
+                      <p className="text-[11px] text-slate-400 truncate">{m.email}</p>
                     </div>
                   </div>
                   {!m.isOwner && !isReadOnlyMember ? (
@@ -887,7 +887,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                         value={m.role}
                         onValueChange={(v) => handleUpdateMemberRole(m.id, v as 'Admin' | 'Usuario')}
                       >
-                        <SelectTrigger className="w-[108px] h-8 rounded-lg border-slate-200 text-[12px] font-medium text-slate-800">
+                        <SelectTrigger className="w-[104px] h-8 rounded-lg border-slate-200 text-[12px] font-medium text-slate-800">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -918,14 +918,14 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 space-y-3">
-            <h2 className="text-[15.5px] font-bold text-slate-900">Invitaciones pendientes</h2>
+          <div className="bg-white rounded-2xl border border-slate-200/85 p-3 sm:p-3.5 space-y-2">
+            <h2 className="text-[14px] font-bold text-slate-900">Invitaciones pendientes</h2>
             {biz.pendingInvites.length === 0 ? (
-              <p className="text-[12.5px] text-slate-500 leading-normal">
+              <p className="text-[12px] text-slate-500 leading-normal">
                 Cuando invites a alguien, aparecerá aquí con su enlace único para copiar o enviar por WhatsApp.
               </p>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {biz.pendingInvites.map((inv) => {
                   const isCopied = copiedInviteId === inv.id;
                   const isRevoking = revokingInviteId === inv.id;
@@ -933,11 +933,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   return (
                     <div
                       key={inv.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/70"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70"
                     >
                       <div className="min-w-0">
-                        <p className="text-[13px] font-semibold text-slate-900 truncate">{inv.email}</p>
-                        <p className="text-[11.5px] text-slate-500 leading-normal">
+                        <p className="text-[12.5px] font-semibold text-slate-900 truncate">{inv.email}</p>
+                        <p className="text-[11px] text-slate-500 leading-normal">
                           Rol: {inv.role} · Enviada el {inv.sentAt}
                         </p>
                       </div>
@@ -949,7 +949,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                               variant="outline"
                               size="sm"
                               onClick={() => void handleCopyInviteLink(inv)}
-                              className="h-10 sm:h-8 px-2.5 rounded-lg border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[12px] font-medium gap-1.5"
+                              className="h-8 px-2.5 rounded-lg border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-[12px] font-medium gap-1.5"
                             >
                               {isCopied ? (
                                 <>
@@ -966,7 +966,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                             <Button
                               asChild
                               size="sm"
-                              className="h-10 sm:h-8 px-2.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold gap-1.5"
+                              className="h-8 px-2.5 rounded-lg bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-semibold gap-1.5"
                             >
                               <a
                                 href={buildWhatsappInviteHref(inv)}
@@ -987,7 +987,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                           aria-label="Eliminar invitación"
                           title="Eliminar invitación"
                           onClick={() => void handleRevokePendingInvite(inv)}
-                          className="h-10 w-10 sm:h-8 sm:w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                          className="h-8 w-8 text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-40"
                         >
                           <IoTrashOutline className="w-4 h-4" />
                         </Button>
@@ -1003,27 +1003,27 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
       {/* TAB 3: Módulos */}
       {activeTab === 'modulos' && (
-        <div className="space-y-4 animate-fade-in">
+        <div className="space-y-2.5 animate-fade-in">
           <div>
-            <h2 className="text-[16px] font-bold text-slate-900">Módulos de tu comercio</h2>
-            <p className="text-[12.5px] text-slate-500 mt-0.5">
+            <h2 className="text-[14.5px] font-bold text-slate-900">Módulos de tu comercio</h2>
+            <p className="text-[12px] text-slate-500 mt-0.5">
               Activa las herramientas que necesitas para vender.
             </p>
           </div>
 
           {isReadOnlyMember && (
-            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-[12.5px] text-amber-900">
+            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2 text-[12px] text-amber-900">
               Tienes rol <strong>Usuario</strong>. Solo propietarios o administradores pueden activar o desactivar módulos.
             </div>
           )}
 
           <div className="bg-white rounded-2xl border border-slate-200/85 divide-y divide-slate-100">
-            <div className="p-5 sm:p-6 space-y-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
+            <div className="p-3 sm:p-3.5 space-y-2.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-2.5">
                   <IoCubeOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <h3 className="text-[14.5px] font-bold text-slate-900">Mayoristas</h3>
+                  <div className="space-y-0.5">
+                    <h3 className="text-[14px] font-bold text-slate-900">Mayoristas</h3>
                     <p className="text-[12.5px] text-slate-500">
                       Define precios por cantidad y pedidos mínimos.
                     </p>
@@ -1082,12 +1082,12 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               )}
             </div>
 
-            <div className="p-5 sm:p-6 flex items-start justify-between gap-4">
-              <div className="flex items-start gap-3">
+            <div className="p-3 sm:p-3.5 flex items-start justify-between gap-2.5">
+              <div className="flex items-start gap-2.5">
                 <IoPeopleOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <h3 className="text-[14.5px] font-bold text-slate-900">Asesores</h3>
-                  <p className="text-[12.5px] text-slate-500">
+                <div className="space-y-0.5">
+                  <h3 className="text-[14px] font-bold text-slate-900">Asesores</h3>
+                  <p className="text-[12px] text-slate-500">
                     Organiza equipos para atender tus conversaciones.
                   </p>
                   <Button
@@ -1095,13 +1095,13 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     variant="link"
                     size="xs"
                     onClick={() => setModuleGuideModal('asesores')}
-                    className="px-0 h-auto text-[12.5px] font-semibold text-[#164e43]"
+                    className="px-0 h-auto text-[12px] font-semibold text-[#164e43]"
                   >
                     Ver cómo funciona
                   </Button>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <span className="text-[12px] text-slate-500">
                   {biz.modules.asesores ? 'Activo' : 'Inactivo'}
                 </span>
@@ -1129,11 +1129,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
       {/* TAB 4: Maya */}
       {activeTab === 'maya' && (
-        <div className="bg-white rounded-2xl border border-slate-200/85 py-3.5 sm:py-4 px-5 sm:px-6 space-y-3 animate-fade-in">
-          <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="bg-white rounded-2xl border border-slate-200/85 py-2.5 px-3 sm:px-3.5 space-y-2 animate-fade-in">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h2 className="text-[16px] font-bold text-slate-900">Números con acceso a Maya</h2>
-              <p className="text-[12.5px] text-slate-500 mt-0.5">
+              <h2 className="text-[14.5px] font-bold text-slate-900">Números con acceso a Maya</h2>
+              <p className="text-[12px] text-slate-500 mt-0.5">
                 Desde estos números de WhatsApp se puede configurar y administrar tu negocio a través de Maya.
               </p>
             </div>
@@ -1151,14 +1151,14 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           </div>
 
           {isReadOnlyMember && (
-            <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[12px] text-amber-900">
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-900">
               Tienes rol <strong>Usuario</strong>. Solo propietarios o administradores pueden gestionar los números autorizados de Maya.
             </div>
           )}
 
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {biz.mayaNumbers.length === 0 ? (
-              <Empty className="py-6 border border-dashed border-slate-200 rounded-xl">
+              <Empty className="py-5 border border-dashed border-slate-200 rounded-xl">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
                     <IoPhonePortraitOutline className="size-5 text-slate-400" />
@@ -1175,15 +1175,15 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               biz.mayaNumbers.map((num) => (
                 <div
                   key={num.id}
-                  className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200/75"
+                  className="flex items-center justify-between gap-2.5 p-2.5 sm:p-3 rounded-xl border border-slate-200/75"
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
                       <IoPhonePortraitOutline className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-[13.5px] font-semibold text-slate-900 tabular-nums">{num.phone}</p>
-                      <p className="text-[11.5px] text-slate-500">
+                      <p className="text-[13px] font-semibold text-slate-900 tabular-nums">{num.phone}</p>
+                      <p className="text-[11px] text-slate-500">
                         {num.label} · Acceso {num.permissions.toLowerCase()}
                       </p>
                     </div>
@@ -1214,15 +1214,15 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
       {/* TAB 5: Notificaciones */}
       {activeTab === 'notificaciones' && (
-        <div className="space-y-3 animate-fade-in">
-          <div className="bg-white rounded-2xl border border-slate-200/85 py-3.5 sm:py-4 px-5 sm:px-6 space-y-3">
-            <h2 className="text-[16px] font-bold text-slate-900">Alertas de sonido y navegador</h2>
+        <div className="space-y-2.5 animate-fade-in">
+          <div className="bg-white rounded-2xl border border-slate-200/85 py-2.5 px-3 sm:px-3.5 space-y-2">
+            <h2 className="text-[14.5px] font-bold text-slate-900">Alertas de sonido y navegador</h2>
 
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <IoVolumeHighOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <IoVolumeHighOutline className="w-4.5 h-4.5 text-[#164e43] shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-[13.5px] font-semibold text-slate-900">
+                  <p className="text-[13px] font-semibold text-slate-900">
                     Sonido de nuevos pedidos y mensajes
                   </p>
                   <p className="text-[12px] text-slate-500">
@@ -1230,13 +1230,13 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => playNotificationSound('order', true)}
-                  className="h-7 px-3 rounded-lg text-[11.5px] font-semibold"
+                  className="h-7 px-2.5 rounded-lg text-[11.5px] font-semibold"
                 >
                   Probar
                 </Button>
@@ -1247,11 +1247,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-4">
-              <div className="flex items-start gap-3">
-                <IoNotificationsOutline className="w-5 h-5 text-[#164e43] shrink-0 mt-0.5" />
+            <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <IoNotificationsOutline className="w-4.5 h-4.5 text-[#164e43] shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-[13.5px] font-semibold text-slate-900">
+                  <p className="text-[13px] font-semibold text-slate-900">
                     Notificaciones push de nuevos pedidos
                   </p>
                   <p className="text-[12px] text-slate-500">
@@ -1264,7 +1264,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   )}
                 </div>
               </div>
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 {pushSupported && pushPermission === 'granted' && pushSubscribed && (
                   <Button
                     type="button"
@@ -1293,7 +1293,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                         setPushTestBusy(false);
                       }
                     }}
-                    className="h-7 px-3 rounded-lg text-[11.5px] font-semibold"
+                    className="h-7 px-2.5 rounded-lg text-[11.5px] font-semibold"
                   >
                     {pushTestBusy ? 'Enviando...' : 'Probar'}
                   </Button>
@@ -1334,11 +1334,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 space-y-4">
-            <h2 className="text-[16px] font-bold text-slate-900">Notificaciones por correo</h2>
+          <div className="bg-white rounded-2xl border border-slate-200/85 p-3 sm:p-3.5 space-y-2.5">
+            <h2 className="text-[14.5px] font-bold text-slate-900">Notificaciones por correo</h2>
 
             {isReadOnlyMember && (
-              <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[12px] text-amber-900">
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-900">
                 Tienes rol <strong>Usuario</strong>. Solo propietarios o administradores pueden cambiar las notificaciones por correo y destinatarios.
               </div>
             )}
@@ -1360,9 +1360,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 desc: 'Reporte automático al cierre del día con monto vendido y pedidos pendientes.',
               },
             ].map((row) => (
-              <div key={row.key} className="flex items-center justify-between gap-4 py-1">
+              <div key={row.key} className="flex items-center justify-between gap-3 py-0.5">
                 <div>
-                  <p className="text-[13.5px] font-semibold text-slate-900">{row.title}</p>
+                  <p className="text-[13px] font-semibold text-slate-900">{row.title}</p>
                   <p className="text-[12px] text-slate-500">{row.desc}</p>
                 </div>
                 <Switch
@@ -1382,7 +1382,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               </div>
             ))}
 
-            <div className="pt-3 border-t border-slate-100 space-y-2.5">
+            <div className="pt-2.5 border-t border-slate-100 space-y-2">
               <Label className="block text-[12.5px] font-semibold text-slate-800">
                 Correos destinatarios
               </Label>
@@ -1415,18 +1415,18 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     }
                     setNewRecipientInput('');
                   }}
-                  className="h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold disabled:opacity-50"
+                  className="h-9 px-3.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold disabled:opacity-50"
                 >
                   Agregar
                 </Button>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 {biz.notifications.recipientEmails.map((rec) => (
                   <Badge
                     key={rec}
                     variant="success"
-                    size="md"
-                    className={`gap-1.5 py-1 rounded-full bg-[#ecfdf5] text-[#164e43] border-0 ${perms.canEditStoreSettings ? 'pl-3 pr-1.5' : 'px-3'}`}
+                    size="sm"
+                    className={`gap-1 py-0.5 rounded-full bg-[#ecfdf5] text-[#164e43] border-0 ${perms.canEditStoreSettings ? 'pl-2.5 pr-1' : 'px-2.5'}`}
                   >
                     <span>{rec}</span>
                     {perms.canEditStoreSettings && (
@@ -1458,22 +1458,22 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
       {/* TAB 6: Métodos de pago (facturación SaaS) */}
       {activeTab === 'metodos_pago' && (
-        <div className="space-y-3 animate-fade-in">
+        <div className="space-y-2.5 animate-fade-in">
           <div>
-            <h2 className="text-[16px] font-bold text-slate-900">Métodos de pago</h2>
-            <p className="text-[12.5px] text-slate-500 mt-0.5">
+            <h2 className="text-[15px] font-bold text-slate-900">Métodos de pago</h2>
+            <p className="text-[12px] text-slate-500 mt-0.5">
               Administra las tarjetas con las que te cobramos el plan y las recargas de saldo.
             </p>
           </div>
 
           {!perms.canManageBilling ? (
-            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-4 text-[13px] text-amber-900">
+            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[12.5px] text-amber-900">
               Tienes rol <strong>Usuario</strong>. Por seguridad, solo propietarios o administradores pueden ver o administrar tarjetas y métodos de facturación del negocio.
             </div>
           ) : (
             <>
               {biz.billingCards.length === 0 ? (
-                <Empty className="bg-white rounded-2xl border border-dashed border-slate-300 py-6">
+                <Empty className="bg-white rounded-2xl border border-dashed border-slate-300 py-5">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <IoCardOutline className="size-5 text-slate-400" />
@@ -1481,32 +1481,32 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     <EmptyTitle className="text-[13.5px] font-bold text-slate-900">
                       No tienes ninguna tarjeta guardada
                     </EmptyTitle>
-                    <EmptyDescription className="text-[12.5px] text-slate-500">
+                    <EmptyDescription className="text-[12px] text-slate-500">
                       Agrega una para pagar tu plan y recargar saldo sin salir de aquí.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {biz.billingCards.map((c) => (
                     <div
                       key={c.id}
-                      className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3"
+                      className="bg-white rounded-2xl border border-slate-200 p-2.5 sm:p-3 flex items-center justify-between gap-2.5"
                     >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center">
-                          <IoCardOutline className="w-5 h-5" />
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center">
+                          <IoCardOutline className="w-4.5 h-4.5" />
                         </div>
                         <div>
-                          <p className="text-[13.5px] font-bold text-slate-900">
+                          <p className="text-[13px] font-bold text-slate-900">
                             {c.brand} •••• {c.last4}
                           </p>
-                          <p className="text-[11.5px] text-slate-500">
+                          <p className="text-[11px] text-slate-500">
                             {c.holderName} · Vence {c.expiry}
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         {c.isDefault && (
                           <Badge variant="success" size="xs" className="rounded-full bg-[#ecfdf5] text-[#164e43]">
                             Principal
@@ -1532,11 +1532,12 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2.5 pt-0.5">
                 <Button
                   type="button"
+                  size="sm"
                   onClick={() => setAddCardModalOpen(true)}
-                  className="rounded-full px-5 bg-[#164e43] hover:bg-[#123e35] text-white"
+                  className="rounded-full px-4 bg-[#164e43] hover:bg-[#123e35] text-white"
                 >
                   <IoAddOutline className="w-4 h-4" />
                   <span>Agregar tarjeta</span>
@@ -1546,7 +1547,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   variant="ghost"
                   size="sm"
                   onClick={() => notifyAction('Historial de facturas disponible en Planes y precios', 'info')}
-                  className="text-[13px] font-semibold text-slate-700 hover:text-[#164e43]"
+                  className="text-[12.5px] font-semibold text-slate-700 hover:text-[#164e43]"
                 >
                   Ver historial de facturación
                 </Button>
@@ -1558,9 +1559,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
       {/* TAB 7: Claves API */}
       {activeTab === 'api_keys' && (
-        <div className="space-y-3 animate-fade-in">
+        <div className="space-y-2.5 animate-fade-in">
           {!perms.canManageApiKeys ? (
-            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-4 text-[13px] text-amber-900">
+            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[12.5px] text-amber-900">
               Tienes rol <strong>Usuario</strong>. Por seguridad, las claves API solo están disponibles para propietarios y administradores.
             </div>
           ) : (
@@ -1578,8 +1579,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 </Button>
                 <Button
                   type="button"
+                  size="sm"
                   onClick={() => setCreateKeyModalOpen(true)}
-                  className="rounded-full px-5 bg-[#164e43] hover:bg-[#123e35] text-white"
+                  className="rounded-full px-4 bg-[#164e43] hover:bg-[#123e35] text-white"
                 >
                   <IoAddOutline className="w-4 h-4" />
                   <span>Crear API Key</span>
@@ -1587,7 +1589,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               </div>
 
               {biz.apiKeys.length === 0 ? (
-                <Empty className="bg-white rounded-2xl border border-slate-200/85 py-6">
+                <Empty className="bg-white rounded-2xl border border-slate-200/85 py-5">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
                       <IoKeyOutline className="size-5 text-slate-400" />
@@ -1605,16 +1607,16 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   {biz.apiKeys.map((k) => {
                     const revealed = Boolean(revealedKeyIds[k.id]);
                     return (
-                      <div key={k.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div className="min-w-0 space-y-1">
+                      <div key={k.id} className="p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-2">
                             <IoKeyOutline className="w-4 h-4 text-[#164e43]" />
-                            <span className="text-[14px] font-bold text-slate-900">{k.name}</span>
+                            <span className="text-[13.5px] font-bold text-slate-900">{k.name}</span>
                             <Badge variant="success" size="xs" className="rounded-full bg-[#ecfdf5] text-[#164e43]">
                               {k.scope}
                             </Badge>
                           </div>
-                          <p className="text-[12px] font-mono text-slate-600 break-all">
+                          <p className="text-[11.5px] font-mono text-slate-600 break-all">
                             {revealed
                               ? sessionPlaintextKeys[k.id] || k.secretPreview
                               : `${k.prefix}••••••••••••••••`}
@@ -1673,9 +1675,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               )}
 
               {/* Documentación de la API */}
-              <div className="rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] p-5 space-y-2">
-                <h3 className="text-[14.5px] font-bold text-[#164e43]">Documentación de la API</h3>
-                <p className="text-[12.5px] text-[#164e43]/90">
+              <div className="rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] p-3 sm:p-3.5 space-y-1.5">
+                <h3 className="text-[13.5px] font-bold text-[#164e43]">Documentación de la API</h3>
+                <p className="text-[12px] text-[#164e43]/90">
                   Consulta la documentación completa para integrar la API de LIDINI.
                 </p>
                 <Button
@@ -1810,39 +1812,39 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
         >
           {moduleGuideModal === 'mayoristas' ? (
             <>
-              <DialogHeader className="px-6 pt-3.5 pb-3 pr-12 border-b border-slate-100 shrink-0 text-left">
-                <DialogTitle className="text-[20px] font-bold text-slate-900">
+              <DialogHeader className="px-4 pt-3 pb-2.5 pr-10 border-b border-slate-100 shrink-0 text-left">
+                <DialogTitle className="text-[17px] sm:text-[19px] font-bold text-slate-900">
                   Mayoristas
                 </DialogTitle>
-                <DialogDescription className="text-[13px] text-slate-500 mt-1">
+                <DialogDescription className="text-[12.5px] text-slate-500 mt-0.5">
                   Ofrece precios por cantidad y define desde cuántas unidades vendes cada producto.
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
-                <section className="space-y-2.5">
+              <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 space-y-2.5">
+                <section className="space-y-2">
                   <div>
-                    <h4 className="text-[15px] font-bold text-slate-900">
+                    <h4 className="text-[14.5px] font-bold text-slate-900">
                       1. Define tu pedido mínimo
                     </h4>
-                    <p className="text-[13px] text-slate-500 mt-1 leading-normal">
+                    <p className="text-[12.5px] text-slate-500 mt-0.5 leading-normal">
                       En Productos, abre un producto y configura su cantidad mínima y el mensaje para quien pida menos.
                     </p>
                   </div>
 
-                  <div className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-3">
+                  <div className="rounded-2xl border border-slate-200/90 bg-white p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2 text-[12px]">
                       <span className="font-bold text-slate-900">
                         Productos · Precios al por mayor
                       </span>
                       <span className="text-slate-400">Vista de ejemplo</span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="space-y-1">
                         <div className="text-[11.5px] text-slate-500">
                           Cantidad mínima de compra
                         </div>
-                        <div className="rounded-xl border border-slate-200 px-3 py-2 text-[13px] font-medium text-slate-900 bg-white">
+                        <div className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-[12.5px] font-medium text-slate-900 bg-white">
                           6 unidades
                         </div>
                       </div>
@@ -1850,7 +1852,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                         <div className="text-[11.5px] text-slate-500">
                           Precio por unidad al mínimo
                         </div>
-                        <div className="rounded-xl border border-slate-200 px-3 py-2 text-[13px] font-medium text-slate-900 bg-white">
+                        <div className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-[12.5px] font-medium text-slate-900 bg-white">
                           S/ 28
                         </div>
                       </div>
@@ -1859,40 +1861,40 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                       <div className="text-[11.5px] text-slate-500">
                         Mensaje para el cliente
                       </div>
-                      <div className="rounded-xl border border-slate-200 px-3 py-2 text-[13px] font-medium text-slate-900 bg-white">
+                      <div className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-[12.5px] font-medium text-slate-900 bg-white">
                         Nuestro pedido mínimo es 6 unidades por modelo.
                       </div>
                     </div>
                   </div>
                 </section>
 
-                <section className="space-y-3">
+                <section className="space-y-2">
                   <div>
-                    <h4 className="text-[15px] font-bold text-slate-900">
+                    <h4 className="text-[14.5px] font-bold text-slate-900">
                       2. Baja el precio para compras mayores
                     </h4>
-                    <p className="text-[13px] text-slate-500 mt-1 leading-relaxed">
+                    <p className="text-[12.5px] text-slate-500 mt-0.5 leading-relaxed">
                       Agrega tramos: a mayor cantidad, menor precio por unidad. Puedes sumar las cantidades de las variantes del mismo producto.
                     </p>
                   </div>
 
-                  <div className="rounded-2xl border border-slate-200/90 bg-white p-4 space-y-3">
+                  <div className="rounded-2xl border border-slate-200/90 bg-white p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2 text-[12px]">
                       <span className="font-bold text-slate-900">
                         Productos · Tramos de precio
                       </span>
                       <span className="text-slate-400">Vista de ejemplo</span>
                     </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="space-y-1">
                         <div className="text-[11.5px] text-slate-500">Desde 12 unidades</div>
-                        <div className="rounded-xl border border-slate-200 px-3 py-2 text-[13px] font-medium text-slate-900 bg-white">
+                        <div className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-[12.5px] font-medium text-slate-900 bg-white">
                           S/ 24 por unidad
                         </div>
                       </div>
                       <div className="space-y-1">
                         <div className="text-[11.5px] text-slate-500">Desde 24 unidades</div>
-                        <div className="rounded-xl border border-slate-200 px-3 py-2 text-[13px] font-medium text-slate-900 bg-white">
+                        <div className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-[12.5px] font-medium text-slate-900 bg-white">
                           S/ 20 por unidad
                         </div>
                       </div>
@@ -1901,18 +1903,18 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                       <div className="text-[11.5px] text-slate-500">
                         Sumar cantidades de las variantes
                       </div>
-                      <div className="rounded-xl border border-slate-200 px-3 py-2 text-[13px] font-medium text-slate-900 bg-white">
+                      <div className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-[12.5px] font-medium text-slate-900 bg-white">
                         Sí · las variantes del mismo producto cuentan juntas
                       </div>
                     </div>
                   </div>
                 </section>
 
-                <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-4 space-y-1.5">
-                  <h4 className="text-[13.5px] font-bold text-slate-900">
+                <div className="rounded-2xl bg-slate-50 border border-slate-200/70 p-3 space-y-1">
+                  <h4 className="text-[13px] font-bold text-slate-900">
                     Qué cambia al activar
                   </h4>
-                  <p className="text-[12.5px] text-slate-600 leading-relaxed">
+                  <p className="text-[12px] text-slate-600 leading-relaxed">
                     Al activar Mayoristas, indicas que tu negocio vende al por mayor. Después configura y guarda las condiciones de cada producto. Activarlo no crea descuentos automáticamente; al desactivar, los productos conservan sus precios por volumen.
                   </p>
                 </div>
@@ -2093,7 +2095,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               Usa tus claves API para consultar pedidos o actualizar inventario desde tu ERP.
             </DialogDescription>
           </DialogHeader>
-          <div className="bg-slate-900 text-emerald-300 rounded-xl p-4 text-[12px] font-mono overflow-x-auto space-y-1">
+          <div className="bg-slate-900 text-emerald-300 rounded-xl p-3 text-[12px] font-mono overflow-x-auto space-y-1">
             <div>GET /api/v1/orders?store={settings.username || 'mi-tienda'}</div>
             <div>GET /api/v1/products</div>
             <div>Authorization: Bearer ldn_live_...</div>

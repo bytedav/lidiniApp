@@ -308,12 +308,12 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
           className="w-full sm:max-w-[445px] p-0 gap-0 flex flex-col overflow-hidden"
         >
           <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <SheetHeader className="px-5 py-3.5 pr-12 border-b border-slate-100 shrink-0">
+            <SheetHeader className="px-4 py-2.5 pr-12 border-b border-slate-100 shrink-0">
               <SheetTitle className="text-base sm:text-lg">Nuevo pedido</SheetTitle>
             </SheetHeader>
 
             {/* Scrollable Form */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5">
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3.5">
               {/* Cliente */}
               <div>
                 <p className="text-xs sm:text-sm font-bold text-slate-900 mb-2.5">Cliente</p>
@@ -728,7 +728,7 @@ export const ConversationOrderDrawer: React.FC<ConversationOrderDrawerProps> = (
             </div>
 
             {/* Sticky Footer */}
-            <div className="px-5 py-3.5 border-t border-slate-100 bg-white flex items-center justify-between gap-3 shrink-0">
+            <div className="px-4 py-2.5 border-t border-slate-100 bg-white flex items-center justify-between gap-2.5 shrink-0">
               <div>
                 <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
                   TOTAL

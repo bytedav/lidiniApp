@@ -42,7 +42,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
         }
       }}
     >
-      <AlertDialogContent className="text-xs">
+      <AlertDialogContent className="p-4 text-xs gap-2.5">
         <Button
           type="button"
           variant="ghost"
@@ -50,7 +50,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
           onClick={onStay}
           disabled={isSaving}
           aria-label="Cerrar"
-          className="absolute top-4 right-4 h-7 w-7 text-slate-400 hover:text-slate-600 rounded border border-slate-200"
+          className="absolute top-3 right-3 h-7 w-7 text-slate-400 hover:text-slate-600 rounded border border-slate-200"
         >
           <X className="w-4 h-4" />
         </Button>
@@ -62,7 +62,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <AlertDialogFooter className="pt-2">
+        <AlertDialogFooter className="pt-1">
           <Button
             type="button"
             variant="secondary"

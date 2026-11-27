@@ -31,7 +31,7 @@ export function SubTabsNav<T extends string = string>({
   getTabHref,
   rightAction,
   className = '',
-  labelClassName = 'text-sm sm:text-base',
+  labelClassName = 'text-[13.5px] sm:text-[14.5px]',
 }: SubTabsNavProps<T>) {
   const layoutGroupId = React.useId();
 
@@ -42,12 +42,12 @@ export function SubTabsNav<T extends string = string>({
       <nav
         role="tablist"
         aria-label="Subsecciones"
-        className="flex space-x-5 sm:space-x-7 min-w-0 flex-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+        className="flex space-x-3.5 sm:space-x-4 min-w-0 flex-1 overflow-x-auto [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
       >
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           const href = tab.href ?? getTabHref?.(tab.id);
-          const itemClassName = `shrink-0 py-2.5 text-sm sm:text-base font-semibold transition-colors relative cursor-pointer whitespace-nowrap flex items-center gap-2 ${
+          const itemClassName = `shrink-0 py-1.5 text-[13px] sm:text-[14px] font-semibold transition-colors relative cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
             isActive
               ? 'text-[#164e43]'
               : 'text-slate-500 hover:text-slate-900'

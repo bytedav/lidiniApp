@@ -226,8 +226,8 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
 
   return (
     <Card
-      className={`rounded-2xl border-slate-200 bg-slate-50/50 shadow-none ${
-        compact ? 'p-3.5 space-y-3' : 'p-4 space-y-3'
+      className={`rounded-xl border-slate-200 bg-slate-50/50 shadow-none ${
+        compact ? 'p-2.5 space-y-2' : 'p-3 space-y-2'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1152,7 +1152,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   if (!isAdmin) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center p-4">
-        <Card className="w-full max-w-md shadow-md p-6 text-center space-y-4">
+        <Card className="w-full max-w-md shadow-md p-4 text-center space-y-3">
           <div className="w-14 h-14 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center mx-auto border border-rose-100">
             <IoAlertCircleOutline className="w-8 h-8" />
           </div>
@@ -1204,8 +1204,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
       >
         {/* Contenedor Principal */}
         <main
-          className={`w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pb-12 ${
-            activeTab === 'resumen' || activeTab === 'configuracion' ? 'pt-1' : 'pt-3'
+          className={`w-full max-w-[1480px] mx-auto px-3 sm:px-4 pb-6 ${
+            activeTab === 'resumen' || activeTab === 'configuracion' ? 'pt-1' : 'pt-2.5'
           }`}
         >
         {activeTab === 'resumen' && (
@@ -1344,7 +1344,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 1. Modal: Ajustar / Acreditar Saldo Manual (+/-) estilo Admin Clientes */}
       <Dialog open={Boolean(storeForBalance)} onOpenChange={(open) => !open && setStoreForBalance(null)}>
-        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-5 gap-4">
+        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-3.5 sm:p-4 gap-2.5">
           {storeForBalance && (
             <>
               <DialogHeader className="pr-8">
@@ -1352,7 +1352,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 <DialogDescription>{storeForBalance.businessName}</DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-4">
+              <div className="space-y-2.5">
                 <div>
                   <Label className="text-xs font-bold text-slate-800 block mb-2">
                     ¿Qué vas a hacer? <span className="text-emerald-600">*</span>
@@ -1497,7 +1497,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-0 gap-0">
           {storeForToggle && (
             <>
-              <DialogHeader className="p-4 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
+              <DialogHeader className="px-3.5 py-2.5 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
                 <DialogTitle className="text-sm">
                   {isAdminSuspendedStore(storeForToggle) ? 'Reactivar Tienda' : 'Suspender Tienda'}
                 </DialogTitle>
@@ -1506,7 +1506,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="p-4 space-y-3">
+              <div className="p-3.5 space-y-2.5">
                 <p className="text-sm font-bold text-slate-900">{storeForToggle.businessName}</p>
                 <div>
                   <Label className="text-xs font-bold text-slate-700 block mb-1">
@@ -1522,7 +1522,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </div>
               </div>
 
-              <DialogFooter className="p-4 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
+              <DialogFooter className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => setStoreForToggle(null)}>
                   Cancelar
                 </Button>
@@ -1555,7 +1555,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         <AlertDialogContent className="max-w-md border-rose-200 p-0 gap-0 overflow-hidden">
           {storeForDelete && (
             <>
-              <AlertDialogHeader className="p-4 border-b border-rose-100 bg-rose-50">
+              <AlertDialogHeader className="px-3.5 py-2.5 border-b border-rose-100 bg-rose-50">
                 <AlertDialogTitle className="text-rose-900 text-sm">
                   Confirmar Eliminación de Empresa
                 </AlertDialogTitle>
@@ -1564,12 +1564,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </AlertDialogDescription>
               </AlertDialogHeader>
 
-              <div className="p-4 space-y-3">
+              <div className="p-3.5 space-y-2.5">
                 <p className="text-sm font-bold text-slate-900">
                   {storeForDelete.businessName}{' '}
                   <span className="text-slate-500 font-normal">(/{storeForDelete.username})</span>
                 </p>
-                <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
+                <Alert variant="destructive" className="p-2.5 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
                   <AlertTitle className="col-span-full text-xs font-bold text-rose-900">
                     ⚠️ Eliminación definitiva de empresa y usuario
                   </AlertTitle>
@@ -1579,7 +1579,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </Alert>
               </div>
 
-              <AlertDialogFooter className="p-4 bg-slate-50 border-t border-slate-100">
+              <AlertDialogFooter className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100">
                 <Button
                   type="button"
                   variant="outline"
@@ -1609,12 +1609,12 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         <DialogContent className="max-w-lg max-h-[90dvh] flex flex-col p-0 gap-0 overflow-hidden">
           {viewingReceiptUrl && (
             <>
-              <DialogHeader className="p-4 pr-10 border-b border-slate-100 bg-slate-50 shrink-0">
+              <DialogHeader className="px-3.5 py-2.5 pr-10 border-b border-slate-100 bg-slate-50 shrink-0">
                 <DialogTitle className="text-sm truncate">Comprobante: {viewingReceiptTitle}</DialogTitle>
                 <DialogDescription className="sr-only">Vista previa del comprobante de pago</DialogDescription>
               </DialogHeader>
 
-              <div className="p-4 flex-1 min-h-0 max-h-[65dvh] overflow-auto flex items-center justify-center bg-slate-100/50">
+              <div className="p-3 flex-1 min-h-0 max-h-[65dvh] overflow-auto flex items-center justify-center bg-slate-100/50">
                 {resolvedViewingReceiptUrl || !isPrivateMediaUrl(viewingReceiptUrl) ? (
                   <img
                     src={resolvedViewingReceiptUrl || viewingReceiptUrl}
@@ -1622,7 +1622,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     className="max-h-[60dvh] max-w-full rounded-lg object-contain shadow-2xs"
                   />
                 ) : viewingReceiptStatus === 'expired' || viewingReceiptStatus === 'error' ? (
-                  <div className="py-12 text-xs text-slate-500">Comprobante no disponible</div>
+                  <div className="py-8 text-xs text-slate-500">Comprobante no disponible</div>
                 ) : (
                   <Skeleton className="w-56 h-72 rounded-xl my-4" />
                 )}
@@ -1657,7 +1657,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-0 gap-0">
           {txForReview && (
             <>
-              <DialogHeader className="p-4 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
+              <DialogHeader className="px-3.5 py-2.5 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
                 <DialogTitle className="text-sm">
                   {reviewIsApprove ? 'Aprobar Recarga de Saldo' : 'Rechazar Comprobante de Recarga'}
                 </DialogTitle>
@@ -1666,8 +1666,8 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="p-4 space-y-3">
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 text-xs space-y-1">
+              <div className="p-3.5 space-y-2.5">
+                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 text-xs space-y-1">
                   <div>
                     <span className="text-slate-500">Comercio: </span>
                     <span className="font-bold text-slate-800">{txForReview.storeName}</span>
@@ -1751,7 +1751,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </div>
               </div>
 
-              <DialogFooter className="p-4 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
+              <DialogFooter className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => setTxForReview(null)}>
                   Cancelar
                 </Button>
@@ -1779,7 +1779,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         <DialogContent className="max-w-lg max-h-[90dvh] flex flex-col p-0 gap-0 overflow-hidden">
           {planForEdit && (
             <>
-              <DialogHeader className="p-4 pr-10 border-b border-slate-100 bg-slate-50 shrink-0">
+              <DialogHeader className="px-3.5 py-2.5 pr-10 border-b border-slate-100 bg-slate-50 shrink-0">
                 <DialogTitle className="text-sm flex items-center gap-2 flex-wrap">
                   <span>Editar Tarifas y Beneficios:</span>
                   <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${getCanonicalPlanMeta(planForEdit.planKey).badgeClass}`}>
@@ -1791,7 +1791,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="p-4 space-y-4 flex-1 min-h-0 overflow-y-auto">
+              <div className="p-3.5 space-y-2.5 flex-1 min-h-0 overflow-y-auto">
                 <div className="flex items-center justify-between gap-3 py-2 border-b border-slate-100">
                   <div>
                     <p className="text-xs font-bold text-slate-800">Plan visible para los comercios</p>
@@ -2069,7 +2069,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </div>
               </div>
 
-              <DialogFooter className="p-4 bg-slate-50 border-t border-slate-100 shrink-0 gap-2">
+              <DialogFooter className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 shrink-0 gap-2">
                 <Button type="button" variant="outline" size="sm" onClick={() => setPlanForEdit(null)}>
                   Cancelar
                 </Button>
@@ -2105,7 +2105,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         }}
       >
         <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-0 gap-0">
-          <DialogHeader className="p-4 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
+          <DialogHeader className="px-3.5 py-2.5 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
             <DialogTitle className="text-sm flex items-center gap-2">
               {editingNews ? (
                 <IoCreateOutline className="w-5 h-5 text-[#164e43]" />
@@ -2119,7 +2119,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="p-4 space-y-3">
+          <div className="p-3.5 space-y-2.5">
             <div>
               <Label className="text-xs font-bold text-slate-700 block mb-1">
                 Título del Comunicado:
@@ -2235,7 +2235,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
             </div>
           </div>
 
-          <DialogFooter className="p-4 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
+          <DialogFooter className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
             <Button
               type="button"
               variant="outline"
@@ -2262,7 +2262,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 8. Modal: Confirmar Eliminación de Novedad */}
       <AlertDialog open={Boolean(newsToDelete)} onOpenChange={(open) => !open && !isDeletingNews && setNewsToDelete(null)}>
-        <AlertDialogContent className="max-w-md p-6">
+        <AlertDialogContent className="max-w-md p-4">
           {newsToDelete && (
             <>
               <AlertDialogHeader>
@@ -2333,7 +2333,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
 
       {/* 9. Modal: Gestionar Plan / Suscripción Manual estilo Admin Clientes */}
       <Dialog open={Boolean(storeForSubscription)} onOpenChange={(open) => !open && setStoreForSubscription(null)}>
-        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-5 gap-4">
+        <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-3.5 sm:p-4 gap-2.5">
           {storeForSubscription && (
             <>
               <DialogHeader className="pr-8">
@@ -2341,7 +2341,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 <DialogDescription>{storeForSubscription.businessName}</DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-4 text-xs">
+              <div className="space-y-2.5 text-xs">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <Label className="text-xs font-bold text-slate-800 block mb-1.5">Plan</Label>
@@ -2476,7 +2476,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         <AlertDialogContent className="max-w-md p-0 gap-0 overflow-hidden">
           {bulkToggleConfig && (
             <>
-              <AlertDialogHeader className="p-4 border-b border-slate-100 bg-slate-50">
+              <AlertDialogHeader className="px-3.5 py-2.5 border-b border-slate-100 bg-slate-50">
                 <AlertDialogTitle className="text-sm flex items-center gap-2">
                   {bulkToggleConfig.isDisabled ? (
                     <IoCloseCircleOutline className="w-5 h-5 text-rose-600" />
@@ -2496,7 +2496,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </AlertDialogDescription>
               </AlertDialogHeader>
 
-              <div className="p-4 space-y-3">
+              <div className="p-3.5 space-y-2.5">
                 <div className="text-xs text-slate-600 bg-slate-50 rounded-xl border border-slate-200/80 p-3 max-h-32 overflow-y-auto space-y-1">
                   {bulkToggleConfig.stores.slice(0, 8).map((st) => (
                     <div key={st.id} className="flex items-center justify-between gap-2">
@@ -2529,7 +2529,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </div>
               </div>
 
-              <AlertDialogFooter className="p-4 bg-slate-50 border-t border-slate-100">
+              <AlertDialogFooter className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100">
                 <Button
                   type="button"
                   variant="outline"
@@ -2571,7 +2571,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
         <DialogContent className="max-w-md max-h-[90dvh] overflow-y-auto p-0 gap-0">
           {storesForNotice && (
             <>
-              <DialogHeader className="p-4 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
+              <DialogHeader className="px-3.5 py-2.5 pr-10 border-b border-slate-100 bg-slate-50 rounded-t-2xl">
                 <DialogTitle className="text-sm flex items-center gap-2">
                   <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />
                   <span>
@@ -2585,7 +2585,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="p-4 space-y-3">
+              <div className="p-3.5 space-y-2.5">
                 {storesForNotice.length > 1 && (
                   <div className="text-xs text-slate-600 bg-slate-50 rounded-xl border border-slate-200/80 px-3 py-2 max-h-24 overflow-y-auto">
                     <span className="font-semibold text-slate-700">Destinatarios: </span>
@@ -2648,7 +2648,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </div>
               </div>
 
-              <DialogFooter className="p-4 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
+              <DialogFooter className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-100 rounded-b-2xl gap-2">
                 <Button
                   type="button"
                   variant="outline"

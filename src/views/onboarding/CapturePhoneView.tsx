@@ -81,18 +81,18 @@ export const CapturePhoneView: React.FC<CapturePhoneViewProps> = ({
   return (
     <OnboardingCleanStage>
       <div className="w-full max-w-[392px] mx-auto">
-        <Card className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-6 sm:p-7 gap-0">
-          <h1 className="text-[21px] sm:text-[22px] font-bold tracking-tight text-slate-900 leading-[1.2] text-balance">
+        <Card className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 sm:p-5 gap-0">
+          <h1 className="text-[20px] sm:text-[21px] font-bold tracking-tight text-slate-900 leading-[1.2] text-balance">
             Necesitamos tu número de teléfono
           </h1>
-          <p className="text-[13px] text-slate-500 mt-1.5 leading-relaxed">
+          <p className="text-[13px] text-slate-500 mt-1 leading-relaxed">
             Lo usaremos para contactarte sobre tu cuenta y dar soporte.
           </p>
 
           {errorMessage && (
             <Alert
               variant="destructive"
-              className="mt-4 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
+              className="mt-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
             >
               <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
                 {errorMessage}
@@ -100,7 +100,7 @@ export const CapturePhoneView: React.FC<CapturePhoneViewProps> = ({
             </Alert>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <form onSubmit={handleSubmit} className="mt-3.5 space-y-3">
             <Field className="gap-1.5">
               <FieldLabel
                 htmlFor="capture-phone-input"
@@ -165,7 +165,7 @@ export const CapturePhoneView: React.FC<CapturePhoneViewProps> = ({
         </Card>
 
         {onLogout && (
-          <div className="mt-4 text-center">
+          <div className="mt-3 text-center">
             <button
               type="button"
               onClick={() => void onLogout()}

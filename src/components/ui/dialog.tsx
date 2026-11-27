@@ -39,7 +39,7 @@ export const DialogContent = React.forwardRef<
       ref={ref}
       data-slot="dialog-content"
       className={cn(
-        'fixed left-1/2 top-1/2 z-[101] grid w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-3 rounded-2xl border border-slate-200 bg-white py-4 px-6 shadow-2xl animate-scale-in focus:outline-none',
+        'fixed left-1/2 top-1/2 z-[101] grid w-[calc(100%-1.25rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-2.5 rounded-2xl border border-slate-200 bg-white py-3.5 px-4 sm:py-4 sm:px-5 shadow-2xl animate-scale-in focus:outline-none',
         className
       )}
       {...props}
@@ -48,7 +48,7 @@ export const DialogContent = React.forwardRef<
       {showCloseButton && (
         <DialogPrimitive.Close
           aria-label="Cerrar"
-          className="absolute right-4 top-4 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
+          className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
         >
           <X className="size-4" />
         </DialogPrimitive.Close>

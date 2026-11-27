@@ -975,10 +975,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       {/* =====================================================================
           DESKTOP / LAPTOP CONTACTS LIST VIEW
          ===================================================================== */}
-      <div className="hidden md:flex md:flex-col md:flex-1 md:min-h-0 w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-2.5 space-y-2.5">
+      <div className="hidden md:flex md:flex-col md:flex-1 md:min-h-0 w-full max-w-[1480px] mx-auto px-2.5 sm:px-4 pt-1.5 pb-2 space-y-2">
         {/* Title Row */}
-        <div className="flex items-center justify-between gap-4">
-          <h1 className="text-[22px] font-bold text-slate-900 tracking-tight tabular-nums">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-[19px] sm:text-[21px] font-bold text-slate-900 tracking-tight tabular-nums">
             Contactos · {filteredContacts.length}
           </h1>
           <Button
@@ -986,17 +986,17 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             variant="outline"
             size="sm"
             onClick={() => setGuideOpen(true)}
-            className="h-9 px-4 rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap"
+            className="h-8 px-3 rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap"
           >
             Ver guía
           </Button>
         </div>
 
         {/* Toolbar Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
             {/* Search Input */}
-            <InputGroup className="w-full max-w-[260px] h-9 rounded-xl border-slate-200 bg-white shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+            <InputGroup className="w-full max-w-[260px] h-8 rounded-xl border-slate-200 bg-white shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
               <InputGroupAddon align="inline-start" className="pl-3 text-slate-400">
                 <IoSearchOutline className="w-4 h-4" />
               </InputGroupAddon>
@@ -1034,7 +1034,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   draftGroupOp: activeFilterGroupOp,
                 })
               }
-              className={`h-9 px-3.5 rounded-xl text-[13px] font-semibold whitespace-nowrap shrink-0 gap-2 ${
+              className={`h-8 px-3 rounded-xl text-[13px] font-semibold whitespace-nowrap shrink-0 gap-1.5 ${
                 hasAdvancedFilter
                   ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43] hover:bg-[#ecfdf5]/90'
                   : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
@@ -1057,7 +1057,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className={`h-9 px-3.5 rounded-xl text-[13px] font-semibold whitespace-nowrap shrink-0 gap-2 ${
+                  className={`h-8 px-3 rounded-xl text-[13px] font-semibold whitespace-nowrap shrink-0 gap-1.5 ${
                     segmentPopoverOpen || selectedSegmentId !== 'todos'
                       ? 'border-[#164e43]/60 bg-[#ecfdf5]/70 text-[#164e43] hover:bg-[#ecfdf5]'
                       : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-800'
@@ -1086,7 +1086,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   </InputGroup>
                 </div>
 
-                <div className="max-h-[340px] overflow-y-auto p-1.5 space-y-0.5">
+                <div className="max-h-[340px] overflow-y-auto p-1 space-y-0.5">
                   {filteredBuiltInSegments.map((seg) => {
                     const active = selectedSegmentId === seg.id;
                     return (
@@ -1094,7 +1094,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                         key={seg.id}
                         type="button"
                         onClick={() => handleSelectSegment(seg.id)}
-                        className={`w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-[13px] transition-colors cursor-pointer ${
+                        className={`w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-left text-[13px] transition-colors cursor-pointer ${
                           active
                             ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                             : 'text-slate-800 hover:bg-slate-50 font-medium'
@@ -1119,8 +1119,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
                   {filteredCustomSegments.length > 0 && (
                     <>
-                      <div className="my-1.5 border-t border-slate-100" />
-                      <p className="px-3 py-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
+                      <div className="my-1 border-t border-slate-100" />
+                      <p className="px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-400">
                         Segmentos guardados
                       </p>
                       {filteredCustomSegments.map((seg) => {
@@ -1129,7 +1129,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                           <div
                             key={seg.id}
                             onClick={() => handleSelectSegment(seg.id)}
-                            className={`group w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-left text-[13px] transition-colors cursor-pointer ${
+                            className={`group w-full px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-left text-[13px] transition-colors cursor-pointer ${
                               active
                                 ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                                 : 'text-slate-800 hover:bg-slate-50 font-medium'
@@ -1168,13 +1168,13 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             </Popover>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
               variant="outline"
               size="sm"
               onClick={() => setColumnsModalState({ open: true, focusNew: false })}
-              className="h-9 px-3.5 rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap shrink-0"
+              className="h-8 px-3 rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap shrink-0"
             >
               Campos
             </Button>
@@ -1185,7 +1185,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 type="button"
                 size="sm"
                 onClick={() => setCreateContactOpen(true)}
-                className="h-9 px-4 bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold whitespace-nowrap"
+                className="h-8 px-3.5 bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold whitespace-nowrap"
               >
                 Crear contacto
               </Button>
@@ -1195,12 +1195,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     type="button"
                     size="sm"
                     aria-label="Más opciones para crear contacto"
-                    className="h-9 px-2.5 bg-[#164e43] hover:bg-[#123e35] border-l border-white/20 text-white"
+                    className="h-8 px-2 bg-[#164e43] hover:bg-[#123e35] border-l border-white/20 text-white"
                   >
                     <IoChevronDownOutline className="w-3.5 h-3.5" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48 rounded-2xl p-1.5 text-[13px]">
+                <DropdownMenuContent align="end" className="w-48 rounded-2xl p-1 text-[13px]">
                   {canManageCrmStructure && (
                     <DropdownMenuItem
                       onClick={() => setImportCsvOpen(true)}
@@ -1225,7 +1225,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
         {/* Bulk Actions Bar when rows selected */}
         {selectedIds.size > 0 && (
-          <div className="rounded-2xl bg-[#ecfdf5] border border-emerald-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-2xl bg-[#ecfdf5] border border-emerald-200 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-3 text-[13px] font-semibold text-[#164e43]">
               <span className="tabular-nums">
                 {selectedIds.size} {selectedIds.size === 1 ? 'seleccionado' : 'seleccionados'}
@@ -1324,13 +1324,13 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         {/* Contacts Table */}
         <Card className="rounded-2xl border-slate-200/80 bg-white overflow-hidden shadow-none md:flex-1 md:min-h-0 md:flex md:flex-col">
           {loading ? (
-            <div className="p-5 space-y-2.5">
+            <div className="p-3.5 space-y-2">
               {[1, 2, 3, 4, 5].map((n) => (
-                <Skeleton key={n} className="w-full h-11 rounded-xl" />
+                <Skeleton key={n} className="w-full h-10 rounded-xl" />
               ))}
             </div>
           ) : filteredContacts.length === 0 ? (
-            <Empty className="py-8 px-6 border-0 gap-2.5">
+            <Empty className="py-6 px-4 border-0 gap-2">
               <EmptyHeader>
                 <EmptyMedia variant="icon" className="w-12 h-12 rounded-2xl bg-[#ecfdf5] text-[#164e43]">
                   <MenuContactosIcon className="w-6 h-6" />
@@ -1406,12 +1406,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                       const sorted = header.column.getIsSorted();
                       const thClass =
                         id === 'select'
-                          ? 'py-2.5 pl-5 pr-2 w-10 h-auto whitespace-nowrap'
+                          ? 'py-2 pl-3.5 pr-1.5 w-9 h-auto whitespace-nowrap'
                           : id === 'ordersCount'
-                            ? 'py-2.5 px-3 text-right h-auto whitespace-nowrap'
+                            ? 'py-2 px-2.5 text-right h-auto whitespace-nowrap'
                             : id === 'addColumn'
-                              ? 'py-2.5 pl-3 pr-5 text-right whitespace-nowrap h-auto'
-                              : 'py-2.5 px-3 whitespace-nowrap h-auto';
+                              ? 'py-2 pl-2.5 pr-3.5 text-right whitespace-nowrap h-auto'
+                              : 'py-2 px-2.5 whitespace-nowrap h-auto';
                       return (
                         <TableHead key={header.id} className={thClass}>
                           {header.isPlaceholder ? null : canSort ? (
@@ -1464,12 +1464,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                         const id = cell.column.id;
                         const tdClass =
                           id === 'select'
-                            ? 'py-2.5 pl-5 pr-2 align-middle'
+                            ? 'py-2 pl-3.5 pr-1.5 align-middle'
                             : id === 'ordersCount'
-                              ? 'py-2.5 px-3 text-right align-middle'
+                              ? 'py-2 px-2.5 text-right align-middle'
                               : id === 'addColumn'
-                                ? 'py-2.5 pl-3 pr-5 text-right align-middle'
-                                : 'py-2.5 px-3 align-middle';
+                                ? 'py-2 pl-2.5 pr-3.5 text-right align-middle'
+                                : 'py-2 px-2.5 align-middle';
                         return (
                           <TableCell key={cell.id} className={tdClass}>
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -1497,29 +1497,29 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       {/* =====================================================================
           MOBILE VIEW: LEVEL 1 HUB ("CRM") & LEVEL 2 CONTACTS LIST
          ===================================================================== */}
-      <div className="md:hidden pb-16">
+      <div className="md:hidden pb-14">
         {mobileLevel === 'hub' ? (
-          <div className="px-3.5 pt-2 space-y-3">
-            <h1 className="text-[22px] font-bold text-slate-900">CRM</h1>
+          <div className="px-2.5 pt-1.5 space-y-2">
+            <h1 className="text-[19px] font-bold text-slate-900">CRM</h1>
 
             {/* Summary KPI + WhatsApp connection card */}
-            <Card className="rounded-2xl border-slate-200/90 bg-white py-3 px-4 space-y-2.5 shadow-2xs">
-              <div className="grid grid-cols-2 gap-4">
+            <Card className="rounded-2xl border-slate-200/90 bg-white py-2.5 px-3 space-y-2 shadow-2xs">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <p className="text-[11px] text-slate-500">Contactos</p>
-                  <p className="text-[17px] font-bold text-slate-900 tabular-nums mt-0.5">
+                  <p className="text-[16px] font-bold text-slate-900 tabular-nums mt-0.5">
                     {contacts.length}
                   </p>
                 </div>
                 <div>
                   <p className="text-[11px] text-slate-500">Con permiso</p>
-                  <p className="text-[17px] font-bold text-slate-900 tabular-nums mt-0.5">
+                  <p className="text-[16px] font-bold text-slate-900 tabular-nums mt-0.5">
                     {totalConfirmadoCount}
                   </p>
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                 {whatsappStatus.connectionStatus === 'connected' ? (
                   <>
                     <div className="flex items-center gap-2 min-w-0">
@@ -1570,7 +1570,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 type="button"
                 variant="outline"
                 onClick={() => setImportCsvOpen(true)}
-                className="w-full h-auto gap-2 px-3 py-3 rounded-2xl border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900"
+                className="w-full h-auto gap-2 px-3 py-2 rounded-2xl border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900"
               >
                 <IoCloudUploadOutline className="w-4 h-4 text-slate-600 shrink-0" />
                 <span>Importar contactos</span>
@@ -1580,7 +1580,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 type="button"
                 variant="outline"
                 onClick={() => setCreateContactOpen(true)}
-                className="w-full h-auto gap-2 px-3 py-3 rounded-2xl border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900"
+                className="w-full h-auto gap-2 px-3 py-2 rounded-2xl border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900"
               >
                 <IoPersonAddOutline className="w-4 h-4 text-slate-600 shrink-0" />
                 <span>Crear contacto</span>
@@ -1588,7 +1588,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             )}
 
             {/* CONTACTOS Grouped Segment List */}
-            <div className="space-y-2 pt-1">
+            <div className="space-y-1.5 pt-0.5">
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 px-1">
                 CONTACTOS
               </p>
@@ -1598,14 +1598,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectSegment('todos')}
-                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 cursor-pointer"
+                  className="w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                       <MenuContactosIcon className="w-4 h-4" />
                     </div>
                     <div>
-                      <p className="text-[14px] font-bold text-slate-900">Contactos</p>
+                      <p className="text-[13.5px] font-bold text-slate-900">Contactos</p>
                       <p className="text-xs text-slate-500 tabular-nums">
                         {contacts.length} contactos
                       </p>
@@ -1638,10 +1638,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     <div
                       key={item.id}
                       onClick={() => handleSelectSegment(item.id)}
-                      className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 cursor-pointer"
+                      className="px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50 cursor-pointer"
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
                           {item.icon}
                         </div>
                         <div className="min-w-0">
@@ -1654,14 +1654,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                         </div>
                       </div>
 
-                      <div className="text-right shrink-0 space-y-1">
+                      <div className="text-right shrink-0 space-y-0.5">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             handleWriteToSegment(item.id);
                           }}
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold tabular-nums cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-xl text-xs font-semibold tabular-nums cursor-pointer ${
                             reachableCount > 0
                               ? 'bg-[#164e43] text-white'
                               : 'bg-slate-100 text-slate-500'
@@ -1719,15 +1719,15 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     key={row.id}
                     type="button"
                     onClick={() => handleSelectSegment(row.id)}
-                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 cursor-pointer"
+                    className="w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${row.iconBg}`}
+                        className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${row.iconBg}`}
                       >
                         {row.icon}
                       </div>
-                      <span className="text-[14px] font-bold text-slate-900 truncate">
+                      <span className="text-[13.5px] font-bold text-slate-900 truncate">
                         {row.label}
                       </span>
                     </div>
@@ -1748,13 +1748,13 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     key={seg.id}
                     type="button"
                     onClick={() => handleSelectSegment(seg.id)}
-                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 cursor-pointer"
+                    className="w-full px-3 py-2 flex items-center justify-between gap-2.5 text-left hover:bg-slate-50 cursor-pointer"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
                         <MenuContactosIcon className="w-4 h-4" />
                       </div>
-                      <span className="text-[14px] font-bold text-slate-900 truncate">
+                      <span className="text-[13.5px] font-bold text-slate-900 truncate">
                         {seg.name}
                       </span>
                     </div>
@@ -1771,28 +1771,28 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           </div>
         ) : (
           /* LEVEL 2 MOBILE LIST VIEW */
-          <div className="px-4 pt-3 space-y-3">
+          <div className="px-2.5 pt-1.5 space-y-2">
             {/* Subheader: < Contactos   +   ... */}
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={() => setMobileLevel('hub')}
-                className="flex items-center gap-1.5 text-[20px] font-bold text-slate-900 cursor-pointer"
+                className="flex items-center gap-1 text-[18px] font-bold text-slate-900 cursor-pointer"
               >
                 <IoChevronBackOutline className="w-5 h-5 text-slate-600" />
                 <span>Contactos</span>
               </button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5">
                 <Button
                   type="button"
                   variant="outline"
                   size="icon"
                   onClick={() => setMobileAddSheetOpen(true)}
                   aria-label="Agregar contactos"
-                  className="w-9 h-9 rounded-xl border-slate-200 text-slate-700"
+                  className="w-8 h-8 rounded-xl border-slate-200 text-slate-700"
                 >
-                  <IoAddOutline className="w-5 h-5" />
+                  <IoAddOutline className="w-4 h-4" />
                 </Button>
                 <Button
                   type="button"
@@ -1800,7 +1800,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   size="icon"
                   onClick={() => setMobileMoreSheetOpen(true)}
                   aria-label="Más opciones"
-                  className="w-9 h-9 rounded-xl border-slate-200 text-slate-700"
+                  className="w-8 h-8 rounded-xl border-slate-200 text-slate-700"
                 >
                   <IoEllipsisHorizontal className="w-4 h-4" />
                 </Button>
@@ -1808,8 +1808,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             </div>
 
             {/* Search Input */}
-            <InputGroup className="h-10 rounded-2xl border-slate-200 bg-slate-50/70 shadow-none has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
-              <InputGroupAddon align="inline-start" className="pl-3.5 text-slate-400">
+            <InputGroup className="h-9 rounded-2xl border-slate-200 bg-slate-50/70 shadow-none has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+              <InputGroupAddon align="inline-start" className="pl-3 text-slate-400">
                 <IoSearchOutline className="w-4 h-4" />
               </InputGroupAddon>
               <InputGroupInput
@@ -1833,11 +1833,11 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
             </InputGroup>
 
             {/* Filter Pills: Segment · count v   &   Filtros avanzados */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               <button
                 type="button"
                 onClick={() => setMobileSegmentSheetOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[#164e43] bg-[#ecfdf5]/70 text-[#164e43] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-[#164e43] bg-[#ecfdf5]/70 text-[#164e43] text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer tabular-nums"
               >
                 <span>
                   {activeSegmentLabel} · {filteredContacts.length}
@@ -1855,7 +1855,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     draftGroupOp: activeFilterGroupOp,
                   })
                 }
-                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer ${
                   hasAdvancedFilter
                     ? 'border-[#164e43] bg-[#ecfdf5] text-[#164e43]'
                     : 'border-slate-200 bg-white text-slate-800'
@@ -1911,7 +1911,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                           width: '100%',
                           transform: `translateY(${vi.start - mobileListVirtualizer.options.scrollMargin}px)`,
                         }}
-                        className={`px-4 py-3.5 active:bg-slate-50 cursor-pointer space-y-1.5 ${
+                        className={`px-3 py-2.5 active:bg-slate-50 cursor-pointer space-y-1 ${
                           vi.index > 0 ? 'border-t border-slate-100' : ''
                         }`}
                       >
@@ -1952,7 +1952,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     <div
                       key={c.id}
                       onClick={() => openContactDetail(c)}
-                      className="px-4 py-3.5 active:bg-slate-50 cursor-pointer space-y-1.5"
+                      className="px-3 py-2.5 active:bg-slate-50 cursor-pointer space-y-1"
                     >
                       <div className="flex items-baseline justify-between gap-2">
                         <p className="text-[14.5px] font-bold text-slate-900 truncate">
@@ -1991,8 +1991,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* Mobile Bottom Sheet: Agregar contactos (+ button) */}
       <Sheet open={mobileAddSheetOpen} onOpenChange={setMobileAddSheetOpen}>
-        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 space-y-1.5">
-          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-3.5 pb-5 space-y-1">
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-0.5" />
           <SheetHeader className="text-left p-0 pb-1">
             <SheetTitle className="text-base font-bold text-slate-900">Agregar contactos</SheetTitle>
           </SheetHeader>
@@ -2002,7 +2002,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               setMobileAddSheetOpen(false);
               setCreateContactOpen(true);
             }}
-            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+            className="w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
           >
             Crear contacto
           </button>
@@ -2013,7 +2013,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 setMobileAddSheetOpen(false);
                 setImportCsvOpen(true);
               }}
-              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              className="w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
             >
               Importar CSV
             </button>
@@ -2023,8 +2023,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* Mobile Bottom Sheet: More options (... button) */}
       <Sheet open={mobileMoreSheetOpen} onOpenChange={setMobileMoreSheetOpen}>
-        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 space-y-1.5">
-          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-1" />
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-3.5 pb-5 space-y-1">
+          <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-0.5" />
           <SheetHeader className="text-left p-0 pb-1">
             <SheetTitle className="text-base font-bold text-slate-900">Opciones</SheetTitle>
           </SheetHeader>
@@ -2034,7 +2034,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               setMobileMoreSheetOpen(false);
               setColumnsModalState({ open: true, focusNew: false });
             }}
-            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+            className="w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
           >
             Campos
           </button>
@@ -2044,7 +2044,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               setMobileMoreSheetOpen(false);
               exportContactsCsv(filteredContacts, customFields);
             }}
-            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+            className="w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
           >
             Exportar CSV
           </button>
@@ -2053,12 +2053,12 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
       {/* Mobile Bottom Sheet: Seleccionar segmento */}
       <Sheet open={mobileSegmentSheetOpen} onOpenChange={setMobileSegmentSheetOpen}>
-        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-5 pb-8 max-h-[82dvh] flex flex-col space-y-3">
+        <SheetContent side="bottom" className="md:hidden rounded-t-3xl p-3.5 pb-5 max-h-[82dvh] flex flex-col space-y-2">
           <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto shrink-0" />
           <SheetHeader className="text-left p-0 shrink-0">
             <SheetTitle className="text-base font-bold text-slate-900">Segmentos</SheetTitle>
           </SheetHeader>
-          <div className="overflow-y-auto space-y-1">
+          <div className="overflow-y-auto space-y-0.5">
             {BUILTIN_SEGMENTS.map((seg) => {
               const active = selectedSegmentId === seg.id;
               return (
@@ -2066,7 +2066,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   key={seg.id}
                   type="button"
                   onClick={() => handleSelectSegment(seg.id)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-left text-sm cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left text-sm cursor-pointer ${
                     active
                       ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                       : 'text-slate-800 hover:bg-slate-50 font-medium'
@@ -2086,7 +2086,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   key={seg.id}
                   type="button"
                   onClick={() => handleSelectSegment(seg.id)}
-                  className={`w-full px-3.5 py-2.5 rounded-xl flex items-center justify-between text-left text-sm cursor-pointer ${
+                  className={`w-full px-3 py-2 rounded-xl flex items-center justify-between text-left text-sm cursor-pointer ${
                     active
                       ? 'bg-[#ecfdf5] text-[#164e43] font-semibold'
                       : 'text-slate-800 hover:bg-slate-50 font-medium'

@@ -59,8 +59,8 @@ export const RejectOrderModal: React.FC<RejectOrderModalProps> = ({
       }}
     >
       <DialogContent className="sm:max-w-md p-0 gap-0 overflow-hidden max-h-[92dvh] flex flex-col">
-        <DialogHeader className="px-5 pt-5 pb-3 pr-10 border-b border-slate-100 text-left space-y-1 shrink-0">
-          <DialogTitle className="text-[17px] font-bold text-slate-900 leading-snug">
+        <DialogHeader className="px-4 pt-3.5 pb-2.5 pr-10 border-b border-slate-100 text-left space-y-1 shrink-0">
+          <DialogTitle className="text-[16px] font-bold text-slate-900 leading-snug">
             {title}
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-500 leading-relaxed">
@@ -69,11 +69,11 @@ export const RejectOrderModal: React.FC<RejectOrderModalProps> = ({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 overflow-y-auto">
-          <div className="px-5 py-4 space-y-2">
+          <div className="px-4 py-3 space-y-2">
             <RadioGroup
               value={selectedReason}
               onValueChange={setSelectedReason}
-              className="gap-2"
+              className="gap-1.5"
             >
               {REJECTION_REASONS.map((reason, idx) => {
                 const active = selectedReason === reason;
@@ -82,7 +82,7 @@ export const RejectOrderModal: React.FC<RejectOrderModalProps> = ({
                   <Label
                     key={reason}
                     htmlFor={radioId}
-                    className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border text-sm cursor-pointer transition-colors font-normal ${
+                    className={`flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border text-sm cursor-pointer transition-colors font-normal ${
                       active
                         ? 'border-[#164e43] bg-[#ecfdf5]/70 text-slate-900 font-semibold'
                         : 'border-slate-200 hover:border-slate-300 text-slate-700 bg-white'
@@ -95,7 +95,7 @@ export const RejectOrderModal: React.FC<RejectOrderModalProps> = ({
               })}
             </RadioGroup>
 
-            <div className="pt-2 space-y-1.5">
+            <div className="pt-1.5 space-y-1">
               <Label htmlFor="reject-order-comment" className="text-xs font-semibold text-slate-700">
                 Comentario (opcional)
               </Label>
@@ -110,7 +110,7 @@ export const RejectOrderModal: React.FC<RejectOrderModalProps> = ({
             </div>
           </div>
 
-          <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2.5 shrink-0">
+          <DialogFooter className="px-4 py-2.5 border-t border-slate-100 bg-white flex-row items-center justify-end gap-2 shrink-0">
             <Button
               type="button"
               variant="outline"

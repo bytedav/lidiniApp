@@ -814,7 +814,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                               updateSimulator({ ...simulator, activeTestSessionId: sess.id });
                               setShowTestHistory(false);
                             }}
-                            className={`w-full h-auto flex-col items-start gap-0.5 px-4 py-2.5 rounded-none text-left hover:bg-slate-50 font-normal ${
+                            className={`w-full h-auto flex-col items-start gap-0.5 px-3 py-2 rounded-none text-left hover:bg-slate-50 font-normal ${
                               sess.id === activeTestSession.id ? 'bg-[#ecfdf5]/70' : ''
                             }`}
                           >
@@ -881,7 +881,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                     <PopoverContent
                       align="start"
                       sideOffset={8}
-                      className="z-[110] w-72 text-slate-700 rounded-2xl border-slate-200 shadow-2xl p-4 space-y-2.5 text-[12px]"
+                      className="z-[110] w-72 text-slate-700 rounded-2xl border-slate-200 shadow-2xl p-3 space-y-2 text-[12px]"
                     >
                       <div>
                         <p className="font-bold text-slate-900">Publicado</p>
@@ -936,7 +936,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                         type="button"
                         variant="outline"
                         onClick={() => sendTestMessage(prompt)}
-                        className="h-auto px-4 py-2.5 rounded-2xl bg-white hover:bg-[#ecfdf5] border-slate-200/80 text-[13px] font-medium text-slate-800 shadow-2xs text-center whitespace-normal"
+                        className="h-auto px-3 py-2 rounded-2xl bg-white hover:bg-[#ecfdf5] border-slate-200/80 text-[13px] font-medium text-slate-800 shadow-2xs text-center whitespace-normal"
                       >
                         {prompt}
                       </Button>
@@ -1141,9 +1141,9 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
               )}
 
               {/* Copilot Chat Thread */}
-              <div ref={mayaScrollRef} className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-white">
+              <div ref={mayaScrollRef} className="flex-1 overflow-y-auto p-3 space-y-2 bg-white">
                 {activeMayaSession.messages.length === 0 ? (
-                  <div className="py-10 text-center space-y-3">
+                  <div className="py-6 text-center space-y-2.5">
                     <div className="flex justify-center">
                       <MayaAvatarBadge size="md" />
                     </div>
@@ -1176,7 +1176,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                       className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
                     >
                       <div
-                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
+                        className={`max-w-[85%] rounded-2xl px-3 py-2 text-[13px] leading-relaxed ${
                           msg.role === 'user'
                             ? 'bg-slate-100 text-slate-900 rounded-tr-sm'
                             : msg.isError

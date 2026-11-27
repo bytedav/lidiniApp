@@ -821,9 +821,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       activeNum > idx ? 'done' : activeNum === idx ? 'current' : 'todo';
 
     return (
-      <div className="space-y-4">
-        <div className="sticky top-12 z-20 bg-white border-b border-slate-100 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+      <div className="space-y-2.5">
+        <div className="sticky top-12 z-20 bg-white border-b border-slate-100 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 min-w-0">
             <Button
               type="button"
               variant="ghost"
@@ -835,7 +835,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   closeToList();
                 }
               }}
-              className="px-2 text-slate-600 hover:text-slate-950 shrink-0"
+              className="px-2 h-8 text-slate-600 hover:text-slate-950 shrink-0"
             >
               <IoChevronBackOutline className="w-4 h-4" />
               <span>Volver</span>
@@ -856,14 +856,14 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               type="button"
               size="sm"
               onClick={handleGoToReview}
-              className="shrink-0"
+              className="shrink-0 h-8"
             >
               Guardar promoción
             </Button>
           )}
         </div>
 
-        <div className="@container max-w-4xl mx-auto pt-2">
+        <div className="@container max-w-4xl mx-auto pt-1">
           <StepRail row="md">
             <StepRailItem index={1} state={getState(1)} title="Tipo de promoción" />
             <StepRailItem index={2} state={getState(2)} title="Configuración" />
@@ -879,34 +879,34 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   // =========================================================================
   if (step === 'step1') {
     return (
-      <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-4 animate-fade-in">
+      <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-4 animate-fade-in">
         {renderWizardTopBar('Paso 1 de 2 · Tipo de promoción')}
 
-        <Card className="max-w-4xl mx-auto mt-3 rounded-2xl py-4 px-5 sm:px-6 shadow-2xs">
-          <Badge variant="success" className="w-fit px-3 py-1">
+        <Card className="max-w-4xl mx-auto mt-2.5 rounded-xl py-3.5 px-4 sm:px-5 shadow-2xs">
+          <Badge variant="success" className="w-fit px-2.5 py-0.5">
             Paso 1 de 2
           </Badge>
 
-          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 mt-2.5 tracking-tight">
+          <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-2 tracking-tight">
             ¿Qué tipo de promoción quieres crear?
           </h2>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             Cada tipo funciona distinto: elige cómo se aplica el beneficio en los pedidos de tus clientes.
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-3">
             <button
               type="button"
               onClick={() => resetFormState(createEmptyDraft('descuento'), 'step2')}
-              className="group text-left rounded-2xl border border-slate-200 hover:border-[#164e43] hover:bg-[#f0fdf4]/35 p-4 transition-all cursor-pointer"
+              className="group text-left rounded-xl border border-slate-200 hover:border-[#164e43] hover:bg-[#f0fdf4]/35 p-3 transition-all cursor-pointer"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl bg-[#f0fdf4] text-[#164e43] flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-lg bg-[#f0fdf4] text-[#164e43] flex items-center justify-center shrink-0">
                   <MenuPromocionesIcon className="w-4 h-4" />
                 </span>
                 <span className="font-bold text-sm text-slate-900">Descuento</span>
               </div>
-              <p className="text-xs text-slate-500 mt-2.5 leading-relaxed">
+              <p className="text-xs text-slate-500 mt-1.5 leading-snug">
                 Rebaja un % o un monto fijo del precio
               </p>
             </button>
@@ -914,15 +914,15 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             <button
               type="button"
               onClick={() => resetFormState(createEmptyDraft('por_cantidad'), 'step2')}
-              className="group text-left rounded-2xl border border-slate-200 hover:border-[#164e43] hover:bg-[#f0fdf4]/35 p-4 transition-all cursor-pointer"
+              className="group text-left rounded-xl border border-slate-200 hover:border-[#164e43] hover:bg-[#f0fdf4]/35 p-3 transition-all cursor-pointer"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 group-hover:bg-[#f0fdf4] group-hover:text-[#164e43] flex items-center justify-center shrink-0 transition-colors">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 group-hover:bg-[#f0fdf4] group-hover:text-[#164e43] flex items-center justify-center shrink-0 transition-colors">
                   <IoLayersOutline className="w-4 h-4" />
                 </span>
                 <span className="font-bold text-sm text-slate-900">Por cantidad</span>
               </div>
-              <p className="text-xs text-slate-500 mt-2.5 leading-relaxed">
+              <p className="text-xs text-slate-500 mt-1.5 leading-snug">
                 2x1, 3x2 o precio por cantidad
               </p>
             </button>
@@ -930,15 +930,15 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             <button
               type="button"
               onClick={() => resetFormState(createEmptyDraft('regalo_compra'), 'step2')}
-              className="group text-left rounded-2xl border border-slate-200 hover:border-[#164e43] hover:bg-[#f0fdf4]/35 p-4 transition-all cursor-pointer"
+              className="group text-left rounded-xl border border-slate-200 hover:border-[#164e43] hover:bg-[#f0fdf4]/35 p-3 transition-all cursor-pointer"
             >
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                   <IoGiftOutline className="w-4 h-4" />
                 </span>
                 <span className="font-bold text-sm text-slate-900">Regalo con compra</span>
               </div>
-              <p className="text-xs text-slate-500 mt-2.5 leading-relaxed">
+              <p className="text-xs text-slate-500 mt-1.5 leading-snug">
                 Un regalo si el pedido supera un monto
               </p>
             </button>
@@ -946,11 +946,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             <button
               type="button"
               onClick={() => notifyAction('"Pack / Combo" estará disponible pronto', 'pronto')}
-              className="text-left rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 p-4 transition-colors cursor-pointer"
+              className="text-left rounded-xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 p-3 transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-8 h-8 rounded-xl bg-[#f0fdf4]/80 text-[#164e43]/70 flex items-center justify-center shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-7 h-7 rounded-lg bg-[#f0fdf4]/80 text-[#164e43]/70 flex items-center justify-center shrink-0">
                     <IoCubeOutline className="w-4 h-4" />
                   </span>
                   <span className="font-bold text-sm text-slate-500 leading-tight">
@@ -961,13 +961,13 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   Pronto
                 </Badge>
               </div>
-              <p className="text-xs text-slate-400 mt-2.5 leading-relaxed">
+              <p className="text-xs text-slate-400 mt-1.5 leading-snug">
                 Combina productos con un precio especial
               </p>
             </button>
           </div>
 
-          <div className="mt-4 pt-3.5 border-t border-slate-100">
+          <div className="mt-3 pt-2.5 border-t border-slate-100">
             <Button
               type="button"
               variant="ghost"
@@ -996,13 +996,13 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     });
 
     return (
-      <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-4 animate-fade-in">
+      <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-4 animate-fade-in">
         {renderWizardTopBar('Paso 2 de 2 · Configurar promoción', true)}
 
-        <Card className="max-w-4xl mx-auto mt-3 rounded-2xl py-4 px-5 sm:px-6 shadow-2xs space-y-3.5">
+        <Card className="max-w-4xl mx-auto mt-2.5 rounded-xl py-3.5 px-4 sm:px-5 shadow-2xs space-y-3">
           {/* Type pill + switch link */}
-          <div className="flex flex-wrap items-center gap-3">
-            <Badge variant="success" className="gap-1.5 px-3 py-1 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Badge variant="success" className="gap-1.5 px-2.5 py-0.5 text-xs">
               {renderTypeIcon(draft.type, 'w-3.5 h-3.5')}
               <span>{TYPE_LABELS[draft.type]}</span>
             </Badge>
@@ -1023,7 +1023,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
           {/* Name */}
           <div>
-            <Label htmlFor="promo-draft-name" className="block text-sm font-semibold text-slate-900 mb-2">
+            <Label htmlFor="promo-draft-name" className="block text-sm font-semibold text-slate-900 mb-1.5">
               Nombre de la promoción{' '}
               <span className="font-normal text-slate-400">(opcional)</span>
             </Label>
@@ -1035,7 +1035,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               placeholder={computedAutoName}
               className="bg-slate-50/60 focus:bg-white"
             />
-            <p className="text-xs text-slate-400 mt-1.5">
+            <p className="text-xs text-slate-400 mt-1">
               Se guardará como “{resolvedPromoName}” — escribe si prefieres otro nombre.
             </p>
           </div>
@@ -1043,22 +1043,22 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           <div className="border-t border-slate-100" />
 
           {/* Configuración */}
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
               Configuración
             </div>
 
             {draft.type === 'descuento' && (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 <RadioGroup
                   value={draft.discountMode}
                   onValueChange={(val) =>
                     setDraft({ ...draft, discountMode: val as PromotionDiscountMode })
                   }
-                  className="grid grid-cols-2 gap-3"
+                  className="grid grid-cols-2 gap-2.5"
                 >
                   <label
-                    className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
                       draft.discountMode === 'porcentaje'
                         ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -1069,7 +1069,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   </label>
 
                   <label
-                    className={`flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-sm font-medium transition-all cursor-pointer ${
                       draft.discountMode === 'monto_fijo'
                         ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
                         : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
@@ -1268,15 +1268,15 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           </div>
 
           {/* ¿A qué aplica? */}
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <label className="block text-sm font-semibold text-slate-900">
               ¿A qué aplica?
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setDraft({ ...draft, scope: 'todo_catalogo' })}
-                className={`px-4 py-3 rounded-xl border text-sm text-left transition-all cursor-pointer ${
+                className={`px-3 py-2 rounded-xl border text-sm text-left transition-all cursor-pointer ${
                   draft.scope === 'todo_catalogo'
                     ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium'
@@ -1287,7 +1287,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setDraft({ ...draft, scope: 'productos_especificos' })}
-                className={`px-4 py-3 rounded-xl border text-sm text-left transition-all cursor-pointer ${
+                className={`px-3 py-2 rounded-xl border text-sm text-left transition-all cursor-pointer ${
                   draft.scope === 'productos_especificos'
                     ? 'border-[#164e43] bg-[#f0fdf4]/45 text-slate-950 font-semibold'
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium'
@@ -1298,7 +1298,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             </div>
 
             {draft.scope === 'productos_especificos' && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-2.5">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <InputGroup className="flex-1 h-8 bg-white">
                     <InputGroupAddon align="inline-start">
@@ -1328,7 +1328,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                       return (
                         <label
                           key={prod.id}
-                          className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50 cursor-pointer text-xs"
+                          className="flex items-center justify-between gap-3 px-3 py-1.5 hover:bg-slate-50 cursor-pointer text-xs"
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
                             <Checkbox
@@ -1370,7 +1370,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               <CollapsibleTrigger asChild>
                 <button
                   type="button"
-                  className="w-full px-4 py-3 flex items-center gap-2 text-sm font-medium text-slate-800 hover:bg-slate-50/70 transition-colors cursor-pointer text-left"
+                  className="w-full px-3.5 py-2.5 flex items-center gap-2 text-sm font-medium text-slate-800 hover:bg-slate-50/70 transition-colors cursor-pointer text-left"
                 >
                   {showTagsSection ? (
                     <IoChevronDownOutline className="w-4 h-4 text-slate-500 shrink-0" />
@@ -1381,7 +1381,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 </button>
               </CollapsibleTrigger>
 
-              <CollapsibleContent className="px-4 pb-4 pt-1 space-y-3 border-t border-slate-100">
+              <CollapsibleContent className="px-3.5 pb-3 pt-1 space-y-2.5 border-t border-slate-100">
                   <div>
                     <Label className="block text-xs font-medium text-slate-600 mb-1.5">
                       Aplicar promoción a
@@ -1501,9 +1501,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               </button>
             </CollapsibleTrigger>
 
-            <CollapsibleContent className="mt-4 space-y-4 animate-fade-in">
+            <CollapsibleContent className="mt-2.5 space-y-3 animate-fade-in">
               {/* Solo para la primera compra */}
-              <div className="flex items-center justify-between gap-4 rounded-xl bg-slate-50/70 border border-slate-200/70 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-50/70 border border-slate-200/70 px-3 py-2">
                 <div>
                   <div className="text-sm font-semibold text-slate-900">
                     Solo para la primera compra
@@ -1521,7 +1521,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
               {/* Código de descuento */}
               <div>
-                <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                <Label className="block text-sm font-semibold text-slate-900 mb-1">
                   Código de descuento{' '}
                   <span className="font-normal text-slate-400">(opcional)</span>
                 </Label>
@@ -1532,16 +1532,16 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   placeholder="Ej: VERANO20"
                   className="w-full sm:w-64 bg-white uppercase"
                 />
-                <p className="text-xs text-slate-400 mt-1.5">
+                <p className="text-xs text-slate-400 mt-1">
                   Aplica solo cuando el cliente ingresa o menciona el código.
                 </p>
               </div>
 
               <div>
-                <div className="text-sm font-semibold text-slate-900 mb-2">
+                <div className="text-sm font-semibold text-slate-900 mb-1.5">
                   Vigencia <span className="font-normal text-slate-400">(opcional)</span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <Label className="block text-xs font-medium text-slate-500 mb-1">
                       Fecha de inicio
@@ -1571,14 +1571,14 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     </div>
                   </div>
                 </div>
-                <p className="text-xs text-slate-400 mt-2">
+                <p className="text-xs text-slate-400 mt-1.5">
                   Al elegir fechas, el inicio es a las 00:00 y el fin a las 23:59, según la zona horaria de tu dispositivo.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
-                  <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                  <Label className="block text-sm font-semibold text-slate-900 mb-1">
                     Usos máximos totales
                   </Label>
                   <Input
@@ -1591,7 +1591,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   />
                 </div>
                 <div>
-                  <Label className="block text-sm font-semibold text-slate-900 mb-1.5">
+                  <Label className="block text-sm font-semibold text-slate-900 mb-1">
                     Usos máximos por cliente
                   </Label>
                   <Input
@@ -1634,9 +1634,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               </button>
             </CollapsibleTrigger>
 
-            <CollapsibleContent className="mt-3 rounded-2xl bg-[#efeae2]/65 border border-slate-200/80 p-4 space-y-3 animate-fade-in">
-              <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-300/40">
-                <span className="w-8 h-8 rounded-full bg-[#164e43] text-white text-xs font-bold flex items-center justify-center shrink-0">
+            <CollapsibleContent className="mt-2.5 rounded-xl bg-[#efeae2]/65 border border-slate-200/80 p-3 space-y-2.5 animate-fade-in">
+              <div className="flex items-center gap-2 pb-2 border-b border-slate-300/40">
+                <span className="w-7 h-7 rounded-full bg-[#164e43] text-white text-xs font-bold flex items-center justify-center shrink-0">
                   {storeInitials}
                 </span>
                 <div className="min-w-0">
@@ -1647,17 +1647,18 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 </div>
               </div>
 
-              <div className="ml-auto max-w-md rounded-2xl bg-[#dcf8c6] px-4 py-3 text-[13.5px] text-slate-900 shadow-2xs whitespace-pre-line leading-relaxed">
+              <div className="ml-auto max-w-md rounded-xl bg-[#dcf8c6] px-3.5 py-2.5 text-[13px] text-slate-900 shadow-2xs whitespace-pre-line leading-snug">
                 {previewMessageText}
                 <div className="text-[10px] text-slate-500 text-right mt-1">11:03 ✓✓</div>
               </div>
             </CollapsibleContent>
           </Collapsible>
 
-          <div className="border-t border-slate-100 pt-4 flex items-center justify-between gap-3">
+          <div className="border-t border-slate-100 pt-3 flex items-center justify-between gap-3">
             <Button
               type="button"
               variant="ghost"
+              size="sm"
               onClick={() => closeToList()}
             >
               Cancelar
@@ -1665,8 +1666,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
             <Button
               type="button"
+              size="sm"
               onClick={handleGoToReview}
-              className="px-5"
+              className="px-4"
             >
               Guardar promoción
             </Button>
@@ -1717,20 +1719,20 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     })();
 
     return (
-      <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-12 animate-fade-in">
+      <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-8 animate-fade-in">
         {renderWizardTopBar('Paso 2 de 2 · Configurar promoción')}
 
-        <Card className="max-w-4xl mx-auto mt-4 rounded-2xl border-slate-200/90 p-5 sm:p-6 shadow-2xs space-y-5">
+        <Card className="max-w-4xl mx-auto mt-2.5 rounded-xl border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-3.5">
           <div>
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
               Revisa antes de guardar
             </div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-1">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
               {reviewHeadline}
             </h2>
           </div>
 
-          <Card className="rounded-2xl border-slate-200 p-5 space-y-4 shadow-none">
+          <Card className="rounded-xl border-slate-200 p-3.5 space-y-3 shadow-none">
             <div className="text-sm">
               <span className="font-bold text-slate-900">{resolvedPromoName}</span>
               <span className="text-slate-400"> · {editingPromoId ? 'editada' : 'nueva'}</span>
@@ -1811,28 +1813,31 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             </span>
           </div>
 
-          <div className="border-t border-slate-100 pt-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="border-t border-slate-100 pt-3.5 flex flex-wrap items-center justify-between gap-2.5">
             <Button
               type="button"
               variant="ghost"
+              size="sm"
               onClick={() => closeToList()}
             >
               Cancelar
             </Button>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
+                size="sm"
                 onClick={() => setStep('step2')}
               >
                 Volver a editar
               </Button>
               <Button
                 type="button"
+                size="sm"
                 disabled={isSaving}
                 onClick={handleConfirmSave}
-                className="px-5"
+                className="px-4"
               >
                 {isSaving ? 'Guardando...' : 'Confirmar y guardar'}
               </Button>
@@ -1847,19 +1852,19 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   // MAIN LIST / EMPTY STATE
   // =========================================================================
   return (
-    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-10 animate-fade-in">
+    <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-8 animate-fade-in">
       {/* Header row */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 mb-3.5">
         <div>
-          <h1 className="text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
             Promociones
           </h1>
-          <p className="text-sm text-slate-500 mt-1 max-w-xl">
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5 max-w-xl">
             Define las promociones que tu negocio ofrece para cerrar más ventas y lograr pedidos más grandes.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           {!canManagePromotions && (
             <Badge variant="outline" className="rounded-full bg-slate-50 text-slate-600 px-3 py-1 text-xs">
               Solo lectura · Rol Usuario
@@ -1868,8 +1873,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           <Button
             type="button"
             variant="outline"
+            size="sm"
             onClick={() => setIsGuideOpen(true)}
-            className="text-xs sm:text-sm"
+            className="text-xs"
           >
             <MenuPreguntasIcon className="w-4 h-4 text-slate-500" />
             <span>Ver guía</span>
@@ -1877,8 +1883,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           {canManagePromotions && (
             <Button
               type="button"
+              size="sm"
               onClick={() => resetFormState(createEmptyDraft('descuento'), 'step1')}
-              className="text-xs sm:text-sm"
+              className="text-xs"
             >
               <span>Nueva promoción</span>
             </Button>
@@ -1887,16 +1894,16 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       </div>
 
       {isLoading ? (
-        <div className="py-16 flex items-center justify-center">
+        <div className="py-12 flex items-center justify-center">
           <Spinner className="size-8 text-[#164e43]" />
         </div>
       ) : promotions.length === 0 ? (
         /* Empty state matching screenshot */
-        <Card className="rounded-2xl border-dashed border-slate-300 px-5 sm:px-8 py-12 text-center shadow-none">
+        <Card className="rounded-xl border-dashed border-slate-300 px-4 sm:px-6 py-7 text-center shadow-none">
           <h2 className="text-base sm:text-lg font-semibold text-slate-900">
             {canManagePromotions ? 'Empieza con una que ya funciona' : 'No hay promociones activas'}
           </h2>
-          <p className="text-sm text-slate-500 mt-1">
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             {canManagePromotions
               ? 'Elige una plantilla y ajústala, o crea la tuya desde cero.'
               : 'Solo un administrador o propietario puede crear o modificar promociones.'}
@@ -1904,16 +1911,16 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
           {canManagePromotions && (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 max-w-5xl mx-auto mt-7 text-left">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 max-w-5xl mx-auto mt-4 text-left">
                 <button
                   type="button"
                   onClick={() => openTemplate('first_10')}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-4 transition-all cursor-pointer"
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-3 transition-all cursor-pointer"
                 >
                   <div className="font-bold text-sm text-slate-900 leading-snug">
                     10% de descuento una vez por cliente
                   </div>
-                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                  <p className="text-xs text-slate-500 mt-1.5 leading-snug">
                     Un descuento que cada cliente usa una sola vez.
                   </p>
                 </button>
@@ -1921,12 +1928,12 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openTemplate('two_for_one')}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-4 transition-all cursor-pointer"
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-3 transition-all cursor-pointer"
                 >
                   <div className="font-bold text-sm text-slate-900 leading-snug">
                     2x1 en un producto
                   </div>
-                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                  <p className="text-xs text-slate-500 mt-1.5 leading-snug">
                     Lleva dos, paga uno. Eliges a qué productos aplica.
                   </p>
                 </button>
@@ -1934,12 +1941,12 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => openTemplate('gift_150')}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-4 transition-all cursor-pointer"
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-3 transition-all cursor-pointer"
                 >
                   <div className="font-bold text-sm text-slate-900 leading-snug">
                     Regalo en pedidos desde S/ 150
                   </div>
-                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                  <p className="text-xs text-slate-500 mt-1.5 leading-snug">
                     Suma un regalo en pedidos desde ese monto.
                   </p>
                 </button>
@@ -1949,7 +1956,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 type="button"
                 variant="link"
                 onClick={() => resetFormState(createEmptyDraft('descuento'), 'step1')}
-                className="mt-7 text-sm font-semibold text-slate-900 hover:text-[#164e43]"
+                className="mt-4 text-sm font-semibold text-slate-900 hover:text-[#164e43]"
               >
                 Crear desde cero
               </Button>
@@ -1958,13 +1965,13 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
         </Card>
       ) : (
         /* Populated Management View matching screenshots */
-        <div className="space-y-4">
+        <div className="space-y-3">
           {/* Segmented filter tabs */}
           <Tabs
             value={statusTab}
             onValueChange={(val) => setStatusTab(val as StatusFilterTab)}
           >
-            <TabsList className="inline-flex flex-wrap items-center bg-slate-100/90 p-1 rounded-xl gap-1 h-auto">
+            <TabsList className="inline-flex flex-wrap items-center bg-slate-100/90 p-0.5 rounded-xl gap-0.5 h-auto">
               {(
                 [
                   { id: 'todas', label: 'Todas', count: counts.todas },
@@ -1977,7 +1984,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   key={t.id}
                   value={t.id}
                   asChild
-                  className="px-3 py-1.5 rounded-lg text-xs sm:text-[13px] gap-1.5 data-[state=active]:text-slate-900 data-[state=active]:font-semibold"
+                  className="px-2.5 py-1 rounded-lg text-xs gap-1.5 data-[state=active]:text-slate-900 data-[state=active]:font-semibold"
                 >
                   <a
                     href={pathFromState({ tab: 'promociones', promoFilter: t.id })}
@@ -1996,8 +2003,8 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
           </Tabs>
 
           {/* Search + Tipo + Ordenar */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <InputGroup className="flex-1 min-w-[220px] bg-slate-50/60 focus-within:bg-white">
+          <div className="flex flex-wrap items-center gap-2">
+            <InputGroup className="flex-1 min-w-[200px] bg-slate-50/60 focus-within:bg-white">
               <InputGroupAddon align="inline-start">
                 <IoSearchOutline className="w-4 h-4 text-slate-400" />
               </InputGroupAddon>
@@ -2103,11 +2110,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
           {/* Promotion cards */}
           {filteredPromotions.length === 0 ? (
-            <Card className="rounded-2xl border-slate-200 py-10 px-4 text-center text-sm text-slate-500 shadow-none">
+            <Card className="rounded-xl border-slate-200 py-7 px-4 text-center text-sm text-slate-500 shadow-none">
               No se encontraron promociones con los filtros seleccionados.
             </Card>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {filteredPromotions.map((promo) => {
                 const status = getPromotionComputedStatus(promo);
                 const statusBadge =
@@ -2120,16 +2127,16 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                 return (
                   <Card
                     key={promo.id}
-                    className="rounded-2xl border-slate-200 px-4 py-3.5 flex flex-row flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:border-slate-300 transition-colors shadow-none"
+                    className="rounded-xl border-slate-200 px-3 py-2.5 flex flex-row flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 hover:border-slate-300 transition-colors shadow-none"
                   >
                     {canManagePromotions ? (
                       <button
                         type="button"
                         onClick={() => openEditPromotion(promo)}
-                        className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer"
+                        className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
                       >
-                        <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
-                          {renderTypeIcon(promo.type, 'w-5 h-5')}
+                        <span className="w-9 h-9 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                          {renderTypeIcon(promo.type, 'w-4 h-4')}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -2148,9 +2155,9 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                         </div>
                       </button>
                     ) : (
-                      <div className="flex items-center gap-3.5 min-w-0 flex-1 text-left">
-                        <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
-                          {renderTypeIcon(promo.type, 'w-5 h-5')}
+                      <div className="flex items-center gap-3 min-w-0 flex-1 text-left">
+                        <span className="w-9 h-9 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                          {renderTypeIcon(promo.type, 'w-4 h-4')}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -2170,7 +2177,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                       </div>
                     )}
 
-                    <div className="flex items-center gap-4 sm:gap-6 shrink-0 ml-auto">
+                    <div className="flex items-center gap-3 sm:gap-4 shrink-0 ml-auto">
                       <span className="text-xs text-slate-400 hidden sm:inline">
                         {getRowValidityLabel(promo)}
                       </span>
@@ -2228,7 +2235,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
           {/* Cambios recientes (Collapsible) */}
           {history.length > 0 && (
-            <Collapsible defaultOpen={false} className="pt-2">
+            <Collapsible defaultOpen={false} className="pt-1.5">
               <CollapsibleTrigger asChild>
                 <button
                   type="button"
@@ -2238,11 +2245,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   <span>Cambios recientes ({Math.min(history.length, 3)})</span>
                 </button>
               </CollapsibleTrigger>
-              <CollapsibleContent className="pt-2.5 space-y-2 animate-fade-in">
+              <CollapsibleContent className="pt-2 space-y-1.5 animate-fade-in">
                 {history.slice(0, 3).map((entry) => (
                   <Card
                     key={entry.id}
-                    className="rounded-2xl border-slate-200/85 px-4 py-3 flex flex-row items-center justify-between gap-3 shadow-none"
+                    className="rounded-xl border-slate-200/85 px-3 py-2 flex flex-row items-center justify-between gap-2.5 shadow-none"
                   >
                     <div className="min-w-0">
                       <div className="text-sm font-medium text-slate-900 truncate">
@@ -2274,11 +2281,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
       {/* Guía modal */}
       <Dialog open={isGuideOpen} onOpenChange={setIsGuideOpen}>
-        <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto p-6 space-y-4">
+        <DialogContent className="max-w-lg max-h-[90dvh] overflow-y-auto p-4 sm:p-5 space-y-3">
           <DialogHeader>
             <div className="flex items-center gap-2.5 pr-6">
-              <span className="w-9 h-9 rounded-xl bg-[#f0fdf4] text-[#164e43] flex items-center justify-center shrink-0">
-                <MenuPreguntasIcon className="w-5 h-5" />
+              <span className="w-8 h-8 rounded-lg bg-[#f0fdf4] text-[#164e43] flex items-center justify-center shrink-0">
+                <MenuPreguntasIcon className="w-4 h-4" />
               </span>
               <div>
                 <DialogTitle className="text-base font-bold text-slate-900">
@@ -2291,20 +2298,20 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             </div>
           </DialogHeader>
 
-          <div className="space-y-2.5 text-xs">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+          <div className="space-y-2 text-xs">
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
               <div className="font-bold text-slate-900">Descuento (% o monto fijo)</div>
               <p className="text-slate-600 mt-0.5">
                 Ideal para campañas rápidas, liquidaciones o primera compra con código promocional.
               </p>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
               <div className="font-bold text-slate-900">Por cantidad (2x1, 3x2)</div>
               <p className="text-slate-600 mt-0.5">
                 Incentiva a que tus clientes lleven más unidades de tus productos clave.
               </p>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">
               <div className="font-bold text-slate-900">Regalo con compra</div>
               <p className="text-slate-600 mt-0.5">
                 Premia los pedidos que superan un monto mínimo para elevar el valor por compra.

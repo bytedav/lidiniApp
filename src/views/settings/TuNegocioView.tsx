@@ -206,7 +206,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
   };
 
   return (
-    <div className="w-full space-y-3.5">
+    <div className="w-full space-y-2.5">
       <SellerPageHeader
         title="Mi negocio"
         subtitle="Configura la identidad y las redes sociales de tu tienda."
@@ -220,9 +220,9 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
 
       {/* Perfil de la tienda */}
       <section className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="px-4 sm:px-6 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div className="px-3.5 sm:px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <h2 className="text-[14.5px] font-semibold text-slate-900">Perfil de la tienda</h2>
+            <h2 className="text-[13.5px] font-semibold text-slate-900">Perfil de la tienda</h2>
             <Popover>
               <PopoverTrigger asChild>
                 <Button
@@ -235,17 +235,17 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                   <IoHelpCircleOutline className="w-4 h-4" />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="start" className="w-72 sm:w-80 rounded-xl p-3 text-[12px] text-slate-600">
+              <PopoverContent align="start" className="w-72 sm:w-80 rounded-xl p-2.5 text-[12px] text-slate-600">
                 Maya utiliza esta información para presentarse, explicar qué vendes y dirigir clientes a tus canales oficiales.
               </PopoverContent>
             </Popover>
           </div>
         </div>
 
-        <div className="py-3.5 sm:py-4 px-4 sm:px-6 space-y-3.5">
+        <div className="py-2.5 sm:py-3 px-3.5 sm:px-4 space-y-2">
           {/* Nombre de la tienda */}
-          <Field className="gap-1.5">
-            <FieldLabel className="text-[13px] font-semibold text-slate-800">
+          <Field className="gap-1">
+            <FieldLabel className="text-[12.5px] font-semibold text-slate-800">
               Nombre de la tienda
             </FieldLabel>
             <Input
@@ -258,15 +258,15 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 markDirty();
               }}
               placeholder="Ej: Mi Tienda Perú"
-              className="h-auto rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 disabled:opacity-65"
+              className="h-auto rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3 py-2 text-[13.5px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 disabled:opacity-65"
             />
           </Field>
 
           {/* Descripción */}
-          <Field className="gap-1.5">
+          <Field className="gap-1">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
-                <FieldLabel className="text-[13px] font-semibold text-slate-800">Descripción</FieldLabel>
+                <FieldLabel className="text-[12.5px] font-semibold text-slate-800">Descripción</FieldLabel>
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button
@@ -279,12 +279,12 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                       <IoHelpCircleOutline className="w-4 h-4" />
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent align="start" className="w-72 rounded-xl p-3 text-[12px] text-slate-600">
+                  <PopoverContent align="start" className="w-72 rounded-xl p-2.5 text-[12px] text-slate-600">
                     Describe tus productos principales, materiales, horarios o beneficios para que Maya responda con contexto real.
                   </PopoverContent>
                 </Popover>
               </div>
-              <span className="text-[12px] text-slate-400 tabular-nums">
+              <span className="text-[11.5px] text-slate-400 tabular-nums">
                 {description.length}/1500
               </span>
             </div>
@@ -297,17 +297,17 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 markDirty();
               }}
               maxLength={1500}
-              rows={4}
+              rows={3}
               placeholder="Ej: Venta de zapatillas urbanas para hombres y mujeres con envíos a todo el Perú."
-              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[104px] disabled:opacity-65"
+              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3 py-2 text-[13.5px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[84px] disabled:opacity-65"
             />
           </Field>
 
           {/* ¿A quién le vendes? */}
-          <Field className="gap-1.5">
+          <Field className="gap-1">
             <div className="flex items-center justify-between gap-2">
-              <FieldLabel className="text-[13px] font-semibold text-slate-800">¿A quién le vendes?</FieldLabel>
-              <span className="text-[12px] text-slate-400 tabular-nums">
+              <FieldLabel className="text-[12.5px] font-semibold text-slate-800">¿A quién le vendes?</FieldLabel>
+              <span className="text-[11.5px] text-slate-400 tabular-nums">
                 {targetAudience.length}/400
               </span>
             </div>
@@ -320,15 +320,15 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 markDirty();
               }}
               maxLength={400}
-              rows={3}
+              rows={2}
               placeholder="Ej: Hombres y mujeres jóvenes en Lima y provincias."
-              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[88px] disabled:opacity-65"
+              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3 py-2 text-[13.5px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[68px] disabled:opacity-65"
             />
           </Field>
 
           {/* Ubicación / Dirección */}
-          <Field className="gap-1.5">
-            <FieldLabel className="text-[13px] font-semibold text-slate-800">
+          <Field className="gap-1">
+            <FieldLabel className="text-[12.5px] font-semibold text-slate-800">
               Ubicación
             </FieldLabel>
             <InputGroup className="h-auto rounded-xl border-slate-200/90 bg-slate-50/50 has-[[data-slot=input-group-control]:focus-visible]:bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-[#164e43]/15 shadow-none">
@@ -345,18 +345,18 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                   markDirty();
                 }}
                 placeholder="Ej: Av. Javier Prado Este 2450, San Borja, Lima"
-                className="h-auto py-2.5 pr-3.5 text-[14px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
+                className="h-auto py-2 pr-3 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
               />
             </InputGroup>
           </Field>
 
           {/* Redes sociales (Opcional) */}
-          <Collapsible open={socialOpen} onOpenChange={setSocialOpen} className="pt-2 border-t border-slate-100">
+          <Collapsible open={socialOpen} onOpenChange={setSocialOpen} className="pt-1.5 border-t border-slate-100">
             <CollapsibleTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
-                className="w-full h-auto justify-between px-0 py-2 text-[13.5px] font-semibold text-slate-700 hover:bg-transparent hover:text-slate-900"
+                className="w-full h-auto justify-between px-0 py-1.5 text-[13px] font-semibold text-slate-700 hover:bg-transparent hover:text-slate-900"
               >
                 <span>Redes sociales (Opcional)</span>
                 {socialOpen ? (
@@ -368,9 +368,9 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
             </CollapsibleTrigger>
 
             <CollapsibleContent>
-              <div className="mt-1 divide-y divide-slate-100">
+              <div className="mt-0.5 divide-y divide-slate-100">
                 {/* Sitio web */}
-                <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
+                <div className="py-2 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-1.5 sm:gap-3">
                   <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
                     Sitio web
                   </FieldLabel>
@@ -389,15 +389,15 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                           markDirty();
                         }}
                         placeholder="https://misitioweb.com"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
+                        className="h-auto py-2 pr-3 text-[13px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
                 </div>
 
                 {/* Instagram */}
-                <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
-                  <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
+                <div className="py-2 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-1.5 sm:gap-3">
+                  <FieldLabel className="sm:col-span-4 text-[12.5px] font-semibold text-slate-800">
                     Instagram
                   </FieldLabel>
                   <div className="sm:col-span-8">
@@ -415,15 +415,15 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                           markDirty();
                         }}
                         placeholder="@minegocio"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
+                        className="h-auto py-2 pr-3 text-[13px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
                 </div>
 
                 {/* TikTok */}
-                <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
-                  <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
+                <div className="py-2 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-1.5 sm:gap-3">
+                  <FieldLabel className="sm:col-span-4 text-[12.5px] font-semibold text-slate-800">
                     TikTok
                   </FieldLabel>
                   <div className="sm:col-span-8">
@@ -441,15 +441,15 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                           markDirty();
                         }}
                         placeholder="@minegocio"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
+                        className="h-auto py-2 pr-3 text-[13px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
                 </div>
 
                 {/* Facebook */}
-                <div className="py-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
-                  <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
+                <div className="py-2 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-1.5 sm:gap-3">
+                  <FieldLabel className="sm:col-span-4 text-[12.5px] font-semibold text-slate-800">
                     Facebook
                   </FieldLabel>
                   <div className="sm:col-span-8">
@@ -467,15 +467,15 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                           markDirty();
                         }}
                         placeholder="https://facebook.com/minegocio"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
+                        className="h-auto py-2 pr-3 text-[13px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
                 </div>
 
                 {/* X (Twitter) */}
-                <div className="pt-3 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-2 sm:gap-4">
-                  <FieldLabel className="sm:col-span-4 text-[13px] font-semibold text-slate-800">
+                <div className="pt-2 grid grid-cols-1 sm:grid-cols-12 sm:items-center gap-1.5 sm:gap-3">
+                  <FieldLabel className="sm:col-span-4 text-[12.5px] font-semibold text-slate-800">
                     X (Twitter)
                   </FieldLabel>
                   <div className="sm:col-span-8">
@@ -493,7 +493,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                           markDirty();
                         }}
                         placeholder="@minegocio"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
+                        className="h-auto py-2 pr-3 text-[13px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
@@ -506,18 +506,18 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
 
       {/* Horario de atención */}
       <section className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-100">
-          <h2 className="text-[14.5px] font-semibold text-slate-900">Horario de atención</h2>
-          <p className="text-[12.5px] text-slate-500 mt-0.5">
+        <div className="px-3.5 sm:px-4 py-2 border-b border-slate-100">
+          <h2 className="text-[13.5px] font-semibold text-slate-900">Horario de atención</h2>
+          <p className="text-[12px] text-slate-500 mt-0.5">
             Activa los horarios para definir cuándo tu tienda atiende pedidos.
           </p>
         </div>
 
-        <div className="p-4 sm:p-6 space-y-4">
-          <div className="p-4 rounded-2xl border border-slate-200/90 bg-white shadow-2xs flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <IoTimeOutline className="w-5 h-5 text-[#164e43] shrink-0" />
-              <p className="text-[14px] font-semibold text-slate-900">
+        <div className="p-3 sm:p-3.5 space-y-2.5">
+          <div className="px-3 py-2.5 rounded-xl border border-slate-200/90 bg-white shadow-2xs flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <IoTimeOutline className="w-4.5 h-4.5 text-[#164e43] shrink-0" />
+              <p className="text-[13px] font-semibold text-slate-900">
                 Mi tienda tiene horario de atención
               </p>
             </div>
@@ -535,13 +535,13 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
           </div>
 
           {!hasBusinessHours ? (
-            <p className="text-[13px] text-slate-500 leading-relaxed px-1">
+            <p className="text-[12px] text-slate-500 leading-relaxed px-1">
               Tu tienda se muestra abierta las 24 horas todos los días. Activa el interruptor para configurar horarios específicos por día.
             </p>
           ) : (
-            <div className="space-y-4">
-              <Field className="gap-1.5">
-                <FieldLabel className="text-[13px] font-semibold text-slate-800">
+            <div className="space-y-2.5">
+              <Field className="gap-1">
+                <FieldLabel className="text-[12.5px] font-semibold text-slate-800">
                   Zona horaria
                 </FieldLabel>
                 <Select
@@ -553,7 +553,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                     markDirty();
                   }}
                 >
-                  <SelectTrigger className="h-10 rounded-xl border-slate-200/90 bg-slate-50/50 text-[13.5px] font-normal text-slate-900 disabled:opacity-65">
+                  <SelectTrigger className="h-9 rounded-xl border-slate-200/90 bg-slate-50/50 text-[13px] font-normal text-slate-900 disabled:opacity-65">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -566,29 +566,29 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 </Select>
               </Field>
 
-              <Collapsible defaultOpen={false} className="rounded-2xl border border-slate-200/85 bg-slate-50/40 overflow-hidden">
+              <Collapsible defaultOpen={false} className="rounded-xl border border-slate-200/85 bg-slate-50/40 overflow-hidden">
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"
-                    className="group w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-100/60 transition-colors cursor-pointer"
+                    className="group w-full px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left hover:bg-slate-100/60 transition-colors cursor-pointer"
                   >
                     <div className="min-w-0">
                       <p className="text-[13px] font-semibold text-slate-900">Horarios por día</p>
-                      <p className="text-[12px] text-slate-500 mt-0.5 truncate">
+                      <p className="text-[11.5px] text-slate-500 mt-0.5 truncate">
                         {businessHoursSchedule.filter((d) => d.mode !== 'cerrado').length} de{' '}
                         {businessHoursSchedule.length} días activos en la semana
                       </p>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#164e43] shrink-0">
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#164e43] shrink-0">
                       <span>Configurar días</span>
                       <IoChevronDownOutline className="w-4 h-4 transition-transform group-data-[state=open]:rotate-180" />
                     </span>
                   </button>
                 </CollapsibleTrigger>
 
-                <CollapsibleContent className="px-4 pb-4 pt-2 border-t border-slate-200/70 bg-white space-y-3">
+                <CollapsibleContent className="px-3 pb-3 pt-2 border-t border-slate-200/70 bg-white space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="text-[12.5px] font-medium text-slate-500">
+                    <p className="text-[12px] font-medium text-slate-500">
                       Ajusta cada día o replica el lunes a toda la semana laboral.
                     </p>
                     {canEdit && (
@@ -597,18 +597,18 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                         variant="link"
                         size="xs"
                         onClick={copyMondayToWeekdays}
-                        className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43] shrink-0"
+                        className="h-auto p-0 text-[12px] font-semibold text-[#164e43] shrink-0"
                       >
                         Copiar lunes a Lun-Vie
                       </Button>
                     )}
                   </div>
 
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {businessHoursSchedule.map((dayRow) => (
                   <div
                     key={dayRow.day}
-                    className="p-3.5 rounded-2xl border border-slate-200/80 bg-slate-50/40 space-y-2.5"
+                    className="p-2.5 rounded-xl border border-slate-200/80 bg-slate-50/40 space-y-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13.5px] font-semibold text-slate-900">
@@ -736,17 +736,17 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
       </section>
 
       {/* Bottom Learning Section: APRENDE EN 3 MINUTOS */}
-      <section className="pt-6 border-t border-slate-100">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <section className="pt-3 border-t border-slate-100">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-[#164e43]">
+            <div className="inline-flex items-center gap-1.5 text-[10.5px] font-bold tracking-wider uppercase text-[#164e43]">
               <IoSchoolOutline className="w-3.5 h-3.5" />
               <span>Aprende en 3 minutos</span>
             </div>
-            <h3 className="mt-1 text-[18px] sm:text-[20px] font-bold text-slate-900">
+            <h3 className="mt-0.5 text-[15px] sm:text-[17px] font-bold text-slate-900">
               Saca el máximo de tu vendedor
             </h3>
-            <p className="mt-0.5 text-[13px] text-slate-500">
+            <p className="mt-0.5 text-[12px] text-slate-500">
               Videos cortos de esta sección. Se abren aquí mismo, sin salir de la página.
             </p>
           </div>
@@ -760,7 +760,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 setLearningIndex((i) => (i - 1 + LEARNING_CARDS.length) % LEARNING_CARDS.length)
               }
               aria-label="Lección anterior"
-              className="w-9 h-9 rounded-full border-slate-200 bg-white hover:bg-slate-50 text-slate-400 hover:text-slate-800"
+              className="w-8 h-8 rounded-full border-slate-200 bg-white hover:bg-slate-50 text-slate-400 hover:text-slate-800"
             >
               <IoChevronBackOutline className="w-4 h-4" />
             </Button>
@@ -770,15 +770,16 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
               size="icon"
               onClick={() => setLearningIndex((i) => (i + 1) % LEARNING_CARDS.length)}
               aria-label="Siguiente lección"
-              className="w-9 h-9 rounded-full border-slate-200 bg-white hover:bg-slate-50 text-slate-400 hover:text-slate-800"
+              className="w-8 h-8 rounded-full border-slate-200 bg-white hover:bg-slate-50 text-slate-400 hover:text-slate-800"
             >
               <IoChevronForwardOutline className="w-4 h-4" />
             </Button>
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => setLearningModalOpen(true)}
-              className="rounded-full border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
+              className="rounded-full border-slate-200 bg-white hover:bg-slate-50 text-[12.5px] font-semibold text-slate-800"
             >
               <span>Ver todo</span>
               <IoChevronForwardOutline className="w-3.5 h-3.5" />
@@ -789,7 +790,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
 
       {/* Modal de cápsulas rápidas (sin salir de la página) */}
       <Dialog open={learningModalOpen} onOpenChange={setLearningModalOpen}>
-        <DialogContent className="max-w-lg rounded-2xl p-6 space-y-4">
+        <DialogContent className="max-w-lg rounded-2xl p-4 sm:p-5 space-y-3">
           <DialogHeader>
             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
               <IoSchoolOutline className="w-3.5 h-3.5" />
@@ -801,12 +802,12 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] p-4 space-y-2">
+          <div className="rounded-xl bg-[#ecfdf5] border border-[#bbf7d0] p-3 space-y-1.5">
             <div className="flex items-center justify-between text-[12px] font-semibold text-[#164e43]">
               <span>Cápsula #{learningIndex + 1}</span>
               <span>Duración: {activeLesson.duration} min</span>
             </div>
-            <p className="text-[13.5px] text-slate-700 leading-relaxed">{activeLesson.summary}</p>
+            <p className="text-[13px] text-slate-700 leading-relaxed">{activeLesson.summary}</p>
           </div>
 
           <div className="space-y-1.5">

@@ -3228,7 +3228,7 @@ export default function App() {
       )}
       {screen === 'dashboard' && isSystemSuspended && (
         <div className="min-h-screen flex flex-col bg-background">
-          <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between">
+          <header className="bg-white border-b border-slate-200 px-3.5 sm:px-4 h-12 sm:h-13 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="text-lg font-black tracking-tight text-[#1b4d3e]">LIDINI</span>
               {settings.businessName && (
@@ -3266,13 +3266,13 @@ export default function App() {
             </div>
           </header>
 
-          <main className="flex-1 flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 sm:p-8 shadow-sm text-center space-y-5">
-              <div className="w-14 h-14 mx-auto rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-2xl font-bold">
+          <main className="flex-1 flex items-center justify-center p-3">
+            <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-4 sm:p-5 shadow-sm text-center space-y-3.5">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center text-xl font-bold">
                 !
               </div>
-              <div className="space-y-2">
-                <h1 className="text-2xl md:text-[28px] font-bold text-slate-900">
+              <div className="space-y-1.5">
+                <h1 className="text-xl md:text-2xl font-bold text-slate-900">
                   Cuenta suspendida
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
@@ -4375,12 +4375,12 @@ export default function App() {
 
       {/* Help Modal */}
       <Dialog open={isHelpModalOpen} onOpenChange={setIsHelpModalOpen}>
-        <DialogContent className="max-w-sm rounded-2xl p-6 text-xs">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-2xl font-bold">
+        <DialogContent className="max-w-sm rounded-2xl p-4 text-xs gap-2.5">
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-xl font-bold">
             💬
           </div>
           <DialogHeader>
-            <DialogTitle className="text-base font-bold text-slate-900">
+            <DialogTitle className="text-[15px] font-bold text-slate-900">
               Centro de Ayuda LIDINI
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-600">
@@ -4392,27 +4392,27 @@ export default function App() {
               href={`https://wa.me/${supportWhatsapp.replace(/\D/g, '')}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-3 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900 font-medium flex items-center justify-between transition-colors"
+              className="p-2.5 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-900 font-medium flex items-center justify-between transition-colors"
             >
               <span>WhatsApp de Soporte</span>
               <span className="font-bold">{supportWhatsapp}</span>
             </a>
           ) : supportConfigLoaded ? (
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-xs">
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-600 text-xs">
               Aún no se ha configurado un número de WhatsApp de soporte en la plataforma.
             </div>
           ) : (
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between gap-3">
+            <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between gap-3">
               <Skeleton className="w-32 h-3.5 rounded" />
               <Skeleton className="w-20 h-3.5 rounded" />
             </div>
           )}
-          <DialogFooter className="pt-2">
+          <DialogFooter className="pt-1">
             <Button
               type="button"
               size="sm"
               onClick={() => setIsHelpModalOpen(false)}
-              className="px-5 py-2 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs"
+              className="px-4 py-1.5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs"
             >
               Cerrar
             </Button>
@@ -4422,12 +4422,12 @@ export default function App() {
 
       {/* Global Feedback Modal ("Comparte tu sugerencia") */}
       <Dialog open={isFeedbackModalOpen} onOpenChange={setIsFeedbackModalOpen}>
-        <DialogContent className="max-w-[500px] rounded-3xl p-6 sm:p-7">
+        <DialogContent className="max-w-[480px] rounded-2xl p-4 sm:p-5 gap-2.5">
           <DialogHeader className="pr-6">
-            <DialogTitle className="text-[19px] font-bold text-slate-900">
+            <DialogTitle className="text-base sm:text-[18px] font-bold text-slate-900">
               Comparte tu sugerencia
             </DialogTitle>
-            <DialogDescription className="text-[13.5px] text-slate-500 leading-relaxed">
+            <DialogDescription className="text-[13px] text-slate-500 leading-snug">
               ¡Ayúdanos a mejorar LIDINI! Leemos cada mensaje para seguir mejorando.
             </DialogDescription>
           </DialogHeader>
@@ -4446,7 +4446,7 @@ export default function App() {
               }, 300);
             }}
           >
-            <Label htmlFor="global-feedback-textarea" className="block text-[13px] font-semibold text-slate-800 mb-2">
+            <Label htmlFor="global-feedback-textarea" className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">
               Tu sugerencia
             </Label>
             <Textarea
@@ -4455,22 +4455,22 @@ export default function App() {
               onChange={(e) => setGlobalFeedbackText(e.target.value)}
               placeholder="Cuéntanos qué te gustaría mejorar o qué te gustaría ver..."
               rows={4}
-              className="p-3.5 text-[13.5px] bg-white rounded-2xl border-2 border-[#164e43]/35 focus-visible:border-[#164e43] focus-visible:ring-[#10b981]/20 resize-y text-slate-900 placeholder:text-slate-400"
+              className="p-3 text-[13px] bg-white rounded-xl border-2 border-[#164e43]/35 focus-visible:border-[#164e43] focus-visible:ring-[#10b981]/20 resize-y text-slate-900 placeholder:text-slate-400"
               required
             />
-            <DialogFooter className="gap-2.5 mt-5">
+            <DialogFooter className="gap-2 mt-3.5">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setIsFeedbackModalOpen(false)}
-                className="px-4 py-2 text-[13.5px] font-semibold text-slate-700 border-slate-200 rounded-xl"
+                className="px-3.5 py-1.5 text-[13px] font-semibold text-slate-700 border-slate-200 rounded-xl"
               >
                 Cancelar
               </Button>
               <Button
                 type="submit"
                 disabled={globalFeedbackSent || !globalFeedbackText.trim()}
-                className="px-5 py-2 text-[13.5px] font-semibold text-white bg-[#164e43] hover:bg-[#123e35] rounded-xl"
+                className="px-4 py-1.5 text-[13px] font-semibold text-white bg-[#164e43] hover:bg-[#123e35] rounded-xl"
               >
                 {globalFeedbackSent ? '¡Enviado!' : 'Enviar'}
               </Button>

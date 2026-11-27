@@ -125,41 +125,41 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
   }${activeStep.second.enabled ? ' + 1' : ''} recordatorios activos (${activeTemp})`;
 
   return (
-    <div className="w-full space-y-5">
-      <h1 className="text-[24px] sm:text-[26px] font-bold tracking-tight text-slate-900">
+    <div className="w-full space-y-2.5">
+      <h1 className="text-[18px] sm:text-[21px] font-bold tracking-tight text-slate-900">
         Vendedor
       </h1>
 
       {/* Top Seller Status Card */}
-      <Card className="bg-white rounded-2xl border-slate-200/85 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-none">
-        <div className="space-y-1.5">
-          <div className="text-[16px] font-bold text-slate-900">{sellerDisplayName}</div>
+      <Card className="bg-white rounded-2xl border-slate-200/85 p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-none">
+        <div className="space-y-1">
+          <div className="text-[15px] font-bold text-slate-900">{sellerDisplayName}</div>
           <div className="flex flex-wrap items-center gap-1.5">
             {hasDraft ? (
-              <Badge variant="outline" className="px-2.5 py-0.5 rounded-full bg-amber-50 border-amber-200 text-amber-800 text-[12px] font-semibold">
+              <Badge variant="outline" className="px-2 py-0.5 rounded-full bg-amber-50 border-amber-200 text-amber-800 text-[11.5px] font-semibold">
                 Cambios sin publicar
               </Badge>
             ) : (
-              <Badge variant="outline" className="px-2.5 py-0.5 rounded-full bg-[#ecfdf5] border-emerald-200 text-[#164e43] text-[12px] font-semibold">
+              <Badge variant="outline" className="px-2 py-0.5 rounded-full bg-[#ecfdf5] border-emerald-200 text-[#164e43] text-[11.5px] font-semibold">
                 Publicado
               </Badge>
             )}
             {!sellerActive && (
-              <Badge variant="outline" className="px-2.5 py-0.5 rounded-full bg-amber-100/90 border-amber-200 text-amber-900 text-[12px] font-semibold">
+              <Badge variant="outline" className="px-2 py-0.5 rounded-full bg-amber-100/90 border-amber-200 text-amber-900 text-[11.5px] font-semibold">
                 Vendedor pausado
               </Badge>
             )}
             {!canConfigure && (
-              <Badge variant="outline" className="px-2.5 py-0.5 rounded-full bg-slate-100 border-slate-200 text-slate-600 text-[12px] font-semibold">
+              <Badge variant="outline" className="px-2 py-0.5 rounded-full bg-slate-100 border-slate-200 text-slate-600 text-[11.5px] font-semibold">
                 Solo lectura · Rol Usuario
               </Badge>
             )}
           </div>
-          <p className="text-[12.5px] text-slate-400">
+          <p className="text-[12px] text-slate-400">
             Última publicación: {lastPublished}
           </p>
           {!sellerActive && (
-            <p className="text-[12px] text-amber-800 font-medium">
+            <p className="text-[11.5px] text-amber-800 font-medium">
               El vendedor IA está pausado globalmente y no responde mensajes automáticamente.
             </p>
           )}
@@ -172,7 +172,7 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
                 type="button"
                 variant="outline"
                 onClick={() => onToggleSellerActive(!sellerActive)}
-                className={`h-auto px-3.5 py-2 rounded-xl text-[13px] font-semibold shrink-0 ${
+                className={`h-auto px-3 py-1.5 rounded-xl text-[12.5px] font-semibold shrink-0 ${
                   sellerActive
                     ? 'border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-200 text-slate-700 hover:text-amber-800'
                     : 'border-emerald-200 bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43]'
@@ -184,9 +184,9 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
             <Button
               type="button"
               onClick={() => void handlePublishSeller()}
-              className="h-auto gap-2 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs shrink-0"
+              className="h-auto gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-2xs shrink-0"
             >
-              <IoCloudUploadOutline className="w-4 h-4" />
+              <IoCloudUploadOutline className="w-3.5 h-3.5" />
               <span>Publicar</span>
             </Button>
           </div>
@@ -194,10 +194,10 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
       </Card>
 
       {/* Shortcuts Grid: TU NEGOCIO + AGENTE AI + LO QUE SABE */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {/* TU NEGOCIO */}
-        <div className="space-y-2.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">
+        <div className="space-y-1">
+          <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 px-1">
             TU NEGOCIO
           </div>
           <Card className="bg-white rounded-2xl border-slate-200/85 divide-y divide-slate-100 overflow-hidden shadow-2xs py-0 gap-0">
@@ -205,15 +205,15 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
               type="button"
               variant="ghost"
               onClick={() => onNavigateSubTab('informacion-general')}
-              className="w-full h-auto rounded-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/75 text-left"
+              className="w-full h-auto rounded-none px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50/75 text-left"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                  <IoStorefrontOutline className="w-4.5 h-4.5" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                  <IoStorefrontOutline className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[14px] font-bold text-slate-900">Tu negocio</div>
-                  <div className="text-[12.5px] font-normal text-slate-500 truncate">
+                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight">Tu negocio</div>
+                  <div className="text-[12px] font-normal text-slate-500 truncate mt-0.5">
                     {settings.businessName || slug || 'Sin nombre'}
                     {dbSummary ? ` · ${dbSummary.productsCount} productos · ${dbSummary.activePromotionsCount} promos` : ''}
                   </div>
@@ -226,15 +226,15 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
               type="button"
               variant="ghost"
               onClick={() => onNavigateSubTab('envios-plazos')}
-              className="w-full h-auto rounded-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/75 text-left"
+              className="w-full h-auto rounded-none px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50/75 text-left"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                  <IoCarOutline className="w-4.5 h-4.5" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                  <IoCarOutline className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[14px] font-bold text-slate-900">Envíos y plazos</div>
-                  <div className="text-[12.5px] font-normal text-slate-500 truncate">{shippingSummary}</div>
+                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight">Envíos y plazos</div>
+                  <div className="text-[12px] font-normal text-slate-500 truncate mt-0.5">{shippingSummary}</div>
                 </div>
               </div>
               <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
@@ -244,15 +244,15 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
               type="button"
               variant="ghost"
               onClick={() => onNavigateSubTab('metodos-pago')}
-              className="w-full h-auto rounded-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/75 text-left"
+              className="w-full h-auto rounded-none px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50/75 text-left"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                  <IoCardOutline className="w-4.5 h-4.5" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                  <IoCardOutline className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[14px] font-bold text-slate-900">Métodos de pago</div>
-                  <div className="text-[12.5px] font-normal text-slate-500 truncate">{paymentsSummary}</div>
+                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight">Métodos de pago</div>
+                  <div className="text-[12px] font-normal text-slate-500 truncate mt-0.5">{paymentsSummary}</div>
                 </div>
               </div>
               <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
@@ -261,8 +261,8 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
         </div>
 
         {/* AGENTE AI */}
-        <div className="space-y-2.5">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">
+        <div className="space-y-1">
+          <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 px-1">
             AGENTE AI
           </div>
           <Card className="bg-white rounded-2xl border-slate-200/85 divide-y divide-slate-100 overflow-hidden shadow-2xs py-0 gap-0">
@@ -270,15 +270,15 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
               type="button"
               variant="ghost"
               onClick={() => onNavigateSubTab('agente-personalidad')}
-              className="w-full h-auto rounded-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/75 text-left"
+              className="w-full h-auto rounded-none px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50/75 text-left"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                  <MenuVendedorIcon className="w-4.5 h-4.5" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                  <MenuVendedorIcon className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[14px] font-bold text-slate-900">Personalidad</div>
-                  <div className="text-[12.5px] font-normal text-slate-500 truncate">
+                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight">Personalidad</div>
+                  <div className="text-[12px] font-normal text-slate-500 truncate mt-0.5">
                     {sellerDisplayName} · {toneLabel}
                   </div>
                 </div>
@@ -290,15 +290,15 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
               type="button"
               variant="ghost"
               onClick={() => onNavigateSubTab('agente-mensajes')}
-              className="w-full h-auto rounded-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/75 text-left"
+              className="w-full h-auto rounded-none px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50/75 text-left"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                  <IoLogoWhatsapp className="w-4.5 h-4.5" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                  <IoLogoWhatsapp className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[14px] font-bold text-slate-900">Mensajes</div>
-                  <div className="text-[12.5px] font-normal text-slate-500 truncate">
+                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight">Mensajes</div>
+                  <div className="text-[12px] font-normal text-slate-500 truncate mt-0.5">
                     {bundle.messages.handoffSituations.length} derivaciones ·{' '}
                     {bundle.messages.antiSpamEnabled ? 'Anti-spam activo' : 'Respuesta inmediata'}
                   </div>
@@ -311,15 +311,15 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
               type="button"
               variant="ghost"
               onClick={() => onNavigateSubTab('agente-flujos')}
-              className="w-full h-auto rounded-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/75 text-left"
+              className="w-full h-auto rounded-none px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50/75 text-left"
             >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                  <IoGridOutline className="w-4.5 h-4.5" />
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                  <IoGridOutline className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[14px] font-bold text-slate-900">Flujos y Reglas</div>
-                  <div className="text-[12.5px] font-normal text-slate-500 truncate">
+                  <div className="text-[13.5px] font-bold text-slate-900 leading-tight">Flujos y Reglas</div>
+                  <div className="text-[12px] font-normal text-slate-500 truncate mt-0.5">
                     {bundle.flows.nodes.filter((n) => n.active).length} pasos activos en conversación
                   </div>
                 </div>
@@ -331,8 +331,8 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
       </div>
 
       {/* LO QUE SABE */}
-      <div className="space-y-2.5">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 px-1">
+      <div className="space-y-1">
+        <div className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500 px-1">
           LO QUE SABE
         </div>
         <Card className="bg-white rounded-2xl border-slate-200/85 divide-y divide-slate-100 overflow-hidden shadow-2xs py-0 gap-0">
@@ -340,15 +340,15 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
             type="button"
             variant="ghost"
             onClick={() => onNavigateSubTab('vendedor-recordatorios')}
-            className="w-full h-auto rounded-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/75 text-left"
+            className="w-full h-auto rounded-none px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50/75 text-left"
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                <MenuRecordatoriosIcon className="w-4.5 h-4.5" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <MenuRecordatoriosIcon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-[14px] font-bold text-slate-900">Recordatorios</div>
-                <div className="text-[12.5px] font-normal text-slate-500 truncate">{remindersSummary}</div>
+                <div className="text-[13.5px] font-bold text-slate-900 leading-tight">Recordatorios</div>
+                <div className="text-[12px] font-normal text-slate-500 truncate mt-0.5">{remindersSummary}</div>
               </div>
             </div>
             <IoChevronForwardOutline className="w-4 h-4 text-slate-400 shrink-0" />
@@ -358,15 +358,15 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
             type="button"
             variant="ghost"
             onClick={() => onNavigateSubTab('vendedor-faq')}
-            className="w-full h-auto rounded-none px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/75 text-left"
+            className="w-full h-auto rounded-none px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50/75 text-left"
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-                <MenuPreguntasIcon className="w-4.5 h-4.5" />
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <MenuPreguntasIcon className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-[14px] font-bold text-slate-900">Preguntas frecuentes</div>
-                <div className="text-[12.5px] font-normal text-slate-500 truncate">
+                <div className="text-[13.5px] font-bold text-slate-900 leading-tight">Preguntas frecuentes</div>
+                <div className="text-[12px] font-normal text-slate-500 truncate mt-0.5">
                   {bundle.faqs.length}{' '}
                   {bundle.faqs.length === 1 ? 'pregunta configurada' : 'preguntas configuradas'}
                 </div>

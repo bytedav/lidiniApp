@@ -95,7 +95,7 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden max-h-[92dvh] flex flex-col">
-        <DialogHeader className="px-5 pt-4 pb-3 pr-10 border-b border-slate-100 space-y-2.5 text-center sm:text-center shrink-0">
+        <DialogHeader className="px-4 pt-3 pb-2.5 pr-10 border-b border-slate-100 space-y-2 text-center sm:text-center shrink-0">
           <div>
             <DialogTitle className="text-sm font-bold text-slate-900">Revisar pedidos</DialogTitle>
             {!isFinished ? (
@@ -113,12 +113,12 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
 
         {/* Body */}
         {isFinished ? (
-          <div className="p-8 text-center space-y-4">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-[#ecfdf5] border border-emerald-200 flex items-center justify-center text-[#164e43]">
-              <IoCheckmarkCircle className="w-8 h-8" />
+          <div className="p-5 text-center space-y-3">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-[#ecfdf5] border border-emerald-200 flex items-center justify-center text-[#164e43]">
+              <IoCheckmarkCircle className="w-7 h-7" />
             </div>
             <div className="space-y-1">
-              <h3 className="text-lg font-bold text-slate-900">Todo revisado</h3>
+              <h3 className="text-base font-bold text-slate-900">Todo revisado</h3>
               <p className="text-sm text-slate-600 tabular-nums">
                 Aceptaste <strong className="text-[#164e43]">{acceptedCount}</strong>{' '}
                 {acceptedCount === 1 ? 'pedido' : 'pedidos'} y rechazaste{' '}
@@ -128,15 +128,15 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
             <Button
               type="button"
               onClick={onClose}
-              className="w-full h-10 rounded-xl font-bold"
+              className="w-full h-9 rounded-xl font-bold"
             >
               Volver a pedidos
             </Button>
           </div>
         ) : activeOrder ? (
           <>
-            <div className="p-5 overflow-y-auto space-y-4 flex-1">
-              <Card className="rounded-2xl border-slate-200 bg-slate-50/50 p-4 space-y-3 shadow-none gap-0">
+            <div className="p-3.5 overflow-y-auto space-y-3 flex-1">
+              <Card className="rounded-2xl border-slate-200 bg-slate-50/50 p-3 space-y-2.5 shadow-none gap-0">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <div className="text-xs font-semibold text-slate-500 tabular-nums">
@@ -228,13 +228,13 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
             </div>
 
             {/* Footer Actions */}
-            <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-white flex-row items-center gap-3 shrink-0">
+            <DialogFooter className="px-4 py-2.5 border-t border-slate-100 bg-white flex-row items-center gap-2.5 shrink-0">
               <Button
                 type="button"
                 variant="outline"
                 onClick={handleRejectCurrent}
                 disabled={isBusy}
-                className="flex-1 h-10 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 font-bold"
+                className="flex-1 h-9 rounded-xl border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 font-bold"
               >
                 <IoCloseOutline className="w-4 h-4" />
                 <span>Rechazar</span>
@@ -243,7 +243,7 @@ export const ReviewOrdersModal: React.FC<ReviewOrdersModalProps> = ({
                 type="button"
                 onClick={handleAcceptCurrent}
                 disabled={isBusy}
-                className="flex-1 h-10 rounded-xl font-bold"
+                className="flex-1 h-9 rounded-xl font-bold"
               >
                 <IoCheckmarkOutline className="w-4 h-4" />
                 <span>{isBusy ? 'Aceptando...' : 'Aceptar pedido'}</span>

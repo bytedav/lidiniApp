@@ -208,7 +208,7 @@ function BlockStateRows({
         {Array.from({ length: rows }, (_, index) => (
           <li
             key={index}
-            className='flex items-center gap-4 border-b py-2.5 text-sm last:border-b-0'
+            className='flex items-center gap-3 border-b py-2 text-sm last:border-b-0'
           >
             <SkeletonText className='w-1/3' />
             <SkeletonText className='ml-auto w-16' />
@@ -289,7 +289,7 @@ function BlockMessage({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center gap-3 px-6 py-10 text-center',
+        'flex flex-col items-center justify-center gap-2.5 px-4 py-6 text-center',
         className,
       )}
     >

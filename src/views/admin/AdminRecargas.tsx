@@ -293,10 +293,10 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2.5">
       {/* KPI Summary Strip */}
       <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
-        <div className="p-3.5 sm:px-4">
+        <div className="p-2.5 sm:px-3">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Registros en vista
           </div>
@@ -304,7 +304,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             {kpiSummary.totalCount}
           </div>
         </div>
-        <div className="p-3.5 sm:px-4">
+        <div className="p-2.5 sm:px-3">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Por auditar
           </div>
@@ -312,7 +312,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             {kpiSummary.pendingCount}
           </div>
         </div>
-        <div className="p-3.5 sm:px-4">
+        <div className="p-2.5 sm:px-3">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Monto pendiente
           </div>
@@ -320,7 +320,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             S/ {kpiSummary.pendingAmount.toFixed(2)}
           </div>
         </div>
-        <div className="p-3.5 sm:px-4">
+        <div className="p-2.5 sm:px-3">
           <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
             Acreditado en vista
           </div>
@@ -331,8 +331,8 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
       </div>
 
       {/* Barra superior */}
-      <div className="bg-white border border-slate-200/80 rounded-xl shadow-2xs p-3 sm:p-4 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200/80 rounded-xl shadow-2xs p-2.5 sm:p-3 space-y-2">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
           <div className="relative w-full lg:w-80">
             <IoSearchOutline className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
             <Input
@@ -472,7 +472,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             className="w-full max-w-lg p-0 flex flex-col justify-between overflow-y-auto overflow-x-hidden"
           >
             {/* Header sticky */}
-            <div className="p-5 sm:p-6 border-b border-slate-200 flex items-start justify-between gap-3 sticky top-0 bg-white z-20">
+            <div className="px-3.5 sm:px-4 py-2.5 border-b border-slate-200 flex items-start justify-between gap-2.5 sticky top-0 bg-white z-20">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <SheetTitle className="text-lg md:text-xl font-bold text-slate-900 truncate">
@@ -517,9 +517,9 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             </div>
 
             {/* Body */}
-            <div className="px-5 sm:px-6 divide-y divide-slate-100 flex-1 text-xs">
+            <div className="px-3.5 sm:px-4 divide-y divide-slate-100 flex-1 text-xs">
               {/* Desglose de montos */}
-              <div className="py-5 space-y-2.5">
+              <div className="py-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">Monto principal:</span>
                   <span className="font-bold font-mono tabular-nums text-slate-900">
@@ -543,7 +543,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
               </div>
 
               {/* Datos de la operación */}
-              <div className="py-5 space-y-2.5">
+              <div className="py-3 space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Información de Operación
                 </h4>
@@ -591,18 +591,18 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
 
               {/* Notas del administrador */}
               {selectedTx.adminNotes && (
-                <div className="py-5 space-y-1.5">
+                <div className="py-3 space-y-1.5">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
                     Notas del Administrador
                   </span>
-                  <p className="text-slate-700 bg-slate-50 rounded-lg p-3 leading-relaxed">
+                  <p className="text-slate-700 bg-slate-50 rounded-lg p-2.5 leading-relaxed">
                     {selectedTx.adminNotes}
                   </p>
                 </div>
               )}
 
               {/* Comprobante adjunto */}
-              <div className="py-5 space-y-3">
+              <div className="py-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">
                     Comprobante de Pago
@@ -649,7 +649,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                         className="max-h-72 w-auto object-contain"
                       />
                     ) : selectedReceiptStatus === 'expired' || selectedReceiptStatus === 'error' ? (
-                      <div className="py-10 text-xs text-slate-500">
+                      <div className="py-6 text-xs text-slate-500">
                         Comprobante no disponible
                       </div>
                     ) : (
@@ -657,7 +657,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="py-8 text-center text-slate-400 italic bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                  <div className="py-5 text-center text-slate-400 italic bg-slate-50 rounded-lg border border-dashed border-slate-200">
                     Sin comprobante adjunto
                   </div>
                 )}
@@ -665,7 +665,7 @@ export const AdminRecargas: React.FC<AdminRecargasProps> = ({
             </div>
 
             {/* Footer sticky */}
-            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-200 sticky bottom-0">
+            <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50 border-t border-slate-200 sticky bottom-0">
               {selectedTx.status === 'pendiente_verificacion' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <Button

@@ -194,14 +194,14 @@ export const SignupView: React.FC<SignupViewProps> = ({
   if (emailConfirmationSent) {
     return (
       <AuthFramedStage topRightAction={localeIndicator}>
-        <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-8 text-center gap-0">
-          <div className="w-12 h-12 rounded-2xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center mx-auto mb-4">
-            <IoMailOutline className="w-6 h-6" />
+        <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 text-center gap-0">
+          <div className="w-11 h-11 rounded-2xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center mx-auto mb-3">
+            <IoMailOutline className="w-5 h-5" />
           </div>
-          <h1 className="text-[22px] font-bold tracking-tight text-slate-900">
+          <h1 className="text-[20px] font-bold tracking-tight text-slate-900">
             Revisa tu correo
           </h1>
-          <p className="text-[13.5px] text-slate-500 mt-1.5 leading-relaxed">
+          <p className="text-[13px] text-slate-500 mt-1 leading-relaxed">
             Enviamos un enlace de confirmación a{' '}
             <strong className="font-semibold text-slate-800">{email}</strong>.
             Ábrelo para activar tu cuenta.
@@ -209,7 +209,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
           <Button
             type="button"
             onClick={onNavigateToLogin}
-            className="w-full h-11 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-6"
+            className="w-full h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none mt-4"
           >
             Ir a iniciar sesión
           </Button>
@@ -226,7 +226,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
           if (!open) setLegalDoc(null);
         }}
       >
-        <DialogContent className="max-w-md rounded-2xl p-6 text-slate-800 border-slate-200/90">
+        <DialogContent className="max-w-md rounded-2xl p-4 sm:p-5 text-slate-800 border-slate-200/90">
           <DialogHeader className="text-left">
             <DialogTitle className="text-lg font-bold text-slate-900">
               {legalDoc === 'privacy' ? 'Política de privacidad' : 'Términos de uso'}
@@ -249,10 +249,10 @@ export const SignupView: React.FC<SignupViewProps> = ({
         </DialogContent>
       </Dialog>
 
-      <div className="w-full max-w-[960px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center py-2">
+      <div className="w-full max-w-[960px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-7 items-center py-1">
         {/* Left Column: Hero copy + compact live AI chat showcase + metrics */}
-        <section className="hidden lg:flex lg:col-span-6 flex-col items-center text-center space-y-6">
-          <div className="space-y-3 max-w-[440px]">
+        <section className="hidden lg:flex lg:col-span-6 flex-col items-center text-center space-y-4">
+          <div className="space-y-2.5 max-w-[440px]">
             <h1 className="text-[36px] xl:text-[42px] font-extrabold text-white leading-[1.08] tracking-tight">
               ¡Vender en WhatsApp o Instagram nunca fue tan fácil!
             </h1>
@@ -262,7 +262,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
           </div>
 
           {/* Compact AI Seller Showcase Card */}
-          <div className="w-full max-w-[330px] rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-sm p-4 text-left space-y-2.5 shadow-[0_18px_40px_rgba(0,0,0,0.35)]">
+          <div className="w-full max-w-[330px] rounded-2xl border border-white/10 bg-white/[0.04] backdrop-blur-sm p-3.5 text-left space-y-2 shadow-[0_18px_40px_rgba(0,0,0,0.35)]">
             <div className="flex items-center gap-2.5 pb-2 border-b border-white/10">
               <div className="w-7 h-7 rounded-full bg-[#164e43] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
                 <IoSparklesOutline className="w-3.5 h-3.5" />
@@ -316,7 +316,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
           </div>
 
           {/* Social Proof Stats */}
-          <div className="grid grid-cols-3 gap-6 pt-1 w-full max-w-[330px]">
+          <div className="grid grid-cols-3 gap-4 pt-1 w-full max-w-[330px]">
             <div>
               <div className="text-[18px] font-extrabold text-white tabular-nums">+900</div>
               <div className="text-[11px] text-slate-400 mt-0.5">marcas</div>
@@ -334,18 +334,18 @@ export const SignupView: React.FC<SignupViewProps> = ({
 
         {/* Right Column: User-only Registration Card */}
         <section className="lg:col-span-6 flex justify-center lg:justify-end">
-          <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-6 sm:p-7 gap-0">
+          <Card className="w-full max-w-[400px] bg-white rounded-2xl border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)] p-4 sm:p-5 gap-0">
             {invitePreview && (
-              <div className="mb-3.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3.5 py-2.5 text-[12.5px] text-emerald-950 leading-normal">
+              <div className="mb-2.5 rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-2 text-[12px] text-emerald-950 leading-normal">
                 Crea tu cuenta con <strong>{invitePreview.invitedEmail}</strong> para unirte a{' '}
                 <strong>{invitePreview.storeName}</strong> ({invitePreview.role}).
               </div>
             )}
-            <h1 className="text-[21px] sm:text-[23px] font-bold tracking-tight text-slate-900">
+            <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
               ¡Crea tu cuenta gratis!
             </h1>
 
-            <div className="mt-4">
+            <div className="mt-3">
               <Button
                 type="button"
                 variant="outline"
@@ -387,7 +387,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-3 my-4">
+            <div className="flex items-center gap-3 my-3">
               <Separator className="flex-1 bg-slate-200/80" />
               <span className="text-[11.5px] text-slate-400">o</span>
               <Separator className="flex-1 bg-slate-200/80" />
@@ -396,7 +396,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
             {errorMessage && (
               <Alert
                 variant="destructive"
-                className="mb-3.5 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
+                className="mb-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
               >
                 <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
                   {errorMessage}
@@ -404,7 +404,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
               </Alert>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-3.5">
+            <form onSubmit={handleSubmit} className="space-y-2.5">
               <Field className="gap-1.5">
                 <FieldLabel htmlFor="signup-name" className="text-[12.5px] font-semibold text-slate-800">
                   Nombre
@@ -546,7 +546,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
               <Button
                 type="submit"
                 disabled={isLoading || isGoogleLoading}
-                className="w-full h-11 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none"
+                className="w-full h-10 rounded-xl text-sm font-semibold text-white bg-[#164e43] hover:bg-[#123e35] shadow-none"
               >
                 {isLoading ? (
                   <>
@@ -559,7 +559,7 @@ export const SignupView: React.FC<SignupViewProps> = ({
               </Button>
             </form>
 
-            <div className="mt-5 text-center text-[13px] text-slate-500">
+            <div className="mt-3.5 text-center text-[13px] text-slate-500">
               ¿Ya tienes una cuenta?{' '}
               <Button
                 type="button"

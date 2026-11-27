@@ -920,8 +920,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <div
       className={
         subTab === 'pedidos'
-          ? 'w-full px-3 sm:px-5 pt-1.5 pb-0 md:pb-2 flex-1 flex flex-col min-h-0 overflow-hidden'
-          : 'w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-2 pb-4'
+          ? 'w-full px-2 sm:px-4 pt-1 pb-0 md:pb-1.5 flex-1 flex flex-col min-h-0 overflow-hidden'
+          : 'w-full max-w-[1480px] mx-auto px-2.5 sm:px-4 pt-1.5 pb-3'
       }
     >
       {/* Plan Upgrade & Payment Modal (Right-side attached drawer) */}
@@ -968,7 +968,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               /* VIEW 1: PLAN SELECTION & PRICING */
               <div className="flex-1 overflow-y-auto">
                 {/* Header Banner */}
-                <div className="bg-[#1a4d3a] relative overflow-hidden px-5 py-6 md:px-10 md:py-7 text-white">
+                <div className="bg-[#1a4d3a] relative overflow-hidden px-4 py-3.5 md:px-7 md:py-4.5 text-white">
                   {/* Subtle Grid overlay */}
                   <div 
                     className="absolute inset-0 opacity-10 pointer-events-none" 
@@ -1052,7 +1052,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 {/* =========================================
                     MOBILE VIEW (Matching image_cb822576.png)
                     ========================================= */}
-                <div className="block md:hidden px-4 pt-5 pb-6">
+                <div className="block md:hidden px-3 pt-3 pb-4">
                   {/* Top 3 Plan Pill Buttons */}
                   <ToggleGroup
                     type="single"
@@ -1113,7 +1113,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
 
                   {/* Billing Cycle Radio Bar with Horizontal Divider */}
-                  <div className="relative my-4">
+                  <div className="relative my-3">
                     <div className="absolute inset-0 flex items-center">
                       <div className="w-full border-t border-slate-200"></div>
                     </div>
@@ -1231,21 +1231,21 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     ========================================= */}
                 <div className="hidden md:block">
                   {/* Plan Header Pills (Initial, Comercial, Premium) */}
-                  <div className="grid grid-cols-3 gap-2.5 sm:gap-4 px-4 sm:px-8 pt-5 sm:pt-6">
-                    <div className="bg-[#86efac] text-slate-800 font-bold text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                  <div className="grid grid-cols-3 gap-2.5 sm:gap-3 px-4 sm:px-5 pt-3.5 sm:pt-4">
+                    <div className="bg-[#86efac] text-slate-800 font-bold text-xs py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs">
                       PLAN INICIAL
                     </div>
-                    <div className="bg-[#ff7b72] text-white font-bold text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                    <div className="bg-[#ff7b72] text-white font-bold text-xs py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs">
                       PLAN COMERCIAL
                     </div>
-                    <div className="bg-[#a855f7] text-white font-bold text-xs py-2 rounded-md tracking-wider uppercase text-center shadow-xs">
+                    <div className="bg-[#a855f7] text-white font-bold text-xs py-1.5 rounded-md tracking-wider uppercase text-center shadow-xs">
                       PLAN PREMIUM
                     </div>
                   </div>
 
                   {/* Billing Cycle Radio Bar with Horizontal Divider */}
-                  <div className="relative my-6 px-4 sm:px-8">
-                    <div className="absolute inset-0 flex items-center px-4 sm:px-8">
+                  <div className="relative my-3 px-4 sm:px-5">
+                    <div className="absolute inset-0 flex items-center px-4 sm:px-5">
                       <div className="w-full border-t border-slate-200"></div>
                     </div>
                     <div className="relative flex justify-center">
@@ -1253,7 +1253,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         value={planBillingCycle}
                         onValueChange={(v) => setPlanBillingCycle(v as 'mensual' | 'trimestral' | 'anual')}
                         aria-label="Ciclo de facturación"
-                        className="bg-white px-3 sm:px-6 flex items-center gap-5 sm:gap-8"
+                        className="bg-white px-3 sm:px-5 flex items-center gap-4 sm:gap-6"
                       >
                         <Label
                           htmlFor="desktop-billing-mensual"
@@ -1301,9 +1301,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
 
                   {/* 3 Pricing Columns */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-4 px-4 sm:px-8 pb-7">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 px-4 sm:px-5 pb-4">
                     {/* Plan Inicial */}
-                    <div className="flex flex-col justify-between p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-emerald-200 transition-all">
+                    <div className="flex flex-col justify-between p-3 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-white hover:border-emerald-200 transition-all">
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-bold text-[#1b4d3e] tracking-tight">
@@ -1311,10 +1311,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
-                        <div className="text-xs text-slate-600 mb-4">
+                        <div className="text-xs text-slate-600 mb-3">
                           Total a pagar S/ {plansConfig.inicial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
-                        <div className="space-y-2 text-xs text-slate-700 mb-5 border-t border-slate-100 pt-3 grow">
+                        <div className="space-y-1.5 text-xs text-slate-700 mb-3.5 border-t border-slate-100 pt-2.5 grow">
                           {getPlanBenefitsList(plansConfig.inicial).map((feat, idx) => (
                             <div key={idx} className="flex items-start gap-2">
                               <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
@@ -1326,14 +1326,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <Button
                         type="button"
                         onClick={() => handleStartCheckout('inicial')}
-                        className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md shadow-xs"
+                        className="w-full py-2 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md shadow-xs"
                       >
                         Pagar
                       </Button>
                     </div>
 
                     {/* Plan Comercial */}
-                    <div className="flex flex-col justify-between p-4 rounded-xl border border-rose-100 bg-rose-50/20 hover:bg-white hover:border-rose-300 transition-all">
+                    <div className="flex flex-col justify-between p-3 rounded-xl border border-rose-100 bg-rose-50/20 hover:bg-white hover:border-rose-300 transition-all">
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-bold text-[#1b4d3e] tracking-tight">
@@ -1341,10 +1341,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
-                        <div className="text-xs text-slate-600 mb-4">
+                        <div className="text-xs text-slate-600 mb-3">
                           Total a pagar S/ {plansConfig.comercial.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
-                        <div className="space-y-2 text-xs text-slate-700 mb-5 border-t border-slate-100 pt-3 grow">
+                        <div className="space-y-1.5 text-xs text-slate-700 mb-3.5 border-t border-slate-100 pt-2.5 grow">
                           {getPlanBenefitsList(plansConfig.comercial).map((feat, idx) => (
                             <div key={idx} className="flex items-start gap-2">
                               <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
@@ -1356,14 +1356,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <Button
                         type="button"
                         onClick={() => handleStartCheckout('comercial')}
-                        className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md shadow-xs"
+                        className="w-full py-2 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md shadow-xs"
                       >
                         Pagar
                       </Button>
                     </div>
 
                     {/* Plan Premium */}
-                    <div className="flex flex-col justify-between p-4 rounded-xl border border-purple-100 bg-purple-50/20 hover:bg-white hover:border-purple-300 transition-all">
+                    <div className="flex flex-col justify-between p-3 rounded-xl border border-purple-100 bg-purple-50/20 hover:bg-white hover:border-purple-300 transition-all">
                       <div>
                         <div className="mb-1">
                           <span className="text-2xl sm:text-3xl font-bold text-[#1b4d3e] tracking-tight">
@@ -1371,10 +1371,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                           </span>
                           <span className="text-xs sm:text-sm text-slate-500 font-medium ml-1">/Mes</span>
                         </div>
-                        <div className="text-xs text-slate-600 mb-4">
+                        <div className="text-xs text-slate-600 mb-3">
                           Total a pagar S/ {plansConfig.premium.pricing[planBillingCycle].totalPricePEN.toFixed(2)} PEN
                         </div>
-                        <div className="space-y-2 text-xs text-slate-700 mb-5 border-t border-slate-100 pt-3 grow">
+                        <div className="space-y-1.5 text-xs text-slate-700 mb-3.5 border-t border-slate-100 pt-2.5 grow">
                           {getPlanBenefitsList(plansConfig.premium).map((feat, idx) => (
                             <div key={idx} className="flex items-start gap-2">
                               <IoCheckmarkCircle className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
@@ -1386,7 +1386,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       <Button
                         type="button"
                         onClick={() => handleStartCheckout('premium')}
-                        className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md shadow-xs"
+                        className="w-full py-2 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-md shadow-xs"
                       >
                         Pagar
                       </Button>
@@ -1394,7 +1394,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
 
                   {/* Desktop Footer Disclaimer */}
-                  <div className="border-t border-slate-200 px-8 py-3.5 bg-slate-50/50">
+                  <div className="border-t border-slate-200 px-5 py-2.5 bg-slate-50/50">
                     <p className="text-xs text-slate-500 text-center leading-relaxed">
                       Recuerda que puedes cancelar o modificar tu plan cuando quieras :).
                     </p>
@@ -1405,7 +1405,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               /* VIEW 2: CHECKOUT & PAYMENT FLOW (Right-side attached drawer) */
               <div className="flex flex-col h-full bg-white">
                 {/* Header with back button & close button */}
-                <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
+                <div className="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-white">
                   <Button
                     type="button"
                     variant="ghost"
@@ -1438,10 +1438,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
 
                 {/* Body scrollable */}
-                <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-5">
+                <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3">
 
                   {/* Resumen del Pedido Card (selected elements removed) */}
-                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-4.5 space-y-4">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className={`px-2 py-0.5 text-xs font-bold rounded ${checkoutPlan.badgeBg} ${checkoutPlan.badgeText}`}>
                         {checkoutPlan.name}
@@ -1451,7 +1451,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="space-y-2 text-xs border-t border-slate-200 pt-3">
+                    <div className="space-y-1.5 text-xs border-t border-slate-200 pt-2">
                       <div className="flex justify-between text-slate-600">
                         <span>Precio regular ({checkoutPlan.billingCycle}):</span>
                         <span>S/ {checkoutPlan.originalPrice.toFixed(2)} PEN</span>
@@ -1468,7 +1468,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       </div>
                       <div className="flex justify-between items-baseline pt-2 border-t border-slate-200 text-slate-900 font-bold">
                         <span className="text-sm">Total a pagar hoy:</span>
-                        <span className="text-2xl text-[#1b4d3e]">
+                        <span className="text-xl text-[#1b4d3e]">
                           S/ {checkoutPlan.totalPrice.toFixed(2)} PEN
                         </span>
                       </div>
@@ -1476,12 +1476,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </div>
 
                   {/* Payment with Saldo */}
-                  <div className="space-y-3">
+                  <div className="space-y-2">
                     <Label className="block text-xs font-bold text-slate-800">
                       Método de pago
                     </Label>
 
-                    <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-3">
+                    <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/40 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                           <IoWalletOutline className="w-4 h-4 text-emerald-700" />
@@ -1536,13 +1536,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </div>
 
                 {/* Footer action button */}
-                <div className="p-4 sm:p-5 border-t border-slate-200 bg-white shrink-0">
+                <div className="px-4 py-3 border-t border-slate-200 bg-white shrink-0">
                   {userBalance >= checkoutPlan.totalPrice ? (
                     <Button
                       type="button"
                       onClick={() => handleConfirmPayment({ preventDefault: () => {} } as any)}
                       disabled={isProcessingPayment}
-                      className="w-full py-3 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
+                      className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
                     >
                       {isProcessingPayment ? (
                         <>
@@ -1562,7 +1562,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                       onClick={() => {
                         if (onOpenBalanceModal) onOpenBalanceModal();
                       }}
-                      className="w-full py-3 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
+                      className="w-full py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
                     >
                       <IoWalletOutline className="w-4 h-4" />
                       <span>Recargar Saldo para Activar</span>
@@ -1572,14 +1572,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
             ) : (
               /* VIEW 3: PAYMENT CONFIRMED / SUCCESS SCREEN */
-              <div className="relative px-8 py-8 text-center max-w-md mx-auto space-y-3">
+              <div className="relative px-4 py-5 text-center max-w-md mx-auto space-y-2.5">
                 <Confetti
                   fire={paymentSuccess}
                   className="z-30"
                   colors={['#164e43', '#10b981', '#86efac', '#f59e0b', '#a855f7']}
                 />
-                <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
-                  <IoCheckmarkCircle className="w-10 h-10" />
+                <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
+                  <IoCheckmarkCircle className="w-8 h-8" />
                 </div>
 
                 <div>
@@ -1591,7 +1591,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </p>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-2 text-left">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1.5 text-left">
                   <div className="flex justify-between">
                     <span className="text-slate-500">Transacción:</span>
                     <span className="font-mono font-bold text-slate-800">{paymentTxnId}</span>
@@ -1632,15 +1632,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Feedback Modal */}
       <Dialog open={showFeedbackModal} onOpenChange={setShowFeedbackModal}>
-        <DialogContent className="sm:max-w-lg p-6 gap-4">
-          <DialogHeader className="text-left space-y-1.5 pr-8">
+        <DialogContent className="sm:max-w-lg p-4 sm:p-5 gap-3">
+          <DialogHeader className="text-left space-y-1 pr-8">
             <DialogTitle className="text-base font-bold text-slate-900">Feedback</DialogTitle>
             <DialogDescription className="text-xs text-slate-600">
               Comparte tus ideas para mejorar nuestra plataforma
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleSendFeedback} className="space-y-4">
+          <form onSubmit={handleSendFeedback} className="space-y-3">
             <Textarea
               value={feedbackText}
               onChange={(e) => setFeedbackText(e.target.value)}
@@ -1650,7 +1650,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               required
             />
 
-            <DialogFooter className="flex-row justify-start sm:justify-start gap-2.5">
+            <DialogFooter className="flex-row justify-start sm:justify-start gap-2">
               <Button
                 type="button"
                 variant="outline"
@@ -1687,8 +1687,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
           if (!next) setOrderToDelete(null);
         }}
       >
-        <AlertDialogContent className="max-w-md p-6">
-          <AlertDialogHeader className="space-y-3">
+        <AlertDialogContent className="max-w-md p-4 sm:p-5 gap-3">
+          <AlertDialogHeader className="space-y-2">
             <AlertDialogTitle className="text-lg font-bold text-slate-900 tracking-tight">
               ¿Eliminar este pedido?
             </AlertDialogTitle>
@@ -1707,7 +1707,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </AlertDialogDescription>
           </AlertDialogHeader>
 
-          <AlertDialogFooter className="gap-2.5 pt-2">
+          <AlertDialogFooter className="gap-2 pt-1.5">
             <AlertDialogCancel className="rounded-xl text-sm font-semibold">
               Cancelar
             </AlertDialogCancel>
@@ -1728,7 +1728,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {subTab !== 'pedidos' && (
         <SubTabsNav<InicioSubTab>
-          className="mb-3"
+          className="mb-2"
           tabs={[
             { id: 'general', label: 'General' },
             {
@@ -1751,12 +1751,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
           SUBTAB 1: GENERAL (Reporte, Productos más vendidos, Tu plan, Feedback, Reportes)
           ========================================= */}
       {subTab === 'general' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-4 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 items-start">
           {/* Left Column: Reporte + Productos más vendidos */}
-          <div className="lg:col-span-7 space-y-3">
+          <div className="lg:col-span-7 space-y-2.5">
             {/* Reporte Card */}
-            <Card className="bg-white border-slate-200/85 rounded-2xl py-3.5 px-5 shadow-none gap-0">
-              <div className="flex items-center justify-between gap-3 mb-2.5">
+            <Card className="bg-white border-slate-200/85 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
+              <div className="flex items-center justify-between gap-2.5 mb-2">
                 <h2 className="text-[15px] sm:text-base font-bold text-slate-900">
                   Reporte
                 </h2>
@@ -1764,7 +1764,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <Select value={reportPeriod} onValueChange={setReportPeriod}>
                   <SelectTrigger
                     aria-label="Período de reporte"
-                    className="w-auto h-8 rounded-lg bg-slate-50 border-slate-200 px-3 text-xs font-medium text-slate-700 shadow-none gap-1.5"
+                    className="w-auto h-7 rounded-lg bg-slate-50 border-slate-200 px-2.5 text-xs font-medium text-slate-700 shadow-none gap-1.5"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -1777,8 +1777,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </Select>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 pt-1 border-t border-slate-100">
-                <KPI className="border-t-0 pt-2 sm:pr-4 sm:border-r sm:border-slate-100">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 pt-1 border-t border-slate-100">
+                <KPI className="border-t-0 pt-1.5 sm:pr-3 sm:border-r sm:border-slate-100">
                   <KPITitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                     <span>Visitas</span>
                     <Tooltip>
@@ -1806,7 +1806,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </span>
                 </KPI>
 
-                <KPI className="border-t border-slate-100 sm:border-t-0 pt-2 sm:pr-4 sm:border-r sm:border-slate-100">
+                <KPI className="border-t border-slate-100 sm:border-t-0 pt-1.5 sm:pr-3 sm:border-r sm:border-slate-100">
                   <KPITitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                     <span>Cantidad de ventas</span>
                     <Tooltip>
@@ -1834,7 +1834,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </span>
                 </KPI>
 
-                <KPI className="border-t border-slate-100 sm:border-t-0 pt-2">
+                <KPI className="border-t border-slate-100 sm:border-t-0 pt-1.5">
                   <KPITitle className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
                     <span>Ticket promedio</span>
                     <Tooltip>
@@ -1866,8 +1866,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </Card>
 
             {/* Productos más vendidos Card */}
-            <Card className="bg-white border-slate-200/85 rounded-2xl py-3.5 px-5 shadow-none gap-0">
-              <div className="flex items-center justify-between gap-3 mb-2.5">
+            <Card className="bg-white border-slate-200/85 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
+              <div className="flex items-center justify-between gap-2.5 mb-2">
                 <h2 className="text-[15px] sm:text-base font-bold text-slate-900">
                   Productos más vendidos
                 </h2>
@@ -1875,7 +1875,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <Select value={reportPeriod} onValueChange={setReportPeriod}>
                   <SelectTrigger
                     aria-label="Período de productos más vendidos"
-                    className="w-auto h-8 rounded-lg bg-slate-50 border-slate-200 px-3 text-xs font-medium text-slate-700 shadow-none gap-1.5"
+                    className="w-auto h-7 rounded-lg bg-slate-50 border-slate-200 px-2.5 text-xs font-medium text-slate-700 shadow-none gap-1.5"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -1889,7 +1889,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
 
               {topSoldProducts.length > 0 ? (
-                <div className="space-y-3.5">
+                <div className="space-y-2.5">
                   <BreakdownBar
                     segments={topSoldProducts.slice(0, 5).map((item, idx) => ({
                       label: item.name,
@@ -1901,7 +1901,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {topSoldProducts.slice(0, 5).map((item, idx) => (
                       <div
                         key={item.name}
-                        className="flex items-center justify-between gap-4 py-2 text-xs sm:text-[13px]"
+                        className="flex items-center justify-between gap-3 py-1.5 text-xs sm:text-[13px]"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span
@@ -1933,10 +1933,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </div>
 
           {/* Right Column: Tu plan + Feedback + Reportes Promo */}
-          <div className="lg:col-span-5 space-y-3">
+          <div className="lg:col-span-5 space-y-2.5">
             {/* Tu plan Card */}
             {perms.canAccessPlans && (
-              <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
+              <Card className="bg-white border-slate-200/90 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 flex-wrap min-w-0">
                     <span className="text-[15px] font-bold text-slate-900">
@@ -1997,12 +1997,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   )}
                 </div>
 
-                <div className="mt-2.5 text-xs sm:text-[13px] text-slate-700">
+                <div className="mt-2 text-xs sm:text-[13px] text-slate-700">
                   Cantidad máxima de productos:{' '}
                   <strong className="font-bold text-slate-900">{planMaxProducts}</strong>
                 </div>
 
-                <div className="border-t border-slate-100 my-2.5" />
+                <div className="border-t border-slate-100 my-2" />
 
                 {currentPlan === 'PLAN GRATUITO' ? (
                   <p className="text-xs text-slate-500 leading-normal">
@@ -2031,7 +2031,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             )}
 
             {/* Feedback Card */}
-            <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
+            <Card className="bg-white border-slate-200/90 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-[15px] font-bold text-slate-900">
                   Feedback
@@ -2040,7 +2040,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   type="button"
                   size="xs"
                   onClick={() => setShowFeedbackModal(true)}
-                  className="rounded-full px-4 h-7 text-xs font-bold shrink-0"
+                  className="rounded-full px-3.5 h-7 text-xs font-bold shrink-0"
                 >
                   Comentar
                 </Button>
@@ -2052,7 +2052,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
             {/* Reportes Promo Card */}
             {perms.canAccessReports && (
-              <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
+              <Card className="bg-white border-slate-200/90 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <Badge variant="success" size="xs" className="text-[10.5px] font-extrabold uppercase tracking-wide shrink-0">
                     NUEVO
@@ -2062,7 +2062,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </h2>
                 </div>
 
-                <p className="text-xs sm:text-[13px] text-slate-500 leading-normal mt-1.5">
+                <p className="text-xs sm:text-[13px] text-slate-500 leading-normal mt-1">
                   Consultá las estadísticas de tu tienda en el tiempo que quieras con filtros de fecha y desglose de pedidos.
                 </p>
 
@@ -2073,7 +2073,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     e.preventDefault();
                     onNavigateToTab('reportes');
                   }}
-                  className="mt-2.5 w-full flex items-center justify-between text-xs sm:text-[13px] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
+                  className="mt-2 w-full flex items-center justify-between text-xs sm:text-[13px] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
                 >
                   <span>Ver estadísticas</span>
                   <IoArrowForwardOutline className="w-4 h-4" />
@@ -2144,10 +2144,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           if (!next && !isCancellingPlan) setShowCancelPlanModal(false);
         }}
       >
-        <AlertDialogContent className="max-w-md p-6">
-          <AlertDialogHeader className="space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
-              <IoAlertCircleOutline className="w-7 h-7" />
+        <AlertDialogContent className="max-w-md p-4 sm:p-5 gap-3">
+          <AlertDialogHeader className="space-y-2">
+            <div className="w-10 h-10 rounded-xl bg-rose-100 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+              <IoAlertCircleOutline className="w-6 h-6" />
             </div>
             <AlertDialogTitle className="text-lg font-bold text-slate-900">
               ¿Dar de baja tu plan actual?
@@ -2162,13 +2162,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </AlertDialogHeader>
 
           <div className="space-y-2">
-            <Alert className="p-3 bg-amber-50 border-amber-200 rounded-xl text-amber-900">
+            <Alert className="p-2.5 bg-amber-50 border-amber-200 rounded-xl text-amber-900">
               <AlertDescription className="col-span-full text-xs text-amber-900 leading-relaxed">
                 <strong>Saldo no Rembolsable:</strong>
               </AlertDescription>
             </Alert>
             {cancelPlanError && (
-              <Alert variant="destructive" className="p-3 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
+              <Alert variant="destructive" className="p-2.5 bg-rose-50 border-rose-200 rounded-xl text-rose-800">
                 <AlertDescription className="col-span-full text-xs text-rose-800 font-medium">
                   {cancelPlanError}
                 </AlertDescription>
@@ -2176,7 +2176,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             )}
           </div>
 
-          <AlertDialogFooter className="gap-3 pt-2 border-t border-slate-100">
+          <AlertDialogFooter className="gap-2 pt-1.5 border-t border-slate-100">
             <AlertDialogCancel disabled={isCancellingPlan} className="text-xs font-semibold">
               Mantener mi plan
             </AlertDialogCancel>

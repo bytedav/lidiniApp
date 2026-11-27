@@ -334,7 +334,7 @@ function DataTableGroupHead({ children, className, ...props }: DataTableGroupHea
       role='rowheader'
       scope='rowgroup'
       className={cn(
-        'text-muted-foreground px-3 pt-4 pb-1.5 text-start text-xs font-medium',
+        'text-muted-foreground px-3 pt-2.5 pb-1 text-start text-xs font-medium',
         EDGES,
         className,
       )}
@@ -442,7 +442,7 @@ function DataTableStateRows({
   return Array.from({ length: rows }, (_, index) => (
     <DataTableRow key={index} aria-hidden={index > 0 || undefined}>
       <DataTableCell colSpan={colSpan}>
-        <span className='flex w-full items-center gap-4'>
+        <span className='flex w-full items-center gap-3'>
           {index === 0 && <span className='sr-only'>Loading</span>}
           <SkeletonText className='w-1/4' />
           <SkeletonText className='ms-auto w-16' />

@@ -263,13 +263,13 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[1480px] mx-auto px-3.5 sm:px-5 pt-3 pb-10 space-y-5">
+    <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-8 space-y-3">
       {/* Hero Banner */}
-      <Card className="rounded-2xl bg-white border-slate-200/90 p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 shadow-none">
-        <div className="space-y-3.5 max-w-lg">
-          <div className="space-y-1">
+      <Card className="rounded-xl bg-white border-slate-200/90 p-3.5 sm:p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5 shadow-none">
+        <div className="space-y-2.5 max-w-lg">
+          <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-[22px] sm:text-[25px] font-bold tracking-tight text-slate-900">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
                 {HERO_SLIDES[heroSlide].title}
               </h1>
               {!canEditStoreSettings && (
@@ -278,16 +278,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 </Badge>
               )}
             </div>
-            <p className="text-[13.5px] text-slate-500 leading-relaxed">
+            <p className="text-[13px] text-slate-500 leading-snug">
               {HERO_SLIDES[heroSlide].subtitle}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button
               type="button"
               onClick={() => setSuggestOpen(true)}
-              className="px-5 py-2.5 h-auto rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-xs"
+              className="px-4 py-2 h-8.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-xs"
             >
               Sugiere nuevas integraciones
             </Button>
@@ -387,7 +387,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
       </div>
 
       {/* Integrations Stacked Cards */}
-      <div className="space-y-3">
+      <div className="space-y-2">
         {filteredItems.map((item) => {
           const connected = isConnected(item.id);
           const isWhatsappAttention = item.id === 'whatsapp' && !settings.isWhatsappVerified;
@@ -395,18 +395,18 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
           return (
             <Card
               key={item.id}
-              className="rounded-2xl border-slate-200/85 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:border-slate-300 transition-colors shadow-none"
+              className="rounded-xl border-slate-200/85 p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:border-slate-300 transition-colors shadow-none"
             >
-              <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
                 <div
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border border-slate-100 ${item.iconBg}`}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border border-slate-100 ${item.iconBg}`}
                 >
                   {item.icon}
                 </div>
 
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-[15px] font-bold text-slate-900">{item.name}</h2>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h2 className="text-[14px] font-bold text-slate-900">{item.name}</h2>
 
                     {item.comingSoon ? (
                       <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
@@ -431,17 +431,17 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                     </Badge>
                   </div>
 
-                  <p className="text-[13px] text-slate-500 leading-snug">{item.description}</p>
+                  <p className="text-[12.5px] text-slate-500 leading-snug">{item.description}</p>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-1 sm:pt-0">
+              <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0 pt-0.5 sm:pt-0">
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => setDetailItem(item)}
-                  className="text-[13px] font-semibold text-slate-700 hover:text-[#164e43]"
+                  className="h-8 text-[12.5px] font-semibold text-slate-700 hover:text-[#164e43]"
                 >
                   Detalles
                 </Button>
@@ -453,8 +453,8 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                     onClick={() => handleActionClick(item)}
                     className={
                       item.comingSoon
-                        ? 'px-5 rounded-full border-dashed border-slate-200 bg-slate-50 text-slate-500 text-[13px] font-semibold min-w-[118px]'
-                        : 'px-5 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-[13px] font-semibold min-w-[118px]'
+                        ? 'px-4 h-8 rounded-full border-dashed border-slate-200 bg-slate-50 text-slate-500 text-[12.5px] font-semibold min-w-[104px]'
+                        : 'px-4 h-8 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-[12.5px] font-semibold min-w-[104px]'
                     }
                   >
                     {connected && item.actionLabel === 'Conectar' ? 'Administrar' : item.actionLabel}
@@ -470,7 +470,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         })}
 
         {filteredItems.length === 0 && (
-          <Empty className="rounded-2xl border border-slate-200 bg-white p-10">
+          <Empty className="rounded-xl border border-slate-200 bg-white p-6">
             <EmptyHeader>
               <EmptyTitle className="text-[13.5px] font-normal text-slate-500">
                 No encontramos integraciones con ese criterio.
@@ -482,16 +482,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
 
       {/* Modal: Detalles de integración */}
       <Dialog open={Boolean(detailItem)} onOpenChange={(open) => !open && setDetailItem(null)}>
-        <DialogContent className="sm:max-w-md rounded-3xl p-6 gap-4">
+        <DialogContent className="sm:max-w-md rounded-2xl p-4 sm:p-5 gap-3">
           {detailItem && (
             <>
               <DialogHeader className="space-y-0">
                 <div className="flex items-center gap-3">
-                  <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${detailItem.iconBg}`}>
+                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${detailItem.iconBg}`}>
                     {detailItem.icon}
                   </div>
                   <div>
-                    <DialogTitle className="text-[17px] font-bold text-slate-900">
+                    <DialogTitle className="text-base font-bold text-slate-900">
                       {detailItem.name}
                     </DialogTitle>
                     <DialogDescription className="text-[11.5px] font-semibold text-[#164e43]">
@@ -503,7 +503,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
 
               <p className="text-[13px] text-slate-600">{detailItem.description}</p>
 
-              <ul className="space-y-2 bg-slate-50 rounded-2xl p-4 border border-slate-100">
+              <ul className="space-y-1.5 bg-slate-50 rounded-xl p-3 border border-slate-100">
                 {detailItem.details.map((d, i) => (
                   <li key={i} className="flex items-start gap-2 text-[12.5px] text-slate-700">
                     <IoCheckmarkCircleOutline className="w-4 h-4 text-[#164e43] shrink-0 mt-0.5" />
@@ -547,11 +547,11 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
         open={Boolean(connectModalItem)}
         onOpenChange={(open) => !open && setConnectModalItem(null)}
       >
-        <DialogContent className="sm:max-w-md rounded-3xl p-6 gap-4">
+        <DialogContent className="sm:max-w-md rounded-2xl p-4 sm:p-5 gap-3">
           {connectModalItem && (
             <>
               <DialogHeader>
-                <DialogTitle className="text-[17px] font-bold text-slate-900">
+                <DialogTitle className="text-base font-bold text-slate-900">
                   Conectar {connectModalItem.name}
                 </DialogTitle>
                 <DialogDescription className="sr-only">
@@ -559,7 +559,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <Label className="text-[12.5px] font-semibold text-slate-800">
                   Dominio o identificador de tienda ({connectModalItem.name})
                 </Label>
@@ -572,7 +572,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                   className="rounded-xl text-[13px]"
                 />
                 {canEditStoreSettings && (
-                  <DialogFooter className="gap-2 pt-2">
+                  <DialogFooter className="gap-2 pt-1.5">
                     {isConnected(connectModalItem.id) && (
                       <Button
                         type="button"
@@ -615,7 +615,7 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
 
       {/* Modal: Sugiere nuevas integraciones */}
       <Dialog open={suggestOpen} onOpenChange={setSuggestOpen}>
-        <DialogContent className="sm:max-w-md rounded-3xl p-6 gap-4">
+        <DialogContent className="sm:max-w-md rounded-2xl p-4 sm:p-5 gap-3">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-[17px] font-bold text-slate-900">
               <IoMegaphoneOutline className="w-5 h-5 text-[#164e43]" />

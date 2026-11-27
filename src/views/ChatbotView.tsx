@@ -359,8 +359,8 @@ const ChatbotMessageRow = React.memo<{
   return (
     <>
       {showDateSep && (
-        <div className="flex justify-center py-1.5">
-          <span className="px-3 py-0.5 rounded-full bg-slate-200/80 text-slate-600 text-[11px] font-semibold uppercase tracking-wide">
+        <div className="flex justify-center py-1">
+          <span className="px-2.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600 text-[11px] font-semibold uppercase tracking-wide">
             {formatDateSeparatorLabel(msg.createdAt)}
           </span>
         </div>
@@ -368,7 +368,7 @@ const ChatbotMessageRow = React.memo<{
 
       {isClient ? (
         <div className="flex justify-start">
-          <div className="bg-white border border-slate-200/80 rounded-2xl px-3.5 py-2 shadow-2xs max-w-[85%] sm:max-w-[72%]">
+          <div className="bg-white border border-slate-200/80 rounded-2xl px-3 py-1.5 shadow-2xs max-w-[85%] sm:max-w-[72%]">
             {msg.mediaUrl && msg.mediaType && (
               <ChatbotMessageMedia msg={msg} isDarkBubble={false} onOpenLightbox={onOpenLightbox} />
             )}
@@ -394,7 +394,7 @@ const ChatbotMessageRow = React.memo<{
             <span aria-hidden="true">{msg.sender === 'bot' ? '🤖' : '🏪'}</span>
             <span>{msg.sender === 'bot' ? 'Bot' : 'Tú'}</span>
           </div>
-          <div className="bg-[#164e43] text-white rounded-2xl px-3.5 py-2 shadow-2xs max-w-[85%] sm:max-w-[72%]">
+          <div className="bg-[#164e43] text-white rounded-2xl px-3 py-1.5 shadow-2xs max-w-[85%] sm:max-w-[72%]">
             {msg.mediaUrl && msg.mediaType && (
               <ChatbotMessageMedia msg={msg} isDarkBubble={true} onOpenLightbox={onOpenLightbox} />
             )}
@@ -946,7 +946,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const convRowVirtualizer = useVirtualizer({
     count: displayedConversations.length,
     getScrollElement: () => convListParentRef.current,
-    estimateSize: () => 74,
+    estimateSize: () => 62,
     overscan: 8,
     getItemKey: (index) => displayedConversations[index]?.id ?? index,
   });
@@ -2794,7 +2794,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   return (
-    <div className="w-full animate-fade-in px-0 md:px-3 pt-0 md:pt-2 pb-0 md:pb-3 flex-1 flex flex-col min-h-0 overflow-visible">
+    <div className="w-full animate-fade-in px-0 md:px-2.5 pt-0 md:pt-1.5 pb-0 md:pb-2 flex-1 flex flex-col min-h-0 overflow-visible">
       {viewMode === 'canal-whatsapp' ? (
         <WhatsAppChannelView
           connectionStatus={effectiveConnectionStatus}
@@ -2881,7 +2881,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           )}
 
           {(!sellerConfigState.sellerActive || !sellerConfigState.channels.whatsapp) && (
-            <div className="px-3.5 py-2 bg-amber-50 border-b border-amber-200/80 flex items-center justify-between gap-2 shrink-0">
+            <div className="px-3 py-1.5 bg-amber-50 border-b border-amber-200/80 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <p className="text-[11.5px] font-semibold text-amber-900 truncate">
                   {!sellerConfigState.sellerActive
@@ -2912,11 +2912,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           )}
 
           {/* Cuerpo de la columna izquierda */}
-          <div ref={convListParentRef} className="flex-1 min-h-0 overflow-y-auto md:rounded-bl-2xl pb-20 md:pb-0">
+          <div ref={convListParentRef} className="flex-1 min-h-0 overflow-y-auto md:rounded-bl-2xl pb-14 md:pb-0">
             {isLinkingScreen ? (
               isQrMode ? (
-                <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
-                  <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#10b981] flex items-center justify-center mb-3">
+                <div className="h-full flex flex-col items-center justify-center p-4 text-center min-h-[200px]">
+                  <div className="w-10 h-10 rounded-full bg-[#ecfdf5] text-[#10b981] flex items-center justify-center mb-2.5">
                     <IoLogoWhatsapp className="w-5 h-5" />
                   </div>
                   <p className="text-sm font-bold text-slate-900">
@@ -2927,8 +2927,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[260px]">
-                  <div className="w-11 h-11 rounded-full bg-[#ecfdf5] text-[#10b981] flex items-center justify-center mb-3">
+                <div className="h-full flex flex-col items-center justify-center p-4 text-center min-h-[200px]">
+                  <div className="w-10 h-10 rounded-full bg-[#ecfdf5] text-[#10b981] flex items-center justify-center mb-2.5">
                     <IoLogoWhatsapp className="w-5 h-5" />
                   </div>
                   <h3 className="text-sm font-bold text-slate-900">
@@ -2943,7 +2943,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     <Button
                       type="button"
                       onClick={() => setShowConnectionFlow(true)}
-                      className="w-full max-w-[250px] mt-4 rounded-xl text-xs sm:text-[13px]"
+                      className="w-full max-w-[250px] mt-3 rounded-xl text-xs sm:text-[13px]"
                     >
                       Conectar WhatsApp
                     </Button>
@@ -2951,7 +2951,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 </div>
               )
             ) : displayedConversations.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center p-6 text-center min-h-[240px]">
+              <div className="h-full flex flex-col items-center justify-center p-4 text-center min-h-[190px]">
                 <p className="text-xs text-slate-400 max-w-[230px] leading-relaxed">
                   {conversations.length > 0
                     ? 'No hay conversaciones que coincidan con tus filtros actuales.'
@@ -3019,9 +3019,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                             setIsTempMenuOpen(false);
                             void handleSelectConversation(conv);
                           }}
-                          className="flex-1 min-w-0 text-left px-4 py-3 cursor-pointer"
+                          className="flex-1 min-w-0 text-left px-3 py-2 cursor-pointer"
                         >
-                          <div className="flex items-center justify-between gap-2 mb-1">
+                          <div className="flex items-center justify-between gap-2 mb-0.5">
                             <div className="flex items-center gap-1.5 min-w-0 flex-1">
                               <span className="md:hidden shrink-0">
                                 {renderChannelGlyph(conv.channel, 'w-4 h-4')}
@@ -3223,8 +3223,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               return (
                 <>
                   {/* CABECERA MÓVIL (< md) — Referencia image_a6251d2f / image_22e34d94 */}
-                  <div className="md:hidden sticky top-0 z-10 px-3 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <div className="md:hidden sticky top-0 z-10 px-2.5 py-1.5 border-b border-slate-200 bg-white flex items-center justify-between gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
                       <Button
                         type="button"
                         variant="ghost"
@@ -3238,7 +3238,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsContactDrawerOpen(true)}
-                        className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 text-sm font-bold flex items-center justify-center shrink-0 cursor-pointer"
+                        className="w-8 h-8 rounded-full bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 cursor-pointer"
                       >
                         {initialChar}
                       </button>
@@ -3345,12 +3345,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   </div>
 
                   {/* CABECERA DESKTOP (>= md) — Referencia image_55b79d9d */}
-                  <div className="hidden md:flex flex-wrap sticky top-0 z-10 px-4 py-2.5 border-b border-slate-200 bg-white items-center justify-between gap-2 shrink-0">
-                    <div className="flex items-center gap-2.5 min-w-[140px] flex-1">
+                  <div className="hidden md:flex flex-wrap sticky top-0 z-10 px-3 py-2 border-b border-slate-200 bg-white items-center justify-between gap-2 shrink-0">
+                    <div className="flex items-center gap-2 min-w-[140px] flex-1">
                       <button
                         type="button"
                         onClick={() => setIsContactDrawerOpen(true)}
-                        className="w-9 h-9 rounded-full bg-slate-100 hover:bg-[#ecfdf5] text-slate-700 hover:text-[#164e43] text-sm font-bold flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                        className="w-8 h-8 rounded-full bg-slate-100 hover:bg-[#ecfdf5] text-slate-700 hover:text-[#164e43] text-xs font-bold flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                       >
                         {initialChar}
                       </button>
@@ -3554,7 +3554,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           scrollContainerToBottom(false);
                         }
                       }}
-                      className="flex-1 min-h-0 w-full overflow-y-auto px-3 sm:px-5 py-2.5 space-y-2"
+                      className="flex-1 min-h-0 w-full overflow-y-auto px-2.5 sm:px-4 py-2 space-y-1.5"
                     >
                       {selectedConversation.messages.map((msg, idx) => {
                         const prevMsg = idx > 0 ? selectedConversation.messages[idx - 1] : null;
@@ -3605,7 +3605,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
                   {/* BARRA INFERIOR: Aviso sin respuesta + Composer */}
                   {selectedConversation.completed ? (
-                    <div className="px-4 py-2.5 border-t border-slate-200 bg-white flex items-center justify-between gap-2 text-xs sm:text-sm text-slate-500 shrink-0">
+                    <div className="px-3 py-2 border-t border-slate-200 bg-white flex items-center justify-between gap-2 text-xs sm:text-sm text-slate-500 shrink-0">
                       <span>Este chat está completado. Reábrelo para volver a responder.</span>
                       <Button
                         type="button"
@@ -3620,7 +3620,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     <div className="bg-white border-t border-slate-200 shrink-0 relative">
                       {/* Barra "Sin respuesta hace Xmin" + "Activar IA y responder" (matching image_55b79d9d) */}
                       {isPaused && (
-                        <div className="px-3.5 py-2 bg-[#f5f4f1]/90 border-b border-slate-200/80 flex items-center justify-between gap-2">
+                        <div className="px-3 py-1.5 bg-[#f5f4f1]/90 border-b border-slate-200/80 flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-slate-600 truncate">
                             Sin respuesta hace {unansweredElapsedLabel}
                           </span>
@@ -3671,7 +3671,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                       )}
 
                       {isOutside24hWindow ? (
-                        <div className="px-4 py-2.5 text-center space-y-0.5 bg-white">
+                        <div className="px-3 py-2 text-center space-y-0.5 bg-white">
                           <div className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-900">
                             <span aria-hidden="true">🕒</span>
                             <span>No puedes escribirle aún</span>
@@ -3690,7 +3690,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           </p>
                         </div>
                       ) : isRecordingAudio ? (
-                        <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2.5">
+                        <div className="p-2 flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2.5 px-2 min-w-0">
                             <span className="w-2.5 h-2.5 rounded-full bg-rose-600 animate-pulse shrink-0" />
                             <span className="text-sm font-semibold text-slate-800 tabular-nums">
@@ -3720,7 +3720,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           </div>
                         </div>
                       ) : (
-                        <form onSubmit={handleSendReply} className="p-1.5 sm:p-2.5 relative">
+                        <form onSubmit={handleSendReply} className="p-1.5 sm:p-2 relative">
                           <input
                             ref={fileInputRef}
                             type="file"
@@ -3867,56 +3867,56 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               );
             })()
           ) : showRightConnectionView ? (
-            <div className="flex-1 flex flex-col items-center justify-center px-4 py-5 sm:px-8 overflow-y-auto">
+            <div className="flex-1 flex flex-col items-center justify-center px-3 py-3.5 sm:px-6 overflow-y-auto">
               {isQrMode ? (
                 <div className="flex flex-col items-center text-center w-full max-w-md mx-auto">
-                  <h2 className="text-xl sm:text-2xl font-bold text-slate-950 tracking-tight mb-1.5">
+                  <h2 className="text-lg sm:text-xl font-bold text-slate-950 tracking-tight mb-1">
                     Escanea el código QR
                   </h2>
 
-                  <p className="text-xs sm:text-sm text-slate-500 max-w-sm leading-normal mb-4">
+                  <p className="text-xs sm:text-sm text-slate-500 max-w-sm leading-normal mb-3">
                     Abre WhatsApp Business en el teléfono de tu tienda para vincularlo.
                   </p>
 
-                  <div className="bg-white border border-slate-200 rounded-2xl p-4 inline-flex items-center justify-center mb-4 shadow-2xs">
+                  <div className="bg-white border border-slate-200 rounded-2xl p-3 inline-flex items-center justify-center mb-3 shadow-2xs">
                     {qrImageUrl ? (
                       <img
                         src={qrImageUrl}
                         alt="Código QR para vincular WhatsApp"
-                        className="w-52 h-52 sm:w-56 sm:h-56 object-contain select-none"
+                        className="w-48 h-48 sm:w-52 sm:h-52 object-contain select-none"
                       />
                     ) : (
-                      <div className="w-52 h-52 sm:w-56 sm:h-56 p-3 flex flex-col justify-between">
+                      <div className="w-48 h-48 sm:w-52 sm:h-52 p-2.5 flex flex-col justify-between">
                         <div className="flex justify-between">
-                          <Skeleton className="w-14 h-14 rounded-lg" />
-                          <Skeleton className="w-12 h-12 rounded-md" />
-                          <Skeleton className="w-14 h-14 rounded-lg" />
+                          <Skeleton className="w-12 h-12 rounded-lg" />
+                          <Skeleton className="w-10 h-10 rounded-md" />
+                          <Skeleton className="w-12 h-12 rounded-lg" />
                         </div>
-                        <div className="grid grid-cols-4 gap-2 my-auto">
-                          <Skeleton className="h-6 rounded" />
-                          <Skeleton className="h-6 rounded" />
-                          <Skeleton className="h-6 rounded" />
-                          <Skeleton className="h-6 rounded" />
-                          <Skeleton className="h-6 rounded" />
-                          <Skeleton className="h-6 rounded" />
-                          <Skeleton className="h-6 rounded" />
-                          <Skeleton className="h-6 rounded" />
+                        <div className="grid grid-cols-4 gap-1.5 my-auto">
+                          <Skeleton className="h-5 rounded" />
+                          <Skeleton className="h-5 rounded" />
+                          <Skeleton className="h-5 rounded" />
+                          <Skeleton className="h-5 rounded" />
+                          <Skeleton className="h-5 rounded" />
+                          <Skeleton className="h-5 rounded" />
+                          <Skeleton className="h-5 rounded" />
+                          <Skeleton className="h-5 rounded" />
                         </div>
                         <div className="flex justify-between items-end">
-                          <Skeleton className="w-14 h-14 rounded-lg" />
-                          <Skeleton className="w-24 h-10 rounded-md" />
+                          <Skeleton className="w-12 h-12 rounded-lg" />
+                          <Skeleton className="w-20 h-9 rounded-md" />
                         </div>
                       </div>
                     )}
                   </div>
 
-                  <ol className="text-left text-xs sm:text-sm text-slate-700 space-y-1.5 mb-5 w-full max-w-sm">
+                  <ol className="text-left text-xs sm:text-sm text-slate-700 space-y-1 mb-3.5 w-full max-w-sm">
                     <li>1. Abre WhatsApp en el teléfono de la tienda.</li>
                     <li>2. Toca Menú o Configuración → Dispositivos vinculados → Vincular un dispositivo.</li>
                     <li>3. Apunta la cámara a este código.</li>
                   </ol>
 
-                  <p className="text-xs text-slate-400 mb-4">
+                  <p className="text-xs text-slate-400 mb-3">
                     Esperando el escaneo... el código se renueva solo.
                   </p>
 
@@ -3933,7 +3933,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 </div>
               ) : (
                 <div className="w-full max-w-[540px] mx-auto flex flex-col items-center">
-                  <div className="w-full mb-3 flex justify-start">
+                  <div className="w-full mb-2 flex justify-start">
                     <Button
                       type="button"
                       variant="ghost"
@@ -3946,35 +3946,35 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     </Button>
                   </div>
 
-                  <h2 className="text-[22px] sm:text-[26px] font-bold text-slate-950 tracking-tight text-center leading-tight">
+                  <h2 className="text-[20px] sm:text-[24px] font-bold text-slate-950 tracking-tight text-center leading-tight">
                     ¿Qué tipo de conexión harás?
                   </h2>
 
-                  <p className="hidden sm:block text-[13.5px] text-slate-500 text-center mt-1.5 leading-normal">
+                  <p className="hidden sm:block text-[13px] text-slate-500 text-center mt-1 leading-normal">
                     Elige cómo quieres conectar tu WhatsApp para empezar a automatizar tus ventas.
                   </p>
 
-                  <div className="w-full mt-4 space-y-2.5">
+                  <div className="w-full mt-3 space-y-2">
                     {/* Opción 1: WhatsApp Business actual (Coexistence / QR) */}
                     <button
                       type="button"
                       disabled={connectingNow}
                       onClick={handleRequestLinkWhatsapp}
-                      className={`w-full text-left rounded-2xl border border-slate-200/90 bg-white px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-all cursor-pointer disabled:cursor-wait ${
+                      className={`w-full text-left rounded-2xl border border-slate-200/90 bg-white px-3 py-2.5 sm:py-3 flex items-center gap-3 transition-all cursor-pointer disabled:cursor-wait ${
                         connectingNow
                           ? 'opacity-75'
                           : 'hover:border-[#164e43]/35 hover:bg-[#f0fdf4]/25 active:scale-[0.995]'
                       }`}
                     >
-                      <span className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
-                        <IoPhonePortraitOutline className="w-[19px] h-[19px]" />
+                      <span className="w-9 h-9 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+                        <IoPhonePortraitOutline className="w-[18px] h-[18px]" />
                       </span>
 
                       <span className="flex-1 min-w-0">
-                        <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-900 leading-snug">
+                        <span className="block text-[13.5px] sm:text-[14px] font-bold text-slate-900 leading-snug">
                           Conectar mi WhatsApp Business actual (Coexistence)
                         </span>
-                        <span className="block text-[12px] sm:text-[12.5px] text-slate-500 mt-0.5 leading-snug">
+                        <span className="block text-[12px] text-slate-500 mt-0.5 leading-snug">
                           {connectingNow
                             ? 'Abriendo conexión...'
                             : 'Usa el número que ya tienes en tu app de WhatsApp Business.'}
@@ -4001,19 +4001,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                           'pronto'
                         )
                       }
-                      className={`w-full text-left rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 px-4 py-3.5 sm:py-4 flex items-center gap-3.5 transition-colors cursor-pointer disabled:cursor-not-allowed ${
+                      className={`w-full text-left rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 hover:bg-slate-50 px-3 py-2.5 sm:py-3 flex items-center gap-3 transition-colors cursor-pointer disabled:cursor-not-allowed ${
                         connectingNow ? 'opacity-65' : ''
                       }`}
                     >
-                      <span className="w-10 h-10 rounded-xl bg-[#f0fdf4]/80 text-[#164e43]/70 flex items-center justify-center shrink-0">
-                        <IoAddCircleOutline className="w-5 h-5" />
+                      <span className="w-9 h-9 rounded-xl bg-[#f0fdf4]/80 text-[#164e43]/70 flex items-center justify-center shrink-0">
+                        <IoAddCircleOutline className="w-[18px] h-[18px]" />
                       </span>
 
                       <span className="flex-1 min-w-0">
-                        <span className="block text-[13.5px] sm:text-[14.5px] font-bold text-slate-500 leading-snug">
+                        <span className="block text-[13.5px] sm:text-[14px] font-bold text-slate-500 leading-snug">
                           Activar WhatsApp con un nuevo número (Conexión API)
                         </span>
-                        <span className="block text-[12px] sm:text-[12.5px] text-slate-400 mt-0.5 leading-snug">
+                        <span className="block text-[12px] text-slate-400 mt-0.5 leading-snug">
                           Para un número tuyo que aún no tiene WhatsApp activado.
                         </span>
                       </span>
@@ -4025,11 +4025,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
                     {/* Bloque informativo de desconexión previa */}
                     <Card
-                      className={`w-full rounded-2xl p-4 text-left space-y-2.5 shadow-none ${
+                      className={`w-full rounded-2xl p-3 text-left space-y-2 shadow-none ${
                         connectingNow ? 'opacity-80' : ''
                       }`}
                     >
-                      <p className="text-[12px] sm:text-[12.5px] text-slate-500 leading-relaxed">
+                      <p className="text-[12px] sm:text-[12.5px] text-slate-500 leading-snug">
                         ¿Tu número ya estaba conectado a otra plataforma? Desconéctalo allá para que la conexión no falle.
                       </p>
 
@@ -4047,7 +4047,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     </Card>
                   </div>
 
-                  <div className="mt-5 flex items-center justify-center gap-2.5 text-[11.5px] text-slate-400">
+                  <div className="mt-3.5 flex items-center justify-center gap-2 text-[11.5px] text-slate-400">
                     <button
                       type="button"
                       onClick={() => {
@@ -4072,23 +4072,23 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             </div>
           ) : showInbox ? (
             /* Estado vacío derecho conectado: Ilustración verde + "Seleccionar una conversación" (matching image_e4b7c74c) */
-            <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center overflow-y-auto">
-              <SellerAdvisorSvg className="w-44 h-44 sm:w-48 sm:h-48 mb-1" />
+            <div className="flex-1 flex flex-col items-center justify-center p-4 text-center overflow-y-auto">
+              <SellerAdvisorSvg className="w-32 h-32 sm:w-40 sm:h-40 mb-1" />
 
-              <h1 className="text-xl sm:text-[23px] font-bold text-slate-950 tracking-tight">
+              <h1 className="text-xl sm:text-[22px] font-bold text-slate-950 tracking-tight">
                 Seleccionar una conversación
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-[340px] leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-[340px] leading-snug">
                 Elige un chat de la lista para ver los mensajes y responder a tus clientes
               </p>
 
-              <div className="mt-7 inline-flex items-center gap-2 text-xs text-slate-500">
+              <div className="mt-3 inline-flex items-center gap-2 text-xs text-slate-500">
                 <IoChatbubbleEllipsesOutline className="w-4 h-4 text-[#164e43]" />
                 <span>Los mensajes del chat aparecerán aquí</span>
               </div>
 
               {conversations.length === 0 && (canManageCatalog || canConfigureSellerAgent) && (
-                <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mt-7">
+                <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
                   {canManageCatalog && (
                     <Button
                       type="button"
@@ -4117,23 +4117,23 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             </div>
           ) : (
             /* Estado vacío derecho sin conectar: Ilustración verde + Conversaciones + 2 botones */
-            <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-10 text-center overflow-y-auto">
-              <SellerAdvisorSvg className="w-44 h-44 sm:w-48 sm:h-48 mb-1" />
+            <div className="flex-1 flex flex-col items-center justify-center p-4 text-center overflow-y-auto">
+              <SellerAdvisorSvg className="w-32 h-32 sm:w-40 sm:h-40 mb-1" />
 
-              <h1 className="text-xl sm:text-[24px] font-bold text-slate-950 tracking-tight">
+              <h1 className="text-xl sm:text-[22px] font-bold text-slate-950 tracking-tight">
                 Conversaciones
               </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-[330px] leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-[330px] leading-snug">
                 En este apartado verás las conversaciones que tienes con tus clientes
               </p>
 
               {(canManageCatalog || canConfigureSellerAgent) && (
                 <>
-                  <p className="text-xs font-medium text-slate-400 mt-7 mb-3">
+                  <p className="text-xs font-medium text-slate-400 mt-4 mb-2.5">
                     Termina de configurar tu vendedor
                   </p>
 
-                  <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+                  <div className="flex flex-wrap items-center justify-center gap-2">
                     {canManageCatalog && (
                       <Button
                         type="button"
@@ -4190,19 +4190,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           MODAL GUÍA DEL CHATBOT
          ================================================================= */}
       <Dialog open={isGuideOpen} onOpenChange={setIsGuideOpen}>
-        <DialogContent className="z-[125] max-w-[480px] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
-          <DialogHeader className="flex-row items-center gap-2.5 space-y-0 px-5 py-3.5 border-b border-slate-100 pr-12">
-            <span className="w-8 h-8 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
-              <IoLogoWhatsapp className="w-5 h-5" />
+        <DialogContent className="z-[125] max-w-[460px] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
+          <DialogHeader className="flex-row items-center gap-2 space-y-0 px-4 py-2.5 border-b border-slate-100 pr-12">
+            <span className="w-7 h-7 rounded-lg bg-[#edf7f1] text-[#1e5144] flex items-center justify-center shrink-0">
+              <IoLogoWhatsapp className="w-4 h-4" />
             </span>
-            <DialogTitle className="text-lg font-bold text-slate-900 leading-tight">
+            <DialogTitle className="text-base font-bold text-slate-900 leading-tight">
               ¿Cómo funciona?
             </DialogTitle>
           </DialogHeader>
 
-          <div className="p-4 sm:p-5 space-y-3.5">
-            <Card className="rounded-xl bg-slate-50/75 p-3.5 flex-row items-start gap-3.5 shadow-none">
-              <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0 mt-0.5" fill="none" aria-hidden="true">
+          <div className="p-3.5 sm:p-4 space-y-2.5">
+            <Card className="rounded-xl bg-slate-50/75 p-3 flex-row items-start gap-3 shadow-none">
+              <svg viewBox="0 0 44 44" className="w-9 h-9 shrink-0 mt-0.5" fill="none" aria-hidden="true">
                 <rect width="44" height="44" rx="11" fill="#EDF7F1" />
                 <path
                   d="M12 18.5L14 13H30L32 18.5H12Z"
@@ -4218,45 +4218,45 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 <path d="M31 13L32.4 14.4L35 11.8" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               <div className="min-w-0 flex-1">
-                <p className="text-sm sm:text-[15px] font-bold text-slate-900">Usa tu catálogo real</p>
-                <p className="text-sm text-slate-600 leading-relaxed mt-1">
+                <p className="text-sm font-bold text-slate-900">Usa tu catálogo real</p>
+                <p className="text-xs sm:text-sm text-slate-600 leading-snug mt-0.5">
                   Responde con tus productos, opciones, horarios y campos del checkout. Entiende texto, audios e imágenes y guarda pedidos en curso por 24 h.
                 </p>
               </div>
             </Card>
 
-            <Card className="rounded-xl bg-white p-3.5 space-y-2.5 shadow-none">
-              <p className="text-sm sm:text-[15px] font-bold text-slate-900 px-0.5">¿Quién responde?</p>
-              <div className="space-y-2">
-                <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-sky-50/70 px-3 py-2">
+            <Card className="rounded-xl bg-white p-3 space-y-2 shadow-none">
+              <p className="text-sm font-bold text-slate-900 px-0.5">¿Quién responde?</p>
+              <div className="space-y-1.5">
+                <div className="flex items-start sm:items-center gap-2 rounded-lg bg-sky-50/70 px-2.5 py-1.5">
                   <Badge variant="info" appearance="light" size="xs" className="uppercase shrink-0 mt-0.5 sm:mt-0">
                     IA
                   </Badge>
-                  <p className="text-sm text-slate-700 leading-snug">
+                  <p className="text-xs sm:text-sm text-slate-700 leading-snug">
                     El bot atiende, arma el pedido y lo crea tras confirmar con "sí".
                   </p>
                 </div>
-                <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-amber-50/70 px-3 py-2">
+                <div className="flex items-start sm:items-center gap-2 rounded-lg bg-amber-50/70 px-2.5 py-1.5">
                   <Badge variant="warning" appearance="light" size="xs" className="uppercase shrink-0 mt-0.5 sm:mt-0">
                     PERSONAL
                   </Badge>
-                  <p className="text-sm text-slate-700 leading-snug">
+                  <p className="text-xs sm:text-sm text-slate-700 leading-snug">
                     Respondes tú (al escribir, tocar <strong>Atender yo</strong> o si el bot deriva).
                   </p>
                 </div>
-                <div className="flex items-start sm:items-center gap-2.5 rounded-lg bg-emerald-50/70 px-3 py-2">
+                <div className="flex items-start sm:items-center gap-2 rounded-lg bg-emerald-50/70 px-2.5 py-1.5">
                   <Badge variant="success" appearance="light" size="xs" className="uppercase shrink-0 mt-0.5 sm:mt-0">
                     COMPLETADO
                   </Badge>
-                  <p className="text-sm text-slate-700 leading-snug">
+                  <p className="text-xs sm:text-sm text-slate-700 leading-snug">
                     Chat cerrado. Vuelve a IA si el cliente escribe de nuevo.
                   </p>
                 </div>
               </div>
             </Card>
 
-            <Card className="rounded-xl bg-slate-50/75 p-3.5 flex-row items-start gap-3.5 shadow-none">
-              <svg viewBox="0 0 44 44" className="w-10 h-10 shrink-0 mt-0.5" fill="none" aria-hidden="true">
+            <Card className="rounded-xl bg-slate-50/75 p-3 flex-row items-start gap-3 shadow-none">
+              <svg viewBox="0 0 44 44" className="w-9 h-9 shrink-0 mt-0.5" fill="none" aria-hidden="true">
                 <rect width="44" height="44" rx="11" fill="#E0F2FE" />
                 <path
                   d="M22 12C18.1 12 15 15.1 15 19V24.5L12.5 27.5H31.5L29 24.5V19C29 15.1 25.9 12 22 12Z"
@@ -4270,15 +4270,15 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 <circle cx="30" cy="14" r="4" fill="#15803D" />
               </svg>
               <div className="min-w-0 flex-1">
-                <p className="text-sm sm:text-[15px] font-bold text-slate-900">Avisos automáticos</p>
-                <p className="text-sm text-slate-600 leading-relaxed mt-1">
+                <p className="text-sm font-bold text-slate-900">Avisos automáticos</p>
+                <p className="text-xs sm:text-sm text-slate-600 leading-snug mt-0.5">
                   Notifica por WhatsApp al confirmar, cobrar, enviar, entregar o cancelar un pedido.
                 </p>
               </div>
             </Card>
           </div>
 
-          <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl">
+          <DialogFooter className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl">
             <Button
               type="button"
               onClick={() => setIsGuideOpen(false)}
@@ -4385,31 +4385,31 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
         onOpenChange={setIsExcludedModalOpen}
       >
         <SheetContent side="right" className="z-[125] w-full sm:max-w-xl p-0 gap-0 overflow-y-auto overflow-x-hidden text-slate-700">
-          <SheetHeader className="p-4 sm:p-6 pr-12 border-b border-slate-200 sticky top-0 bg-white z-20 shrink-0">
-            <SheetTitle className="text-lg md:text-xl font-bold text-slate-900">
+          <SheetHeader className="p-3.5 sm:p-4 pr-12 border-b border-slate-200 sticky top-0 bg-white z-20 shrink-0">
+            <SheetTitle className="text-base md:text-lg font-bold text-slate-900">
               Números sin bot
             </SheetTitle>
           </SheetHeader>
 
-          <div className="p-4 sm:p-6 space-y-5 flex-1">
+          <div className="p-3.5 sm:p-4 space-y-3 flex-1">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void handleAddExcludedPhone();
               }}
-              className="flex items-center gap-2.5"
+              className="flex items-center gap-2"
             >
               <Input
                 type="tel"
                 value={excludedPhoneInput}
                 onChange={(e) => setExcludedPhoneInput(e.target.value)}
                 placeholder="+51 987 654 321"
-                className="flex-1 min-w-0 h-10"
+                className="flex-1 min-w-0 h-9"
               />
               <Button
                 type="submit"
                 disabled={savingExcludedPhones || !excludedPhoneInput.trim()}
-                className="h-10 px-4 font-bold shrink-0"
+                className="h-9 px-3.5 font-bold shrink-0"
               >
                 <IoAddOutline className="w-4 h-4 stroke-[2.5]" />
                 <span>Agregar</span>
@@ -4422,7 +4422,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 variant="outline"
                 disabled={savingExcludedPhones}
                 onClick={() => void handleAddExcludedPhone(selectedConvExcludablePhone)}
-                className="w-full justify-between bg-slate-50 hover:bg-slate-100 h-auto py-2.5 px-3.5 font-normal"
+                className="w-full justify-between bg-slate-50 hover:bg-slate-100 h-auto py-2 px-3 font-normal"
               >
                 <span className="truncate font-medium tabular-nums text-slate-800">+{selectedConvExcludablePhone}</span>
                 <span className="text-[#1b4d3e] font-bold shrink-0">+ Excluir</span>
@@ -4431,7 +4431,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
             <div className="border border-slate-200 rounded-lg overflow-hidden">
               {excludedPhones.length === 0 ? (
-                <div className="py-10 px-4 text-center text-sm text-slate-400">
+                <div className="py-7 px-3 text-center text-sm text-slate-400">
                   Sin números excluidos
                 </div>
               ) : (
@@ -4439,9 +4439,9 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   {excludedPhones.map((phone) => (
                     <li
                       key={phone}
-                      className="px-4 py-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50/70 transition-colors"
+                      className="px-3 py-2 flex items-center justify-between gap-2.5 bg-white hover:bg-slate-50/70 transition-colors"
                     >
-                      <span className="text-sm sm:text-base font-medium text-slate-800 tabular-nums">
+                      <span className="text-sm font-medium text-slate-800 tabular-nums">
                         +{phone}
                       </span>
                       <Button
@@ -4453,7 +4453,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                         aria-label={`Quitar +${phone}`}
                         className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                       >
-                        <IoTrashOutline className="w-5 h-5" />
+                        <IoTrashOutline className="w-4 h-4" />
                       </Button>
                     </li>
                   ))}
@@ -4462,11 +4462,11 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             </div>
           </div>
 
-          <SheetFooter className="p-4 sm:p-6 border-t border-slate-100 bg-white sticky bottom-0 z-20 shrink-0">
+          <SheetFooter className="p-3.5 sm:p-4 border-t border-slate-100 bg-white sticky bottom-0 z-20 shrink-0">
             <Button
               type="button"
               onClick={() => setIsExcludedModalOpen(false)}
-              className="w-full py-3 h-auto font-bold"
+              className="w-full py-2.5 h-auto font-bold"
             >
               Listo
             </Button>
@@ -4520,38 +4520,38 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
           MODAL GUÍA: CÓMO DESCONECTAR TU WHATSAPP
          ================================================================= */}
       <Dialog open={isDisconnectGuideOpen} onOpenChange={setIsDisconnectGuideOpen}>
-        <DialogContent className="z-[125] max-w-[460px] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
-          <DialogHeader className="flex-row items-center gap-2.5 space-y-0 px-5 py-3.5 border-b border-slate-100 pr-12">
-            <span className="w-8 h-8 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
+        <DialogContent className="z-[125] max-w-[440px] max-h-[90dvh] overflow-y-auto p-0 gap-0 text-slate-700">
+          <DialogHeader className="flex-row items-center gap-2 space-y-0 px-4 py-2.5 border-b border-slate-100 pr-12">
+            <span className="w-7 h-7 rounded-lg bg-[#ecfdf5] text-[#164e43] flex items-center justify-center shrink-0">
               <IoBookOutline className="w-4 h-4" />
             </span>
-            <DialogTitle className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+            <DialogTitle className="text-base font-bold text-slate-900 leading-tight">
               Cómo desconectar tu WhatsApp
             </DialogTitle>
           </DialogHeader>
 
-          <div className="p-4 sm:p-5 space-y-3.5">
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+          <div className="p-3.5 sm:p-4 space-y-2.5">
+            <p className="text-xs sm:text-sm text-slate-600 leading-snug">
               Si tu número estuvo conectado anteriormente a otra herramienta o sesión web, cierra esa vinculación primero para evitar errores:
             </p>
 
-            <ol className="space-y-2.5 text-xs sm:text-sm text-slate-700">
-              <li className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-3 leading-relaxed">
+            <ol className="space-y-2 text-xs sm:text-sm text-slate-700">
+              <li className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-2.5 leading-snug">
                 <span className="font-bold text-slate-900">1. Dispositivos vinculados:</span>{' '}
                 Abre WhatsApp o WhatsApp Business en tu celular, entra a <strong>Ajustes / Menú → Dispositivos vinculados</strong> y cierra cualquier sesión anterior que no reconozcas.
               </li>
-              <li className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-3 leading-relaxed">
+              <li className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-2.5 leading-snug">
                 <span className="font-bold text-slate-900">2. Si usabas otra plataforma API:</span>{' '}
                 Desvincula el número desde el panel de ese proveedor o desde Meta Business Manager antes de iniciar aquí.
               </li>
-              <li className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-3 leading-relaxed">
+              <li className="rounded-xl border border-slate-200/80 bg-slate-50/75 p-2.5 leading-snug">
                 <span className="font-bold text-slate-900">3. Vuelve a conectar:</span>{' '}
                 Regresa a esta pantalla y toca <strong>Conectar mi WhatsApp Business actual</strong> para escanear el código QR.
               </li>
             </ol>
           </div>
 
-          <DialogFooter className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl">
+          <DialogFooter className="px-4 py-2.5 border-t border-slate-100 bg-slate-50/70 rounded-b-2xl">
             <Button
               type="button"
               onClick={() => setIsDisconnectGuideOpen(false)}

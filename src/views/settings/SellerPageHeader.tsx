@@ -184,18 +184,18 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
 
   return (
     <>
-      <div className="md:sticky md:top-12 z-20 bg-background md:py-2 md:border-b md:border-slate-200/80 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-2 md:gap-4">
+      <div className="md:sticky md:top-10 z-20 bg-background md:py-1.5 md:border-b md:border-slate-200/80 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-1.5 md:gap-3">
         <div className="min-w-0">
           {/* Meta row on mobile (< md) */}
-          <div className="md:hidden flex flex-wrap items-center gap-2 mb-1.5">
-            <p className="text-[12px] text-slate-400">
+          <div className="md:hidden flex flex-wrap items-center gap-1.5 mb-1">
+            <p className="text-[11.5px] text-slate-400">
               Última publicación: {formatPublishedLabel(lastPublishedAt)}
             </p>
             {renderStatusBadge()}
           </div>
 
           <div className="flex items-start justify-between gap-2">
-            <h1 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-slate-900 leading-tight">
+            <h1 className="text-[20px] sm:text-[23px] font-bold tracking-tight text-slate-900 leading-tight">
               {title}
             </h1>
 
@@ -212,14 +212,14 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
             )}
           </div>
 
-          <p className="mt-1.5 md:mt-1 text-[13px] sm:text-[13.5px] text-slate-500 leading-snug">
+          <p className="mt-1 text-[12.5px] sm:text-[13px] text-slate-500 leading-snug">
             {subtitle}
           </p>
         </div>
 
         {/* Desktop actions (>= md) */}
-        <div className="hidden md:flex flex-col items-start lg:items-end gap-1.5 shrink-0">
-          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+        <div className="hidden md:flex flex-col items-start lg:items-end gap-1 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 w-full lg:w-auto">
             {canEdit ? (
               <>
                 {renderStatusBadge()}
@@ -228,20 +228,20 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
                   type="button"
                   onClick={() => void onPublish()}
                   disabled={saveStatus === 'saving'}
-                  className={`px-4 py-2 min-h-[38px] rounded-xl text-[13px] font-semibold gap-1.5 ${
+                  className={`px-3.5 py-1.5 min-h-[34px] rounded-xl text-[12.5px] font-semibold gap-1.5 ${
                     hasPendingChanges || saveStatus === 'saved-now'
                       ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
                       : 'bg-[#164e43] hover:bg-[#123e35] text-white opacity-85 hover:opacity-100'
                   }`}
                 >
-                  <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
+                  <IoCloudUploadOutline className="w-3.5 h-3.5 shrink-0" />
                   <span>Publicar</span>
                 </Button>
               </>
             ) : (
               <Badge
                 variant="outline"
-                className="inline-flex items-center px-3 py-1 min-h-[30px] rounded-full bg-amber-50 text-amber-800 border-amber-200 text-[12px] font-medium"
+                className="inline-flex items-center px-2.5 py-0.5 min-h-[28px] rounded-full bg-amber-50 text-amber-800 border-amber-200 text-[11.5px] font-medium"
               >
                 Solo lectura · Rol Usuario
               </Badge>
@@ -253,33 +253,33 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
                 variant="ghost"
                 size="icon"
                 aria-label="Más opciones de configuración"
-                className="h-9 w-9 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+                className="h-8 w-8 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100"
               >
                 <IoEllipsisVerticalOutline className="w-4 h-4" />
               </Button>
             )}
           </div>
 
-          <p className="text-[11.5px] text-slate-400 lg:text-right">
+          <p className="text-[11px] text-slate-400 lg:text-right">
             Última publicación: {formatPublishedLabel(lastPublishedAt)}
           </p>
         </div>
       </div>
 
       {!canEdit && (
-        <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[12.5px] text-amber-900">
+        <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-[12px] text-amber-900">
           Tienes rol <strong>Usuario</strong>. Puedes revisar esta configuración en modo solo lectura; solo propietarios o administradores pueden editar o publicar cambios.
         </div>
       )}
 
       {/* Mobile Sticky Bottom Publish Bar (< md) */}
       {canEdit && (
-        <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200/80 px-4 py-3">
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-sm border-t border-slate-200/80 px-3 py-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
           <Button
             type="button"
             onClick={() => void onPublish()}
             disabled={saveStatus === 'saving'}
-            className={`w-full py-3 h-auto rounded-xl text-[14px] font-semibold gap-2 ${
+            className={`w-full py-2.5 h-auto rounded-xl text-[13.5px] font-semibold gap-1.5 ${
               hasPendingChanges || saveStatus === 'saved-now'
                 ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
                 : 'bg-[#164e43]/85 hover:bg-[#164e43] text-white'

@@ -361,9 +361,9 @@ const PixelBeachProvisioningGame: React.FC<{
       onPointerDown={triggerJump}
       role="region"
       aria-label="Juego interactivo mientras se prepara tu negocio"
-      className="w-full max-w-[540px] mx-auto bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-4 sm:p-5 select-none cursor-pointer"
+      className="w-full max-w-[540px] mx-auto bg-white rounded-2xl border border-slate-200/90 shadow-[0_8px_28px_rgba(15,23,42,0.05)] p-3 sm:p-3.5 select-none cursor-pointer"
     >
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center justify-between mb-2">
         <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-100 text-[11.5px] font-semibold text-slate-700 tabular-nums">
           Puntos: {score}
         </span>
@@ -381,7 +381,7 @@ const PixelBeachProvisioningGame: React.FC<{
         />
       </div>
 
-      <p className="text-[11.5px] text-slate-500 text-center mt-3">
+      <p className="text-[11.5px] text-slate-500 text-center mt-2">
         Haz clic en cualquier parte de la pantalla o presiona ESPACIO para saltar.
       </p>
 
@@ -490,7 +490,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
   if (phase === 'provisioning') {
     return (
       <OnboardingCleanStage hideHeader>
-        <div className="w-full max-w-[600px] mx-auto flex flex-col items-center space-y-5">
+        <div className="w-full max-w-[600px] mx-auto flex flex-col items-center space-y-3.5">
           <div className="flex flex-col items-center gap-2.5 text-center">
             <div className="inline-flex items-center gap-2.5">
               <div className="w-10 h-10 rounded-xl bg-[#164e43] text-white flex items-center justify-center shadow-sm">
@@ -522,17 +522,17 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
   if (hasOwnedBusiness || limitReached) {
     return (
       <OnboardingCleanStage>
-        <div className="w-full max-w-[420px] mx-auto space-y-5 text-center">
+        <div className="w-full max-w-[420px] mx-auto space-y-3.5 text-center">
           <div>
-            <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-slate-900">
+            <h1 className="text-[20px] sm:text-[22px] font-bold tracking-tight text-slate-900">
               Ya tienes un negocio registrado
             </h1>
-            <p className="text-[13px] text-slate-500 mt-1.5">
+            <p className="text-[13px] text-slate-500 mt-1">
               Cada usuario puede crear un único negocio propio en esta cuenta.
             </p>
           </div>
 
-          <Alert className="p-4 bg-slate-50 border-slate-200 text-slate-700 rounded-xl text-left">
+          <Alert className="p-3 bg-slate-50 border-slate-200 text-slate-700 rounded-xl text-left">
             <AlertDescription className="col-span-full text-[13px] leading-relaxed text-slate-700">
               {errorMessage ||
                 'Puedes ingresar a tu negocio propio o a los equipos donde fuiste invitado desde tu selector de cuentas.'}
@@ -556,8 +556,8 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
   return (
     <OnboardingCleanStage>
       <div className="w-full max-w-[420px] mx-auto">
-        <div className="text-center mb-6">
-          <h1 className="text-[23px] sm:text-[25px] font-bold tracking-tight text-slate-900">
+        <div className="text-center mb-3.5">
+          <h1 className="text-[21px] sm:text-[23px] font-bold tracking-tight text-slate-900">
             Primero, sobre tu negocio
           </h1>
           <p className="text-[13px] text-slate-500 mt-1">
@@ -568,7 +568,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
         {errorMessage && (
           <Alert
             variant="destructive"
-            className="mb-4 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
+            className="mb-3 p-3 bg-rose-50 border-rose-200 text-rose-700 rounded-xl"
           >
             <AlertDescription className="col-span-full text-[13px] font-medium text-rose-700">
               {errorMessage}
@@ -576,7 +576,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
           </Alert>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-2.5">
           <Field className="gap-1.5">
             <FieldLabel
               htmlFor="org-business-name"
@@ -611,7 +611,7 @@ export const CreateOrganizationView: React.FC<CreateOrganizationViewProps> = ({
             </div>
           </Field>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <Field className="gap-1.5">
               <FieldLabel className="text-[12.5px] font-semibold text-slate-800">
                 País

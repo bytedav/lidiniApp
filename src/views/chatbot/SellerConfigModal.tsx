@@ -155,9 +155,9 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
     <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className="w-full max-w-none sm:max-w-[600px] h-[100dvh] sm:h-auto sm:max-h-[88dvh] rounded-none sm:rounded-2xl p-0 gap-0 flex flex-col overflow-hidden border-0 sm:border sm:border-slate-200">
         {/* Cabecera */}
-        <DialogHeader className="px-5 sm:px-6 pt-[max(1.25rem,env(safe-area-inset-top))] sm:pt-5 pb-3 pr-12 shrink-0">
+        <DialogHeader className="px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] sm:pt-3.5 pb-2 pr-12 shrink-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <DialogTitle className="text-lg sm:text-[19px]">
+            <DialogTitle className="text-base sm:text-[18px]">
               Configuración del vendedor
             </DialogTitle>
             {!canConfigureSellerAgent && (
@@ -179,28 +179,28 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
           }}
           className="flex-1 min-h-0 flex flex-col overflow-hidden"
         >
-          <div className="px-5 sm:px-6 border-b border-slate-200 shrink-0">
+          <div className="px-4 sm:px-5 border-b border-slate-200 shrink-0">
             <TabsList className="grid grid-cols-2 w-full bg-transparent p-0 h-auto">
               <TabsTrigger
                 value="general"
-                className="rounded-none py-2.5 text-xs sm:text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
+                className="rounded-none py-2 text-xs sm:text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
               >
                 General
               </TabsTrigger>
               <TabsTrigger
                 value="pausas"
-                className="rounded-none py-2.5 text-xs sm:text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
+                className="rounded-none py-2 text-xs sm:text-sm border-b-2 border-transparent data-[state=active]:border-[#164e43] data-[state=active]:shadow-none data-[state=active]:bg-transparent data-[state=active]:text-slate-900"
               >
                 Pausas y reactivación
               </TabsTrigger>
             </TabsList>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto px-5 sm:px-6 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:pb-5">
-            <TabsContent value="general" className="space-y-5 mt-0">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
+            <TabsContent value="general" className="space-y-3.5 mt-0">
               {/* Estado del vendedor */}
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2.5">
                   <h3 className="text-sm font-bold text-slate-900">Estado del vendedor</h3>
                   <Badge
                     variant={configState.sellerActive ? 'primary' : 'warning'}
@@ -221,7 +221,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                   <>
                     <Button
                       type="button"
-                      size="lg"
+                      size="default"
                       onClick={toggleSellerActive}
                       className="w-full"
                     >
@@ -251,16 +251,16 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
               <div className="border-t border-slate-100" />
 
               {/* Pausar solo en un canal */}
-              <div className="space-y-3">
+              <div className="space-y-2">
                 <h3 className="text-sm font-bold text-slate-900">Pausar solo en un canal</h3>
 
-                <div className="space-y-2.5">
+                <div className="space-y-2">
                   {channelList.map((ch) => {
                     const enabled = configState.channels[ch.key];
                     return (
                       <Card
                         key={ch.key}
-                        className="rounded-xl px-4 py-3.5 flex items-center justify-between gap-4 shadow-none"
+                        className="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-none"
                       >
                         <div className="min-w-0">
                           <div className="text-xs sm:text-sm font-bold text-slate-900">
@@ -321,9 +321,9 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
               )}
             </TabsContent>
 
-            <TabsContent value="pausas" className="space-y-3.5 mt-0">
+            <TabsContent value="pausas" className="space-y-2.5 mt-0">
               {/* Regla 1: Pausa manual */}
-              <Card className="rounded-xl p-4 space-y-3 shadow-none">
+              <Card className="rounded-xl p-3 space-y-2.5 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">Pausa manual</h3>
@@ -381,7 +381,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
               </Card>
 
               {/* Regla 2: Derivación */}
-              <Card className="rounded-xl p-4 space-y-3 shadow-none">
+              <Card className="rounded-xl p-3 space-y-2.5 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -486,7 +486,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
               </Card>
 
               {/* Regla 3: Venta registrada */}
-              <Card className="rounded-xl p-4 space-y-3 shadow-none">
+              <Card className="rounded-xl p-3 space-y-2.5 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -546,7 +546,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
               </Card>
 
               {/* Regla 4: Respuesta desde celular */}
-              <Card className="rounded-xl p-4 space-y-3 shadow-none">
+              <Card className="rounded-xl p-3 space-y-2.5 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -651,7 +651,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
               </Card>
 
               {/* Regla 5: Historial de WhatsApp */}
-              <Card className="rounded-xl p-4 space-y-3 shadow-none">
+              <Card className="rounded-xl p-3 space-y-2.5 shadow-none">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -756,7 +756,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
               </Card>
 
               {/* Contactos sin vendedor */}
-              <Card className="rounded-xl p-4 space-y-3 shadow-none">
+              <Card className="rounded-xl p-3 space-y-2.5 shadow-none">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-xs sm:text-sm font-bold text-slate-900">
                     Contactos sin vendedor

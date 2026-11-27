@@ -352,7 +352,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-3 animate-fade-in">
       {/* SubTabs estilo SettingsView de Admin Clientes */}
       <SubTabsNav<ConfigSubTab>
         tabs={[
@@ -374,10 +374,10 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           onChangeCapture={() => {
             configDirtyRef.current = true;
           }}
-          className="space-y-6"
+          className="space-y-3"
         >
           {/* Header limpio sin caja exterior, igual a SettingsView */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="min-w-0">
               <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 Cuentas de Cobro y Bonos
@@ -397,10 +397,10 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           </div>
 
           {loadingConfig ? (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              <div className="lg:col-span-6 space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+              <div className="lg:col-span-6 space-y-2.5">
                 {[0, 1].map((i) => (
-                  <div key={i} className="rounded-lg bg-white border border-slate-200 p-4 space-y-3">
+                  <div key={i} className="rounded-lg bg-white border border-slate-200 p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <Skeleton className="w-32 h-5 rounded" />
                       <Skeleton className="w-12 h-6 rounded-full" />
@@ -410,17 +410,17 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                   </div>
                 ))}
               </div>
-              <div className="lg:col-span-6 space-y-4">
-                <div className="rounded-lg bg-white border border-slate-200 p-4 space-y-3">
+              <div className="lg:col-span-6 space-y-2.5">
+                <div className="rounded-lg bg-white border border-slate-200 p-3 space-y-2">
                   <Skeleton className="w-40 h-5 rounded" />
                   <Skeleton className="w-full h-24 rounded-md" />
                 </div>
               </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start text-xs text-slate-800">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start text-xs text-slate-800">
               {/* Columna izquierda: Cuentas de Cobro (estilo Medios de Pago) */}
-              <div className="lg:col-span-6 space-y-4">
+              <div className="lg:col-span-6 space-y-2.5">
                 {/* Tarjeta 1: Yape / Plin */}
                 <Card
                   className={`rounded-xl transition-colors border overflow-hidden shadow-2xs ${
@@ -431,7 +431,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     open={openSection === 'yape'}
                     onOpenChange={(isOpen) => setOpenSection(isOpen ? 'yape' : 'bonos')}
                   >
-                    <div className="p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                    <div className="p-3 flex flex-wrap items-center justify-between gap-2">
                       <CollapsibleTrigger asChild>
                         <Button
                           type="button"
@@ -457,7 +457,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       </Label>
                     </div>
 
-                    <CollapsibleContent className="px-4 pb-4 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <CollapsibleContent className="px-3 pb-3 pt-2.5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
                         <Label className="block text-xs font-bold mb-1.5 text-slate-700">Titular:</Label>
                         <Input
@@ -490,7 +490,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                     open={openSection === 'transfer'}
                     onOpenChange={(isOpen) => setOpenSection(isOpen ? 'transfer' : 'yape')}
                   >
-                    <div className="p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+                    <div className="p-3 flex flex-wrap items-center justify-between gap-2">
                       <CollapsibleTrigger asChild>
                         <Button
                           type="button"
@@ -520,7 +520,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       </Label>
                     </div>
 
-                    <CollapsibleContent className="px-4 pb-4 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <CollapsibleContent className="px-3 pb-3 pt-2.5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
                         <Label className="block text-xs font-bold mb-1.5 text-slate-700">Banco:</Label>
                         <Input
@@ -588,7 +588,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       <Button
                         type="button"
                         variant="ghost"
-                        className="w-full h-auto rounded-none p-4 hover:bg-transparent flex items-center justify-between text-left"
+                        className="w-full h-auto rounded-none p-3 hover:bg-transparent flex items-center justify-between text-left"
                       >
                         <h3 className="font-bold text-base text-slate-900">
                           Bono de Bienvenida y Soporte
@@ -601,7 +601,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                       </Button>
                     </CollapsibleTrigger>
 
-                    <CollapsibleContent className="px-4 pb-4 pt-3 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <CollapsibleContent className="px-3 pb-3 pt-2.5 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div>
                         <Label className="block text-xs font-bold mb-1.5 text-slate-700">
                           Bono al registrar tienda:
@@ -641,7 +641,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
 
               {/* Columna derecha: Paquetes de Recarga */}
               <div className="lg:col-span-6">
-                <Card className="border-slate-200/80 shadow-2xs rounded-xl p-4 space-y-3">
+                <Card className="border-slate-200/80 shadow-2xs rounded-xl p-3 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div className="min-w-0 flex-1">
                       <h3 className="font-bold text-base text-slate-900">Paquetes de Recarga</h3>
@@ -785,8 +785,8 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
       {/* SUB-TAB 2: RUBROS (Diseño Campos adicionales / Productos)             */}
       {/* ===================================================================== */}
       {subTab === 'rubros' && (
-        <div className="space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="min-w-0">
               <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 Rubros de Negocio
@@ -812,7 +812,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           </div>
 
           {showRubroForm && (
-            <Card className="rounded-xl border-slate-200/80 shadow-2xs p-4">
+            <Card className="rounded-xl border-slate-200/80 shadow-2xs p-3">
               <form
                 onSubmit={handleSaveRubro}
                 className="flex flex-col sm:flex-row items-end gap-3 text-xs"
@@ -864,13 +864,13 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           )}
 
           {/* Lista estilo Campos adicionales */}
-          <div className="space-y-2.5">
+          <div className="space-y-2">
             {loadingRubros ? (
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {[0, 1, 2, 3, 4].map((i) => (
                   <Card
                     key={i}
-                    className="rounded-xl p-3.5 px-4 flex items-center justify-between gap-3"
+                    className="rounded-xl p-2.5 px-3 flex items-center justify-between gap-2.5"
                   >
                     <div className="flex items-center gap-3 flex-1">
                       <Skeleton className="w-7 h-7 rounded-md shrink-0" />
@@ -888,7 +888,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               </div>
             ) : rubros.length === 0 ? (
               <Card className="rounded-xl p-0">
-                <Empty className="py-10 md:py-10 p-4 gap-2">
+                <Empty className="py-5 md:py-5 p-3 gap-1.5">
                   <EmptyHeader>
                     <EmptyDescription className="text-xs text-slate-400">
                       No hay rubros registrados.
@@ -900,7 +900,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
               rubros.map((r) => (
                 <Card
                   key={r.id}
-                  className={`rounded-xl p-3.5 px-4 flex items-center justify-between gap-2 sm:gap-3 shadow-2xs transition ${
+                  className={`rounded-xl p-2.5 px-3 flex items-center justify-between gap-2 sm:gap-2.5 shadow-2xs transition ${
                     r.isActive ? 'border-slate-200/80' : 'border-slate-200 opacity-75'
                   }`}
                 >
@@ -962,7 +962,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
       {/* SUB-TAB 3: EQUIPO Y ROLES (Estilo ReportesView)                       */}
       {/* ===================================================================== */}
       {subTab === 'equipo' && (
-        <div className="space-y-5">
+        <div className="space-y-3">
           <div>
             <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
               Equipo y Roles de Acceso
@@ -973,7 +973,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
           </div>
 
           {!isSuperAdmin && (
-            <Alert className="p-3.5 bg-amber-50 border-amber-200 rounded-xl text-amber-900">
+            <Alert className="p-2.5 sm:p-3 bg-amber-50 border-amber-200 rounded-xl text-amber-900">
               <IoShieldCheckmarkOutline className="size-4 text-amber-700" />
               <AlertDescription className="text-xs text-amber-900">
                 Solo los usuarios con rol <b>SUPERADMIN</b> pueden modificar roles administrativos.
@@ -983,7 +983,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
 
           {/* KPI Strip de Roles en vista */}
           <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs grid grid-cols-3 divide-x divide-slate-100">
-            <div className="p-3.5 sm:px-4">
+            <div className="p-2.5 sm:px-3">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 SuperAdmins
               </div>
@@ -991,7 +991,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 {users.filter((u) => u.role === 'superadmin').length}
               </div>
             </div>
-            <div className="p-3.5 sm:px-4">
+            <div className="p-2.5 sm:px-3">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Operadores Admin
               </div>
@@ -999,7 +999,7 @@ export const AdminConfiguracion: React.FC<AdminConfiguracionProps> = ({
                 {users.filter((u) => u.role === 'admin').length}
               </div>
             </div>
-            <div className="p-3.5 sm:px-4">
+            <div className="p-2.5 sm:px-3">
               <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Usuarios Comercio
               </div>
@@ -1226,7 +1226,7 @@ const AdminUsersDataTable: React.FC<AdminUsersDataTableProps> = ({
       pageSize={25}
       getRowId={(row) => row.id}
       emptyState={
-        <Empty className="py-10 md:py-10 p-4 gap-2">
+        <Empty className="py-5 md:py-5 p-3 gap-1.5">
           <EmptyHeader>
             <EmptyDescription className="text-slate-400 text-xs">
               No se encontraron usuarios bajo este criterio.

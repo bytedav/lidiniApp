@@ -33,7 +33,7 @@ export const AlertDialogContent = React.forwardRef<
       ref={ref}
       data-slot="alert-dialog-content"
       className={cn(
-        'fixed left-1/2 top-1/2 z-[201] grid w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-2xl animate-scale-in focus:outline-none',
+        'fixed left-1/2 top-1/2 z-[201] grid w-[calc(100%-1.25rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xl animate-scale-in focus:outline-none',
         className
       )}
       {...props}
@@ -46,7 +46,7 @@ export function AlertDialogHeader({ className, ...props }: React.HTMLAttributes<
   return (
     <div
       data-slot="alert-dialog-header"
-      className={cn('flex flex-col space-y-2 text-left', className)}
+      className={cn('flex flex-col space-y-1.5 text-left', className)}
       {...props}
     />
   );
@@ -56,7 +56,7 @@ export function AlertDialogFooter({ className, ...props }: React.HTMLAttributes<
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn('flex items-center justify-end gap-2 pt-2', className)}
+      className={cn('flex items-center justify-end gap-2 pt-1', className)}
       {...props}
     />
   );

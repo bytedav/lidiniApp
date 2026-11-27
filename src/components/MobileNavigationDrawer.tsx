@@ -1056,7 +1056,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       </div>
 
                       {perms.canEditStoreSettings && teamModalOpen && (
-                        <Card className="mx-1.5 mb-2 p-3 rounded-2xl bg-slate-50/90 border-slate-200/90 space-y-3 animate-scale-in shadow-none">
+                        <Card className="mx-1.5 mb-1.5 p-2.5 rounded-2xl bg-slate-50/90 border-slate-200/90 space-y-2 animate-scale-in shadow-none">
                           <div className="flex items-center justify-between">
                             <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
                               TU EQUIPO
@@ -1073,7 +1073,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                             </Button>
                           </div>
 
-                          <div className="space-y-2.5">
+                          <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2.5">
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <Avatar className="size-8">
@@ -1251,7 +1251,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                           onClose();
                           onNavigateTo('configuracion', 'cuenta');
                         }}
-                        className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
+                        className="w-full px-2.5 py-1.5 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
                       >
                         <IoSettingsOutline className="w-4 h-4 text-slate-500" />
                         <span>Cuenta y tienda</span>
@@ -1266,7 +1266,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                           onClose();
                           onOpenHelp();
                         }}
-                        className="w-full h-auto justify-start px-3 py-2 rounded-xl text-left text-xs font-medium text-slate-700 hover:bg-white"
+                        className="w-full h-auto justify-start px-2.5 py-1.5 rounded-xl text-left text-xs font-medium text-slate-700 hover:bg-white"
                       >
                         <IoHeadsetOutline className="w-4 h-4 text-slate-500" />
                         <span>Centro de ayuda</span>
@@ -1281,7 +1281,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                           onClose();
                           onSwitchBusiness();
                         }}
-                        className="w-full h-auto justify-start px-3 py-2 rounded-xl text-left text-xs font-medium text-slate-700 hover:bg-white"
+                        className="w-full h-auto justify-start px-2.5 py-1.5 rounded-xl text-left text-xs font-medium text-slate-700 hover:bg-white"
                       >
                         <IoSwapHorizontalOutline className="w-4 h-4 text-slate-500" />
                         <span>Cambiar negocio</span>
@@ -1295,7 +1295,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                         onClose();
                         onLogout();
                       }}
-                      className="w-full h-auto justify-start px-3 py-2 rounded-xl text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                      className="w-full h-auto justify-start px-2.5 py-1.5 rounded-xl text-left text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700"
                     >
                       <IoLogOutOutline className="w-4 h-4" />
                       <span>Cerrar sesión</span>

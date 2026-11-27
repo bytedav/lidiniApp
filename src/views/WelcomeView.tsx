@@ -254,7 +254,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
   };
 
   return (
-    <main className="min-h-screen flex-1 bg-background py-8 px-4 sm:px-6 flex flex-col items-center">
+    <main className="min-h-screen flex-1 bg-background py-4 px-3 sm:px-4 flex flex-col items-center">
       {/* Hidden file inputs for real upload */}
       <input
         type="file"
@@ -272,7 +272,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
       />
 
       {/* Stepper Progress */}
-      <div className="@container w-full max-w-2xl mb-6">
+      <div className="@container w-full max-w-2xl mb-3.5">
         <StepRail row="md">
           {[
             { step: 1, label: 'Diseño' },
@@ -297,14 +297,14 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
       </div>
 
       {/* Main Step Container */}
-      <Card className="w-full max-w-2xl bg-white rounded-2xl shadow-[0_4px_30px_rgba(0,0,0,0.05)] border-slate-100 p-6 sm:p-9 relative">
+      <Card className="w-full max-w-2xl bg-white rounded-2xl shadow-[0_4px_30px_rgba(0,0,0,0.05)] border-slate-100 p-4 sm:p-5 relative">
         {/* ==============================================================
             PASO 1: DISEÑO (matching screenshot image_832c2bcb.png)
             ============================================================== */}
         {currentStep === 1 && (
-          <div className="space-y-6 animate-fade-in text-slate-800">
+          <div className="space-y-3.5 animate-fade-in text-slate-800">
             {/* Header matching image_832c2bcb.png */}
-            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+            <div className="flex items-start justify-between border-b border-slate-100 pb-2.5">
               <div>
                 <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                   Diseño
@@ -314,11 +314,11 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             {/* Logo e imagen de cabecera */}
             <div>
-              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-3">
+              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2">
                 Logo e imagen de cabecera
               </Label>
 
-              <div className="relative mb-12">
+              <div className="relative mb-10">
                 {/* Banner Area 1120 x 224 */}
                 {bannerUrl ? (
                   <div className="w-full h-40 sm:h-44 rounded-xl overflow-hidden relative border border-slate-200">
@@ -415,7 +415,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </div>
 
             {/* Bottom Actions */}
-            <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
+            <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between">
               <Button
                 type="button"
                 variant="ghost"
@@ -431,7 +431,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 onClick={() => handleNextFromStep1(false)}
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className={`relative overflow-hidden min-w-[150px] px-6 py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
+                className={`relative overflow-hidden min-w-[140px] px-4 py-2 h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
                   isSaving ? 'scale-[0.98] opacity-95' : ''
                 }`}
               >
@@ -461,32 +461,32 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             PASO 2: ESTRUCTURA (matching screenshot image_2f8388e3.png)
             ============================================================== */}
         {currentStep === 2 && (
-          <div className="space-y-6 animate-fade-in text-slate-800">
+          <div className="space-y-3.5 animate-fade-in text-slate-800">
             {/* Header matching image_2f8388e3.png */}
-            <div className="border-b border-slate-100 pb-4">
+            <div className="border-b border-slate-100 pb-2.5">
               <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 Estructura
               </h2>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                 Elige la mejor forma de mostrar tus productos.
               </p>
             </div>
 
             {/* Agrupación */}
             <div>
-              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2.5">
+              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2">
                 Agrupación <span className="text-emerald-600 font-bold">*</span>
               </Label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* Fluida */}
                 <div
                   onClick={() => setGroupingMode('fluida')}
-                  className={`bg-[#edf2f7] p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
+                  className={`bg-[#edf2f7] p-3 rounded-xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
                     groupingMode === 'fluida' ? 'border-[#1b4d3e] bg-[#edf2f7]/90 shadow-xs' : 'border-transparent hover:border-slate-300'
                   }`}
                 >
-                  <div className="w-full bg-slate-400 h-2.5 rounded-sm mb-3" />
-                  <div className="grid grid-cols-2 gap-2 w-full mb-4">
+                  <div className="w-full bg-slate-400 h-2.5 rounded-sm mb-2.5" />
+                  <div className="grid grid-cols-2 gap-2 w-full mb-2.5">
                     <div className="bg-slate-400 h-12 rounded-sm" />
                     <div className="bg-slate-400 h-12 rounded-sm" />
                   </div>
@@ -501,11 +501,11 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 {/* Colapsada */}
                 <div
                   onClick={() => setGroupingMode('colapsada')}
-                  className={`bg-[#edf2f7] p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
+                  className={`bg-[#edf2f7] p-3 rounded-xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
                     groupingMode === 'colapsada' ? 'border-[#1b4d3e] bg-[#edf2f7]/90 shadow-xs' : 'border-transparent hover:border-slate-300'
                   }`}
                 >
-                  <div className="space-y-1.5 w-full mb-4">
+                  <div className="space-y-1.5 w-full mb-2.5">
                     <div className="bg-slate-400 h-4 rounded-sm flex items-center justify-between px-2 text-[9px] text-slate-600">
                       <span className="w-12 h-1 bg-slate-300 rounded" />
                       <span className="text-[8px] text-slate-700">▼</span>
@@ -534,18 +534,18 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
 
             {/* Bloque */}
             <div>
-              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2.5">
+              <Label className="block font-bold text-xs sm:text-sm text-slate-900 mb-2">
                 Bloque <span className="text-emerald-600 font-bold">*</span>
               </Label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* Vertical */}
                 <div
                   onClick={() => setLayoutBlock('vertical')}
-                  className={`bg-[#edf2f7] p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
+                  className={`bg-[#edf2f7] p-3 rounded-xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
                     layoutBlock === 'vertical' ? 'border-[#1b4d3e] bg-[#edf2f7]/90 shadow-xs' : 'border-transparent hover:border-slate-300'
                   }`}
                 >
-                  <div className="grid grid-cols-3 gap-1.5 w-full mb-4">
+                  <div className="grid grid-cols-3 gap-1.5 w-full mb-2.5">
                     <div className="bg-slate-400 h-14 rounded-sm flex flex-col justify-end p-0.5">
                       <div className="h-4 bg-slate-500/30 rounded-xs" />
                     </div>
@@ -567,11 +567,11 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 {/* Horizontal */}
                 <div
                   onClick={() => setLayoutBlock('horizontal')}
-                  className={`bg-[#edf2f7] p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
+                  className={`bg-[#edf2f7] p-3 rounded-xl border-2 transition-all cursor-pointer flex flex-col items-center text-center ${
                     layoutBlock === 'horizontal' ? 'border-[#1b4d3e] bg-[#edf2f7]/90 shadow-xs' : 'border-transparent hover:border-slate-300'
                   }`}
                 >
-                  <div className="space-y-1.5 w-full mb-4">
+                  <div className="space-y-1.5 w-full mb-2.5">
                     <div className="bg-slate-400 h-6 rounded-sm flex items-center p-1">
                       <div className="w-4 h-4 bg-slate-500/30 rounded-xs" />
                     </div>
@@ -593,7 +593,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </div>
 
             {/* Bottom Actions */}
-            <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
+            <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between">
               <Button
                 type="button"
                 variant="ghost"
@@ -609,7 +609,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 onClick={() => handleNextFromStep2(false)}
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className={`relative overflow-hidden min-w-[150px] px-6 py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
+                className={`relative overflow-hidden min-w-[140px] px-4 py-2 h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
                   isSaving ? 'scale-[0.98] opacity-95' : ''
                 }`}
               >
@@ -639,7 +639,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             PASO 3: HORARIOS Y REDES SOCIALES (matching image_c9f96e84.png)
             ============================================================== */}
         {currentStep === 3 && (
-          <div className="space-y-6 animate-fade-in text-slate-800">
+          <div className="space-y-3.5 animate-fade-in text-slate-800">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="font-bold text-base text-slate-900">
@@ -655,7 +655,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </div>
 
             {/* Redes Sociales */}
-            <div className="pt-4 border-t border-slate-100 space-y-4">
+            <div className="pt-3 border-t border-slate-100 space-y-2.5">
               <div>
                 <h3 className="font-bold text-base text-slate-900">
                   Redes Sociales
@@ -668,7 +668,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   Página de Facebook
                 </Label>
                 <div className="flex rounded-lg overflow-hidden bg-[#edf2fa] border border-transparent focus-within:border-[#1e5144] focus-within:bg-white">
-                  <span className="inline-flex items-center px-3.5 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
+                  <span className="inline-flex items-center px-3 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
                     facebook.com/
                   </span>
                   <Input
@@ -676,7 +676,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={facebookPage}
                     onChange={(e) => setFacebookPage(e.target.value)}
                     placeholder="mitienda"
-                    className="h-auto px-3.5 py-2.5 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
+                    className="h-auto px-3 py-2 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
@@ -687,7 +687,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   Usuario de Instagram
                 </Label>
                 <div className="flex rounded-lg overflow-hidden bg-[#edf2fa] border border-transparent focus-within:border-[#1e5144] focus-within:bg-white">
-                  <span className="inline-flex items-center px-3.5 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
+                  <span className="inline-flex items-center px-3 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
                     instagram.com/
                   </span>
                   <Input
@@ -695,7 +695,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={instagramUser}
                     onChange={(e) => setInstagramUser(e.target.value)}
                     placeholder="mitienda_oficial"
-                    className="h-auto px-3.5 py-2.5 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
+                    className="h-auto px-3 py-2 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
@@ -706,7 +706,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   Usuario de Twitter
                 </Label>
                 <div className="flex rounded-lg overflow-hidden bg-[#edf2fa] border border-transparent focus-within:border-[#1e5144] focus-within:bg-white">
-                  <span className="inline-flex items-center px-3.5 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
+                  <span className="inline-flex items-center px-3 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
                     twitter.com/
                   </span>
                   <Input
@@ -714,7 +714,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={twitterUser}
                     onChange={(e) => setTwitterUser(e.target.value)}
                     placeholder="mitienda"
-                    className="h-auto px-3.5 py-2.5 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
+                    className="h-auto px-3 py-2 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
@@ -725,7 +725,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                   Usuario de TikTok
                 </Label>
                 <div className="flex rounded-lg overflow-hidden bg-[#edf2fa] border border-transparent focus-within:border-[#1e5144] focus-within:bg-white">
-                  <span className="inline-flex items-center px-3.5 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
+                  <span className="inline-flex items-center px-3 bg-slate-200/80 text-slate-600 font-medium text-xs sm:text-sm select-none border-r border-slate-200">
                     tiktok.com/
                   </span>
                   <Input
@@ -733,14 +733,14 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                     value={tiktokUser}
                     onChange={(e) => setTiktokUser(e.target.value)}
                     placeholder="@mitienda"
-                    className="h-auto px-3.5 py-2.5 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
+                    className="h-auto px-3 py-2 border-0 rounded-none bg-transparent text-slate-900 focus-visible:ring-0 placeholder:text-slate-400 shadow-none"
                   />
                 </div>
               </div>
             </div>
 
             {/* Bottom Actions */}
-            <div className="pt-6 border-t border-slate-100 flex items-center justify-between">
+            <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between">
               <Button
                 type="button"
                 variant="ghost"
@@ -756,7 +756,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
                 onClick={() => handleNextFromStep3(false)}
                 disabled={isSaving}
                 aria-busy={isSaving}
-                className={`relative overflow-hidden min-w-[150px] px-6 py-2.5 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
+                className={`relative overflow-hidden min-w-[140px] px-4 py-2 h-9 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded-lg text-xs sm:text-sm shadow-sm hover:shadow-md active:scale-95 ${
                   isSaving ? 'scale-[0.98] opacity-95' : ''
                 }`}
               >
@@ -786,22 +786,22 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             PASO 4: ¡TODO LISTO! (Resumen & Acceso al Panel)
             ============================================================== */}
         {currentStep === 4 && (
-          <div className="space-y-6 text-center animate-fade-in text-slate-800 py-3">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-[#1e5144] flex items-center justify-center mx-auto text-3xl shadow-sm">
-              <IoCheckmarkOutline className="w-10 h-10 stroke-[3]" />
+          <div className="space-y-3.5 text-center animate-fade-in text-slate-800 py-1.5">
+            <div className="w-14 h-14 rounded-full bg-emerald-100 text-[#1e5144] flex items-center justify-center mx-auto text-3xl shadow-sm">
+              <IoCheckmarkOutline className="w-8 h-8 stroke-[3]" />
             </div>
 
             <div>
               <h2 className="text-lg md:text-xl font-bold text-slate-900 tracking-tight">
                 ¡Tu tienda {currentStore.businessName} está lista!
               </h2>
-              <p className="text-xs sm:text-sm text-slate-600 mt-2 max-w-md mx-auto">
+              <p className="text-xs sm:text-sm text-slate-600 mt-1.5 max-w-md mx-auto">
                 Ahora puedes empezar a cargar tus productos y recibir pedidos por WhatsApp.
               </p>
             </div>
 
             {/* Public Store Link Card */}
-            <div className="bg-slate-50/80 border border-slate-200/85 rounded-xl p-4 sm:p-5 text-left space-y-2">
+            <div className="bg-slate-50/80 border border-slate-200/85 rounded-xl p-3 sm:p-3.5 text-left space-y-2">
               <span className="text-xs font-bold uppercase tracking-wider text-[#164e43]">
                 Tu enlace de tienda pública
               </span>
@@ -823,11 +823,11 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
             </div>
 
             {/* Final CTA Button */}
-            <div className="pt-2">
+            <div className="pt-1">
               <Button
                 type="button"
                 onClick={handleFinishOnboarding}
-                className="w-full h-auto py-3.5 bg-[#1b4d3e] hover:bg-[#164034] active:bg-[#12332b] text-white font-bold rounded-xl text-sm sm:text-base shadow-sm"
+                className="w-full h-10 bg-[#1b4d3e] hover:bg-[#164034] active:bg-[#12332b] text-white font-bold rounded-xl text-sm shadow-sm"
               >
                 Ir a mi Panel de Control
               </Button>
