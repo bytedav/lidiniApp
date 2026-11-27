@@ -26,6 +26,7 @@ import {
 } from './Icons';
 import { TeamModulesConfig } from '../types';
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
+import { usePrimaryStoreLink } from '../services/domainService';
 import { resolveStorePermissions, StoreAccessRole } from '../utils/rolePermissions';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -147,6 +148,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
   );
   const [shouldRender, setShouldRender] = useState(open);
   const [isVisible, setIsVisible] = useState(false);
+  const primaryStoreLink = usePrimaryStoreLink(storeSlug);
 
   const [moreSubmenuOpen, setMoreSubmenuOpen] = useState(false);
   const [teamModalOpen, setTeamModalOpen] = useState(false);
@@ -834,17 +836,15 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
             {/* Store Link Pill */}
             <div className="px-4 pt-3 pb-1 shrink-0">
               <a
-                href={
-                  storeSlug
-                    ? `https://lidini.com/${encodeURIComponent(storeSlug)}`
-                    : 'https://lidini.com'
-                }
+                href={primaryStoreLink.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex items-center justify-between gap-2 w-full px-3 py-2 rounded-xl border border-slate-200/90 bg-slate-50/70 hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
               >
                 <span className="text-[13px] font-semibold text-slate-800 truncate">
-                  {storeSlug || 'Mi tienda'}
+                  {primaryStoreLink.kind === 'slug'
+                    ? storeSlug || 'Mi tienda'
+                    : primaryStoreLink.displayHost}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 shrink-0">
                   <span>VER TIENDA</span>

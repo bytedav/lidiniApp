@@ -1,3 +1,4 @@
+import { resolvePrimaryStoreLinkFromDomainRows } from '../../lib/reserved';
 import { derivePickupDaysMode } from '../modules/shipping_payments/shippingPaymentsService';
 import type { AgentPublishedSnapshot, SellerMessagesConfig } from './agentConfigTypes';
 
@@ -627,11 +628,37 @@ export function buildStoreContextFromFullStore(
     .replace(/\/+$/, '');
 
   const username = String(fullStore?.username || '').trim();
-  const storeUrl = username
-    ? baseAppUrl
-      ? `${baseAppUrl}/${username}`
-      : `/${username}`
-    : baseAppUrl;
+  const priorityLink = resolvePrimaryStoreLinkFromDomainRows(username, fullStore?.domains);
+  const storeUrl =
+    priorityLink.kind !== 'slug'
+      ? priorityLink.url
+      : username
+        ? baseAppUrl
+          ? `${baseAppUrl}/${username}`
+          : `/${username}`
+        : baseAppUrl;
+
+  const effectiveAgentConfig = (() => {
+    if (!options?.agentConfig) return undefined;
+    const vc = options.agentConfig.visualCatalog;
+    if (!vc || vc.customized) return options.agentConfig;
+    const rewriteDefault = (items: any[]) =>
+      items.map((it) =>
+        it && it.id === 'vc-default-store-link' && storeUrl
+          ? { ...it, title: storeUrl, url: storeUrl }
+          : it
+      );
+    return {
+      ...options.agentConfig,
+      visualCatalog: {
+        ...vc,
+        ...(Array.isArray(vc.draftItems) ? { draftItems: rewriteDefault(vc.draftItems) } : {}),
+        ...(Array.isArray(vc.publishedItems)
+          ? { publishedItems: rewriteDefault(vc.publishedItems) }
+          : {}),
+      },
+    };
+  })();
 
   const rawProducts: any[] = Array.isArray(fullStore?.products) ? fullStore.products : [];
   const unavailableProducts: ChatbotUnavailableProduct[] = [];
@@ -1027,7 +1054,7 @@ export function buildStoreContextFromFullStore(
     promotions: unifiedPromotions,
     storeUrl,
     openStatus,
-    ...(options?.agentConfig !== undefined ? { agentConfig: options.agentConfig } : {}),
+    ...(effectiveAgentConfig !== undefined ? { agentConfig: effectiveAgentConfig } : {}),
     ...(options?.customerContext !== undefined ? { customerContext: options.customerContext } : {}),
   };
 }

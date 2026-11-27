@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import {
   LIDINI_ROOT_DOMAIN,
+  resolvePrimaryStoreLink,
   validarDominioPersonalizado,
   validarNombre,
 } from '@/lib/reserved';
@@ -48,7 +49,7 @@ import {
 } from '../../services/domainService';
 import {
   loadWorkspaceConfig,
-  saveWorkspaceConfigSection,
+  setStoreDomainsLocally,
 } from '../../services/workspaceConfigService';
 import type {
   CustomDomainRecord,
@@ -99,11 +100,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
 
   const persistDomains = (nextDomains: StoreDomainsWorkspaceConfig) => {
     setDomainsConfig(nextDomains);
-    const currentBiz = loadWorkspaceConfig(settings.username).business;
-    saveWorkspaceConfigSection(settings.username, 'business', {
-      ...currentBiz,
-      domains: nextDomains,
-    });
+    setStoreDomainsLocally(settings.username, nextDomains);
   };
 
   useEffect(() => {
@@ -115,6 +112,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       const detail = (e as CustomEvent)?.detail;
       if (
         !detail?.section ||
+        detail.section === 'domains' ||
         detail.section === 'business' ||
         detail.section === 'workspaceHydration' ||
         detail.section === 'serverHydration'
@@ -140,6 +138,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
         customDomains: Array.isArray(res.customDomains) ? res.customDomains : current.customDomains,
       };
       setDomainsConfig(hydrated);
+      setStoreDomainsLocally(savedStoreSlug, hydrated);
     });
     return () => {
       active = false;
@@ -288,6 +287,13 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
     }));
   };
 
+  const activePrimaryLink = resolvePrimaryStoreLink({
+    slug: activeSubdomainName || savedStoreSlug,
+    subdomainEnabled: hasSubdomainPlan && domainsConfig.subdomainEnabled,
+    subdomain: domainsConfig.subdomain || activeSubdomainName,
+    customDomains: hasCustomDomainPlan ? customDomains : [],
+  });
+
   const liveCustomCheck = customDomainInput.trim()
     ? validarDominioPersonalizado(customDomainInput)
     : null;
@@ -369,7 +375,7 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       });
       if (updated.estado === 'activo') {
         setExpandedDomainIds((prev) => ({ ...prev, [domain.id]: false }));
-        notifyAction(`${updated.hostname} activo con SSL`, 'success');
+        notifyAction(`${updated.hostname} conectado y activo`, 'success');
       } else if (updated.estado === 'error') {
         notifyAction(updated.errorMensaje || 'Error en la validación DNS.', 'error');
       } else {
@@ -410,7 +416,14 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       {/* 1. Enlace con nombre */}
       <form onSubmit={handleApplySlug} className="px-5 py-4 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[14px] font-semibold text-slate-900">Enlace con nombre</span>
+          <div className="flex items-center gap-2">
+            <span className="text-[14px] font-semibold text-slate-900">Enlace con nombre</span>
+            {activePrimaryLink.kind === 'slug' && (
+              <Badge variant="success" appearance="light" size="sm">
+                Principal
+              </Badge>
+            )}
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -475,6 +488,11 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-[14px] font-semibold text-slate-900">Subdominio</span>
+              {activePrimaryLink.kind === 'store_subdomain' && (
+                <Badge variant="success" appearance="light" size="sm">
+                  Principal
+                </Badge>
+              )}
               {!hasSubdomainPlan && (
                 <span className="text-[11px] font-medium text-slate-500">Plan Comercial</span>
               )}
@@ -510,58 +528,67 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       {/* 3. Dominio propio */}
       <div className="px-5 py-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[14px] font-semibold text-slate-900">Dominio propio</span>
+          <div className="flex items-center gap-2">
+            <span className="text-[14px] font-semibold text-slate-900">Dominio propio</span>
+            {activePrimaryLink.kind === 'custom_domain' && (
+              <Badge variant="success" appearance="light" size="sm">
+                Principal
+              </Badge>
+            )}
+          </div>
           {!hasCustomDomainPlan && (
             <span className="text-[11px] font-medium text-slate-500">Plan Premium</span>
           )}
         </div>
 
-        <form onSubmit={(e) => void handleConnectCustomDomain(e)} className="space-y-2">
-          <div className="flex items-center gap-2">
-            <Input
-              type="text"
-              value={customDomainInput}
-              disabled={!canEditStoreIdentity || connectingCustomDomain}
-              onChange={(e) => {
-                setCustomDomainInput(e.target.value.toLowerCase());
-                if (customDomainError) setCustomDomainError(null);
-              }}
-              placeholder="mitienda.com"
-              className={`flex-1 h-10 rounded-xl bg-white text-[13.5px] text-slate-900 focus-visible:ring-0 ${
-                showPlanBlockedError || (customDomainError && customDomainError !== 'plan')
-                  ? 'border-rose-300 focus-visible:border-rose-400'
-                  : 'border-slate-300 focus-visible:border-slate-900'
-              }`}
-            />
-            <Button
-              type="submit"
-              disabled={!canEditStoreIdentity || connectingCustomDomain || !customDomainInput.trim()}
-              className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold shrink-0 disabled:opacity-40"
-            >
-              {connectingCustomDomain ? 'Conectando...' : 'Conectar'}
-            </Button>
-          </div>
+        {(!hasCustomDomainPlan || customDomains.length < Math.max(1, planAllowance.limit)) && (
+          <form onSubmit={(e) => void handleConnectCustomDomain(e)} className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Input
+                type="text"
+                value={customDomainInput}
+                disabled={!canEditStoreIdentity || connectingCustomDomain}
+                onChange={(e) => {
+                  setCustomDomainInput(e.target.value.toLowerCase());
+                  if (customDomainError) setCustomDomainError(null);
+                }}
+                placeholder="mitienda.com"
+                className={`flex-1 h-10 rounded-xl bg-white text-[13.5px] text-slate-900 focus-visible:ring-0 ${
+                  showPlanBlockedError || (customDomainError && customDomainError !== 'plan')
+                    ? 'border-rose-300 focus-visible:border-rose-400'
+                    : 'border-slate-300 focus-visible:border-slate-900'
+                }`}
+              />
+              <Button
+                type="submit"
+                disabled={!canEditStoreIdentity || connectingCustomDomain || !customDomainInput.trim()}
+                className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold shrink-0 disabled:opacity-40"
+              >
+                {connectingCustomDomain ? 'Conectando...' : 'Conectar'}
+              </Button>
+            </div>
 
-          {showPlanBlockedError ? (
-            <p className="text-[12px] text-slate-500 leading-snug">
-              Tu plan no incluye dominio propio.{' '}
-              {onNavigateToPlans && (
-                <button
-                  type="button"
-                  onClick={onNavigateToPlans}
-                  className="text-slate-900 font-medium underline underline-offset-2 hover:text-[#164e43] cursor-pointer"
-                >
-                  Ver planes
-                </button>
-              )}
-            </p>
-          ) : (
-            customDomainError &&
-            customDomainError !== 'plan' && (
-              <p className="text-[12px] text-rose-600 leading-snug">{customDomainError}</p>
-            )
-          )}
-        </form>
+            {showPlanBlockedError ? (
+              <p className="text-[12px] text-slate-500 leading-snug">
+                Tu plan no incluye dominio propio.{' '}
+                {onNavigateToPlans && (
+                  <button
+                    type="button"
+                    onClick={onNavigateToPlans}
+                    className="text-slate-900 font-medium underline underline-offset-2 hover:text-[#164e43] cursor-pointer"
+                  >
+                    Ver planes
+                  </button>
+                )}
+              </p>
+            ) : (
+              customDomainError &&
+              customDomainError !== 'plan' && (
+                <p className="text-[12px] text-rose-600 leading-snug">{customDomainError}</p>
+              )
+            )}
+          </form>
+        )}
 
         {hasCustomDomainPlan && customDomains.length > 0 && (
           <div className="space-y-3 pt-1">

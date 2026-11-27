@@ -7,6 +7,7 @@ import {
 } from '../types';
 import { colorPalette, initialSchedule } from '../mockData';
 import { syncStoreSettingsToSupabase } from '../services/storeService';
+import { usePrimaryStoreLink } from '../services/domainService';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { 
   IoCheckmarkCircle, 
@@ -130,7 +131,7 @@ export const WelcomeView: React.FC<WelcomeViewProps> = ({
     onFinish(currentStore);
   };
 
-  const storePublicUrl = `https://lidini.com/${currentStore.username}`;
+  const storePublicUrl = usePrimaryStoreLink(currentStore.username).url;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(storePublicUrl);

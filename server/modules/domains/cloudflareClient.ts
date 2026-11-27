@@ -106,14 +106,16 @@ export function mapCloudflareHostnameToSnapshot(
     sslEstado = 'error';
   }
 
+  // Estado del dominio sigue el "Estado del nombre de servidor" (cf.status),
+  // independiente del estado de validación del certificado SSL.
   let estado: 'pendiente' | 'activo' | 'error' = 'pendiente';
-  if (cfStatus === 'active' && sslEstado === 'activo') {
+  if (cfStatus === 'active') {
     estado = 'activo';
   } else if (
-    allErrors.length > 0 ||
+    ownershipErrors.length > 0 ||
     cfStatus === 'moved' ||
     cfStatus === 'deleted' ||
-    sslEstado === 'error'
+    cfStatus === 'blocked'
   ) {
     estado = 'error';
   }
@@ -158,12 +160,14 @@ export function mapCloudflareHostnameToSnapshot(
     }
   });
 
+  const errorMessages = estado === 'error' ? ownershipErrors : [];
+
   return {
     cfCustomHostnameId: String(cf.id || ''),
     hostname: cleanHostname,
     estado,
     sslEstado,
-    errorMensaje: allErrors.length > 0 ? allErrors.join(' · ') : null,
+    errorMensaje: errorMessages.length > 0 ? errorMessages.join(' · ') : null,
     verificacionDetalle: records,
     verificadoEn: estado === 'activo' ? new Date() : null,
   };

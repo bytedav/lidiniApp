@@ -23,6 +23,7 @@ import { formatOrderDate, getEffectiveWorkflowStage, getOrderDisplayNumber, Orde
 import { OrdersSplitSkeleton } from '../components/Skeleton';
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
+import { usePrimaryStoreLink } from '../services/domainService';
 import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
 import { resolveStorePermissions } from '../utils/rolePermissions';
 import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../utils/planMeta';
@@ -729,7 +730,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setOrders(normalizeOrders(initialOrdersProp));
   }, [initialOrdersProp]);
 
-  const storeUrl = `https://lidini.com/${settings.username || ''}`;
+  const storeUrl = usePrimaryStoreLink(settings.username).url;
 
   const handleCopyLink = () => {
     navigator.clipboard?.writeText(storeUrl);

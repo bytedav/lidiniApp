@@ -75,6 +75,7 @@ import {
   pathFromState,
 } from '../routing/dashboardRoutes';
 import { loadWorkspaceConfig, saveWorkspaceConfigSection } from '../services/workspaceConfigService';
+import { usePrimaryStoreLink } from '../services/domainService';
 import { resolveStorePermissions, StoreAccessRole } from '../utils/rolePermissions';
 import { useStoreAnnouncements } from '../hooks/useStoreAnnouncements';
 import { NEWS_BADGE_CONFIG } from '../services/saasPublicService';
@@ -247,6 +248,7 @@ export const Header: React.FC<HeaderProps> = ({
   className = '',
 }) => {
   void balance;
+  const primaryStoreLink = usePrimaryStoreLink(storeSlug);
   return (
     <header className={`bg-background border-b border-slate-200/80 sticky top-0 z-30 ${className}`}>
       {/* Top utility row (< md mobile) */}
@@ -270,7 +272,7 @@ export const Header: React.FC<HeaderProps> = ({
               className="h-auto px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md border border-slate-200/80 whitespace-nowrap shrink-0"
             >
               <a
-                href={storeSlug ? `https://lidini.com/${encodeURIComponent(storeSlug)}` : 'https://lidini.com'}
+                href={primaryStoreLink.url}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -532,6 +534,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const [menuSearchQuery, setMenuSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const primaryStoreLink = usePrimaryStoreLink(storeSlug);
 
   const [isTeamPopoverOpen, setIsTeamPopoverOpen] = useState(false);
   const teamTriggerRef = useRef<HTMLButtonElement>(null);
@@ -2148,14 +2151,16 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               )
             ) : (
               <a
-                href={storeSlug ? `https://lidini.com/${encodeURIComponent(storeSlug)}` : 'https://lidini.com'}
+                href={primaryStoreLink.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Abrir tienda en lidini.com"
+                title={`Abrir tienda en ${primaryStoreLink.displayHost}`}
                 className="flex items-center justify-between gap-2 w-full px-3 py-1.5 rounded-xl border border-slate-200/90 bg-white hover:bg-slate-50 text-slate-700 transition-colors cursor-pointer shadow-2xs"
               >
                 <span className="text-[13px] font-semibold text-slate-800 truncate">
-                  {storeSlug || 'Mi tienda'}
+                  {primaryStoreLink.kind === 'slug'
+                    ? storeSlug || 'Mi tienda'
+                    : primaryStoreLink.displayHost}
                 </span>
                 <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 shrink-0">
                   <span>VER TIENDA</span>

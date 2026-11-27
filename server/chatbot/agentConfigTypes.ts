@@ -687,11 +687,13 @@ export const DEFAULT_FLOW_EDGES: FlowEdgeItem[] = [
 ];
 
 export function buildDefaultStoreVisualCatalogItem(
-  storeSlug?: string
+  storeSlug?: string,
+  primaryUrl?: string
 ): VisualCatalogItem | null {
   const cleanSlug = String(storeSlug || '').trim();
   if (!cleanSlug || cleanSlug.toLowerCase() === 'default') return null;
-  const publicUrl = `https://lidini.com/${encodeURIComponent(cleanSlug)}`;
+  const publicUrl =
+    String(primaryUrl || '').trim() || `https://lidini.com/${encodeURIComponent(cleanSlug)}`;
   return {
     id: 'vc-default-store-link',
     title: publicUrl,

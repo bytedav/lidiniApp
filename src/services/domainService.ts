@@ -1,9 +1,13 @@
+import { useEffect, useState } from 'react';
 import {
   LIDINI_ROOT_DOMAIN,
+  resolvePrimaryStoreLink,
   validarDominioPersonalizado,
   validarNombre,
+  type PrimaryStoreLinkInfo,
 } from '@/lib/reserved';
 import { fetchWithAuthRetry } from './storeService';
+import { loadWorkspaceConfig, setStoreDomainsLocally } from './workspaceConfigService';
 import type {
   CustomDomainRecord,
   StoreDomainDnsRecord,
@@ -37,6 +41,9 @@ export interface StoreDomainsOverviewResponse {
   cnameTarget?: string;
   fallbackOrigin?: string;
   cloudflareConfigured?: boolean;
+  primaryUrl?: string;
+  primaryHost?: string;
+  primaryKind?: 'custom_domain' | 'store_subdomain' | 'slug';
   customDomains?: CustomDomainRecord[];
   error?: string;
 }
@@ -48,7 +55,7 @@ export function getCustomDomainPlanAllowance(planKey?: string | null): CustomDom
       planKey: 'premium',
       planLabel: 'Plan Premium',
       subdomainIncluded: true,
-      limit: 5,
+      limit: 1,
     };
   }
   if (key.includes('comercial') || key.includes('crecimiento') || key.includes('pro')) {
@@ -305,17 +312,79 @@ export async function deleteCustomDomainInApi(
   }
 }
 
+export function getPrimaryStorePublicLinkInfo(
+  slugOrSettings: string | Pick<StoreSettings, 'username'> | null | undefined,
+  domains?: StoreDomainsWorkspaceConfig | null
+): PrimaryStoreLinkInfo {
+  const slug =
+    typeof slugOrSettings === 'string'
+      ? slugOrSettings
+      : slugOrSettings?.username || '';
+  return resolvePrimaryStoreLink({
+    slug,
+    subdomainEnabled: domains?.subdomainEnabled,
+    subdomain: domains?.subdomain,
+    customDomains: domains?.customDomains,
+  });
+}
+
 export function getPrimaryStorePublicUrl(
   settings: Pick<StoreSettings, 'username'>,
   domains?: StoreDomainsWorkspaceConfig | null
 ): string {
-  const activeCustom = domains?.customDomains?.find((d) => d.estado === 'activo');
-  if (domains?.canonicalRedirect && activeCustom) {
-    return `https://${activeCustom.hostname}`;
-  }
-  if (domains?.subdomainEnabled && domains.subdomain && validarNombre(domains.subdomain).valid) {
-    return `https://${domains.subdomain}.${LIDINI_ROOT_DOMAIN}`;
-  }
-  const slug = String(settings.username || '').trim().toLowerCase();
-  return `https://${LIDINI_ROOT_DOMAIN}/${encodeURIComponent(slug || 'tienda')}`;
+  return getPrimaryStorePublicLinkInfo(settings, domains).url;
 }
+
+export async function syncStoreDomainsToWorkspace(storeSlug: string): Promise<void> {
+  const cleanSlug = String(storeSlug || '').trim().toLowerCase();
+  if (!cleanSlug) return;
+  const res = await fetchStoreDomainsFromApi(cleanSlug);
+  if (!res.success) return;
+  const current = loadWorkspaceConfig(cleanSlug).business.domains;
+  const hydrated: StoreDomainsWorkspaceConfig = {
+    ...current,
+    subdomainEnabled: Boolean(res.subdomainEnabled),
+    subdomain: res.subdomain || current.subdomain || cleanSlug,
+    canonicalRedirect: Boolean(res.canonicalRedirect),
+    customDomains: Array.isArray(res.customDomains) ? res.customDomains : current.customDomains,
+  };
+  setStoreDomainsLocally(cleanSlug, hydrated);
+}
+
+export function usePrimaryStoreLink(storeSlug?: string | null): PrimaryStoreLinkInfo {
+  const cleanSlug = String(storeSlug || '').trim().toLowerCase();
+  const readLink = () => {
+    if (!cleanSlug) {
+      return {
+        kind: 'slug' as const,
+        url: `https://${LIDINI_ROOT_DOMAIN}`,
+        displayHost: LIDINI_ROOT_DOMAIN,
+      };
+    }
+    const domains = loadWorkspaceConfig(cleanSlug).business.domains;
+    return getPrimaryStorePublicLinkInfo(cleanSlug, domains);
+  };
+
+  const [linkInfo, setLinkInfo] = useState<PrimaryStoreLinkInfo>(readLink);
+
+  useEffect(() => {
+    setLinkInfo(readLink());
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (
+        !detail?.section ||
+        detail.section === 'domains' ||
+        detail.section === 'business' ||
+        detail.section === 'workspaceHydration' ||
+        detail.section === 'serverHydration'
+      ) {
+        setLinkInfo(readLink());
+      }
+    };
+    window.addEventListener('lidini:workspace-cfg-changed', onChanged);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', onChanged);
+  }, [cleanSlug]);
+
+  return linkInfo;
+}
+

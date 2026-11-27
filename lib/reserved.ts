@@ -354,3 +354,97 @@ export function classifyHost(
 
   return { kind: 'custom_domain', host };
 }
+
+export type PrimaryStoreLinkKind = 'custom_domain' | 'store_subdomain' | 'slug';
+
+export interface PrimaryStoreLinkInfo {
+  kind: PrimaryStoreLinkKind;
+  url: string;
+  displayHost: string;
+}
+
+/**
+ * Resuelve el enlace público prioritario de una tienda en toda la plataforma:
+ * 1. Dominio propio activo (ej. https://midominio.com)
+ * 2. Subdominio activo (ej. https://mitienda.lidini.com)
+ * 3. Enlace con nombre (ej. https://lidini.com/mitienda)
+ */
+export function resolvePrimaryStoreLink(params: {
+  slug?: string | null;
+  subdomainEnabled?: boolean;
+  subdomain?: string | null;
+  customDomains?: Array<{ hostname: string; tipo?: string | null; estado?: string | null }> | null;
+  rootDomain?: string;
+}): PrimaryStoreLinkInfo {
+  const root = normalizeHost(params.rootDomain || LIDINI_ROOT_DOMAIN) || LIDINI_ROOT_DOMAIN;
+
+  const activeCustom = (params.customDomains || []).find(
+    (d) =>
+      d &&
+      String(d.estado || '').trim().toLowerCase() === 'activo' &&
+      (!d.tipo || String(d.tipo).trim().toLowerCase() === 'personalizado') &&
+      Boolean(normalizeHost(d.hostname))
+  );
+  if (activeCustom) {
+    const host = normalizeHost(activeCustom.hostname);
+    return {
+      kind: 'custom_domain',
+      url: `https://${host}`,
+      displayHost: host,
+    };
+  }
+
+  const cleanSub = String(params.subdomain || params.slug || '').trim().toLowerCase();
+  if (params.subdomainEnabled && cleanSub && validarNombre(cleanSub).valid) {
+    const subHost = `${cleanSub}.${root}`;
+    return {
+      kind: 'store_subdomain',
+      url: `https://${subHost}`,
+      displayHost: subHost,
+    };
+  }
+
+  const cleanSlug = String(params.slug || '').trim().toLowerCase() || 'tienda';
+  const slugPath = `${root}/${encodeURIComponent(cleanSlug)}`;
+  return {
+    kind: 'slug',
+    url: `https://${slugPath}`,
+    displayHost: slugPath,
+  };
+}
+
+export function resolvePrimaryStoreLinkFromDomainRows(
+  slug: string | null | undefined,
+  rows?: Array<{ hostname: string; tipo?: string | null; estado?: string | null }> | null,
+  rootDomain: string = LIDINI_ROOT_DOMAIN
+): PrimaryStoreLinkInfo {
+  const list = Array.isArray(rows) ? rows : [];
+  const activeCustom = list.find(
+    (r) => r && r.tipo === 'personalizado' && r.estado === 'activo' && Boolean(normalizeHost(r.hostname))
+  );
+  const activeSub = list.find(
+    (r) => r && r.tipo === 'subdominio' && r.estado === 'activo' && Boolean(normalizeHost(r.hostname))
+  );
+  const root = normalizeHost(rootDomain) || LIDINI_ROOT_DOMAIN;
+  const subName = activeSub
+    ? normalizeHost(activeSub.hostname).replace(new RegExp(`\\.${root}$`, 'i'), '')
+    : undefined;
+
+  return resolvePrimaryStoreLink({
+    slug,
+    subdomainEnabled: Boolean(activeSub),
+    subdomain: subName,
+    customDomains: activeCustom ? [activeCustom] : [],
+    rootDomain: root,
+  });
+}
+
+export function buildStorePublicChildUrl(primaryUrl: string, ...segments: string[]): string {
+  const base = String(primaryUrl || '').replace(/\/+$/, '');
+  const cleanSegments = segments
+    .map((s) => String(s || '').trim())
+    .filter(Boolean)
+    .map((s) => encodeURIComponent(s));
+  return cleanSegments.length > 0 ? `${base}/${cleanSegments.join('/')}` : base;
+}
+

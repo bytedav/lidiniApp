@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
 import { ConfiguracionSubTab, StoreSettings } from '../../types';
+import { usePrimaryStoreLink } from '../../services/domainService';
 import { resolveStorePermissions } from '../../utils/rolePermissions';
 
 export type SaveSyncStatus = 'synced' | 'saving' | 'saved-now' | 'unsaved';
@@ -70,6 +71,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
 }) => {
   const perms = resolveStorePermissions(settings);
   const canEdit = perms.canEditStoreSettings;
+  const primaryStoreLink = usePrimaryStoreLink(settings.username);
 
   const renderStatusBadge = () => {
     if (saveStatus === 'saving') {
@@ -121,16 +123,16 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
         {settings.username && (
           <DropdownMenuItem asChild className="rounded-lg px-2.5 py-2 cursor-pointer">
             <a
-              href={`https://lidini.com/${encodeURIComponent(settings.username)}`}
+              href={primaryStoreLink.url}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center justify-between w-full text-slate-700"
             >
-              <span className="inline-flex items-center gap-2">
-                <IoStorefrontOutline className="w-4 h-4 text-[#164e43]" />
-                <span>Ver tienda en lidini.com</span>
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <IoStorefrontOutline className="w-4 h-4 text-[#164e43] shrink-0" />
+                <span className="truncate">Ver tienda</span>
               </span>
-              <IoOpenOutline className="w-3.5 h-3.5 text-slate-400" />
+              <IoOpenOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             </a>
           </DropdownMenuItem>
         )}

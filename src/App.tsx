@@ -73,6 +73,7 @@ import {
   hasPendingWorkspaceWrites,
   hydrateStoreWorkspaceFromSettings,
 } from './services/workspaceConfigService';
+import { syncStoreDomainsToWorkspace } from './services/domainService';
 import { deleteImageFromR2 } from './services/r2Service';
 import {
   subscribeChatbotEvents,
@@ -847,6 +848,7 @@ export default function App() {
         hydrateWorkspaceConfigFromServer(targetSlug, agentRes.bundle, agentRes.dbSummary);
       }
     }).catch(() => {});
+    void syncStoreDomainsToWorkspace(targetSlug).catch(() => {});
     return true;
   };
 

@@ -576,7 +576,20 @@ export const FULL_STORE_SUBQUERIES_SQL = `
   '[]'::json AS customers,
   ${STORE_SHIPPING_SQL},
   ${STORE_PAYMENT_SQL},
-  ${STORE_WORKSPACE_SQL}
+  ${STORE_WORKSPACE_SQL},
+  COALESCE((
+    SELECT json_agg(
+      json_build_object(
+        'id', sd.id,
+        'tipo', sd.tipo,
+        'hostname', sd.hostname,
+        'estado', sd.estado,
+        'canonicalRedirect', sd."canonicalRedirect"
+      ) ORDER BY sd."creadoEn" DESC
+    )
+    FROM store_domains sd
+    WHERE sd."storeId" = s.id
+  ), '[]'::json) AS domains
 `;
 
 export const PUBLIC_STOREFRONT_SUBQUERIES_SQL = `
@@ -1187,6 +1200,16 @@ export async function findFullStoreBySlugPrismaFallback(prisma: PrismaClient, cl
       },
       mayaNumbers: { orderBy: { createdAt: 'asc' } },
       billingCards: { orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] },
+      domains: {
+        orderBy: { creadoEn: 'desc' },
+        select: {
+          id: true,
+          tipo: true,
+          hostname: true,
+          estado: true,
+          canonicalRedirect: true,
+        },
+      },
       apiKeys: {
         orderBy: { createdAt: 'desc' },
         select: {

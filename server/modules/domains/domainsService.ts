@@ -4,9 +4,11 @@ import {
   classifyHost,
   LIDINI_ROOT_DOMAIN,
   normalizeHost,
+  resolvePrimaryStoreLinkFromDomainRows,
   validarDominioPersonalizado,
   validarNombre,
 } from '../../../lib/reserved';
+import { invalidateStoreContextCache } from '../../chatbot/storeContext';
 import {
   createCustomHostnameInCloudflare,
   deleteCustomHostnameFromCloudflare,
@@ -59,6 +61,9 @@ export interface StoreDomainsOverviewDto {
   cnameTarget: string;
   fallbackOrigin: string;
   cloudflareConfigured: boolean;
+  primaryUrl: string;
+  primaryHost: string;
+  primaryKind: 'custom_domain' | 'store_subdomain' | 'slug';
   customDomains: DomainDto[];
 }
 
@@ -128,13 +133,7 @@ function resolveStoreEntitlements(storeWithPlan: Awaited<ReturnType<typeof getSt
   const isComercial =
     rawPlanKey.includes('comercial') || rawPlanKey.includes('crecimiento') || rawPlanKey.includes('pro');
 
-  const customDomainLimit = isActive
-    ? dbCustomLimit > 0
-      ? dbCustomLimit
-      : isPremium
-        ? 5
-        : 0
-    : 0;
+  const customDomainLimit = isActive && (dbCustomLimit > 0 || isPremium) ? 1 : 0;
   const subdomainIncluded = isActive && (isComercial || isPremium || customDomainLimit > 0);
 
   return {
@@ -153,6 +152,7 @@ export async function getStoreDomainsOverview(
   const subRow = rows.find((r) => r.tipo === 'subdominio');
   const customRows = rows.filter((r) => r.tipo === 'personalizado');
   const cfConfig = getCloudflareConfig();
+  const primary = resolvePrimaryStoreLinkFromDomainRows(storeUsername, rows, LIDINI_ROOT_DOMAIN);
 
   const subSlug = subRow?.hostname
     ? subRow.hostname.replace(new RegExp(`\\.${LIDINI_ROOT_DOMAIN}$`, 'i'), '')
@@ -165,8 +165,20 @@ export async function getStoreDomainsOverview(
     cnameTarget: cfConfig.cnameTarget,
     fallbackOrigin: cfConfig.fallbackOrigin,
     cloudflareConfigured: cfConfig.configured,
+    primaryUrl: primary.url,
+    primaryHost: primary.displayHost,
+    primaryKind: primary.kind,
     customDomains: customRows.map(formatDomainDto),
   };
+}
+
+export async function getPrimaryStoreUrlForStore(
+  prisma: PrismaClient,
+  storeId: string,
+  storeUsername: string
+) {
+  const rows = await listStoreDomainsInRepo(prisma, storeId);
+  return resolvePrimaryStoreLinkFromDomainRows(storeUsername, rows, LIDINI_ROOT_DOMAIN);
 }
 
 export async function setStoreSubdomain(
@@ -240,6 +252,7 @@ export async function setStoreSubdomain(
 
   if (prevSub?.hostname) invalidateDomainHostCache(prevSub.hostname);
   invalidateDomainHostCache(fullHostname);
+  invalidateStoreContextCache(store.id);
 
   return {
     ok: true,
@@ -302,7 +315,7 @@ export async function connectCustomDomain(
     return {
       ok: false,
       status: 403,
-      error: `Alcanzaste el límite de ${entitlements.customDomainLimit} dominio(s) propios de tu plan.`,
+      error: 'Cada negocio solo puede conectar 1 dominio propio.',
     };
   }
 
@@ -336,6 +349,7 @@ export async function connectCustomDomain(
   });
 
   invalidateDomainHostCache(cleanHostname);
+  invalidateStoreContextCache(store.id);
   return { ok: true, domain: formatDomainDto(created) };
 }
 
@@ -395,6 +409,7 @@ export async function verifyCustomDomain(
   });
 
   invalidateDomainHostCache(existing.hostname);
+  invalidateStoreContextCache(params.storeId);
   return { ok: true, domain: formatDomainDto(updated) };
 }
 
@@ -423,6 +438,7 @@ export async function removeCustomDomain(
 
   await deleteStoreDomainByIdInRepo(prisma, existing.id);
   invalidateDomainHostCache(existing.hostname);
+  invalidateStoreContextCache(params.storeId);
   return { ok: true };
 }
 

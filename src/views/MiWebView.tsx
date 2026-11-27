@@ -19,6 +19,7 @@ import { publishMiWebApi } from '../services/miWebService';
 import { uploadImageToR2 } from '../services/r2Service';
 import { notifyAction } from '../components/ActionToast';
 import { validarNombre } from '@/lib/reserved';
+import { getPrimaryStorePublicLinkInfo } from '../services/domainService';
 import { loadWorkspaceConfig } from '../services/workspaceConfigService';
 import { StoreLinkPanel } from './miweb/StoreLinkPanel';
 import {
@@ -368,20 +369,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeSlug = (draftSlug || settings.username || 'tienda').trim().toLowerCase();
-  const activeCustomHost = wsDomains.customDomains.find((d) => d.estado === 'activo')?.hostname;
-  const activeSubHost =
-    wsDomains.subdomainEnabled && wsDomains.subdomain
-      ? `${wsDomains.subdomain}.lidini.com`
-      : null;
-  const displayDomainUrl =
-    (wsDomains.canonicalRedirect && activeCustomHost) ||
-    activeCustomHost ||
-    activeSubHost ||
-    `lidini.com/${activeSlug}`;
-  const fullPublicUrl = `https://lidini.com/${encodeURIComponent(activeSlug)}`;
+  const primaryStoreLink = getPrimaryStorePublicLinkInfo(activeSlug, wsDomains);
+  const displayDomainUrl = primaryStoreLink.displayHost;
+  const fullPublicUrl = primaryStoreLink.url;
   const publishedSlug = (settings.username || activeSlug).trim().toLowerCase();
-  const publishedDomainUrl = `lidini.com/${publishedSlug}`;
-  const livePreviewUrl = fullPublicUrl;
+  const publishedPrimaryLink = getPrimaryStorePublicLinkInfo(publishedSlug, wsDomains);
+  const publishedDomainUrl = publishedPrimaryLink.displayHost;
+  const livePreviewUrl = publishedPrimaryLink.url;
 
   const handleCopyUrl = async () => {
     try {

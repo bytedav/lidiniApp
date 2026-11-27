@@ -197,6 +197,18 @@ function runTests() {
   assert.equal(activeSnap.verificacionDetalle[0]?.value, 'connect.lidini.com');
   assert.ok(activeSnap.verificadoEn instanceof Date);
 
+  const activeHostPendingSslSnap = mapCloudflareHostnameToSnapshot(
+    {
+      id: 'cf-host-3',
+      hostname: 'test.bytedav.com',
+      status: 'active',
+      ssl: { status: 'pending_validation' },
+    },
+    'connect.lidini.com'
+  );
+  assert.equal(activeHostPendingSslSnap.estado, 'activo');
+  assert.equal(activeHostPendingSslSnap.sslEstado, 'pendiente');
+
   console.log('PASS: All domain, reserved name, Cloudflare snapshot, and host resolution unit tests succeeded.');
 }
 

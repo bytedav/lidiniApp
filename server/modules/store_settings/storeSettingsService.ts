@@ -694,6 +694,7 @@ export function mapSqlRowToFullStore(r: any) {
     billingCards: Array.isArray(r.billingCards) ? r.billingCards : [],
     apiKeys: Array.isArray(r.apiKeys) ? r.apiKeys : [],
     integrations: filterActiveStoreIntegrations(r.integrations),
+    domains: Array.isArray(r.domains) ? r.domains : [],
   };
 }
 

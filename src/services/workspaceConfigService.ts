@@ -5,7 +5,7 @@ import { notifyAction } from '../components/ActionToast';
 import { AgentDbSummaryDTO, saveAgentConfigApi } from './chatbotService';
 import { getActiveSession, saveWorkspaceSettingsToBackend } from './storeService';
 import type { StoreDomainsWorkspaceConfig, StoreSettings } from '../types';
-import { sanitizeSlugCandidate, validarNombre } from '@/lib/reserved';
+import { resolvePrimaryStoreLink, sanitizeSlugCandidate, validarNombre } from '@/lib/reserved';
 
 export type VoiceTonePreset = 'amigable' | 'profesional' | 'sofisticado' | 'directo';
 export type ResponseLengthPreset = 'corto' | 'medio' | 'largo';
@@ -432,10 +432,18 @@ export interface VisualCatalogConfig {
   lastPublishedAt?: string;
 }
 
-export function buildDefaultStoreVisualCatalogItem(slug?: string): VisualCatalogItem | null {
+export function buildDefaultStoreVisualCatalogItem(
+  slug?: string,
+  domains?: StoreDomainsWorkspaceConfig | null
+): VisualCatalogItem | null {
   const cleanSlug = String(slug || '').trim();
   if (!cleanSlug || cleanSlug.toLowerCase() === 'default') return null;
-  const publicUrl = `https://lidini.com/${encodeURIComponent(cleanSlug)}`;
+  const publicUrl = resolvePrimaryStoreLink({
+    slug: cleanSlug,
+    subdomainEnabled: domains?.subdomainEnabled,
+    subdomain: domains?.subdomain,
+    customDomains: domains?.customDomains,
+  }).url;
   return {
     id: 'vc-default-store-link',
     type: 'link',
@@ -2249,7 +2257,7 @@ export function hydrateWorkspaceConfigFromServer(
       ? bVis.customized
       : current.visualCatalog.customized;
   const hasMappedVisItems = mappedDraftVis.length > 0 || mappedPublishedVis.length > 0;
-  const defaultStoreVisItem = buildDefaultStoreVisualCatalogItem(slug);
+  const defaultStoreVisItem = buildDefaultStoreVisualCatalogItem(slug, current.business.domains);
 
   const nextVisualCatalog: VisualCatalogConfig =
     !serverVisCustomized && !hasMappedVisItems && defaultStoreVisItem
@@ -2628,6 +2636,43 @@ export function setPendingInvitesLocally(
     window.dispatchEvent(
       new CustomEvent('lidini:workspace-cfg-changed', {
         detail: { section: 'workspaceHydration' },
+      })
+    );
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function setStoreDomainsLocally(
+  slug: string | undefined,
+  domains: StoreDomainsWorkspaceConfig
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const existing = loadWorkspaceConfig(slug);
+    const defaultItem = !existing.visualCatalog.customized
+      ? buildDefaultStoreVisualCatalogItem(slug, domains)
+      : null;
+    const nextVisualCatalog =
+      !existing.visualCatalog.customized && defaultItem
+        ? {
+            ...existing.visualCatalog,
+            draftItems: [{ ...defaultItem }],
+            publishedItems: [{ ...defaultItem }],
+          }
+        : existing.visualCatalog;
+    const next: WorkspaceConfigBundle = {
+      ...existing,
+      business: {
+        ...existing.business,
+        domains,
+      },
+      visualCatalog: nextVisualCatalog,
+    };
+    window.localStorage.setItem(storageKey(slug), JSON.stringify(next));
+    window.dispatchEvent(
+      new CustomEvent('lidini:workspace-cfg-changed', {
+        detail: { section: 'domains' },
       })
     );
   } catch {

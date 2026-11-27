@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
 import {
   connectCustomDomain,
+  getPrimaryStoreUrlForStore,
   getStoreDomainsOverview,
   removeCustomDomain,
   resolveHostToStore,
@@ -334,9 +335,12 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
       }
 
       const includeStore = String(req.query.includeStore || '') === '1';
-      const store = includeStore
-        ? await fetchPublicStorefrontBySlug(prisma, resolved.storeSlug)
-        : undefined;
+      const [store, primary] = await Promise.all([
+        includeStore ? fetchPublicStorefrontBySlug(prisma, resolved.storeSlug) : Promise.resolve(undefined),
+        resolved.storeId
+          ? getPrimaryStoreUrlForStore(prisma, resolved.storeId, resolved.storeSlug)
+          : Promise.resolve(null),
+      ]);
 
       return res.json({
         success: true,
@@ -345,6 +349,7 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
         storeId: resolved.storeId,
         storeSlug: resolved.storeSlug,
         canonicalRedirect: Boolean(resolved.canonicalRedirect),
+        ...(primary ? { primaryUrl: primary.url, primaryKind: primary.kind } : {}),
         ...(includeStore ? { store } : {}),
       });
     } catch (err: any) {
@@ -370,7 +375,12 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
       ) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
-      const publicStore = await fetchPublicStorefrontBySlug(prisma, resolved.storeSlug);
+      const [publicStore, primary] = await Promise.all([
+        fetchPublicStorefrontBySlug(prisma, resolved.storeSlug),
+        resolved.storeId
+          ? getPrimaryStoreUrlForStore(prisma, resolved.storeId, resolved.storeSlug)
+          : Promise.resolve(null),
+      ]);
       if (!publicStore) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
@@ -379,6 +389,7 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
         success: true,
         kind: resolved.kind,
         storeSlug: resolved.storeSlug,
+        ...(primary ? { primaryUrl: primary.url, primaryKind: primary.kind } : {}),
         store: publicStore,
       });
     } catch (err: any) {

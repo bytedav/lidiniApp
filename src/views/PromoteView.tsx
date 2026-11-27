@@ -7,6 +7,7 @@ import { Card } from '../components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible';
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
 import { pathFromState } from '../routing/dashboardRoutes';
+import { usePrimaryStoreLink } from '../services/domainService';
 import { 
   IoCopyOutline, 
   IoCheckmarkOutline, 
@@ -46,7 +47,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
   const [printedFormat, setPrintedFormat] = useState<'menu' | 'tienda'>('menu');
   const [printedSlideIndex, setPrintedSlideIndex] = useState(0);
 
-  const storeUrl = `https://lidini.com/${settings.username || ''}`;
+  const storeUrl = usePrimaryStoreLink(settings.username).url;
   const [qrCodeUrl, setQrCodeUrl] = useState('');
 
   useEffect(() => {

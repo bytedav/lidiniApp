@@ -4,7 +4,9 @@ import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { Product, ProductWholesaleTier } from '../types';
 import { AddProductDrawer } from './AddProductDrawer';
+import { buildStorePublicChildUrl } from '@/lib/reserved';
 import { getActiveSession } from '../services/storeService';
+import { usePrimaryStoreLink } from '../services/domainService';
 import { notifyAction } from '../components/ActionToast';
 import { ProductsTableSkeleton } from '../components/Skeleton';
 import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
@@ -951,10 +953,6 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     }));
   };
 
-  const getDomainBase = () => {
-    return 'https://lidini.com';
-  };
-
   const copyTextToClipboard = async (text: string) => {
     try {
       if (navigator?.clipboard?.writeText) {
@@ -982,11 +980,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const effectiveSlug = (storeSlug || getActiveSession()?.slug || '').trim();
-  const publicCatalogUrl = effectiveSlug ? `${getDomainBase()}/${effectiveSlug}` : getDomainBase();
+  const primaryStoreLink = usePrimaryStoreLink(effectiveSlug);
+  const publicCatalogUrl = primaryStoreLink.url;
 
   const handleCopyProductLink = async (prodId: string) => {
-    const baseDomain = getDomainBase();
-    const url = effectiveSlug ? `${baseDomain}/${effectiveSlug}/${prodId}` : `${baseDomain}/${prodId}`;
+    const url = buildStorePublicChildUrl(publicCatalogUrl, prodId);
     await copyTextToClipboard(url);
     setCopiedId(prodId);
     notifyAction('Enlace copiado', 'success', { durationMs: 2000 });
@@ -994,9 +992,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const handleCopyCategoryLink = async (catName: string) => {
-    const baseDomain = getDomainBase();
     const cleanCat = catName.trim();
-    const url = effectiveSlug ? `${baseDomain}/${effectiveSlug}/${encodeURIComponent(cleanCat)}` : `${baseDomain}/${encodeURIComponent(cleanCat)}`;
+    const url = buildStorePublicChildUrl(publicCatalogUrl, cleanCat);
     await copyTextToClipboard(url);
     setCopiedId(`cat-${catName}`);
     notifyAction('Enlace copiado', 'success', { durationMs: 2000 });
