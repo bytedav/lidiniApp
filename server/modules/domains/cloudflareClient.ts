@@ -276,9 +276,40 @@ export async function createCustomHostnameInCloudflare(hostname: string): Promis
     };
   }
 
+  let snapshot = mapCloudflareHostnameToSnapshot(resp.data.result, cnameTarget);
+  const hasSslTxt = (res: CloudflareCustomHostnameApiResult | undefined) =>
+    Array.isArray(res?.ssl?.validation_records) &&
+    res!.ssl!.validation_records.some((r) => Boolean(r?.txt_name && r?.txt_value));
+
+  if (!hasSslTxt(resp.data.result) && snapshot.cfCustomHostnameId) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      const polled = await cfRequest<CloudflareCustomHostnameApiResult>(
+        `/custom_hostnames/${encodeURIComponent(snapshot.cfCustomHostnameId)}`,
+        { method: 'GET' }
+      );
+      if (polled.data?.success && polled.data.result) {
+        snapshot = mapCloudflareHostnameToSnapshot(polled.data.result, cnameTarget);
+        if (hasSslTxt(polled.data.result) || snapshot.estado === 'activo') {
+          break;
+        }
+      }
+    }
+  }
+
+  // En el alta inicial el cliente aún no configuró DNS; mantener en "pendiente" salvo que ya esté activo
+  if (snapshot.estado === 'error') {
+    snapshot = {
+      ...snapshot,
+      estado: 'pendiente',
+      sslEstado: snapshot.sslEstado === 'error' ? 'pendiente' : snapshot.sslEstado,
+      errorMensaje: null,
+    };
+  }
+
   return {
     ok: true,
-    snapshot: mapCloudflareHostnameToSnapshot(resp.data.result, cnameTarget),
+    snapshot,
   };
 }
 
