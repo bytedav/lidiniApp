@@ -656,7 +656,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   }, [funnelIncoming, funnelReplied, funnelSales, funnelRepliedPct, funnelSalesPct]);
 
   return (
-    <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-12 md:pb-3 space-y-2.5">
+    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-12 md:pb-3 space-y-2.5">
       {/* Header & Controls */}
       <div className="flex flex-col gap-2">
             <div className="flex items-start justify-between gap-2.5">
@@ -666,7 +666,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <Button
                       type="button"
                       variant="ghost"
-                      className="h-auto px-0 py-0 hover:bg-transparent inline-flex items-center gap-1.5 text-[20px] sm:text-[24px] font-bold tracking-tight text-slate-900 hover:text-[#164e43] transition-colors"
+                      className="h-auto min-h-11 md:min-h-0 px-0 py-0 hover:bg-transparent inline-flex items-center gap-1.5 text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 hover:text-[#164e43] transition-colors leading-[1.25]"
                     >
                       <span>{activePanel?.name || 'Panel principal'}</span>
                       <IoChevronDownOutline className="w-4.5 h-4.5 text-slate-500 mt-0.5" />
@@ -680,7 +680,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <DropdownMenuItem
                           key={p.id}
                           onSelect={() => updateMetrics({ activePanelId: p.id })}
-                          className={`justify-between text-[13px] ${
+                          className={`justify-between text-[0.8125rem] ${
                             isSel ? 'bg-[#ecfdf5] text-[#164e43] font-semibold' : 'text-slate-700'
                           }`}
                         >
@@ -692,7 +692,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
                       onSelect={() => setNewPanelModalOpen(true)}
-                      className="text-[13px] font-semibold text-[#164e43]"
+                      className="text-[0.8125rem] font-semibold text-[#164e43]"
                     >
                       <IoAddOutline className="w-4 h-4" />
                       <span>Crear nuevo panel</span>
@@ -700,10 +700,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   </DropdownMenuContent>
                 </DropdownMenu>
 
-                <p className="text-xs sm:text-[13px] text-slate-600 mt-0.5">
+                <p className="text-[0.8125rem] text-slate-600 mt-0.5">
                   Tu panel de métricas, a tu medida.
                 </p>
-                <p className="text-[11.5px] text-slate-400">
+                <p className="text-xs md:text-[0.71875rem] text-slate-400">
                   Del {formatShortDateEs(dateBounds.from)} al {formatShortDateEs(dateBounds.to)} · hoy sigue en curso
                 </p>
               </div>
@@ -715,7 +715,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 size="icon"
                 onClick={() => setMobileMenuOpen(true)}
                 aria-label="Opciones del panel"
-                className="md:hidden shrink-0 h-8 w-8"
+                className="md:hidden shrink-0 h-11 w-11"
               >
                 <IoEllipsisHorizontal className="w-4 h-4" />
               </Button>
@@ -731,7 +731,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className={`h-8 px-2.5 text-[12.5px] font-medium ${
+                      className={`h-10 md:h-8 px-3 md:px-2.5 text-[0.8125rem] md:text-[0.78125rem] font-medium ${
                         selectedStatuses.length < STATUS_OPTIONS.length ||
                         selectedChannels.length < CHANNEL_OPTIONS.length
                           ? 'bg-[#ecfdf5] border-[#164e43]/30 text-[#164e43] hover:bg-[#ecfdf5]'
@@ -745,7 +745,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <PopoverContent align="start" className="w-76 p-3 space-y-3">
                     <div>
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-[12px] font-bold text-slate-800">Estado del pedido</span>
+                        <span className="text-xs font-bold text-slate-800">Estado del pedido</span>
                         <Button
                           type="button"
                           variant="link"
@@ -757,7 +757,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                                 : [...STATUS_OPTIONS]
                             )
                           }
-                          className="h-auto p-0 text-[11px] font-semibold text-[#164e43]"
+                          className="relative h-auto p-0 text-xs md:text-[0.6875rem] font-semibold text-[#164e43] after:content-[''] after:absolute after:-inset-2 md:after:hidden"
                         >
                           {selectedStatuses.length === STATUS_OPTIONS.length ? 'Limpiar' : 'Todos'}
                         </Button>
@@ -768,7 +768,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           return (
                             <Label
                               key={st}
-                              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[12px] font-normal cursor-pointer transition-colors ${
+                              className={`flex items-center gap-2 px-2.5 py-2 md:py-1.5 rounded-lg border text-xs font-normal cursor-pointer transition-colors ${
                                 checked
                                   ? 'bg-[#ecfdf5] border-[#bbf7d0] text-[#164e43] font-medium'
                                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -790,14 +790,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </div>
 
                     <div className="border-t border-slate-100 pt-3">
-                      <span className="block text-[12px] font-bold text-slate-800 mb-2">Canal de venta</span>
+                      <span className="block text-xs font-bold text-slate-800 mb-2">Canal de venta</span>
                       <div className="grid grid-cols-2 gap-1.5">
                         {CHANNEL_OPTIONS.map((ch) => {
                           const checked = selectedChannels.includes(ch);
                           return (
                             <Label
                               key={ch}
-                              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[12px] font-normal cursor-pointer transition-colors ${
+                              className={`flex items-center gap-2 px-2.5 py-2 md:py-1.5 rounded-lg border text-xs font-normal cursor-pointer transition-colors ${
                                 checked
                                   ? 'bg-[#ecfdf5] border-[#bbf7d0] text-[#164e43] font-medium'
                                   : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -827,7 +827,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-8 px-3 bg-[#ecfdf5] border-[#bbf7d0] text-[#164e43] hover:bg-[#d1fae5]/70 hover:text-[#164e43] text-[12.5px] font-semibold"
+                      className="h-10 md:h-8 px-3 bg-[#ecfdf5] border-[#bbf7d0] text-[#164e43] hover:bg-[#d1fae5]/70 hover:text-[#164e43] text-[0.8125rem] md:text-[0.78125rem] font-semibold"
                     >
                       <IoCalendarOutline className="w-3.5 h-3.5" />
                       <span>{granularityLabel}</span>
@@ -845,7 +845,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <DropdownMenuItem
                         key={opt.id}
                         onSelect={() => updateMetrics({ granularity: opt.id })}
-                        className={`justify-between text-[13px] ${
+                        className={`justify-between text-[0.8125rem] ${
                           metricsCfg.granularity === opt.id
                             ? 'text-[#164e43] font-semibold bg-[#ecfdf5]/70'
                             : 'text-slate-700'
@@ -867,7 +867,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="h-8 px-3 text-slate-800 text-[12.5px] font-medium"
+                      className="h-10 md:h-8 px-3 text-slate-800 text-[0.8125rem] md:text-[0.78125rem] font-medium"
                     >
                       <IoCalendarOutline className="w-3.5 h-3.5 text-slate-500" />
                       <span>{dateBounds.label}</span>
@@ -899,7 +899,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                             updateMetrics({ dateRange: opt.id });
                             if (opt.id !== 'custom') setDatePopoverOpen(false);
                           }}
-                          className={`w-full h-auto justify-between px-3 py-2 rounded-xl text-[13px] font-normal ${
+                          className={`w-full min-h-11 md:min-h-0 h-auto justify-between px-3 py-2 rounded-xl text-[0.8125rem] font-normal ${
                             metricsCfg.dateRange === opt.id
                               ? 'bg-[#ecfdf5] text-[#164e43] font-semibold hover:bg-[#ecfdf5] hover:text-[#164e43]'
                               : 'text-slate-700 hover:bg-slate-50'
@@ -956,7 +956,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => updateMetrics({ comparePrevious: !metricsCfg.comparePrevious })}
-                  className={`hidden sm:inline-flex h-8 px-3 text-[12.5px] ${
+                  className={`hidden sm:inline-flex h-10 md:h-8 px-3 text-[0.8125rem] md:text-[0.78125rem] ${
                     metricsCfg.comparePrevious
                       ? 'bg-[#ecfdf5] border-[#164e43] text-[#164e43] hover:bg-[#ecfdf5] font-semibold'
                       : 'text-slate-700 font-medium'
@@ -974,7 +974,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={() => setAddWidgetOpen(true)}
-                  className="h-8 px-3 text-[12.5px] font-semibold text-slate-800"
+                  className="h-8 px-3 text-[0.78125rem] font-semibold text-slate-800"
                 >
                   <IoAddOutline className="w-4 h-4" />
                   <span>Agregar widget</span>
@@ -985,7 +985,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   variant="outline"
                   size="sm"
                   onClick={handleExportCsv}
-                  className="h-8 px-3 text-[12.5px] font-semibold text-slate-800"
+                  className="h-8 px-3 text-[0.78125rem] font-semibold text-slate-800"
                 >
                   <IoDownloadOutline className="w-4 h-4" />
                   <span>Exportar</span>
@@ -996,7 +996,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   variant={isEditingWidgets ? 'default' : 'outline'}
                   size="sm"
                   onClick={() => setIsEditingWidgets((v) => !v)}
-                  className="h-8 px-3 text-[12.5px] font-semibold"
+                  className="h-8 px-3 text-[0.78125rem] font-semibold"
                 >
                   <IoCreateOutline className="w-4 h-4" />
                   <span>{isEditingWidgets ? 'Listo' : 'Editar'}</span>
@@ -1017,7 +1017,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           </div>
 
           {isEditingWidgets && (
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#ecfdf5] border border-[#bbf7d0] rounded-2xl px-3.5 py-2 text-[12.5px] text-[#164e43]">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#ecfdf5] border border-[#bbf7d0] rounded-2xl px-3.5 py-2 text-[0.78125rem] text-[#164e43]">
               <span className="font-medium">
                 Modo edición activo: oculta widgets o agrega nuevas métricas a "{activePanel?.name}".
               </span>
@@ -1057,7 +1057,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   return (
                     <Card
                       key={wId}
-                      className="relative rounded-2xl bg-[#164e43] border-[#164e43] text-white py-2.5 px-3.5 shadow-xs flex flex-col justify-between min-h-[74px]"
+                      className="relative rounded-2xl bg-[#164e43] border-[#164e43] text-white py-2.5 px-3.5 shadow-xs flex flex-col justify-between min-h-[4.625rem]"
                     >
                       {isEditingWidgets && (
                         <Button
@@ -1071,17 +1071,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                           <IoCloseOutline className="w-4 h-4" />
                         </Button>
                       )}
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-100/90">
+                      <span className="text-xs md:text-[0.6875rem] font-bold uppercase tracking-wider text-emerald-100/90">
                         MONTO EN PEDIDOS
                       </span>
                       <div className="mt-1 flex items-baseline gap-1.5">
-                        <span className="text-[24px] sm:text-[28px] font-bold tabular-nums leading-none">
+                        <span className="text-2xl sm:text-[1.75rem] font-bold tabular-nums leading-none">
                           <AnimatedNumber value={totalOrderAmount} formatter={formatMoney} />
                         </span>
                         <span className="text-emerald-200 text-sm">*</span>
                       </div>
                       {delta && (
-                        <span className="mt-1 text-[11px] font-medium text-emerald-100">
+                        <span className="mt-1 text-xs md:text-[0.6875rem] font-medium text-emerald-100">
                           {delta.label}
                         </span>
                       )}
@@ -1145,7 +1145,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 return (
                   <Card
                     key={wId}
-                    className="relative rounded-2xl py-2.5 px-3.5 flex flex-col justify-between min-h-[74px]"
+                    className="relative rounded-2xl py-2.5 px-3.5 flex flex-col justify-between min-h-[4.625rem]"
                   >
                     {isEditingWidgets && (
                       <Button
@@ -1159,18 +1159,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                         <IoCloseOutline className="w-4 h-4" />
                       </Button>
                     )}
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    <span className="text-xs md:text-[0.6875rem] font-bold uppercase tracking-wider text-slate-400">
                       {meta.label}
                     </span>
                     <div className="mt-1 flex items-baseline gap-1.5">
-                      <span className="text-[24px] sm:text-[28px] font-bold tabular-nums text-[#164e43] leading-none">
+                      <span className="text-2xl sm:text-[1.75rem] font-bold tabular-nums text-[#164e43] leading-none">
                         {meta.renderValue()}
                       </span>
                       {meta.hasStar && <span className="text-[#10b981] text-sm font-bold">*</span>}
                     </div>
                     {meta.delta && (
                       <span
-                        className={`mt-1 text-[11px] font-semibold ${
+                        className={`mt-1 text-xs md:text-[0.6875rem] font-semibold ${
                           meta.delta.positive ? 'text-emerald-700' : 'text-rose-600'
                         }`}
                       >
@@ -1194,26 +1194,26 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     variant="ghost"
                     size="icon-xs"
                     onClick={() => toggleWidgetInPanel('funnel_conversion')}
-                    className="absolute top-3 right-3 h-auto w-auto p-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600"
+                    className="absolute top-3 right-3 h-auto w-auto p-1 rounded-lg bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 after:content-[''] after:absolute after:-inset-2 md:after:hidden"
                   >
                     <IoCloseOutline className="w-4 h-4" />
                   </Button>
                 )}
                 <div>
-                  <h3 className="text-[15px] font-bold text-slate-900">Funnel de conversión</h3>
+                  <h3 className="text-[0.9375rem] font-bold text-slate-900">Funnel de conversión</h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     De cada 100 mensajes que entran, así se distribuyen hasta la venta
                   </p>
                 </div>
 
-                <div className="grid grid-cols-[1fr_114px] items-center gap-3 pt-0.5">
+                <div className="grid grid-cols-[1fr_7.125rem] items-center gap-3 pt-0.5">
                   <ChartContainer
                     config={{
                       Entrantes: { label: 'Entrantes', color: '#062019' },
                       Respondidas: { label: 'Respondidas', color: '#cbd5e1' },
                       'Con venta': { label: 'Con venta', color: '#164e43' },
                     }}
-                    className="h-[186px]"
+                    className="h-[11.625rem]"
                   >
                     <FunnelChart margin={{ top: 6, right: 8, bottom: 6, left: 8 }}>
                       <ChartTooltip
@@ -1250,7 +1250,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     </FunnelChart>
                   </ChartContainer>
 
-                  <div className="space-y-2.5 text-[12.5px]">
+                  <div className="space-y-2.5 text-[0.78125rem]">
                     <div className="space-y-1">
                       <div className="text-slate-500">Entrantes</div>
                       <div className="font-bold text-slate-900 tabular-nums">
@@ -1286,14 +1286,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleWidgetInPanel('ventas_periodo')}
-                    className="absolute top-3 right-3 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer"
+                    className="absolute top-3 right-3 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer after:content-[''] after:absolute after:-inset-2 md:after:hidden"
                   >
                     <IoCloseOutline className="w-4 h-4" />
                   </button>
                 )}
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[15px] font-bold text-slate-900">Ventas por período</h3>
-                  <Badge variant="outline" className="text-[11px] text-slate-500 font-medium">
+                  <h3 className="text-[0.9375rem] font-bold text-slate-900">Ventas por período</h3>
+                  <Badge variant="outline" className="text-xs md:text-[0.6875rem] text-slate-500 font-medium">
                     {granularityLabel}
                   </Badge>
                 </div>
@@ -1303,7 +1303,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     sales: { label: 'Ventas', color: '#164e43' },
                     amount: { label: 'Monto', color: '#10b981' },
                   }}
-                  className="h-[192px]"
+                  className="h-[12rem]"
                 >
                   <AreaChart data={seriesBuckets} margin={{ top: 8, right: 10, left: -18, bottom: 0 }}>
                     <defs>
@@ -1374,22 +1374,22 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleWidgetInPanel('clientes_ventas')}
-                    className="absolute top-3 right-3 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer"
+                    className="absolute top-3 right-3 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer after:content-[''] after:absolute after:-inset-2 md:after:hidden"
                   >
                     <IoCloseOutline className="w-4 h-4" />
                   </button>
                 )}
-                <h3 className="text-[15px] font-bold text-slate-900">Clientes y ventas</h3>
+                <h3 className="text-[0.9375rem] font-bold text-slate-900">Clientes y ventas</h3>
 
                 {/* Mini Band 1: Clientes */}
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11.5px]">
+                  <div className="flex items-center justify-between text-xs md:text-[0.71875rem]">
                     <span className="font-semibold text-[#164e43]">Clientes</span>
                     <span className="text-slate-400 tabular-nums">{uniqueCustomersCount} únicos</span>
                   </div>
                   <ChartContainer
                     config={{ customers: { label: 'Clientes', color: '#164e43' } }}
-                    className="h-[52px]"
+                    className="h-[3.25rem]"
                   >
                     <AreaChart
                       data={seriesBuckets}
@@ -1426,13 +1426,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
                 {/* Mini Band 2: Con venta */}
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11.5px]">
+                  <div className="flex items-center justify-between text-xs md:text-[0.71875rem]">
                     <span className="font-semibold text-[#062019]">Con venta</span>
                     <span className="text-slate-400 tabular-nums">{ventasCount} ventas</span>
                   </div>
                   <ChartContainer
                     config={{ sales: { label: 'Con venta', color: '#062019' } }}
-                    className="h-[56px]"
+                    className="h-[3.5rem]"
                   >
                     <BarChart
                       data={seriesBuckets}
@@ -1465,13 +1465,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
                 {/* Mini Band 3: Tasa de conversión */}
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[11.5px]">
+                  <div className="flex items-center justify-between text-xs md:text-[0.71875rem]">
                     <span className="font-semibold text-emerald-700">Tasa de conversión</span>
                     <span className="text-slate-400 tabular-nums">{conversionPct.toFixed(1)}%</span>
                   </div>
                   <ChartContainer
                     config={{ conversion: { label: 'Conversión', color: '#10b981' } }}
-                    className="h-[68px]"
+                    className="h-[4.25rem]"
                   >
                     <AreaChart
                       data={seriesBuckets}
@@ -1528,24 +1528,24 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleWidgetInPanel('horarios_actividad')}
-                    className="absolute top-3 right-3 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer"
+                    className="absolute top-3 right-3 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer after:content-[''] after:absolute after:-inset-2 md:after:hidden"
                   >
                     <IoCloseOutline className="w-4 h-4" />
                   </button>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-[15px] font-bold text-slate-900">
+                  <h3 className="text-[0.9375rem] font-bold text-slate-900">
                     Horarios de mayor actividad y de mayor venta
                   </h3>
                   <Tabs
                     value={metricsCfg.heatmapMetric}
                     onValueChange={(val) => updateMetrics({ heatmapMetric: val as 'actividad' | 'ventas' })}
                   >
-                    <TabsList className="h-7 p-0.5">
-                      <TabsTrigger value="actividad" className="h-6 px-2.5 text-[11.5px] data-[state=active]:bg-[#ecfdf5] data-[state=active]:text-[#164e43]">
+                    <TabsList className="h-9 md:h-7 p-0.5">
+                      <TabsTrigger value="actividad" className="h-8 md:h-6 px-2.5 text-xs md:text-[0.71875rem] data-[state=active]:bg-[#ecfdf5] data-[state=active]:text-[#164e43]">
                         Actividad
                       </TabsTrigger>
-                      <TabsTrigger value="ventas" className="h-6 px-2.5 text-[11.5px] data-[state=active]:bg-[#ecfdf5] data-[state=active]:text-[#164e43]">
+                      <TabsTrigger value="ventas" className="h-8 md:h-6 px-2.5 text-xs md:text-[0.71875rem] data-[state=active]:bg-[#ecfdf5] data-[state=active]:text-[#164e43]">
                         Ventas
                       </TabsTrigger>
                     </TabsList>
@@ -1579,23 +1579,23 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => toggleWidgetInPanel('top_productos')}
-                    className="absolute top-3 right-3 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer"
+                    className="absolute top-3 right-3 p-1 rounded-lg bg-slate-100 text-slate-500 hover:text-rose-600 cursor-pointer after:content-[''] after:absolute after:-inset-2 md:after:hidden"
                   >
                     <IoCloseOutline className="w-4 h-4" />
                   </button>
                 )}
                 <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
-                  <h3 className="text-[15px] font-bold text-slate-900">Top productos vendidos</h3>
+                  <h3 className="text-[0.9375rem] font-bold text-slate-900">Top productos vendidos</h3>
                   {topProducts.length > 0 && (
                     <Tabs
                       value={topProductsView}
                       onValueChange={(val) => setTopProductsView(val as 'chart' | 'list')}
                     >
-                      <TabsList className="h-7 p-0.5">
-                        <TabsTrigger value="chart" className="h-6 px-2.5 text-[11.5px]">
+                      <TabsList className="h-9 md:h-7 p-0.5">
+                        <TabsTrigger value="chart" className="h-8 md:h-6 px-2.5 text-xs md:text-[0.71875rem]">
                           Gráfico
                         </TabsTrigger>
-                        <TabsTrigger value="list" className="h-6 px-2.5 text-[11.5px]">
+                        <TabsTrigger value="list" className="h-8 md:h-6 px-2.5 text-xs md:text-[0.71875rem]">
                           Lista
                         </TabsTrigger>
                       </TabsList>
@@ -1604,7 +1604,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                 </div>
 
                 {topProducts.length === 0 ? (
-                  <div className="py-6 text-center text-[13px] text-slate-400">
+                  <div className="py-6 text-center text-[0.8125rem] text-slate-400">
                     Aún no hay productos vendidos en el rango seleccionado.
                   </div>
                 ) : topProductsView === 'chart' ? (
@@ -1612,7 +1612,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     config={{
                       revenue: { label: 'Ingresos', color: '#164e43' },
                     }}
-                    className="h-[220px]"
+                    className="h-[13.75rem]"
                   >
                     <BarChart
                       data={topProducts.map((p) => ({
@@ -1676,19 +1676,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                     {topProducts.map((p, idx) => (
                       <div key={p.name} className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-6 h-6 rounded-full bg-[#ecfdf5] text-[#164e43] text-[11.5px] font-bold flex items-center justify-center shrink-0">
+                          <span className="w-6 h-6 rounded-full bg-[#ecfdf5] text-[#164e43] text-xs md:text-[0.71875rem] font-bold flex items-center justify-center shrink-0">
                             {idx + 1}
                           </span>
                           <div className="min-w-0">
-                            <p className="text-[13px] font-semibold text-slate-900 truncate">{p.name}</p>
-                            <p className="text-[11px] text-slate-400">{p.category}</p>
+                            <p className="text-[0.8125rem] font-semibold text-slate-900 truncate">{p.name}</p>
+                            <p className="text-xs md:text-[0.6875rem] text-slate-400">{p.category}</p>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <p className="text-[13px] font-bold text-slate-900 tabular-nums">
+                          <p className="text-[0.8125rem] font-bold text-slate-900 tabular-nums">
                             {p.qty} {p.qty === 1 ? 'unidad' : 'unidades'}
                           </p>
-                          <p className="text-[11.5px] text-slate-500 tabular-nums">
+                          <p className="text-xs md:text-[0.71875rem] text-slate-500 tabular-nums">
                             {formatMoney(p.revenue)}
                           </p>
                         </div>
@@ -1704,7 +1704,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <Dialog open={addWidgetOpen} onOpenChange={setAddWidgetOpen}>
         <DialogContent className="max-w-xl max-h-[85dvh] p-0 flex flex-col overflow-hidden rounded-2xl sm:rounded-3xl">
           <DialogHeader className="px-4 sm:px-5 pt-4 pb-2.5 border-b border-slate-100 shrink-0 pr-11">
-            <DialogTitle className="text-[17px]">Agregar widget</DialogTitle>
+            <DialogTitle className="text-[1.0625rem]">Agregar widget</DialogTitle>
             <DialogDescription className="text-xs">
               Elige una métrica para sumarla o quitarla de tu panel.
             </DialogDescription>
@@ -1730,7 +1730,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       <span className="w-5 h-1.5 rounded-full bg-[#164e43]" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[13px] font-bold text-slate-900">{w.title}</p>
+                      <p className="text-[0.8125rem] font-bold text-slate-900">{w.title}</p>
                       <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">
                         {w.description}
                       </p>
@@ -1750,7 +1750,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <Dialog open={newPanelModalOpen} onOpenChange={setNewPanelModalOpen}>
         <DialogContent className="max-w-sm p-4 sm:p-5 gap-3">
           <DialogHeader>
-            <DialogTitle className="text-[16px]">Crear nuevo panel</DialogTitle>
+            <DialogTitle className="text-base">Crear nuevo panel</DialogTitle>
             <DialogDescription className="sr-only">
               Ingresa un nombre para el nuevo panel personalizado de métricas.
             </DialogDescription>
@@ -1765,6 +1765,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               value={newPanelName}
               onChange={(e) => setNewPanelName(e.target.value)}
               placeholder="Ej: Resumen semanal de ventas"
+              className="h-11 md:h-9 text-base md:text-sm"
             />
           </div>
           <DialogFooter className="gap-2">
@@ -1772,10 +1773,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               type="button"
               variant="secondary"
               onClick={() => setNewPanelModalOpen(false)}
+              className="h-10 md:h-9"
             >
               Cancelar
             </Button>
-            <Button type="button" onClick={handleCreatePanel}>
+            <Button type="button" onClick={handleCreatePanel} className="h-10 md:h-9">
               Crear panel
             </Button>
           </DialogFooter>
@@ -1786,7 +1788,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
         <DialogContent className="max-w-md p-4 sm:p-5 gap-3">
           <DialogHeader>
-            <DialogTitle className="text-[16px]">Sobre tus métricas</DialogTitle>
+            <DialogTitle className="text-base">Sobre tus métricas</DialogTitle>
             <DialogDescription className="sr-only">
               Detalles sobre cómo se calculan las métricas y filtros de tu panel.
             </DialogDescription>
@@ -1807,7 +1809,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
       {/* Mobile Bottom Sheet for Toolbar Actions */}
       <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-        <SheetContent side="bottom" showCloseButton={false} className="md:hidden rounded-t-3xl px-3.5 pt-2.5 pb-5 space-y-1">
+        <SheetContent side="bottom" showCloseButton={false} className="md:hidden rounded-t-3xl px-3.5 pt-2.5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] space-y-1">
           <SheetHeader className="sr-only">
             <SheetTitle>Opciones del panel</SheetTitle>
             <SheetDescription>Acciones rápidas para personalizar y exportar el panel</SheetDescription>
@@ -1820,7 +1822,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               setMobileMenuOpen(false);
               updateMetrics({ comparePrevious: !metricsCfg.comparePrevious });
             }}
-            className="w-full justify-start h-9 px-3 text-sm font-medium text-slate-800"
+            className="w-full justify-start h-11 px-3 text-sm font-medium text-slate-800"
           >
             {metricsCfg.comparePrevious ? '✓ Comparando con período anterior' : 'Comparar con período anterior'}
           </Button>
@@ -1831,7 +1833,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               setMobileMenuOpen(false);
               setAddWidgetOpen(true);
             }}
-            className="w-full justify-start h-9 px-3 text-sm font-medium text-slate-800"
+            className="w-full justify-start h-11 px-3 text-sm font-medium text-slate-800"
           >
             + Agregar widget
           </Button>
@@ -1842,7 +1844,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               setMobileMenuOpen(false);
               handleExportCsv();
             }}
-            className="w-full justify-start h-9 px-3 text-sm font-medium text-slate-800"
+            className="w-full justify-start h-11 px-3 text-sm font-medium text-slate-800"
           >
             Exportar CSV
           </Button>
@@ -1853,7 +1855,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
               setMobileMenuOpen(false);
               setIsEditingWidgets((v) => !v);
             }}
-            className="w-full justify-start h-9 px-3 text-sm font-medium text-slate-800"
+            className="w-full justify-start h-11 px-3 text-sm font-medium text-slate-800"
           >
             {isEditingWidgets ? 'Terminar edición' : 'Editar widgets'}
           </Button>

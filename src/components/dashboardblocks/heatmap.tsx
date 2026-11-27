@@ -215,7 +215,7 @@ function HeatmapGrid({
           )}
         >
           <div
-            className='grid gap-[3px]'
+            className='grid gap-[0.1875rem]'
             style={{
               gridTemplateColumns: `auto repeat(${columns.length}, minmax(0, 1fr))`,
               minWidth,
@@ -256,7 +256,7 @@ function HeatmapGrid({
                       key={column}
                       className={cn(
                         'min-h-3',
-                        dot ? 'scale-70 rounded-full' : 'rounded-[3px]',
+                        dot ? 'scale-70 rounded-full' : 'rounded-[0.1875rem]',
                         cellClassName,
                       )}
                     />
@@ -267,7 +267,7 @@ function HeatmapGrid({
                         'min-h-3',
                         dot
                           ? 'bg-muted scale-70 rounded-full'
-                          : 'rounded-[3px] border border-dashed',
+                          : 'rounded-[0.1875rem] border border-dashed',
                         cellClassName,
                       )}
                     />
@@ -365,7 +365,7 @@ function HeatmapGrid({
           )}
         >
           <div
-            className='grid gap-[3px]'
+            className='grid gap-[0.1875rem]'
             style={{
               gridTemplateColumns: `auto repeat(${columns.length}, minmax(0, 1fr))`,
               minWidth,
@@ -406,7 +406,7 @@ function HeatmapGrid({
               aria-label={label}
               onBlur={onBlur}
               onKeyDown={onKeyDown}
-              className='col-span-full grid grid-cols-subgrid gap-[3px]'
+              className='col-span-full grid grid-cols-subgrid gap-[0.1875rem]'
             >
               <div role='row' className='col-span-full grid grid-cols-subgrid'>
                 <span role='columnheader' className={cn(stickyLabel)}>
@@ -471,7 +471,7 @@ function HeatmapGrid({
                         onPointerDown={(event) => show(position, event.currentTarget)}
                         className={cn(
                           'ring-offset-background relative flex min-h-3 items-center justify-center text-xs font-medium tabular-nums outline-none',
-                          dot ? 'rounded-full' : 'rounded-[3px]',
+                          dot ? 'rounded-full' : 'rounded-[0.1875rem]',
                           value === null &&
                             (dot ? 'pointer-events-none' : 'border border-dashed'),
                           !dot && isActive && 'ring-foreground ring-2 ring-offset-1',
@@ -502,7 +502,7 @@ function HeatmapGrid({
                             data-heatmap-ripple
                             className={cn(
                               'pointer-events-none absolute',
-                              dot ? 'inset-[15%] rounded-full' : 'inset-0 rounded-[3px]',
+                              dot ? 'inset-[15%] rounded-full' : 'inset-0 rounded-[0.1875rem]',
                             )}
                             style={
                               {
@@ -607,7 +607,7 @@ function HeatmapLegend({
         {Array.from({ length: steps }, (_, index) => (
           <span
             key={index}
-            className={shape === 'dot' ? 'size-2.5 rounded-full' : 'size-3 rounded-[3px]'}
+            className={shape === 'dot' ? 'size-2.5 rounded-full' : 'size-3 rounded-[0.1875rem]'}
             style={{
               backgroundColor: getHeatColor(index / (steps - 1), color),
             }}

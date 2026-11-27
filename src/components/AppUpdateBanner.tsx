@@ -136,7 +136,7 @@ export const AppUpdateBanner: React.FC = () => {
     return (
       <div
         role="status"
-        className="fixed bottom-22 md:bottom-4 right-3 md:right-4 z-[10040] max-w-[calc(100vw-1.5rem)] flex items-center gap-2.5 rounded-xl bg-[#1b4d3e] text-white px-4 py-2.5 text-xs font-semibold shadow-xl border border-emerald-700"
+        className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-4 right-3 md:right-4 z-[10040] max-w-[calc(100vw-1.5rem)] flex items-center gap-2.5 rounded-xl bg-[#1b4d3e] text-white px-4 py-2.5 text-xs font-semibold shadow-xl border border-emerald-700"
       >
         <Spinner className="size-3.5 text-white shrink-0" />
         <span>Actualizando a la última versión...</span>
@@ -147,7 +147,7 @@ export const AppUpdateBanner: React.FC = () => {
   return (
     <Card
       role="status"
-      className="fixed bottom-22 md:bottom-4 left-3 right-3 sm:left-auto sm:right-4 z-[10040] max-w-[calc(100vw-1.5rem)] sm:max-w-sm rounded-xl bg-white text-slate-900 px-4 py-3 text-xs shadow-2xl border-emerald-200 flex flex-row items-center gap-3"
+      className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-4 left-3 right-3 sm:left-auto sm:right-4 z-[10040] max-w-[calc(100vw-1.5rem)] sm:max-w-sm rounded-xl bg-white text-slate-900 px-4 py-3 text-xs shadow-2xl border-emerald-200 flex flex-row items-center gap-3"
     >
       <div className="flex-1 min-w-0">
         <p className="font-bold text-slate-900">Nueva mejora disponible</p>
@@ -163,7 +163,7 @@ export const AppUpdateBanner: React.FC = () => {
             setUpdateState('applying');
             void applyLatestBuildAndReload();
           }}
-          className="px-3 py-1.5 h-auto bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold"
+          className="relative px-3 py-2 md:py-1.5 h-auto min-h-9 md:min-h-7 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold after:content-[''] after:absolute after:-inset-y-1 after:-inset-x-0.5 md:after:hidden"
         >
           Actualizar
         </Button>
@@ -180,7 +180,7 @@ export const AppUpdateBanner: React.FC = () => {
             setDismissed(true);
           }}
           aria-label="Cerrar aviso de actualización"
-          className="text-slate-400 hover:text-slate-600"
+          className="relative size-9 md:size-7 text-slate-400 hover:text-slate-600 after:content-[''] after:absolute after:-inset-1 md:after:hidden"
         >
           ✕
         </Button>

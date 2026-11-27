@@ -138,7 +138,7 @@ export const SaveBar = React.forwardRef<HTMLDivElement, SaveBarProps>(
             : message
 
     const action =
-      "min-h-8 rounded-full px-3 text-sm transition-colors duration-150 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none"
+      "min-h-11 md:min-h-8 select-none rounded-full px-3.5 md:px-3 text-sm transition-colors duration-150 focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60 motion-reduce:transition-none"
 
     return (
       <>
@@ -150,7 +150,7 @@ export const SaveBar = React.forwardRef<HTMLDivElement, SaveBarProps>(
           ref={forwardedRef}
           role="region"
           className={cn(
-            "bg-background text-foreground border-border fixed inset-x-4 bottom-6 z-40 mx-auto flex max-w-md items-center gap-3 rounded-full border py-2 pr-2 pl-4 shadow-lg transition-[opacity,transform] duration-200 motion-reduce:transition-none",
+            "bg-background text-foreground border-border fixed inset-x-4 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-full border py-2 pr-2 pl-4 shadow-lg transition-[opacity,transform] duration-200 motion-reduce:transition-none",
             shown
               ? "translate-y-0 opacity-100"
               : "pointer-events-none translate-y-4 opacity-0",
@@ -161,7 +161,7 @@ export const SaveBar = React.forwardRef<HTMLDivElement, SaveBarProps>(
           <span aria-hidden="true" className="relative size-4 shrink-0">
             <span
               className={cn(
-                "absolute inset-[4px] rounded-full transition-[opacity,transform] duration-200 motion-reduce:transition-none",
+                "absolute inset-1 rounded-full transition-[opacity,transform] duration-200 motion-reduce:transition-none",
                 state === "error" ? "bg-destructive" : "bg-muted-foreground",
                 state === "dirty" || state === "error"
                   ? "scale-100 opacity-100"

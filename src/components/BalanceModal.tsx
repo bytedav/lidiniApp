@@ -339,16 +339,16 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
       >
         <SheetContent
           side="right"
-          className="w-full sm:w-[500px] sm:max-w-[540px] md:w-[540px] p-0 flex flex-col z-[141]"
+          className="w-full sm:w-[31.25rem] sm:max-w-[33.75rem] md:w-[33.75rem] p-0 flex flex-col z-[141]"
         >
           {/* Header */}
-          <div className="p-3.5 sm:p-4 pb-2.5 pr-12 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
+          <div className="p-4 pb-3 pr-14 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center border border-emerald-100 shadow-2xs">
                 <IoWalletOutline className="w-4.5 h-4.5" />
               </div>
               <div>
-                <SheetTitle className="text-[15px] sm:text-base font-bold text-slate-900 leading-tight">
+                <SheetTitle className="text-base font-bold text-slate-900 leading-tight">
                   Mi Saldo y Recargas
                 </SheetTitle>
               </div>
@@ -360,12 +360,12 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
             <div className="px-4 pt-2.5 pb-1.5 shrink-0 bg-white">
               <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'resumen' | 'recargar')}>
                 <TabsList className="w-full grid grid-cols-2 h-auto p-1">
-                  <TabsTrigger value="resumen" className="py-1.5 text-xs font-bold">
+                  <TabsTrigger value="resumen" className="min-h-10 md:min-h-8 py-2 md:py-1.5 text-sm md:text-xs font-bold">
                     Mi Saldo
                   </TabsTrigger>
                   <TabsTrigger
                     value="recargar"
-                    className="py-1.5 text-xs font-bold data-[state=active]:bg-[#1b4d3e] data-[state=active]:text-white"
+                    className="min-h-10 md:min-h-8 py-2 md:py-1.5 text-sm md:text-xs font-bold data-[state=active]:bg-[#1b4d3e] data-[state=active]:text-white"
                   >
                     + Recargar
                   </TabsTrigger>
@@ -387,7 +387,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               size="icon-xs"
               onClick={() => setSuccessMessage(null)}
               aria-label="Cerrar aviso"
-              className="text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100/70 shrink-0"
+              className="relative text-emerald-700 hover:text-emerald-900 hover:bg-emerald-100/70 shrink-0 after:content-[''] after:absolute after:-inset-2 md:after:hidden"
             >
               <IoCloseOutline className="w-4 h-4" />
             </Button>
@@ -422,7 +422,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 <div className="absolute top-0 right-0 -mr-6 -mt-6 w-28 h-28 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
                 <div className="flex items-center justify-between text-xs text-emerald-200 font-medium">
                   <span>Saldo disponible en tu cuenta</span>
-                  <Badge variant="outline" className="bg-emerald-500/20 text-emerald-200 border-emerald-400/20 px-2 py-0.5 text-[11px] font-semibold flex items-center gap-1">
+                  <Badge variant="outline" className="bg-emerald-500/20 text-emerald-200 border-emerald-400/20 px-2 py-0.5 text-xs font-semibold flex items-center gap-1">
                     <IoShieldCheckmarkOutline className="w-3.5 h-3.5" />
                     Activo
                   </Badge>
@@ -435,7 +435,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
               {/* Transactions History */}
               <div className="space-y-2 pt-1">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-[11.5px] font-bold text-slate-700 uppercase tracking-wider">
+                  <h4 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                     Historial de Movimientos
                   </h4>
                   <span className="text-xs text-slate-400 tabular-nums">
@@ -635,7 +635,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                           variant="ghost"
                           size="icon-xs"
                           onClick={() => handleCopy(yapePhone.replace(/\s+/g, ''), 'tel')}
-                          className="hover:bg-purple-200/60 text-purple-800"
+                          className="relative size-9 md:size-7 hover:bg-purple-200/60 text-purple-800 after:content-[''] after:absolute after:-inset-1 md:after:hidden"
                           title="Copiar número de teléfono"
                         >
                           {copiedText === 'tel' ? (
@@ -666,7 +666,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                           variant="ghost"
                           size="icon-xs"
                           onClick={() => handleCopy(bankAccountNumber.replace(/-/g, ''), 'cta')}
-                          className="h-6 w-6 hover:text-blue-700 hover:bg-blue-100/60"
+                          className="relative size-8 md:size-6 hover:text-blue-700 hover:bg-blue-100/60 after:content-[''] after:absolute after:-inset-1.5 md:after:hidden"
                           title="Copiar cuenta"
                         >
                           {copiedText === 'cta' ? (
@@ -687,7 +687,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                             variant="ghost"
                             size="icon-xs"
                             onClick={() => handleCopy(bankCci.replace(/-/g, ''), 'cci')}
-                            className="h-6 w-6 hover:text-blue-700 hover:bg-blue-100/60"
+                            className="relative size-8 md:size-6 hover:text-blue-700 hover:bg-blue-100/60 after:content-[''] after:absolute after:-inset-1.5 md:after:hidden"
                             title="Copiar CCI"
                           >
                             {copiedText === 'cci' ? (
@@ -720,21 +720,21 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         type="button"
                         variant="outline"
                         onClick={() => handleSelectTier(tier.amount)}
-                        className={`h-auto p-2.5 rounded-xl text-center flex flex-col items-center justify-center ${
+                        className={`h-auto min-h-14 p-2.5 rounded-xl text-center flex flex-col items-center justify-center ${
                           isSelected
                             ? 'border-[#1b4d3e] bg-emerald-50/80 hover:bg-emerald-50 ring-2 ring-[#1b4d3e] shadow-xs'
                             : 'border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50/50'
                         }`}
                       >
                         <div className="w-full text-center">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block truncate">
+                          <span className="text-xs md:text-[0.6875rem] font-bold text-slate-400 uppercase tracking-wider block truncate">
                             {tier.label}
                           </span>
                           <div className="text-base font-bold tabular-nums text-slate-900 mt-0.5">
                             S/ {tier.amount}
                           </div>
                           {tier.bonus > 0 && (
-                            <span className="text-[11px] font-bold tabular-nums text-emerald-700 block mt-0.5">
+                            <span className="text-xs md:text-[0.6875rem] font-bold tabular-nums text-emerald-700 block mt-0.5">
                               +S/ {tier.bonus.toFixed(2)} bono
                             </span>
                           )}
@@ -750,7 +750,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     type="button"
                     variant="link"
                     onClick={() => handleSelectTier('otro')}
-                    className={`h-auto p-0 text-xs underline ${
+                    className={`h-auto min-h-10 md:min-h-0 py-1.5 md:py-0 px-0 text-xs underline ${
                       selectedTierAmount === 'otro'
                         ? 'text-[#1b4d3e] font-bold'
                         : 'text-slate-500 hover:text-slate-800 font-semibold'
@@ -761,7 +761,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
                   {selectedTierAmount === 'otro' && (
                     <div className="mt-2 relative">
-                      <span className="absolute left-3 top-2.5 text-xs font-bold text-slate-500 z-10">S/</span>
+                      <span className="absolute left-3 top-3 md:top-2.5 text-xs font-bold text-slate-500 z-10">S/</span>
                       <Input
                         type="number"
                         step="1"
@@ -769,7 +769,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                         placeholder="Ingresa el monto (Ej: 150)"
                         value={customAmount}
                         onChange={(e) => setCustomAmount(e.target.value)}
-                        className="pl-8 pr-3 h-10 bg-white rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] font-bold text-slate-900"
+                        className="pl-8 pr-3 h-11 md:h-10 bg-white rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] font-bold text-slate-900"
                         autoFocus
                       />
                     </div>
@@ -789,7 +789,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                     placeholder=""
                     value={operationCode}
                     onChange={(e) => setOperationCode(e.target.value)}
-                    className="px-3 h-10 bg-white rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] font-mono font-bold text-slate-900"
+                    className="px-3 h-11 md:h-10 bg-white rounded-xl border-slate-300 focus-visible:border-[#1b4d3e] font-mono font-bold text-slate-900"
                   />
                 </div>
                 <p className="mt-1 text-xs text-slate-500">
@@ -844,7 +844,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                       variant="ghost"
                       size="icon-xs"
                       onClick={handleRemoveFile}
-                      className="text-slate-400 hover:text-red-500"
+                      className="relative size-9 md:size-7 text-slate-400 hover:text-red-500 after:content-[''] after:absolute after:-inset-1 md:after:hidden"
                       title="Quitar archivo"
                     >
                       <IoTrashOutline className="w-4 h-4" />
@@ -858,7 +858,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
                 <Button
                   type="submit"
                   disabled={isSubmitting || baseAmount <= 0}
-                  className="w-full h-auto py-3 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
+                  className="w-full h-12 md:h-11 bg-[#1b4d3e] hover:bg-[#153e32] text-white font-bold text-sm rounded-xl shadow-md"
                 >
                   {isSubmitting ? (
                     <span>Registrando solicitud...</span>
@@ -902,7 +902,7 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
             <Button
               type="button"
               onClick={() => setViewingReceipt(null)}
-              className="px-4 py-2 bg-slate-800 text-white rounded-xl text-xs font-bold hover:bg-slate-900"
+              className="h-11 md:h-9 px-4 bg-slate-800 text-white rounded-xl text-sm md:text-xs font-bold hover:bg-slate-900"
             >
               Cerrar vista
             </Button>

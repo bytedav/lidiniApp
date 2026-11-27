@@ -38,7 +38,7 @@ export const ChartContainer: React.FC<ChartContainerProps> = ({
     <div
       data-slot="chart"
       className={cn(
-        'w-full min-w-0 text-xs [&_.recharts-cartesian-axis-tick_text]:fill-slate-400 [&_.recharts-cartesian-axis-tick_text]:text-[10.5px] [&_.recharts-cartesian-grid_line]:stroke-slate-100 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-slate-200 [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-slate-100/70 [&_.recharts-surface]:outline-none',
+        'w-full min-w-0 text-xs [&_.recharts-cartesian-axis-tick_text]:fill-slate-400 [&_.recharts-cartesian-axis-tick_text]:text-xs md:[&_.recharts-cartesian-axis-tick_text]:text-[0.6875rem] [&_.recharts-cartesian-grid_line]:stroke-slate-100 [&_.recharts-curve.recharts-tooltip-cursor]:stroke-slate-200 [&_.recharts-rectangle.recharts-tooltip-cursor]:fill-slate-100/70 [&_.recharts-surface]:outline-none',
         className
       )}
       style={{ ...cssVars, ...style }}
@@ -78,7 +78,7 @@ export const ChartTooltipContent: React.FC<ChartTooltipContentProps> = ({
   return (
     <div
       className={cn(
-        'rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur-xs px-3 py-2 shadow-lg text-xs text-slate-800 min-w-[136px]',
+        'rounded-xl border border-slate-200/90 bg-white/95 backdrop-blur-xs px-3 py-2 shadow-lg text-xs text-slate-800 min-w-[8.5rem]',
         className
       )}
     >

@@ -9,7 +9,7 @@ export function Toaster({ ...props }: ToasterProps) {
       toastOptions={{
         unstyled: true,
         classNames: {
-          toast: 'w-auto max-w-[calc(100vw-2rem)] sm:max-w-md mx-auto',
+          toast: 'w-[calc(100vw-1.5rem)] md:w-[24rem] max-w-[calc(100vw-1.5rem)] md:max-w-[25rem] mx-auto',
         },
       }}
       {...props}

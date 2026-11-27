@@ -22,9 +22,9 @@ const badgeVariants = cva(
         ghost: 'border-transparent bg-transparent',
       },
       size: {
-        xs: 'px-1.5 py-0.5 text-[10px] rounded-md',
-        sm: 'px-2 py-0.5 text-[11px] rounded-full',
-        md: 'px-2.5 py-0.5 text-xs rounded-full',
+        xs: 'min-h-[1.375rem] md:min-h-5 px-2 md:px-1.5 py-0.5 text-xs md:text-[0.6875rem] rounded-md',
+        sm: 'min-h-6 md:min-h-[1.375rem] px-2.5 md:px-2 py-0.5 text-xs md:text-[0.6875rem] rounded-full',
+        md: 'min-h-6 px-2.5 py-0.5 text-xs rounded-full',
       },
     },
     compoundVariants: [

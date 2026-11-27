@@ -921,7 +921,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       className={
         subTab === 'pedidos'
           ? 'w-full px-2 sm:px-4 pt-1 pb-0 md:pb-1.5 flex-1 flex flex-col min-h-0 overflow-hidden'
-          : 'w-full max-w-[1480px] mx-auto px-2.5 sm:px-4 pt-1.5 pb-3'
+          : 'w-full max-w-[92.5rem] mx-auto px-2.5 sm:px-4 pt-1.5 pb-3'
       }
     >
       {/* Plan Upgrade & Payment Modal (Right-side attached drawer) */}
@@ -939,7 +939,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <SheetContent
           side="right"
           showCloseButton={false}
-          className="w-full sm:max-w-[680px] md:max-w-[820px] lg:max-w-[960px] p-0 gap-0 overflow-hidden flex flex-col"
+          className="w-full sm:max-w-[42.5rem] md:max-w-[51.25rem] lg:max-w-[60rem] p-0 gap-0 overflow-hidden flex flex-col"
         >
           <SheetTitle className="sr-only">Planes y actualización de suscripción</SheetTitle>
           <SheetDescription className="sr-only">
@@ -972,7 +972,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   {/* Subtle Grid overlay */}
                   <div 
                     className="absolute inset-0 opacity-10 pointer-events-none" 
-                    style={{ backgroundImage: 'radial-gradient(#ffffff 1px, transparent 1px)', backgroundSize: '16px 16px' }}
+                    style={{ backgroundImage: 'radial-gradient(#ffffff 1px, transparent 1px)', backgroundSize: '1rem 1rem' }}
                   />
 
                   {/* Playful ribbon loop & decorative shapes on right */}
@@ -1065,30 +1065,30 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   >
                     <ToggleGroupItem
                       value="inicial"
-                      className={`h-auto py-2 px-1 text-center rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
+                      className={`h-auto min-h-11 md:min-h-0 py-2 px-1 text-center rounded-full text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
                         selectedMobilePlan === 'inicial'
                           ? 'bg-[#86efac] text-slate-800 shadow-xs hover:bg-[#86efac] hover:text-slate-800'
-                          : 'bg-white border-[1.5px] border-[#86efac] text-emerald-700 hover:bg-emerald-50/50'
+                          : 'bg-white border-[0.09375rem] border-[#86efac] text-emerald-700 hover:bg-emerald-50/50'
                       }`}
                     >
                       PLAN INICIAL
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="comercial"
-                      className={`h-auto py-2 px-1 text-center rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
+                      className={`h-auto min-h-11 md:min-h-0 py-2 px-1 text-center rounded-full text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
                         selectedMobilePlan === 'comercial'
                           ? 'bg-[#ff7b72] text-white shadow-xs hover:bg-[#ff7b72] hover:text-white'
-                          : 'bg-white border-[1.5px] border-[#fca5a5] text-[#ff7b72] hover:bg-rose-50/50'
+                          : 'bg-white border-[0.09375rem] border-[#fca5a5] text-[#ff7b72] hover:bg-rose-50/50'
                       }`}
                     >
                       PLAN COMERCIAL
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="premium"
-                      className={`h-auto py-2 px-1 text-center rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
+                      className={`h-auto min-h-11 md:min-h-0 py-2 px-1 text-center rounded-full text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
                         selectedMobilePlan === 'premium'
                           ? 'bg-[#a855f7] text-white shadow-xs hover:bg-[#a855f7] hover:text-white'
-                          : 'bg-white border-[1.5px] border-[#d8b4fe] text-[#a855f7] hover:bg-purple-50/50'
+                          : 'bg-white border-[0.09375rem] border-[#d8b4fe] text-[#a855f7] hover:bg-purple-50/50'
                       }`}
                     >
                       PLAN PREMIUM
@@ -1757,14 +1757,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {/* Reporte Card */}
             <Card className="bg-white border-slate-200/85 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
               <div className="flex items-center justify-between gap-2.5 mb-2">
-                <h2 className="text-[15px] sm:text-base font-bold text-slate-900">
+                <h2 className="text-base md:text-[1rem] font-bold text-slate-900">
                   Reporte
                 </h2>
 
                 <Select value={reportPeriod} onValueChange={setReportPeriod}>
                   <SelectTrigger
                     aria-label="Período de reporte"
-                    className="w-auto h-7 rounded-lg bg-slate-50 border-slate-200 px-2.5 text-xs font-medium text-slate-700 shadow-none gap-1.5"
+                    className="w-auto h-11 md:h-7 rounded-lg bg-slate-50 border-slate-200 px-3 md:px-2.5 text-sm md:text-xs font-medium text-slate-700 shadow-none gap-1.5"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -1786,7 +1786,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <button
                           type="button"
                           aria-label="Información sobre visitas"
-                          className="text-slate-400 hover:text-slate-600 cursor-help inline-flex"
+                          className="relative text-slate-400 hover:text-slate-600 cursor-help inline-flex after:content-[''] after:absolute after:-inset-3 md:after:hidden"
                         >
                           <IoHelpCircleOutline className="w-3.5 h-3.5" />
                         </button>
@@ -1801,7 +1801,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     value={periodVisitsCount}
                     className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900"
                   />
-                  <span className={`mt-0.5 text-[11.5px] tabular-nums ${homeVisitsDelta.tone}`}>
+                  <span className={`mt-0.5 text-xs md:text-[0.71875rem] tabular-nums ${homeVisitsDelta.tone}`}>
                     {homeVisitsDelta.label} vs período anterior
                   </span>
                 </KPI>
@@ -1814,7 +1814,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <button
                           type="button"
                           aria-label="Información sobre cantidad de ventas"
-                          className="text-slate-400 hover:text-slate-600 cursor-help inline-flex"
+                          className="relative text-slate-400 hover:text-slate-600 cursor-help inline-flex after:content-[''] after:absolute after:-inset-3 md:after:hidden"
                         >
                           <IoHelpCircleOutline className="w-3.5 h-3.5" />
                         </button>
@@ -1829,7 +1829,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     value={reportSalesCount}
                     className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900"
                   />
-                  <span className={`mt-0.5 text-[11.5px] tabular-nums ${homeSalesDelta.tone}`}>
+                  <span className={`mt-0.5 text-xs md:text-[0.71875rem] tabular-nums ${homeSalesDelta.tone}`}>
                     {homeSalesDelta.label} vs período anterior
                   </span>
                 </KPI>
@@ -1842,7 +1842,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         <button
                           type="button"
                           aria-label="Información sobre ticket promedio"
-                          className="text-slate-400 hover:text-slate-600 cursor-help inline-flex"
+                          className="relative text-slate-400 hover:text-slate-600 cursor-help inline-flex after:content-[''] after:absolute after:-inset-3 md:after:hidden"
                         >
                           <IoHelpCircleOutline className="w-3.5 h-3.5" />
                         </button>
@@ -1858,7 +1858,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     format={(v) => `S/ ${v.toFixed(2)}`}
                     className="mt-0.5 text-2xl font-bold tracking-tight text-slate-900"
                   />
-                  <span className={`mt-0.5 text-[11.5px] tabular-nums ${homeAvgDelta.tone}`}>
+                  <span className={`mt-0.5 text-xs md:text-[0.71875rem] tabular-nums ${homeAvgDelta.tone}`}>
                     {homeAvgDelta.label} vs período anterior
                   </span>
                 </KPI>
@@ -1868,14 +1868,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {/* Productos más vendidos Card */}
             <Card className="bg-white border-slate-200/85 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
               <div className="flex items-center justify-between gap-2.5 mb-2">
-                <h2 className="text-[15px] sm:text-base font-bold text-slate-900">
+                <h2 className="text-base font-bold text-slate-900">
                   Productos más vendidos
                 </h2>
 
                 <Select value={reportPeriod} onValueChange={setReportPeriod}>
                   <SelectTrigger
                     aria-label="Período de productos más vendidos"
-                    className="w-auto h-7 rounded-lg bg-slate-50 border-slate-200 px-2.5 text-xs font-medium text-slate-700 shadow-none gap-1.5"
+                    className="w-auto h-11 md:h-7 rounded-lg bg-slate-50 border-slate-200 px-3 md:px-2.5 text-sm md:text-xs font-medium text-slate-700 shadow-none gap-1.5"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -1901,7 +1901,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {topSoldProducts.slice(0, 5).map((item, idx) => (
                       <div
                         key={item.name}
-                        className="flex items-center justify-between gap-3 py-1.5 text-xs sm:text-[13px]"
+                        className="flex items-center justify-between gap-3 py-1.5 text-xs sm:text-[0.8125rem]"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span
@@ -1939,20 +1939,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <Card className="bg-white border-slate-200/90 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 flex-wrap min-w-0">
-                    <span className="text-[15px] font-bold text-slate-900">
+                    <span className="text-base md:text-[0.9375rem] font-bold text-slate-900">
                       Tu plan:
                     </span>
                     <HoverCard openDelay={150}>
                       <HoverCardTrigger asChild>
                         <span
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider cursor-default ${planBadgeClasses}`}
+                          className={`px-2.5 py-1 rounded-md text-xs md:text-[0.6875rem] font-bold uppercase tracking-wider cursor-default ${planBadgeClasses}`}
                         >
                           {currentPlan}
                         </span>
                       </HoverCardTrigger>
                       <HoverCardContent align="start" className="w-64 p-3.5 space-y-2 text-xs">
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider ${planBadgeClasses}`}>
+                          <span className={`px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold uppercase tracking-wider ${planBadgeClasses}`}>
                             {currentPlan}
                           </span>
                           <Badge
@@ -1981,7 +1981,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     <Button
                       asChild
                       size="xs"
-                      className="rounded-full px-4 h-7 text-xs font-bold shrink-0"
+                      className="rounded-full px-4 h-11 md:h-7 text-sm md:text-xs font-bold shrink-0"
                     >
                       <a
                         href={pathFromState({ tab: 'planes' })}
@@ -1997,7 +1997,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   )}
                 </div>
 
-                <div className="mt-2 text-xs sm:text-[13px] text-slate-700">
+                <div className="mt-2 text-xs sm:text-[0.8125rem] text-slate-700">
                   Cantidad máxima de productos:{' '}
                   <strong className="font-bold text-slate-900">{planMaxProducts}</strong>
                 </div>
@@ -2020,7 +2020,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                         variant="link"
                         size="xs"
                         onClick={() => setShowCancelPlanModal(true)}
-                        className="h-auto p-0 text-xs text-slate-400 hover:text-rose-600 font-medium shrink-0"
+                        className="relative h-auto p-0 text-xs text-slate-400 hover:text-rose-600 font-medium shrink-0 after:content-[''] after:absolute after:-inset-2 md:after:hidden"
                       >
                         Dar de baja
                       </Button>
@@ -2033,19 +2033,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {/* Feedback Card */}
             <Card className="bg-white border-slate-200/90 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="text-[15px] font-bold text-slate-900">
+                <h2 className="text-base md:text-[0.9375rem] font-bold text-slate-900">
                   Feedback
                 </h2>
                 <Button
                   type="button"
                   size="xs"
                   onClick={() => setShowFeedbackModal(true)}
-                  className="rounded-full px-3.5 h-7 text-xs font-bold shrink-0"
+                  className="rounded-full px-4 md:px-3.5 h-11 md:h-7 text-sm md:text-xs font-bold shrink-0"
                 >
                   Comentar
                 </Button>
               </div>
-              <p className="text-xs sm:text-[13px] text-slate-500 mt-1 leading-normal">
+              <p className="text-xs sm:text-[0.8125rem] text-slate-500 mt-1 leading-normal">
                 Comparte tus ideas para mejorar nuestra plataforma
               </p>
             </Card>
@@ -2054,7 +2054,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             {perms.canAccessReports && (
               <Card className="bg-white border-slate-200/90 rounded-2xl py-2.5 px-3 sm:py-3 sm:px-4 shadow-none gap-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <Badge variant="success" size="xs" className="text-[10.5px] font-extrabold uppercase tracking-wide shrink-0">
+                  <Badge variant="success" size="xs" className="text-xs md:text-[0.65625rem] font-extrabold uppercase tracking-wide shrink-0">
                     NUEVO
                   </Badge>
                   <h2 className="text-sm font-bold text-slate-900">
@@ -2062,7 +2062,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </h2>
                 </div>
 
-                <p className="text-xs sm:text-[13px] text-slate-500 leading-normal mt-1">
+                <p className="text-xs sm:text-[0.8125rem] text-slate-500 leading-normal mt-1">
                   Consultá las estadísticas de tu tienda en el tiempo que quieras con filtros de fecha y desglose de pedidos.
                 </p>
 
@@ -2073,7 +2073,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     e.preventDefault();
                     onNavigateToTab('reportes');
                   }}
-                  className="mt-2 w-full flex items-center justify-between text-xs sm:text-[13px] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
+                  className="mt-2 min-h-11 md:min-h-0 w-full flex items-center justify-between text-sm md:text-[0.8125rem] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
                 >
                   <span>Ver estadísticas</span>
                   <IoArrowForwardOutline className="w-4 h-4" />
@@ -2154,7 +2154,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </AlertDialogTitle>
             <AlertDialogDescription className="text-xs text-slate-600 leading-relaxed">
               Al dar de baja tu plan, tu comercio volverá de forma inmediata al{' '}
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase align-middle ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase align-middle ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
                 {freePlanName || CANONICAL_PLAN_META.gratuito.name}
               </span>{' '}
               con un límite máximo de <strong className="text-slate-900 font-semibold">{freePlanLimit !== null && freePlanLimit !== undefined ? `${freePlanLimit} productos` : 'productos ilimitados'}</strong>.

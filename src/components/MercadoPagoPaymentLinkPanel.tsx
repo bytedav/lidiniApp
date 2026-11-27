@@ -238,7 +238,7 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
               Cobro en línea · Mercado Pago
             </span>
           </div>
-          <p className="text-[11.5px] text-slate-500 mt-0.5 tabular-nums">
+          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
             Pedido #{orderDisplayNum} · S/ {Number(order.amount || 0).toFixed(2)}
           </p>
         </div>
@@ -246,36 +246,36 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
         {statusMeta ? (
           <Badge
             variant="outline"
-            className={`gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold ${statusMeta.badgeClass}`}
+            className={`gap-1.5 px-2.5 py-1 rounded-lg text-xs md:text-[0.6875rem] font-semibold ${statusMeta.badgeClass}`}
           >
             <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`} />
             {statusMeta.label}
           </Badge>
         ) : (
-          <Badge variant="outline" className="px-2.5 py-1 rounded-lg border-slate-200 bg-white text-[11px] font-medium text-slate-500">
+          <Badge variant="outline" className="px-2.5 py-1 rounded-lg border-slate-200 bg-white text-xs md:text-[0.6875rem] font-medium text-slate-500">
             Sin link generado
           </Badge>
         )}
       </div>
 
       {!mpConnected && (
-        <Alert className="rounded-xl border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
-          <AlertDescription className="text-[12px] text-amber-800 block">
+        <Alert className="rounded-xl border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <AlertDescription className="text-xs text-amber-800 block">
             Conecta tu cuenta de Mercado Pago en <strong>Métodos de pago</strong> para generar links de cobro.
           </AlertDescription>
         </Alert>
       )}
 
       {errorMsg && (
-        <Alert variant="destructive" className="rounded-xl border-rose-200 bg-rose-50 px-3 py-2 text-[12px] text-rose-700">
-          <AlertDescription className="text-[12px] text-rose-700">
+        <Alert variant="destructive" className="rounded-xl border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+          <AlertDescription className="text-xs text-rose-700">
             {errorMsg}
           </AlertDescription>
         </Alert>
       )}
 
       {currentPayment?.status === 'approved' && (
-        <div className="rounded-xl border border-[#bbf7d0] bg-[#ecfdf5] px-3 py-2.5 text-[12px] text-[#15803d] flex items-center justify-between gap-2">
+        <div className="rounded-xl border border-[#bbf7d0] bg-[#ecfdf5] px-3 py-2.5 text-xs text-[#15803d] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <IoCheckmarkCircleOutline className="w-4 h-4 shrink-0" />
             <span className="font-semibold truncate">
@@ -283,7 +283,7 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
             </span>
           </div>
           {currentPayment.paidAt && (
-            <span className="text-[11px] text-[#15803d]/80 tabular-nums shrink-0">
+            <span className="text-xs md:text-[0.6875rem] text-[#15803d]/80 tabular-nums shrink-0">
               {new Date(currentPayment.paidAt).toLocaleDateString('es-PE')}
             </span>
           )}
@@ -300,16 +300,16 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
               value={currentPayment.checkoutUrl}
               onFocus={(e) => e.currentTarget.select()}
               aria-label="Link de pago de Mercado Pago"
-              className="flex-1 min-w-0 h-auto p-0 border-0 bg-transparent text-[12px] text-slate-700 focus-visible:ring-0 tabular-nums shadow-none"
+              className="flex-1 min-w-0 h-auto p-0 border-0 bg-transparent text-base md:text-xs text-slate-700 focus-visible:ring-0 tabular-nums shadow-none"
             />
             <a
               href={currentPayment.checkoutUrl}
               target="_blank"
               rel="noopener noreferrer"
               title="Abrir checkout"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-[#009EE3] hover:bg-slate-100 transition-colors shrink-0"
+              className="relative inline-flex items-center justify-center size-9 md:size-7 rounded-lg text-slate-500 hover:text-[#009EE3] hover:bg-slate-100 transition-colors shrink-0 after:content-[''] after:absolute after:-inset-1 md:after:hidden"
             >
-              <IoOpenOutline className="w-3.5 h-3.5" />
+              <IoOpenOutline className="w-4 h-4 md:w-3.5 md:h-3.5" />
             </a>
           </div>
 
@@ -319,7 +319,7 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
               variant="outline"
               size="xs"
               onClick={() => void handleCopyLink()}
-              className="px-3 py-2 h-auto rounded-xl bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800"
+              className="min-h-11 md:min-h-8 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-xs font-semibold text-slate-800"
             >
               {copied ? (
                 <>
@@ -334,7 +334,7 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
               )}
             </Button>
 
-            <Button asChild size="xs" className="px-3 py-2 h-auto rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold">
+            <Button asChild size="xs" className="min-h-11 md:min-h-8 px-3 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-semibold">
               <a
                 href={whatsappHref}
                 target="_blank"
@@ -356,7 +356,7 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
             size="xs"
             disabled={generating}
             onClick={() => void handleGenerate()}
-            className={`px-3.5 py-2 h-auto rounded-xl text-xs font-semibold ${
+            className={`min-h-11 md:min-h-8 px-3.5 py-2 rounded-xl text-xs font-semibold ${
               canShowCheckoutLink
                 ? 'bg-white hover:bg-slate-100 text-slate-700'
                 : 'bg-[#009EE3] hover:bg-[#0089c7] text-white shadow-2xs'
@@ -381,7 +381,7 @@ export const MercadoPagoPaymentLinkPanel: React.FC<MercadoPagoPaymentLinkPanelPr
           </Button>
 
           {currentPayment?.mpOrderId && (
-            <span className="text-[11px] text-slate-400 tabular-nums">
+            <span className="text-xs md:text-[0.6875rem] text-slate-400 tabular-nums">
               Ref: {currentPayment.mpOrderId}
             </span>
           )}

@@ -38,8 +38,8 @@ function ChartPanelKey({ className, color, shape = 'rect' }: ChartPanelKeyProps)
           : shape === 'line'
             ? 'h-0.5 w-3 rounded-full'
             : shape === 'outline'
-              ? 'size-2.5 rounded-[3px] border border-dashed'
-              : 'size-2.5 rounded-[3px]',
+              ? 'size-2.5 rounded-[0.1875rem] border border-dashed'
+              : 'size-2.5 rounded-[0.1875rem]',
         className,
       )}
       style={

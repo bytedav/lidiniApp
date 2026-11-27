@@ -26,7 +26,7 @@ export const LidiniBrandHeader: React.FC<{ topRightAction?: React.ReactNode }> =
         />
         <path d="M13 26V20H19V26" fill="currentColor" />
       </svg>
-      <span className="text-[19px] font-black tracking-tight text-slate-900">lidini</span>
+      <span className="text-[1.1875rem] font-black tracking-tight text-slate-900">lidini</span>
     </div>
 
     {topRightAction && (
@@ -41,10 +41,10 @@ export const AuthFramedStage: React.FC<{
   children: React.ReactNode;
   topRightAction?: React.ReactNode;
 }> = ({ children, topRightAction }) => (
-  <main className="min-h-screen flex-1 bg-background flex flex-col">
+  <main className="min-h-dvh flex-1 bg-background flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
     <LidiniBrandHeader topRightAction={topRightAction} />
 
-    <div className="flex-1 flex flex-col px-2.5 sm:px-5">
+    <div className="flex-1 flex flex-col px-3 sm:px-5">
       <section className="relative flex-1 rounded-2xl sm:rounded-3xl bg-[#090d0c] overflow-hidden flex items-center justify-center px-3 py-6 sm:p-6">
         {/* Ambient forest-emerald top glow */}
         <div
@@ -55,7 +55,7 @@ export const AuthFramedStage: React.FC<{
       </section>
     </div>
 
-    <footer className="py-2.5 px-4 text-center text-[11.5px] text-slate-400 shrink-0">
+    <footer className="py-2.5 px-4 text-center text-xs text-slate-400 shrink-0">
       © {new Date().getFullYear()} LIDINI · Gestión de tiendas y ventas
     </footer>
   </main>

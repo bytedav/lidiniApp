@@ -571,7 +571,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
     const isInfoOpen = activeInfoKey === keyId;
     return (
       <div key={keyId} className="space-y-1">
-        <div className="flex items-start justify-between gap-2 text-[13px] leading-snug">
+        <div className="flex items-start justify-between gap-2 text-[0.875rem] md:text-[0.8125rem] leading-snug">
           <div className="flex items-start gap-2 min-w-0 flex-1">
             {item.isStar ? (
               <IoStar
@@ -670,7 +670,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
         {isInfoOpen && (
           <div
-            className={`ml-5 px-2.5 py-1.5 rounded-lg text-[11.5px] leading-relaxed ${
+            className={`ml-5 px-2.5 py-1.5 rounded-lg text-xs md:text-[0.71875rem] leading-relaxed ${
               dark
                 ? 'bg-white/10 text-emerald-100 border border-white/10'
                 : 'bg-slate-50 text-slate-600 border border-slate-200/80'
@@ -695,10 +695,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-3 space-y-2.5 sm:space-y-3 animate-fade-in">
+    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-3 space-y-2.5 sm:space-y-3 animate-fade-in">
       {/* Top Header */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Planes</h1>
+        <h1 className="text-[1.375rem] md:text-2xl font-bold text-slate-900 tracking-tight leading-[1.25]">Planes</h1>
 
         <Button
           type="button"
@@ -711,7 +711,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               triggerPronto('Centro de ayuda');
             }
           }}
-          className="rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 h-8"
+          className="rounded-xl text-sm md:text-xs font-semibold whitespace-nowrap shrink-0 h-10 md:h-8"
         >
           <IoHelpCircleOutline className="w-4 h-4 text-slate-500" />
           <span>¿Necesitas ayuda?</span>
@@ -736,7 +736,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               variant={isStorePlanDeactivated ? 'destructive' : 'secondary'}
               appearance="solid"
               size="sm"
-              className={`px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase whitespace-nowrap border-transparent ${
+              className={`px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase whitespace-nowrap border-transparent ${
                 isStorePlanDeactivated
                   ? 'bg-rose-600 text-white'
                   : CANONICAL_PLAN_META[currentPlanKey].badgeClass
@@ -757,7 +757,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   setCancelPlanError('');
                   setShowCancelModal(true);
                 }}
-                className="rounded-xl text-xs font-semibold whitespace-nowrap h-8"
+                className="rounded-xl text-sm md:text-xs font-semibold whitespace-nowrap h-10 md:h-8"
               >
                 Dar de baja
               </Button>
@@ -776,7 +776,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 / {activeProductLimit === null ? 'Sin límite' : activeProductLimit}
               </span>
             </div>
-            <div className="flex items-center gap-1 text-[11.5px] text-slate-500">
+            <div className="flex items-center gap-1 text-xs md:text-[0.71875rem] text-slate-500">
               <span>Productos registrados en el catálogo</span>
               <IoInformationCircleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             </div>
@@ -798,19 +798,19 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <TabsList className="inline-flex items-center p-1 rounded-full bg-white border border-slate-200/90 shadow-2xs max-w-full overflow-x-auto no-scrollbar h-auto">
               <TabsTrigger
                 value="mensual"
-                className="px-3 sm:px-4 py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
+                className="px-3.5 md:px-4 py-2 md:py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
               >
                 Mensual
               </TabsTrigger>
 
               <TabsTrigger
                 value="trimestral"
-                className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
+                className="inline-flex items-center gap-1.5 px-3.5 md:px-4 py-2 md:py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
               >
                 <span>Trimestral</span>
                 {maxTrimestralDiscount > 0 && (
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none tabular-nums ${
+                    className={`px-1.5 py-0.5 rounded-full text-xs md:text-[0.625rem] font-bold leading-none tabular-nums ${
                       billingCycle === 'trimestral'
                         ? 'bg-[#10b981] text-[#062019]'
                         : 'bg-[#f0fdf4] text-[#164e43] border border-emerald-200'
@@ -823,12 +823,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
 
               <TabsTrigger
                 value="anual"
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
+                className="inline-flex items-center gap-1.5 px-4 py-2 md:py-1.5 rounded-full text-xs font-semibold text-slate-600 hover:text-slate-900 data-[state=active]:bg-[#164e43] data-[state=active]:text-white"
               >
                 <span>Anual</span>
                 {maxAnualDiscount > 0 && (
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none tabular-nums ${
+                    className={`px-1.5 py-0.5 rounded-full text-xs md:text-[0.625rem] font-bold leading-none tabular-nums ${
                       billingCycle === 'anual'
                         ? 'bg-[#10b981] text-[#062019]'
                         : 'bg-[#f0fdf4] text-[#164e43] border border-emerald-200'
@@ -848,7 +848,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
           <div className="p-4 sm:p-5 flex flex-col justify-between bg-white">
             <div className="space-y-3.5">
               <div>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
                   {CANONICAL_PLAN_META.inicial.name}
                 </span>
                 <p className="text-xs text-slate-500 mt-2 leading-snug">
@@ -876,7 +876,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   type="button"
                   disabled={!canManageBilling}
                   onClick={() => handleStartCheckout('inicial')}
-                  className="w-full h-9 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-bold disabled:opacity-50"
+                  className="w-full h-11 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-sm md:text-xs font-bold disabled:opacity-50"
                 >
                   <span>
                     {currentPlanKey === 'inicial' && !isStorePlanDeactivated
@@ -885,7 +885,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
                 </Button>
-                <p className="text-[11px] text-slate-400 text-center mt-1.5">
+                <p className="text-xs md:text-[0.6875rem] text-slate-400 text-center mt-1.5">
                   Cancela o cambia de plan cuando quieras.
                 </p>
               </div>
@@ -940,7 +940,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <div className="space-y-3.5">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
                     {CANONICAL_PLAN_META.comercial.name}
                   </span>
                   <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
@@ -973,7 +973,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   variant="secondary"
                   disabled={!canManageBilling}
                   onClick={() => handleStartCheckout('comercial')}
-                  className="w-full h-9 rounded-xl bg-slate-100 hover:bg-[#164e43] text-slate-900 hover:text-white text-xs font-bold disabled:opacity-50"
+                  className="w-full h-11 md:h-9 rounded-xl bg-slate-100 hover:bg-[#164e43] text-slate-900 hover:text-white text-sm md:text-xs font-bold disabled:opacity-50"
                 >
                   <span>
                     {currentPlanKey === 'comercial' && !isStorePlanDeactivated
@@ -982,7 +982,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
                 </Button>
-                <p className="text-[11px] text-slate-400 text-center mt-1.5">
+                <p className="text-xs md:text-[0.6875rem] text-slate-400 text-center mt-1.5">
                   Activación inmediata con tu Saldo LIDINI.
                 </p>
               </div>
@@ -1036,7 +1036,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
           <div className="p-4 sm:p-5 flex flex-col justify-between bg-[#062019] text-white">
             <div className="space-y-3.5">
               <div>
-                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
                   {CANONICAL_PLAN_META.premium.name}
                 </span>
                 <p className="text-xs text-emerald-100/75 mt-2 leading-snug">
@@ -1065,7 +1065,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   variant="outline"
                   disabled={!canManageBilling}
                   onClick={() => handleStartCheckout('premium')}
-                  className="w-full h-9 rounded-xl bg-white/10 hover:bg-[#a855f7] text-white hover:text-white border-white/20 text-xs font-bold disabled:opacity-50"
+                  className="w-full h-11 md:h-9 rounded-xl bg-white/10 hover:bg-[#a855f7] text-white hover:text-white border-white/20 text-sm md:text-xs font-bold disabled:opacity-50"
                 >
                   <span>
                     {currentPlanKey === 'premium' && !isStorePlanDeactivated
@@ -1074,7 +1074,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
                 </Button>
-                <p className="text-[11px] text-emerald-100/50 text-center mt-1.5">
+                <p className="text-xs md:text-[0.6875rem] text-emerald-100/50 text-center mt-1.5">
                   Catálogo sin tope de productos ni variantes.
                 </p>
               </div>
@@ -1164,22 +1164,22 @@ export const PlansView: React.FC<PlansViewProps> = ({
                     <TableRow className="border-b border-slate-100 bg-slate-50/70 hover:bg-slate-50/70">
                       <TableHead className="py-2 px-3 font-semibold text-slate-600 normal-case tracking-normal">Característica</TableHead>
                       <TableHead className="py-2 px-3 normal-case tracking-normal">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
                           {CANONICAL_PLAN_META.gratuito.name}
                         </span>
                       </TableHead>
                       <TableHead className="py-2 px-3 normal-case tracking-normal">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
                           {CANONICAL_PLAN_META.inicial.name}
                         </span>
                       </TableHead>
                       <TableHead className="py-2 px-3 normal-case tracking-normal">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
                           {CANONICAL_PLAN_META.comercial.name}
                         </span>
                       </TableHead>
                       <TableHead className="py-2 px-3 normal-case tracking-normal">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
                           {CANONICAL_PLAN_META.premium.name}
                         </span>
                       </TableHead>
@@ -1253,10 +1253,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
         <Card className="rounded-2xl border-slate-200/90 p-3.5 sm:p-5 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-2 flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <div className="w-6 h-6 rounded-lg bg-[#062019] text-white text-[10px] font-black flex items-center justify-center shrink-0">
+              <div className="w-6 h-6 rounded-lg bg-[#062019] text-white text-xs md:text-[0.625rem] font-black flex items-center justify-center shrink-0">
                 L!
               </div>
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
+              <span className="text-xs md:text-[0.6875rem] font-bold uppercase tracking-wider text-[#164e43]">
                 EXPERTO CERTIFICADO LIDINI
               </span>
               {renderProntoPill()}
@@ -1296,15 +1296,15 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <Button
               type="button"
               onClick={() => triggerPronto('Asesoría con un experto')}
-              className="w-full h-9 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-bold gap-2"
+              className="w-full h-11 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-sm md:text-xs font-bold gap-2"
             >
               <span>Agendar asesoría</span>
-              <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-[10px] font-semibold">
+              <span className="px-1.5 py-0.5 rounded-full bg-white/15 text-xs md:text-[0.625rem] font-semibold">
                 Pronto
               </span>
             </Button>
 
-            <p className="text-[11px] text-slate-400 text-center">
+            <p className="text-xs md:text-[0.6875rem] text-slate-400 text-center">
               Eliges el día y pagas al reservar
             </p>
           </div>
@@ -1325,7 +1325,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
           <SheetContent
             side="right"
             showCloseButton={false}
-            className="w-full sm:w-[460px] sm:max-w-full p-0 flex flex-col overflow-hidden z-[111]"
+            className="w-full sm:w-[28.75rem] sm:max-w-full p-0 flex flex-col overflow-hidden z-[111]"
           >
             <SheetTitle className="sr-only">
               Activar {checkoutPlan.name}
@@ -1576,7 +1576,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
           </div>
           <AlertDialogDescription className="text-xs text-slate-600 leading-snug">
             Al dar de baja tu suscripción pasarás al{' '}
-            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase align-middle ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
+            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase align-middle ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
               {freePlanName}
             </span>
             . Los productos que excedan el límite gratuito quedarán archivados automáticamente hasta que vuelvas a mejorar tu plan.

@@ -7,10 +7,10 @@ export const DashboardShellSkeleton: React.FC = () => (
   <div
     aria-busy="true"
     aria-label="Cargando panel"
-    className="min-h-screen flex flex-col md:flex-row bg-background text-slate-900"
+    className="min-h-dvh flex flex-col md:flex-row bg-background text-slate-900"
   >
     {/* Desktop Sidebar Skeleton */}
-    <aside className="hidden md:flex md:w-[228px] shrink-0 flex-col bg-background border-r border-slate-200/70 p-3 justify-between">
+    <aside className="hidden md:flex md:w-[14.25rem] shrink-0 flex-col bg-background border-r border-slate-200/70 p-3 justify-between">
       <div className="space-y-4">
         <div className="flex items-center justify-between px-1.5 pt-1">
           <div className="flex items-center gap-2">
@@ -130,7 +130,7 @@ export const AdminShellSkeleton: React.FC = () => (
   <div
     aria-busy="true"
     aria-label="Cargando panel administrativo"
-    className="min-h-screen bg-background flex flex-col"
+    className="min-h-dvh bg-background flex flex-col"
   >
     <header className="bg-white border-b border-slate-200/80 px-3 sm:px-4 h-12 flex items-center justify-between">
       <div className="flex items-center gap-2.5">
@@ -143,7 +143,7 @@ export const AdminShellSkeleton: React.FC = () => (
       </div>
     </header>
 
-    <div className="max-w-[1480px] w-full mx-auto px-3 sm:px-4 py-2.5 space-y-2.5">
+    <div className="max-w-[92.5rem] w-full mx-auto px-3 sm:px-4 py-2.5 space-y-2.5">
       <div className="flex items-center gap-2 overflow-hidden">
         {[0, 1, 2, 3, 4].map((i) => (
           <Skeleton key={i} className="w-24 h-8 rounded-xl shrink-0" />
@@ -185,7 +185,7 @@ export const ChatbotSplitSkeleton: React.FC = () => (
     className="flex-1 min-h-0 flex bg-white border-t border-slate-200/70 overflow-hidden"
   >
     {/* Left Conversation List Skeleton */}
-    <div className="w-full md:w-[340px] lg:w-[360px] shrink-0 border-r border-slate-200/80 flex flex-col p-3.5 space-y-3">
+    <div className="w-full md:w-[21.25rem] lg:w-[22.5rem] shrink-0 border-r border-slate-200/80 flex flex-col p-3.5 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <Skeleton className="w-36 h-6 rounded-lg" />
         <Skeleton className="w-8 h-8 rounded-xl" />
@@ -279,7 +279,7 @@ export const TabContentSkeleton: React.FC<{ fullPage?: boolean }> = ({ fullPage 
     aria-label="Cargando contenido"
     className={
       fullPage
-        ? 'min-h-screen bg-background px-3 sm:px-4 py-2.5 space-y-3'
+        ? 'min-h-dvh bg-background px-3 sm:px-4 py-2.5 space-y-3'
         : 'flex-1 min-w-0 px-3 sm:px-4 pt-2 pb-14 md:pb-3 space-y-3'
     }
   >
@@ -386,7 +386,7 @@ export const ProductsTableSkeleton: React.FC = () => (
       </div>
     </div>
     <div className="flex flex-wrap items-center gap-2">
-      <Skeleton className="flex-1 min-w-[200px] h-10 rounded-xl" />
+      <Skeleton className="flex-1 min-w-50 h-10 rounded-xl" />
       <Skeleton className="w-28 h-10 rounded-xl" />
       <Skeleton className="w-28 h-10 rounded-xl hidden sm:block" />
     </div>
@@ -440,7 +440,7 @@ export const ContactsTableSkeleton: React.FC = () => (
 );
 
 export const CajaPosSkeleton: React.FC = () => (
-  <div aria-busy="true" aria-label="Cargando Caja" className="min-h-[100dvh] flex flex-col lg:flex-row bg-background">
+  <div aria-busy="true" aria-label="Cargando Caja" className="min-h-dvh flex flex-col lg:flex-row bg-background">
     <div className="flex-1 px-3 sm:px-4 py-2.5 space-y-2.5">
       <div className="flex items-center justify-between gap-3">
         <Skeleton className="w-28 h-8 rounded-lg" />
@@ -459,7 +459,7 @@ export const CajaPosSkeleton: React.FC = () => (
         ))}
       </div>
     </div>
-    <div className="hidden lg:flex w-[390px] border-l border-slate-200/80 bg-white p-3.5 flex-col justify-between">
+    <div className="hidden lg:flex w-[24.375rem] border-l border-slate-200/80 bg-white p-3.5 flex-col justify-between">
       <div className="space-y-2.5">
         <Skeleton className="w-36 h-6 rounded-lg" />
         <Skeleton className="w-full h-24 rounded-xl" />
@@ -471,7 +471,7 @@ export const CajaPosSkeleton: React.FC = () => (
 );
 
 export const SettingsFormSkeleton: React.FC = () => (
-  <div aria-busy="true" aria-label="Cargando configuración" className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 py-2.5 space-y-3">
+  <div aria-busy="true" aria-label="Cargando configuración" className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 py-2.5 space-y-3">
     <div className="flex items-center justify-between gap-3">
       <div className="space-y-1.5">
         <Skeleton className="w-44 h-7 rounded-lg" />
@@ -491,7 +491,7 @@ export const SettingsFormSkeleton: React.FC = () => (
 );
 
 export const AuthScreenSkeleton: React.FC = () => (
-  <div aria-busy="true" aria-label="Cargando" className="min-h-screen bg-background flex items-center justify-center p-3">
+  <div aria-busy="true" aria-label="Cargando" className="min-h-dvh bg-background flex items-center justify-center p-3">
     <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200/80 p-4 sm:p-5 space-y-3.5">
       <div className="flex items-center gap-2">
         <Skeleton className="w-7 h-7 rounded-lg bg-emerald-200/70" />

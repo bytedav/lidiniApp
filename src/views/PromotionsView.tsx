@@ -803,7 +803,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     return `Hasta ${formatDateShort(p.endDate)}`;
   };
 
-  const renderTypeIcon = (type: PromotionType, className = 'w-[18px] h-[18px]') => {
+  const renderTypeIcon = (type: PromotionType, className = 'w-[1.125rem] h-[1.125rem]') => {
     if (type === 'por_cantidad') return <IoLayersOutline className={className} />;
     if (type === 'regalo_compra') return <IoGiftOutline className={className} />;
     if (type === 'pack') return <IoCubeOutline className={className} />;
@@ -835,7 +835,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   closeToList();
                 }
               }}
-              className="px-2 h-8 text-slate-600 hover:text-slate-950 shrink-0"
+              className="px-2 h-10 md:h-8 text-slate-600 hover:text-slate-950 shrink-0"
             >
               <IoChevronBackOutline className="w-4 h-4" />
               <span>Volver</span>
@@ -856,7 +856,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
               type="button"
               size="sm"
               onClick={handleGoToReview}
-              className="shrink-0 h-8"
+              className="shrink-0 h-10 md:h-8"
             >
               Guardar promoción
             </Button>
@@ -879,7 +879,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   // =========================================================================
   if (step === 'step1') {
     return (
-      <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-4 animate-fade-in">
+      <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-4 animate-fade-in">
         {renderWizardTopBar('Paso 1 de 2 · Tipo de promoción')}
 
         <Card className="max-w-4xl mx-auto mt-2.5 rounded-xl py-3.5 px-4 sm:px-5 shadow-2xs">
@@ -957,7 +957,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     Pack / Combo
                   </span>
                 </div>
-                <Badge variant="success" className="text-[10px] shrink-0">
+                <Badge variant="success" className="text-xs md:text-[0.625rem] shrink-0">
                   Pronto
                 </Badge>
               </div>
@@ -996,7 +996,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     });
 
     return (
-      <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-4 animate-fade-in">
+      <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-4 animate-fade-in">
         {renderWizardTopBar('Paso 2 de 2 · Configurar promoción', true)}
 
         <Card className="max-w-4xl mx-auto mt-2.5 rounded-xl py-3.5 px-4 sm:px-5 shadow-2xs space-y-3">
@@ -1044,7 +1044,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
           {/* Configuración */}
           <div className="space-y-3">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
+            <div className="text-xs md:text-[0.6875rem] font-bold uppercase tracking-wider text-[#164e43]">
               Configuración
             </div>
 
@@ -1300,7 +1300,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             {draft.scope === 'productos_especificos' && (
               <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <InputGroup className="flex-1 h-8 bg-white">
+                  <InputGroup className="flex-1 h-11 md:h-8 bg-white">
                     <InputGroupAddon align="inline-start">
                       <IoSearchOutline className="w-4 h-4 text-slate-400" />
                     </InputGroupAddon>
@@ -1309,7 +1309,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                       value={productPickerQuery}
                       onChange={(e) => setProductPickerQuery(e.target.value)}
                       placeholder="Buscar producto..."
-                      className="h-8 text-xs"
+                      className="h-11 md:h-8 text-base md:text-xs"
                     />
                   </InputGroup>
                   <span className="text-xs font-semibold text-[#164e43] shrink-0">
@@ -1345,7 +1345,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                               {prod.name}
                             </span>
                             {prod.category && (
-                              <span className="text-[11px] text-slate-400 truncate hidden sm:inline">
+                              <span className="text-xs md:text-[0.6875rem] text-slate-400 truncate hidden sm:inline">
                                 · {prod.category}
                               </span>
                             )}
@@ -1643,13 +1643,13 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                   <div className="text-xs font-bold text-slate-900 truncate">
                     {settings.businessName || 'Tu tienda'}
                   </div>
-                  <div className="text-[11px] font-semibold text-[#10b981]">en línea</div>
+                  <div className="text-xs md:text-[0.6875rem] font-semibold text-[#10b981]">en línea</div>
                 </div>
               </div>
 
-              <div className="ml-auto max-w-md rounded-xl bg-[#dcf8c6] px-3.5 py-2.5 text-[13px] text-slate-900 shadow-2xs whitespace-pre-line leading-snug">
+              <div className="ml-auto max-w-md rounded-xl bg-[#dcf8c6] px-3.5 py-2.5 text-[0.875rem] md:text-[0.8125rem] text-slate-900 shadow-2xs whitespace-pre-line leading-snug">
                 {previewMessageText}
-                <div className="text-[10px] text-slate-500 text-right mt-1">11:03 ✓✓</div>
+                <div className="text-xs md:text-[0.625rem] text-slate-500 text-right mt-1">11:03 ✓✓</div>
               </div>
             </CollapsibleContent>
           </Collapsible>
@@ -1719,12 +1719,12 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
     })();
 
     return (
-      <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-8 animate-fade-in">
+      <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-8 animate-fade-in">
         {renderWizardTopBar('Paso 2 de 2 · Configurar promoción')}
 
         <Card className="max-w-4xl mx-auto mt-2.5 rounded-xl border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-3.5">
           <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-[#164e43]">
+            <div className="text-xs md:text-[0.6875rem] font-bold uppercase tracking-wider text-[#164e43]">
               Revisa antes de guardar
             </div>
             <h2 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
@@ -1852,11 +1852,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   // MAIN LIST / EMPTY STATE
   // =========================================================================
   return (
-    <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-8 animate-fade-in">
+    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-8 animate-fade-in">
       {/* Header row */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 mb-3.5">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-[1.375rem] md:text-2xl font-bold text-slate-900 tracking-tight leading-[1.25]">
             Promociones
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5 max-w-xl">
@@ -1995,7 +1995,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     }}
                   >
                     <span>{t.label}</span>
-                    <span className="text-[11px] text-slate-400 tabular-nums">{t.count}</span>
+                    <span className="text-xs md:text-[0.6875rem] text-slate-400 tabular-nums">{t.count}</span>
                   </a>
                 </TabsTrigger>
               ))}
@@ -2004,7 +2004,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
 
           {/* Search + Tipo + Ordenar */}
           <div className="flex flex-wrap items-center gap-2">
-            <InputGroup className="flex-1 min-w-[200px] bg-slate-50/60 focus-within:bg-white">
+            <InputGroup className="flex-1 min-w-[12.5rem] bg-slate-50/60 focus-within:bg-white">
               <InputGroupAddon align="inline-start">
                 <IoSearchOutline className="w-4 h-4 text-slate-400" />
               </InputGroupAddon>
@@ -2144,7 +2144,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                               {promo.name}
                             </span>
                             {promo.code && (
-                              <Badge variant="secondary" className="rounded-md text-[11px]">
+                              <Badge variant="secondary" className="rounded-md text-xs md:text-[0.6875rem]">
                                 {promo.code}
                               </Badge>
                             )}
@@ -2165,7 +2165,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                               {promo.name}
                             </span>
                             {promo.code && (
-                              <Badge variant="secondary" className="rounded-md text-[11px]">
+                              <Badge variant="secondary" className="rounded-md text-xs md:text-[0.6875rem]">
                                 {promo.code}
                               </Badge>
                             )}
@@ -2182,7 +2182,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                         {getRowValidityLabel(promo)}
                       </span>
 
-                      <Badge variant="outline" className={`text-[11px] font-semibold ${statusBadge.cls}`}>
+                      <Badge variant="outline" className={`text-xs md:text-[0.6875rem] font-semibold ${statusBadge.cls}`}>
                         {statusBadge.label}
                       </Badge>
 

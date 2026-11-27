@@ -147,7 +147,7 @@ export function DataTable<TData extends object>({
                           variant="ghost"
                           size="xs"
                           onClick={header.column.getToggleSortingHandler()}
-                          className="-ml-2 h-7 px-2 text-xs font-bold uppercase tracking-wider text-slate-500 hover:bg-slate-200/60 hover:text-slate-900"
+                          className="-ml-2 px-2 text-xs font-bold uppercase tracking-wider text-slate-500 hover:bg-slate-200/60 hover:text-slate-900"
                         >
                           <span>
                             {flexRender(header.column.columnDef.header, header.getContext())}
@@ -244,7 +244,7 @@ export function DataTable<TData extends object>({
                   }}
                   aria-disabled={!table.getCanPreviousPage()}
                   className={cn(
-                    'h-7 text-xs',
+                    'h-10 md:h-7 text-xs',
                     !table.getCanPreviousPage() && 'pointer-events-none opacity-45'
                   )}
                 />
@@ -258,7 +258,7 @@ export function DataTable<TData extends object>({
                     <React.Fragment key={i}>
                       {showEllipsis && (
                         <PaginationItem>
-                          <PaginationEllipsis className="size-7" />
+                          <PaginationEllipsis className="size-10 md:size-7" />
                         </PaginationItem>
                       )}
                       <PaginationItem>
@@ -270,7 +270,7 @@ export function DataTable<TData extends object>({
                             table.setPageIndex(i);
                           }}
                           className={cn(
-                            'size-7 text-xs tabular-nums',
+                            'size-10 md:size-7 text-xs tabular-nums',
                             i === pageIndex &&
                               'border-[#164e43]/30 bg-[#164e43]/10 text-[#164e43] font-bold hover:bg-[#164e43]/15'
                           )}
@@ -290,7 +290,7 @@ export function DataTable<TData extends object>({
                   }}
                   aria-disabled={!table.getCanNextPage()}
                   className={cn(
-                    'h-7 text-xs',
+                    'h-10 md:h-7 text-xs',
                     !table.getCanNextPage() && 'pointer-events-none opacity-45'
                   )}
                 />

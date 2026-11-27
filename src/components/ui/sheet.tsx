@@ -28,10 +28,10 @@ export interface SheetContentProps
 }
 
 const sideClasses: Record<NonNullable<SheetContentProps['side']>, string> = {
-  right: 'inset-y-0 right-0 h-full w-full sm:max-w-lg border-l',
-  left: 'inset-y-0 left-0 h-full w-full sm:max-w-lg border-r',
+  right: 'inset-y-0 right-0 h-dvh w-full sm:max-w-[30rem] md:max-w-[35rem] border-l',
+  left: 'inset-y-0 left-0 h-dvh w-full sm:max-w-[30rem] md:max-w-[35rem] border-r',
   top: 'inset-x-0 top-0 w-full border-b',
-  bottom: 'inset-x-0 bottom-0 w-full rounded-t-3xl border-t',
+  bottom: 'inset-x-0 bottom-0 w-full rounded-t-[1.25rem] border-t max-h-[92dvh]',
 };
 
 export const SheetContent = React.forwardRef<
@@ -54,9 +54,9 @@ export const SheetContent = React.forwardRef<
       {showCloseButton && (
         <SheetPrimitive.Close
           aria-label="Cerrar"
-          className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
+          className="absolute right-2 top-[max(0.5rem,env(safe-area-inset-top))] md:right-3 md:top-3 inline-flex size-11 md:size-8 items-center justify-center rounded-xl md:rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer select-none"
         >
-          <X className="size-4" />
+          <X className="size-5 md:size-4" />
         </SheetPrimitive.Close>
       )}
     </SheetPrimitive.Content>
@@ -68,7 +68,10 @@ export function SheetHeader({ className, ...props }: React.HTMLAttributes<HTMLDi
   return (
     <div
       data-slot="sheet-header"
-      className={cn('flex flex-col space-y-0.5 py-2.5 px-4 border-b border-slate-200', className)}
+      className={cn(
+        'flex flex-col space-y-0.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 pl-4 pr-14 md:py-2.5 md:px-4 md:pr-12 border-b border-slate-200',
+        className
+      )}
       {...props}
     />
   );
@@ -78,7 +81,10 @@ export function SheetFooter({ className, ...props }: React.HTMLAttributes<HTMLDi
   return (
     <div
       data-slot="sheet-footer"
-      className={cn('flex items-center justify-end gap-2 py-2.5 px-4 border-t border-slate-200 mt-auto', className)}
+      className={cn(
+        'flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] px-4 md:py-2.5 border-t border-slate-200 mt-auto max-md:[&>button]:h-12 max-md:[&>button]:w-full',
+        className
+      )}
       {...props}
     />
   );
@@ -91,7 +97,7 @@ export const SheetTitle = React.forwardRef<
   <SheetPrimitive.Title
     ref={ref}
     data-slot="sheet-title"
-    className={cn('text-base font-bold text-slate-900', className)}
+    className={cn('text-base sm:text-lg font-bold text-slate-900', className)}
     {...props}
   />
 ));
@@ -104,7 +110,7 @@ export const SheetDescription = React.forwardRef<
   <SheetPrimitive.Description
     ref={ref}
     data-slot="sheet-description"
-    className={cn('text-xs text-slate-500', className)}
+    className={cn('text-sm md:text-xs text-slate-500', className)}
     {...props}
   />
 ));

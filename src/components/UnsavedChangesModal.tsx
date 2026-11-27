@@ -42,7 +42,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
         }
       }}
     >
-      <AlertDialogContent className="p-4 text-xs gap-2.5">
+      <AlertDialogContent className="p-5 md:p-4 text-sm md:text-xs gap-3 md:gap-2.5">
         <Button
           type="button"
           variant="ghost"
@@ -50,7 +50,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
           onClick={onStay}
           disabled={isSaving}
           aria-label="Cerrar"
-          className="absolute top-3 right-3 h-7 w-7 text-slate-400 hover:text-slate-600 rounded border border-slate-200"
+          className="absolute top-3 right-3 size-9 md:size-7 text-slate-400 hover:text-slate-600 rounded border border-slate-200 after:content-[''] after:absolute after:-inset-1 md:after:hidden"
         >
           <X className="w-4 h-4" />
         </Button>
@@ -69,7 +69,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
             size="sm"
             onClick={onDiscard}
             disabled={isSaving}
-            className="bg-[#edf2f7] text-slate-700 font-bold hover:bg-slate-200 rounded"
+            className="h-11 md:h-8 bg-[#edf2f7] text-slate-700 font-bold hover:bg-slate-200 rounded"
           >
             Descartar
           </Button>
@@ -79,7 +79,7 @@ export const UnsavedChangesModal: React.FC<UnsavedChangesModalProps> = ({
             onClick={onSave}
             disabled={isSaving}
             aria-busy={isSaving}
-            className="relative overflow-hidden min-w-[116px] px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded shadow-2xs"
+            className="relative overflow-hidden h-11 md:h-8 min-w-[7.25rem] px-5 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold rounded shadow-2xs"
           >
             {isSaving && (
               <span

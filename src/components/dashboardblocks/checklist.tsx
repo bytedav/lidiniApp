@@ -235,7 +235,7 @@ function TaskCheckbox({ className, ...props }: Omit<ComponentProps<'input'>, 'ty
     <span className={cn('relative inline-flex size-4 shrink-0', className)}>
       <input
         type='checkbox'
-        className='peer border-muted-foreground/80 focus-visible:border-ring focus-visible:ring-ring/50 checked:border-primary checked:bg-primary dark:bg-input/30 dark:checked:bg-primary size-4 shrink-0 cursor-pointer appearance-none rounded-[4px] border shadow-xs transition-shadow outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50'
+        className='peer border-muted-foreground/80 focus-visible:border-ring focus-visible:ring-ring/50 checked:border-primary checked:bg-primary dark:bg-input/30 dark:checked:bg-primary size-4 shrink-0 cursor-pointer appearance-none rounded-sm border shadow-xs transition-shadow outline-none focus-visible:ring-3 disabled:cursor-not-allowed disabled:opacity-50'
         {...props}
       />
       <CheckIcon aria-hidden strokeWidth={3} className='text-primary-foreground pointer-events-none absolute inset-0 z-10 m-auto hidden size-3 peer-checked:block' />

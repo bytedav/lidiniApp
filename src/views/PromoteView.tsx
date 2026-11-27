@@ -266,7 +266,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-8 space-y-3">
+    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-8 space-y-3">
       {/* Subtab Navigation Row */}
       <SubTabsNav<PromocionarSubTab>
         activeTab={activeSubTab}
@@ -328,7 +328,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
               <div className="flex gap-2.5 pt-1">
                 <Button
                   asChild
-                  className="flex-1 h-8 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-xs rounded-lg"
+                  className="flex-1 h-10 md:h-8 bg-[#1b4d3e] hover:bg-[#164034] text-white font-bold text-sm md:text-xs rounded-lg"
                 >
                   <a
                     href={`https://api.whatsapp.com/send?text=${encodeURIComponent('¡Conoce mi espacio aquí!  ' + storeUrl)}`}
@@ -340,7 +340,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                 </Button>
                 <Button
                   asChild
-                  className="flex-1 h-8 bg-[#1877f2] hover:bg-[#1565cf] text-white font-bold text-xs rounded-lg"
+                  className="flex-1 h-10 md:h-8 bg-[#1877f2] hover:bg-[#1565cf] text-white font-bold text-sm md:text-xs rounded-lg"
                 >
                   <a
                     href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(storeUrl)}`}
@@ -413,17 +413,17 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
               value={printedFormat}
               onValueChange={(val) => setPrintedFormat(val as 'menu' | 'tienda')}
             >
-              <TabsList className="h-8 p-0.5 bg-slate-200/70 rounded-lg">
+              <TabsList className="h-10 md:h-8 p-0.5 bg-slate-200/70 rounded-lg">
                 <TabsTrigger
                   value="menu"
-                  className="gap-1.5 px-2.5 rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
+                  className="gap-1.5 px-3 md:px-2.5 h-9 md:h-7 rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
                 >
                   <IoDocumentTextOutline className="w-3.5 h-3.5" />
                   <span>Menú Digital</span>
                 </TabsTrigger>
                 <TabsTrigger
                   value="tienda"
-                  className="gap-1.5 px-2.5 rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
+                  className="gap-1.5 px-3 md:px-2.5 h-9 md:h-7 rounded-md text-xs font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
                 >
                   <IoBagHandleOutline className="w-3.5 h-3.5" />
                   <span>Tienda Online</span>
@@ -433,7 +433,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
           </div>
 
           <Card className="rounded-xl border-slate-200/90 bg-white overflow-hidden shadow-none p-3.5 sm:p-4 flex flex-col items-center justify-between space-y-3">
-              <div className="relative flex items-center justify-center w-full px-4 sm:px-8 min-h-[250px]">
+              <div className="relative flex items-center justify-center w-full px-4 sm:px-8 min-h-[15.625rem]">
                 {/* Previous slide button */}
                 <Button
                   type="button"
@@ -448,7 +448,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
 
                 {printedSlideIndex === 0 ? (
                   /* Flyer banner HORIZONTAL preview */
-                  <div className="w-full max-w-[340px] bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3 animate-fade-in">
+                  <div className="w-full max-w-[21.25rem] bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3 animate-fade-in">
                     <div className="text-center font-bold text-xs uppercase tracking-wider text-slate-900 leading-snug">
                       {printedFormat === 'menu' ? 'ACCEDÉ A NUESTRO MENÚ DIGITAL' : 'ACCEDÉ A NUESTRA TIENDA ONLINE'}
                     </div>
@@ -492,7 +492,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                   </div>
                 ) : (
                   /* Flyer banner VERTICAL preview */
-                  <div className="w-full max-w-[235px] bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3 animate-fade-in">
+                  <div className="w-full max-w-[14.6875rem] bg-[#d8f3dc] border-2 border-emerald-400/80 rounded-xl p-4 shadow-md text-slate-900 space-y-3 animate-fade-in">
                     <div className="text-center font-bold text-xs uppercase tracking-wider text-slate-900 leading-snug">
                       {printedFormat === 'menu' ? 'ACCEDÉ A NUESTRO MENÚ DIGITAL' : 'ACCEDÉ A NUESTRA TIENDA ONLINE'}
                     </div>
@@ -563,7 +563,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                     size="icon-xs"
                     aria-label={dot.label}
                     onClick={() => setPrintedSlideIndex(dot.idx)}
-                    className={`icon-btn h-2.5 p-0 rounded-full ${
+                    className={`icon-btn relative h-2.5 p-0 rounded-full after:content-[''] after:absolute after:-inset-3 md:after:hidden ${
                       printedSlideIndex === dot.idx
                         ? 'w-5 bg-slate-700 hover:bg-slate-700'
                         : 'w-2.5 bg-slate-300 hover:bg-slate-400'
@@ -577,7 +577,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
                 <CollapsibleTrigger asChild>
                   <button
                     type="button"
-                    className="w-full flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-800 cursor-pointer"
+                    className="w-full min-h-9 md:min-h-0 flex items-center justify-between gap-2 text-left text-xs font-semibold text-slate-800 cursor-pointer"
                   >
                     <span>
                       Especificaciones de impresión ({printedSlideIndex === 0 ? 'A4 horizontal' : 'A4 vertical'})
@@ -598,7 +598,7 @@ export const PromoteView: React.FC<PromoteViewProps> = ({
               <Button
                 type="button"
                 onClick={handleDownloadPrintDesign}
-                className="px-4 py-2 h-8.5 bg-[#164e43] hover:bg-[#123e35] text-white text-xs font-bold rounded-lg shadow-xs"
+                className="px-4 py-2 h-11 md:h-[2.125rem] bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-xs font-bold rounded-lg shadow-xs"
               >
                 <IoDownloadOutline className="w-4 h-4" />
                 <span>Descargar diseño</span>

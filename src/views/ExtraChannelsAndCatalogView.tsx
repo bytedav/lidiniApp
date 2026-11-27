@@ -262,12 +262,12 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     type === 'pdf' ? 'PDF' : type === 'image' ? 'Imagen' : 'Enlace';
 
   return (
-    <div className="w-full max-w-[1480px] mx-auto px-3 sm:px-4 pt-1.5 pb-10 space-y-3">
+    <div className="w-full max-w-[92.5rem] mx-auto px-3 sm:px-4 pt-1.5 pb-10 space-y-3">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2 relative">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-[1.375rem] md:text-2xl font-bold tracking-tight text-slate-900 leading-[1.25]">
               Catálogo visual
             </h1>
 
@@ -277,7 +277,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className={`px-2.5 h-7.5 rounded-lg text-[12.5px] font-medium ${
+                  className={`px-2.5 h-10 md:h-[1.875rem] rounded-lg text-[0.8125rem] md:text-[0.78125rem] font-medium ${
                     isHowItWorksOpen
                       ? 'bg-slate-100 text-slate-900'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/80'
@@ -289,29 +289,29 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
               </PopoverTrigger>
               <PopoverContent
                 align="start"
-                className="w-[320px] max-w-[calc(100vw-24px)] rounded-xl border-slate-200/90 shadow-2xl p-3.5 space-y-2.5"
+                className="w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border-slate-200/90 shadow-2xl p-3.5 space-y-2.5"
               >
                 <div>
-                  <h3 className="text-[15px] font-bold text-slate-900">
+                  <h3 className="text-[0.9375rem] font-bold text-slate-900">
                     Así usa tu vendedor IA este catálogo
                   </h3>
-                  <p className="text-[13px] text-slate-500 mt-1 leading-relaxed">
+                  <p className="text-[0.8125rem] text-slate-500 mt-1 leading-relaxed">
                     Cuando un cliente pregunta «¿qué vendes?» o pide tu catálogo, le envía estos archivos automáticamente.
                   </p>
                 </div>
 
                 <div className="space-y-3 pt-1">
-                  <div className="flex items-start gap-2.5 text-[12.5px] text-slate-700 leading-snug">
+                  <div className="flex items-start gap-2.5 text-[0.8125rem] md:text-[0.78125rem] text-slate-700 leading-snug">
                     <IoSwapVerticalOutline className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                     <span>
                       Los envía en el orden de la lista. Arrastra un archivo o usa las flechas para cambiarlo.
                     </span>
                   </div>
-                  <div className="flex items-start gap-2.5 text-[12.5px] text-slate-700 leading-snug">
+                  <div className="flex items-start gap-2.5 text-[0.8125rem] md:text-[0.78125rem] text-slate-700 leading-snug">
                     <IoLayersOutline className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                     <span>Puedes combinar PDF, imágenes y enlaces en un mismo catálogo.</span>
                   </div>
-                  <div className="flex items-start gap-2.5 text-[12.5px] text-slate-700 leading-snug">
+                  <div className="flex items-start gap-2.5 text-[0.8125rem] md:text-[0.78125rem] text-slate-700 leading-snug">
                     <IoCloudUploadOutline className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                     <span>PDF de hasta 10 MB. Imágenes JPG, PNG o WEBP de hasta 5 MB.</span>
                   </div>
@@ -320,7 +320,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
             </Popover>
           </div>
 
-          <p className="text-[13.5px] text-slate-500">
+          <p className="text-[0.875rem] md:text-[0.84375rem] text-slate-500">
             Tu vendedor IA envía estos archivos, en este orden, cuando un cliente pide tu catálogo.
           </p>
         </div>
@@ -328,7 +328,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
         <div className="flex items-center gap-3 self-start sm:self-center shrink-0">
           {canEditVisualCatalog ? (
             <>
-              <span className="text-[12.5px] font-medium text-slate-500">
+              <span className="text-[0.8125rem] md:text-[0.78125rem] font-medium text-slate-500">
                 {saveState === 'saving'
                   ? 'Guardando...'
                   : hasUnpublishedChanges
@@ -338,7 +338,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
               <Button
                 type="button"
                 onClick={handlePublish}
-                className="px-4 py-2 h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs"
+                className="px-4 py-2 h-11 md:h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.84375rem] font-semibold shadow-2xs"
               >
                 <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
                 <span>Publicar</span>
@@ -356,7 +356,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
       <Card className="rounded-xl border-slate-200/85 overflow-hidden shadow-2xs">
         {/* Card Header */}
         <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2.5">
-          <h2 className="text-[14px] font-bold text-slate-900">Archivos del catálogo</h2>
+          <h2 className="text-[0.9375rem] md:text-[0.875rem] font-bold text-slate-900">Archivos del catálogo</h2>
           <Badge variant="outline" size="sm" className="rounded-full bg-slate-50 text-slate-600 tabular-nums">
             {items.length} {items.length === 1 ? 'archivo' : 'archivos'}
           </Badge>
@@ -367,7 +367,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
           {items.length === 0 ? (
             <Empty className="rounded-xl border border-dashed border-slate-200 py-7 px-4 gap-1.5">
               <EmptyHeader>
-                <EmptyTitle className="text-[13px] font-normal text-slate-400">
+                <EmptyTitle className="text-[0.8125rem] font-normal text-slate-400">
                   Arrastra o agrega archivos a tu catálogo.
                 </EmptyTitle>
               </EmptyHeader>
@@ -415,7 +415,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                     {/* Preview Thumbnail */}
                     <div className="w-11 h-11 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center shrink-0 overflow-hidden">
                       {item.type === 'image' && item.url ? (
-                        <img src={item.url} alt={item.title} className="w-full h-full object-cover" />
+                        <img src={item.url} alt={item.title} loading="lazy" className="w-full h-full object-cover" />
                       ) : item.type === 'pdf' ? (
                         <IoDocumentTextOutline className="w-5 h-5 text-slate-500" />
                       ) : (
@@ -429,11 +429,11 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                         <Badge variant="secondary" size="xs" className="rounded-full shrink-0">
                           {itemTypeLabel(item.type)}
                         </Badge>
-                        <span className="text-[12.5px] text-slate-500 truncate">
+                        <span className="text-[0.8125rem] md:text-[0.78125rem] text-slate-500 truncate">
                           {item.type === 'link' ? item.url : item.title}
                         </span>
                         {item.fileSizeLabel && (
-                          <span className="text-[11px] text-slate-400 shrink-0 hidden sm:inline">
+                          <span className="text-xs md:text-[0.6875rem] text-slate-400 shrink-0 hidden sm:inline">
                             · {item.fileSizeLabel}
                           </span>
                         )}
@@ -445,7 +445,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                         disabled={!canEditVisualCatalog}
                         onChange={(e) => handleDescriptionChange(item.id, e.target.value)}
                         placeholder={canEditVisualCatalog ? 'Describe este archivo' : 'Sin descripción'}
-                        className="h-8 px-3 rounded-lg bg-slate-50 border-slate-200/75 focus-visible:bg-white text-[13px] text-slate-800 placeholder:text-slate-400"
+                        className="h-11 md:h-8 px-3 rounded-lg bg-slate-50 border-slate-200/75 focus-visible:bg-white text-base md:text-[0.8125rem] text-slate-800 placeholder:text-slate-400"
                       />
                     </div>
 
@@ -460,7 +460,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                             onClick={() => handleMoveItem(idx, -1)}
                             disabled={idx === 0}
                             aria-label="Subir"
-                            className="h-5 w-5 text-slate-400 hover:text-slate-800"
+                            className="relative h-7 w-7 md:h-5 md:w-5 text-slate-400 hover:text-slate-800 after:content-[''] after:absolute after:-inset-1.5 md:after:hidden"
                           >
                             <IoChevronUpOutline className="w-3.5 h-3.5" />
                           </Button>
@@ -471,7 +471,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                             onClick={() => handleMoveItem(idx, 1)}
                             disabled={idx === items.length - 1}
                             aria-label="Bajar"
-                            className="h-5 w-5 text-slate-400 hover:text-slate-800"
+                            className="relative h-7 w-7 md:h-5 md:w-5 text-slate-400 hover:text-slate-800 after:content-[''] after:absolute after:-inset-1.5 md:after:hidden"
                           >
                             <IoChevronDownOutline className="w-3.5 h-3.5" />
                           </Button>
@@ -508,11 +508,11 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                 variant="ghost"
                 className="w-full h-auto px-3.5 py-2.5 flex items-center justify-between rounded-none text-left hover:bg-slate-50/70"
               >
-                <span className="inline-flex items-center gap-2 text-[13.5px] font-semibold text-slate-900">
+                <span className="inline-flex items-center gap-2 text-[0.875rem] md:text-[0.84375rem] font-semibold text-slate-900">
                   <IoAddOutline className="w-4 h-4 text-slate-600" />
                   <span>Agregar archivo</span>
                 </span>
-                <span className="inline-flex items-center gap-1 text-[12px] font-medium text-slate-500">
+                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
                   <span>{isAddSectionOpen ? 'Cerrar' : 'Abrir'}</span>
                   {isAddSectionOpen ? (
                     <IoChevronUpOutline className="w-3.5 h-3.5" />
@@ -541,7 +541,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                       <TabsTrigger
                         key={tab.id}
                         value={tab.id}
-                        className="inline-flex items-center gap-1.5 py-2 px-1 rounded-none border-b-2 border-transparent text-[12.5px] font-semibold text-slate-500 hover:text-slate-800 data-[state=active]:border-[#164e43] data-[state=active]:text-slate-900 data-[state=active]:shadow-none bg-transparent"
+                        className="inline-flex items-center gap-1.5 py-2.5 md:py-2 px-1 rounded-none border-b-2 border-transparent text-[0.8125rem] md:text-[0.78125rem] font-semibold text-slate-500 hover:text-slate-800 data-[state=active]:border-[#164e43] data-[state=active]:text-slate-900 data-[state=active]:shadow-none bg-transparent"
                       >
                         {tab.icon}
                         <span>{tab.label}</span>
@@ -582,7 +582,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
 
                   {activeAddTab === 'link' && (
                     <form onSubmit={handleAddLink} className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                      <InputGroup className="flex-1 h-10 rounded-xl bg-white border-slate-200 shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+                      <InputGroup className="flex-1 h-11 md:h-10 rounded-xl bg-white border-slate-200 shadow-none has-[[data-slot=input-group-control]:focus-visible]:border-[#164e43] has-[[data-slot=input-group-control]:focus-visible]:ring-0">
                         <InputGroupAddon align="inline-start" className="pl-3.5 text-slate-400">
                           <IoLinkOutline className="w-4 h-4" />
                         </InputGroupAddon>
@@ -591,13 +591,13 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                           value={linkInput}
                           onChange={(e) => setLinkInput(e.target.value)}
                           placeholder="https://..."
-                          className="text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                          className="text-base md:text-[0.84375rem] text-slate-900 placeholder:text-slate-400"
                         />
                       </InputGroup>
                       <Button
                         type="submit"
                         disabled={!linkInput.trim()}
-                        className="h-10 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shrink-0"
+                        className="h-11 md:h-10 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-sm md:text-[0.8125rem] font-semibold shrink-0"
                       >
                         Agregar enlace
                       </Button>

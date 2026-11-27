@@ -68,13 +68,13 @@ export function notifyAction(
 
         <div className="min-w-0 flex-1">
           {options?.title && (
-            <div className="text-[12.5px] font-semibold leading-tight text-white">
+            <div className="text-[0.8125rem] font-semibold leading-tight text-white">
               {options.title}
             </div>
           )}
           <div
-            className={`text-[13px] font-medium leading-snug ${
-              options?.title ? 'text-emerald-100/85 text-[12px] mt-0.5' : 'text-white'
+            className={`text-sm md:text-[0.8125rem] font-medium leading-snug ${
+              options?.title ? 'text-emerald-100/85 text-xs mt-0.5' : 'text-white'
             }`}
           >
             {cleanText}
@@ -90,7 +90,7 @@ export function notifyAction(
               options.onAction?.();
               toast.dismiss(t);
             }}
-            className="h-auto px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-emerald-200 hover:text-emerald-100 text-xs font-semibold shrink-0"
+            className="relative min-h-9 md:min-h-7 h-auto px-3 py-1.5 md:px-2.5 md:py-1 rounded-lg bg-white/10 hover:bg-white/20 text-emerald-200 hover:text-emerald-100 text-xs font-semibold shrink-0 after:content-[''] after:absolute after:-inset-y-1 after:-inset-x-1 md:after:hidden"
           >
             {options.actionLabel}
           </Button>
@@ -103,7 +103,7 @@ export function notifyAction(
             size="icon-xs"
             onClick={() => toast.dismiss(t)}
             aria-label="Cerrar notificación"
-            className="h-7 w-7 p-1 -mr-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10 shrink-0"
+            className="relative size-8 md:size-7 p-1 -mr-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10 shrink-0 after:content-[''] after:absolute after:-inset-1.5 md:after:hidden"
           >
             <X className="w-4 h-4" />
           </Button>

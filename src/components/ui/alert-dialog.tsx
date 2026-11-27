@@ -33,7 +33,7 @@ export const AlertDialogContent = React.forwardRef<
       ref={ref}
       data-slot="alert-dialog-content"
       className={cn(
-        'fixed left-1/2 top-1/2 z-[201] grid w-[calc(100%-1.25rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xl animate-scale-in focus:outline-none',
+        'fixed left-1/2 top-1/2 z-[201] grid w-[calc(100%-2rem)] max-w-[25rem] -translate-x-1/2 -translate-y-1/2 gap-3.5 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-2xl animate-scale-in focus:outline-none',
         className
       )}
       {...props}
@@ -56,7 +56,10 @@ export function AlertDialogFooter({ className, ...props }: React.HTMLAttributes<
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn('flex items-center justify-end gap-2 pt-1', className)}
+      className={cn(
+        'flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end pt-1 max-md:[&>button]:h-12 max-md:[&>button]:w-full',
+        className
+      )}
       {...props}
     />
   );
@@ -82,7 +85,7 @@ export const AlertDialogDescription = React.forwardRef<
   <AlertDialogPrimitive.Description
     ref={ref}
     data-slot="alert-dialog-description"
-    className={cn('text-xs text-slate-700 leading-relaxed', className)}
+    className={cn('text-sm md:text-[0.8125rem] text-slate-700 leading-relaxed', className)}
     {...props}
   />
 ));
@@ -94,7 +97,7 @@ export const AlertDialogAction = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Action
     ref={ref}
-    className={cn(buttonVariants({ variant: 'default', size: 'sm' }), className)}
+    className={cn(buttonVariants({ variant: 'default', size: 'default' }), className)}
     {...props}
   />
 ));
@@ -106,7 +109,7 @@ export const AlertDialogCancel = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Cancel
     ref={ref}
-    className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), className)}
+    className={cn(buttonVariants({ variant: 'secondary', size: 'default' }), className)}
     {...props}
   />
 ));

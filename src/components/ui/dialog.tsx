@@ -39,18 +39,19 @@ export const DialogContent = React.forwardRef<
       ref={ref}
       data-slot="dialog-content"
       className={cn(
-        'fixed left-1/2 top-1/2 z-[101] grid w-[calc(100%-1.25rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-2.5 rounded-2xl border border-slate-200 bg-white py-3.5 px-4 sm:py-4 sm:px-5 shadow-2xl animate-scale-in focus:outline-none',
+        'fixed z-[101] grid gap-3 border border-slate-200 bg-white py-4 px-4 sm:px-5 shadow-2xl focus:outline-none max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:left-0 max-md:translate-x-0 max-md:translate-y-0 max-md:w-full max-md:max-w-none max-md:max-h-[92dvh] max-md:overflow-y-auto max-md:rounded-t-[1.25rem] max-md:rounded-b-none max-md:pb-[max(1rem,env(safe-area-inset-bottom))] md:left-1/2 md:top-1/2 md:w-[calc(100%-2rem)] md:max-w-[35rem] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:animate-scale-in',
         className
       )}
       {...props}
     >
+      <div aria-hidden="true" className="mx-auto mt-1 h-1 w-9 shrink-0 rounded-full bg-slate-300 md:hidden" />
       {children}
       {showCloseButton && (
         <DialogPrimitive.Close
           aria-label="Cerrar"
-          className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer"
+          className="absolute right-2 top-2 md:right-3 md:top-3 inline-flex size-11 md:size-8 items-center justify-center rounded-xl md:rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 cursor-pointer select-none"
         >
-          <X className="size-4" />
+          <X className="size-5 md:size-4" />
         </DialogPrimitive.Close>
       )}
     </DialogPrimitive.Content>
@@ -62,7 +63,7 @@ export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLD
   return (
     <div
       data-slot="dialog-header"
-      className={cn('flex flex-col space-y-1 text-left', className)}
+      className={cn('flex flex-col space-y-1 text-left pr-10 md:pr-8', className)}
       {...props}
     />
   );
@@ -72,7 +73,10 @@ export function DialogFooter({ className, ...props }: React.HTMLAttributes<HTMLD
   return (
     <div
       data-slot="dialog-footer"
-      className={cn('flex flex-col-reverse sm:flex-row sm:justify-end sm:gap-2', className)}
+      className={cn(
+        'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-2 max-md:[&>button]:h-12 max-md:[&>button]:w-full max-md:pb-[max(0.25rem,env(safe-area-inset-bottom))]',
+        className
+      )}
       {...props}
     />
   );
@@ -85,7 +89,7 @@ export const DialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     data-slot="dialog-title"
-    className={cn('text-lg font-bold leading-none tracking-tight text-slate-900', className)}
+    className={cn('text-base sm:text-lg font-bold leading-snug tracking-tight text-slate-900', className)}
     {...props}
   />
 ));
@@ -98,7 +102,7 @@ export const DialogDescription = React.forwardRef<
   <DialogPrimitive.Description
     ref={ref}
     data-slot="dialog-description"
-    className={cn('text-xs text-slate-500 leading-normal', className)}
+    className={cn('text-sm md:text-xs text-slate-500 leading-normal', className)}
     {...props}
   />
 ));

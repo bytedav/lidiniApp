@@ -387,7 +387,7 @@ function ChartTooltipItem({ color, name, value }: ChartTooltipItemProps) {
     <div className='flex items-center gap-1.5'>
       {color !== undefined && (
         <div
-          className='size-2.5 shrink-0 rounded-[2px]'
+          className='size-2.5 shrink-0 rounded-xs'
           style={{ backgroundColor: color }}
         />
       )}

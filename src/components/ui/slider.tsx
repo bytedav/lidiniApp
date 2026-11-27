@@ -39,7 +39,7 @@ export const Slider = React.forwardRef<
         <SliderPrimitive.Thumb
           key={idx}
           data-slot="slider-thumb"
-          className="block size-4 rounded-full border-2 border-[#164e43] bg-white shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 cursor-pointer"
+          className='relative block size-5 md:size-4 rounded-full border-2 border-[#164e43] bg-white shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 cursor-pointer max-md:after:content-[""] max-md:after:absolute max-md:after:-inset-3'
         />
       ))}
     </SliderPrimitive.Root>

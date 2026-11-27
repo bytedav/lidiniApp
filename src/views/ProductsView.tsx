@@ -2436,7 +2436,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
           <div className="space-y-2.5">
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-600">
+              <Label className="text-xs md:text-[0.6875rem] font-semibold text-slate-600">
                 Precio original (tachado)
               </Label>
               <div className="relative">
@@ -2459,7 +2459,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
 
             <div className="space-y-1">
-              <Label className="text-[11px] font-semibold text-slate-600">
+              <Label className="text-xs md:text-[0.6875rem] font-semibold text-slate-600">
                 Precio promocional (nuevo)
               </Label>
               <div className="relative">
@@ -2484,7 +2484,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </div>
 
           {promoError && (
-            <p className="text-[11px] font-medium text-rose-600 leading-snug">{promoError}</p>
+            <p className="text-xs md:text-[0.6875rem] font-medium text-rose-600 leading-snug">{promoError}</p>
           )}
 
           <div className="flex items-center justify-end gap-2 pt-1">
@@ -2629,13 +2629,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenPlanModal()}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs md:text-[0.6875rem] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer shrink-0"
                       >
                         <IoLockClosedOutline className="w-3 h-3" />
                         <span>Mejorar Plan</span>
                       </button>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs md:text-[0.6875rem] font-bold bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
                         <IoLockClosedOutline className="w-3 h-3" />
                         <span>Archivado</span>
                       </span>
@@ -2691,7 +2691,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               {prod.productType === 'Promocional:' &&
                 typeof prod.previousPrice === 'number' &&
                 prod.previousPrice > prod.price && (
-                  <span className="text-[11px] text-slate-400 line-through tabular-nums whitespace-nowrap">
+                  <span className="text-xs md:text-[0.6875rem] text-slate-400 line-through tabular-nums whitespace-nowrap">
                     S/ {prod.previousPrice.toFixed(2)}
                   </span>
                 )}
@@ -2758,7 +2758,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         </span>
                       )}
                       {metaParts.length > 0 && (
-                        <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                        <span className="text-xs md:text-[0.6875rem] text-slate-500 tabular-nums whitespace-nowrap">
                           {lowestPrice !== null ? metaParts.join(' · ') : 'Sin tramos de precio'}
                         </span>
                       )}
@@ -2781,7 +2781,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       </span>
                     )}
                     {metaParts.length > 0 && (
-                      <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                      <span className="text-xs md:text-[0.6875rem] text-slate-500 tabular-nums whitespace-nowrap">
                         {lowestPrice !== null ? metaParts.join(' · ') : 'Sin tramos de precio'}
                       </span>
                     )}
@@ -2895,7 +2895,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   setEditingProduct(prod);
                   setIsDrawerOpen(true);
                 }}
-                className="h-7 text-xs font-semibold text-[#164e43] hover:text-[#123e35] px-1.5"
+                className="h-10 md:h-7 text-sm md:text-xs font-semibold text-[#164e43] hover:text-[#123e35] px-1.5"
               >
                 {canManageCatalog ? 'Editar' : 'Ver'}
               </Button>
@@ -2906,7 +2906,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`Más opciones para ${prod.name}`}
-                    className="size-7 text-slate-500 hover:text-slate-800"
+                    className="size-10 md:size-7 text-slate-500 hover:text-slate-800"
                   >
                     <MoreDotsIcon className="w-4 h-4" />
                   </Button>
@@ -3113,7 +3113,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-60 rounded-2xl p-1.5 z-[130]">
-                        <DropdownMenuLabel className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <DropdownMenuLabel className="px-3 py-1.5 text-xs md:text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
                           Importar y edición masiva
                         </DropdownMenuLabel>
                         <DropdownMenuItem onSelect={() => setShowImportCatalogModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
@@ -3150,7 +3150,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         )}
 
                         <DropdownMenuSeparator className="my-1" />
-                        <DropdownMenuLabel className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        <DropdownMenuLabel className="px-3 py-1 text-xs md:text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">
                           Catálogo
                         </DropdownMenuLabel>
                         {onAddCategory && (
@@ -3206,7 +3206,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
             {/* Search + Sort + Filter Controls Row */}
             <div className="flex items-center gap-2">
-              <InputGroup className="flex-1 min-w-0 h-[38px] rounded-xl bg-white border-slate-200 has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-[#1b4d3e]/15 shadow-none">
+              <InputGroup className="flex-1 min-w-0 h-11 md:h-[2.375rem] rounded-xl bg-white border-slate-200 has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-[#1b4d3e]/15 shadow-none">
                 <InputGroupAddon align="inline-start" className="text-slate-400">
                   <IoSearchOutline className="w-4 h-4" />
                 </InputGroupAddon>
@@ -3242,7 +3242,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     variant="outline"
                     aria-label="Ordenar productos"
                     title={`Ordenar: ${sortLabels[sortBy]}`}
-                    className={`h-[38px] px-2.5 md:px-3.5 rounded-xl shrink-0 ${
+                    className={`h-11 md:h-[2.375rem] px-3 md:px-3.5 rounded-xl shrink-0 ${
                       sortBy === 'manual'
                         ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
                         : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
@@ -3314,7 +3314,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 onClick={() => setShowFiltersRow((v) => !v)}
                 aria-label="Filtrar productos"
                 title="Filtrar productos"
-                className={`h-[38px] px-2.5 md:px-3.5 rounded-xl shrink-0 ${
+                className={`h-11 md:h-[2.375rem] px-3 md:px-3.5 rounded-xl shrink-0 ${
                   showFiltersRow || activeFiltersCount > 0
                     ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
                     : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
@@ -3323,7 +3323,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <IoFunnelOutline className="w-4 h-4 shrink-0" />
                 <span className="hidden md:inline">Filtrar</span>
                 {activeFiltersCount > 0 && (
-                  <Badge size="xs" className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#1b4d3e] text-white text-[11px] font-bold tabular-nums border-transparent">
+                  <Badge size="xs" className="min-w-[1.125rem] h-[1.125rem] px-1 rounded-full bg-[#1b4d3e] text-white text-xs md:text-[0.6875rem] font-bold tabular-nums border-transparent">
                     {activeFiltersCount}
                   </Badge>
                 )}
@@ -3348,7 +3348,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                      className={`rounded-full px-3.5 md:px-3 h-10 md:h-8 text-sm font-medium ${
                         selectedFilterCategories.length > 0
                           ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
                           : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
@@ -3425,7 +3425,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                      className={`rounded-full px-3.5 md:px-3 h-10 md:h-8 text-sm font-medium ${
                         minPriceFilter.trim() !== '' || maxPriceFilter.trim() !== ''
                           ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
                           : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
@@ -3438,7 +3438,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <PopoverContent align="start" className="w-72 rounded-2xl p-3.5 space-y-3 z-[130]">
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-semibold text-slate-500">Mínimo (S/)</Label>
+                        <Label className="text-xs md:text-[0.6875rem] font-semibold text-slate-500">Mínimo (S/)</Label>
                         <Input
                           type="number"
                           min="0"
@@ -3446,11 +3446,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           placeholder="0.00"
                           value={minPriceFilter}
                           onChange={(e) => setMinPriceFilter(e.target.value)}
-                          className="h-8 px-2.5 text-sm"
+                          className="h-10 md:h-8 px-2.5 text-base md:text-sm"
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px] font-semibold text-slate-500">Máximo (S/)</Label>
+                        <Label className="text-xs md:text-[0.6875rem] font-semibold text-slate-500">Máximo (S/)</Label>
                         <Input
                           type="number"
                           min="0"
@@ -3458,7 +3458,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           placeholder="Sin límite"
                           value={maxPriceFilter}
                           onChange={(e) => setMaxPriceFilter(e.target.value)}
-                          className="h-8 px-2.5 text-sm"
+                          className="h-10 md:h-8 px-2.5 text-base md:text-sm"
                         />
                       </div>
                     </div>
@@ -3498,7 +3498,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                      className={`rounded-full px-3.5 md:px-3 h-10 md:h-8 text-sm font-medium ${
                         stockFilter !== 'all'
                           ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
                           : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
@@ -3572,7 +3572,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                      className={`rounded-full px-3.5 md:px-3 h-10 md:h-8 text-sm font-medium ${
                         availabilityFilter !== 'all'
                           ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
                           : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
@@ -3646,7 +3646,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className={`rounded-full px-3 h-8 text-xs sm:text-sm font-medium ${
+                      className={`rounded-full px-3.5 md:px-3 h-10 md:h-8 text-sm font-medium ${
                         onlyWithVariants || onlyFeatured || onlyWithCodes || (moduleMayoristas && onlyWholesale)
                           ? 'bg-[#ecfdf5] border-[#1b4d3e]/40 text-[#164e43] hover:bg-[#ecfdf5]'
                           : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
@@ -3772,7 +3772,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               size="xs"
               onClick={() => setShowCatalogLinkModal(true)}
-              className="bg-slate-900 hover:bg-slate-800 text-white shrink-0 h-7 px-2.5 text-xs"
+              className="bg-slate-900 hover:bg-slate-800 text-white shrink-0 h-11 md:h-7 px-3.5 md:px-2.5 text-sm md:text-xs"
             >
               <IoStorefrontOutline className="w-3.5 h-3.5" />
               <span>Mi catálogo</span>
@@ -4289,9 +4289,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 id === 'select'
                                   ? 'py-2 pl-3.5 pr-1.5'
                                   : id === 'product'
-                                    ? 'py-2 px-2.5 max-w-[300px]'
+                                    ? 'py-2 px-2.5 max-w-[18.75rem]'
                                     : id === 'category'
-                                      ? 'py-2 px-2.5 max-w-[180px] truncate'
+                                      ? 'py-2 px-2.5 max-w-[11.25rem] truncate'
                                       : id === 'price' || id === 'stock'
                                         ? 'py-2 px-2.5 whitespace-nowrap'
                                         : id === 'status'
@@ -4324,7 +4324,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       value={String(rowsPerPage)}
                       onValueChange={(val) => setRowsPerPage(Number(val))}
                     >
-                      <SelectTrigger className="h-8 w-[72px] rounded-lg border-slate-200 bg-white text-sm font-medium text-slate-800">
+                      <SelectTrigger className="h-10 md:h-8 w-[4.5rem] rounded-lg border-slate-200 bg-white text-sm font-medium text-slate-800">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent className="z-[135]">
@@ -4349,7 +4349,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               if (safePage > 1) setCurrentPage((p) => Math.max(1, p - 1));
                             }}
                             aria-disabled={safePage <= 1}
-                            className={`h-7 text-xs ${safePage <= 1 ? 'pointer-events-none opacity-45' : ''}`}
+                            className={`h-10 md:h-7 text-xs ${safePage <= 1 ? 'pointer-events-none opacity-45' : ''}`}
                           />
                         </PaginationItem>
                         {Array.from({ length: totalPages }, (_, idx) => idx + 1)
@@ -4361,7 +4361,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               <React.Fragment key={pageNum}>
                                 {showEllipsis && (
                                   <PaginationItem>
-                                    <PaginationEllipsis className="size-7" />
+                                    <PaginationEllipsis className="size-10 md:size-7" />
                                   </PaginationItem>
                                 )}
                                 <PaginationItem>
@@ -4372,7 +4372,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                       e.preventDefault();
                                       setCurrentPage(pageNum);
                                     }}
-                                    className={`size-7 text-xs tabular-nums ${
+                                    className={`size-10 md:size-7 text-xs tabular-nums ${
                                       pageNum === safePage
                                         ? 'border-[#164e43]/30 bg-[#164e43]/10 text-[#164e43] font-bold hover:bg-[#164e43]/15'
                                         : ''
@@ -4392,7 +4392,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               if (safePage < totalPages) setCurrentPage((p) => Math.min(totalPages, p + 1));
                             }}
                             aria-disabled={safePage >= totalPages}
-                            className={`h-7 text-xs ${safePage >= totalPages ? 'pointer-events-none opacity-45' : ''}`}
+                            className={`h-10 md:h-7 text-xs ${safePage >= totalPages ? 'pointer-events-none opacity-45' : ''}`}
                           />
                         </PaginationItem>
                       </PaginationContent>
@@ -5082,7 +5082,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
 
             <div className="col-span-5 flex justify-center py-0.5">
-              <svg className="w-full max-w-[112px] sm:max-w-[124px] h-auto text-[#1e5144]" viewBox="0 0 124 92" fill="none" stroke="currentColor">
+              <svg className="w-full max-w-[7rem] sm:max-w-[7.75rem] h-auto text-[#1e5144]" viewBox="0 0 124 92" fill="none" stroke="currentColor">
                 <path d="M60 10 L100 30 L60 50 L20 30 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.05)" />
                 <path d="M20 30 L60 50 L60 85 L20 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.1)" />
                 <path d="M100 30 L60 50 L60 85 L100 65 Z" strokeWidth="2" fill="rgba(30, 81, 68, 0.15)" />
@@ -5380,7 +5380,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 stockQuantity: Math.max(0, parseInt(e.target.value) || 0),
                               })
                             }
-                            className="w-24 h-8 px-2.5 py-1.5 md:text-sm border-slate-200 rounded-lg text-center text-slate-800 focus-visible:border-emerald-600"
+                            className="w-24 h-10 md:h-8 px-2.5 py-1.5 text-base md:text-sm border-slate-200 rounded-lg text-center text-slate-800 focus-visible:border-emerald-600"
                           />
                         </div>
                       </>
@@ -5782,7 +5782,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </DialogTitle>
             <DialogDescription className="text-xs sm:text-sm text-slate-600 leading-snug">
               Tu{' '}
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase align-middle ${planMeta.badgeClass}`}>
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.6875rem] font-bold tracking-wider uppercase align-middle ${planMeta.badgeClass}`}>
                 {planDisplayName}
               </span>{' '}
               permite publicar hasta <strong>{effectiveProductLimit} productos</strong> y ya cuentas con <strong>{products.length} productos</strong> registrados.
@@ -5832,7 +5832,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-600 leading-snug">
               El producto <strong className="text-slate-900 font-semibold">&quot;{lockedArchivedProduct?.name}&quot;</strong> fue archivado automáticamente porque supera la capacidad de <strong className="text-slate-900 font-semibold">{effectiveProductLimit ?? 15} productos</strong> de tu{' '}
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase align-middle ${planMeta.badgeClass}`}>
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs md:text-[0.625rem] font-bold tracking-wider uppercase align-middle ${planMeta.badgeClass}`}>
                 {planDisplayName}
               </span>
               .
@@ -6508,7 +6508,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className="text-[11px] text-slate-400 block">Precio base</span>
+                  <span className="text-xs md:text-[0.6875rem] text-slate-400 block">Precio base</span>
                   <span className="text-sm font-bold text-slate-900 tabular-nums">
                     {currencySymbol} {Number(wholesaleModalProduct.price || 0).toFixed(2)}
                   </span>
@@ -6544,7 +6544,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         const val = parseInt(e.target.value, 10);
                         setWholesaleModalMinQty(Number.isFinite(val) && val >= 1 ? val : 1);
                       }}
-                      className="w-16 h-8 text-center text-sm font-semibold tabular-nums rounded-lg"
+                      className="w-16 h-11 md:h-8 text-center text-base md:text-sm font-semibold tabular-nums rounded-lg"
                     />
                     <Button
                       type="button"
@@ -6589,7 +6589,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 <div className="rounded-2xl border border-slate-200/90 bg-white px-4 py-2.5 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs font-bold text-slate-900">Desde 1 unidad</p>
-                    <p className="text-[11px] text-slate-500">Precio normal</p>
+                    <p className="text-xs md:text-[0.6875rem] text-slate-500">Precio normal</p>
                   </div>
                   <span className="text-xs font-medium text-slate-500 tabular-nums select-none">
                     —
@@ -6600,7 +6600,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
                     <Table noWrapper>
                       <TableHeader className="bg-slate-50">
-                        <TableRow className="border-b border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-500">
+                        <TableRow className="border-b border-slate-200 hover:bg-slate-50 text-xs md:text-[0.6875rem] font-semibold text-slate-500">
                           <TableHead className="py-2 px-3">Desde</TableHead>
                           <TableHead className="py-2 px-3">Precio unitario</TableHead>
                           <TableHead className="py-2 px-3">Ahorro</TableHead>
@@ -6729,7 +6729,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <p className="text-xs font-semibold text-slate-900">
                         Sumar cantidades de las variantes
                       </p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-xs md:text-[0.6875rem] text-slate-500">
                         Las variantes del mismo producto cuentan juntas para alcanzar el tramo.
                       </p>
                     </div>
@@ -6756,7 +6756,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               variant="outline"
               disabled={isSavingWholesaleModal}
               onClick={() => setWholesaleModalProduct(null)}
-              className="flex-1 sm:flex-none h-10 sm:h-8.5 rounded-xl text-xs font-semibold"
+              className="flex-1 sm:flex-none h-11 sm:h-8.5 rounded-xl text-sm sm:text-xs font-semibold"
             >
               Cancelar
             </Button>
@@ -6764,7 +6764,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               disabled={isSavingWholesaleModal}
               onClick={() => void handleSaveWholesaleModal()}
-              className="flex-1 sm:flex-none h-10 sm:h-8.5 px-4 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs font-semibold"
+              className="flex-1 sm:flex-none h-11 sm:h-8.5 px-4 rounded-xl bg-[#1b4d3e] hover:bg-[#153e32] text-white text-sm sm:text-xs font-semibold"
             >
               {isSavingWholesaleModal ? (
                 <>
@@ -6860,10 +6860,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               )}
                             </div>
                             <div className="min-w-0">
-                              <p className="font-semibold text-slate-900 truncate max-w-[200px]">
+                              <p className="font-semibold text-slate-900 truncate max-w-[12.5rem]">
                                 {prod.name}
                               </p>
-                              <p className="text-[11px] text-slate-400 truncate">
+                              <p className="text-xs md:text-[0.6875rem] text-slate-400 truncate">
                                 {prod.category || 'General'}
                               </p>
                             </div>
@@ -6924,7 +6924,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               type="button"
               variant="outline"
               onClick={() => setShowWholesaleTableModal(false)}
-              className="w-full sm:w-auto h-10 sm:h-8.5 rounded-xl text-xs font-semibold"
+              className="w-full sm:w-auto h-11 sm:h-8.5 rounded-xl text-sm sm:text-xs font-semibold"
             >
               Cerrar
             </Button>

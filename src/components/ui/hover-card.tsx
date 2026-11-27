@@ -16,7 +16,7 @@ export const HoverCardContent = React.forwardRef<
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        'z-[140] w-64 rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xl outline-none animate-scale-in',
+        'z-[140] w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-xl outline-none animate-scale-in',
         className
       )}
       {...props}
