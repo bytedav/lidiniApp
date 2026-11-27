@@ -208,7 +208,7 @@ export async function findActiveStoreByHostInRepo(prisma: PrismaClient, normaliz
         select: {
           id: true,
           username: true,
-          isAccountDisabled: true,
+          isDisabled: true,
         },
       },
     },
@@ -218,7 +218,7 @@ export async function findActiveStoreByHostInRepo(prisma: PrismaClient, normaliz
   return {
     storeId: domainRow.store.id,
     storeSlug: domainRow.store.username,
-    isAccountDisabled: Boolean(domainRow.store.isAccountDisabled),
+    isAccountDisabled: Boolean(domainRow.store.isDisabled),
     tipo: domainRow.tipo,
     canonicalRedirect: Boolean(domainRow.canonicalRedirect),
   };
