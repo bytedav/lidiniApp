@@ -8,6 +8,7 @@ import {
 } from '../services/storeService';
 import { DEFAULT_BUSINESS_CATEGORIES } from '../mockData';
 import { StoreCreationQuota, StoreSettings } from '../types';
+import { sanitizeSlugCandidate, validarNombre } from '@/lib/reserved';
 import { useLiveSync } from '../hooks/useLiveSync';
 import { AuthFramedStage } from '../components/AuthFramedStage';
 import { Alert, AlertDescription } from '../components/ui/alert';
@@ -89,21 +90,13 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
   const handleBusinessNameChange = (val: string) => {
     setBusinessName(val);
     if (!isUsernameCustomized) {
-      const generatedSlug = val
-        .toLowerCase()
-        .trim()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-|-$/g, '');
-      setUsername(generatedSlug);
+      setUsername(val.trim() ? sanitizeSlugCandidate(val) : '');
     }
   };
 
   const handleUsernameChange = (val: string) => {
     setIsUsernameCustomized(true);
-    setUsername(val.toLowerCase().replace(/[^a-z0-9_-]/g, ''));
+    setUsername(val.toLowerCase().replace(/[^a-z0-9-]/g, ''));
   };
 
   const handleSamePhoneToggle = (checked: boolean) => {
@@ -137,8 +130,9 @@ export const CreateStoreView: React.FC<CreateStoreViewProps> = ({
       setErrorMessage('Por favor ingresa el nombre de tu comercio.');
       return;
     }
-    if (!username.trim() || username.trim().length < 3) {
-      setErrorMessage('El enlace de tu tienda debe tener al menos 3 caracteres.');
+    const slugValidation = validarNombre(username);
+    if (!slugValidation.valid) {
+      setErrorMessage(slugValidation.error || 'El enlace de tu tienda no es válido.');
       return;
     }
     if (!category) {

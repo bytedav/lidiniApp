@@ -4,7 +4,8 @@
 import { notifyAction } from '../components/ActionToast';
 import { AgentDbSummaryDTO, saveAgentConfigApi } from './chatbotService';
 import { getActiveSession, saveWorkspaceSettingsToBackend } from './storeService';
-import type { StoreSettings } from '../types';
+import type { StoreDomainsWorkspaceConfig, StoreSettings } from '../types';
+import { sanitizeSlugCandidate, validarNombre } from '@/lib/reserved';
 
 export type VoiceTonePreset = 'amigable' | 'profesional' | 'sofisticado' | 'directo';
 export type ResponseLengthPreset = 'corto' | 'medio' | 'largo';
@@ -361,6 +362,7 @@ export interface BusinessWorkspaceConfig {
   };
   billingCards: BusinessBillingCard[];
   apiKeys: BusinessApiKeyItem[];
+  domains: StoreDomainsWorkspaceConfig;
 }
 
 export const REMOVED_INTEGRATION_IDS = new Set([
@@ -1123,6 +1125,17 @@ export function buildDefaultWorkspaceConfig(
       },
       billingCards: [],
       apiKeys: [],
+      domains: {
+        subdomainEnabled: false,
+        subdomain: slug
+          ? validarNombre(slug).valid
+            ? validarNombre(slug).normalized
+            : sanitizeSlugCandidate(slug)
+          : '',
+        subdomainUpdatedAt: null,
+        canonicalRedirect: false,
+        customDomains: [],
+      },
     },
     integrations: {
       connectedIds: ['whatsapp'],
@@ -1297,6 +1310,17 @@ export function loadWorkspaceConfig(
           ...defaults.business.notifications,
           ...(parsed.business?.notifications || {}),
           recipientEmails: sanitizedRecipients,
+        },
+        domains: {
+          ...defaults.business.domains,
+          ...(parsed.business?.domains || {}),
+          subdomain:
+            parsed.business?.domains?.subdomain !== undefined
+              ? String(parsed.business.domains.subdomain || '').toLowerCase()
+              : defaults.business.domains.subdomain,
+          customDomains: Array.isArray(parsed.business?.domains?.customDomains)
+            ? parsed.business!.domains!.customDomains
+            : defaults.business.domains.customDomains,
         },
       },
       integrations: {
@@ -2422,6 +2446,7 @@ export function hydrateStoreWorkspaceFromSettings(settings: StoreSettings): Work
     },
     billingCards,
     apiKeys,
+    domains: current.business.domains,
   };
 
   const nextIntegrations: IntegrationsWorkspaceConfig = Array.isArray(settings.integrations)

@@ -1111,3 +1111,38 @@ export interface TeamModulesConfig {
   sellerActive: boolean;
   showMiWebModule: boolean;
 }
+
+export type StoreDomainType = 'subdominio' | 'personalizado';
+export type StoreDomainStatus = 'pendiente' | 'activo' | 'error';
+export type StoreDomainSslStatus = 'pendiente' | 'validando' | 'activo' | 'error';
+
+export interface StoreDomainDnsRecord {
+  id: string;
+  type: 'CNAME' | 'TXT' | 'HTTP';
+  host: string;
+  value: string;
+  purpose: string;
+}
+
+export interface CustomDomainRecord {
+  id: string;
+  hostname: string;
+  tipo: 'personalizado';
+  cfCustomHostnameId: string | null;
+  estado: StoreDomainStatus;
+  sslEstado: StoreDomainSslStatus;
+  verificacionDetalle: StoreDomainDnsRecord[];
+  errorMensaje: string | null;
+  creadoEn: string;
+  verificadoEn: string | null;
+  lastCheckedAt?: string | null;
+}
+
+export interface StoreDomainsWorkspaceConfig {
+  subdomainEnabled: boolean;
+  subdomain: string;
+  subdomainUpdatedAt?: string | null;
+  canonicalRedirect: boolean;
+  customDomains: CustomDomainRecord[];
+}
+

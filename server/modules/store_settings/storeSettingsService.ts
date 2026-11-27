@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
+import { validarNombre } from '../../../lib/reserved';
 import {
   StepTimer,
   bumpStoreEtagVersion,
@@ -1125,11 +1126,8 @@ export async function updateStoreSettings(
 
     let targetUsername = store.username;
     if (updatedSettings.username !== undefined && String(updatedSettings.username).trim() !== '') {
-      const cleanNew = String(updatedSettings.username)
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9_-]/g, '');
-      if (cleanNew && cleanNew !== store.username) {
+      const slugCheck = validarNombre(String(updatedSettings.username));
+      if (slugCheck.normalized !== store.username) {
         if (!isOwnerOrPlatformAdmin) {
           return {
             status: 403,
@@ -1139,7 +1137,37 @@ export async function updateStoreSettings(
             },
           };
         }
-        targetUsername = cleanNew;
+        if (!slugCheck.valid) {
+          return {
+            status: 400,
+            body: {
+              success: false,
+              error: slugCheck.error || 'El enlace de la tienda no es válido.',
+            },
+          };
+        }
+        if (process.env.DATABASE_URL) {
+          const conflictingStore = await prisma.store
+            .findFirst({
+              where: {
+                username: slugCheck.normalized,
+                id: { not: store.id },
+                deletedAt: null,
+              },
+              select: { id: true },
+            })
+            .catch(() => null);
+          if (conflictingStore) {
+            return {
+              status: 409,
+              body: {
+                success: false,
+                error: `El enlace "${slugCheck.normalized}" ya está en uso por otra tienda.`,
+              },
+            };
+          }
+        }
+        targetUsername = slugCheck.normalized;
       }
     }
 

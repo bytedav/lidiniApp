@@ -139,6 +139,7 @@ model Store {
   agentFlowEdges             AgentFlowEdge[]
   agentCopilotSessions       AgentCopilotSession[]
   onboardingProfiles         UserOnboardingProfile[]
+  domains                    StoreDomain[]
 
   @@index([userId])
   @@index([emailNormalized])
@@ -663,6 +664,7 @@ model PlanConfig {
   name                       String
   productLimit               Int?
   storeLimit                 Int?
+  customDomainLimit          Int                  @default(0)
   badgeBg                    String               @default("bg-[#86efac]")
   badgeText                  String               @default("text-slate-800")
   monthlyRatePEN             Decimal              @db.Decimal(10, 2)
@@ -1893,3 +1895,44 @@ model UserOnboardingProfile {
   @@index([completedAt])
   @@map("user_onboarding_profiles")
 }
+
+enum StoreDomainType {
+  subdominio
+  personalizado
+}
+
+enum StoreDomainStatus {
+  pendiente
+  activo
+  error
+}
+
+enum StoreDomainSslStatus {
+  pendiente
+  validando
+  activo
+  error
+}
+
+/// TENANT: Subdominios y dominios personalizados vinculados a cada empresa.
+model StoreDomain {
+  id                  String               @id @default(dbgenerated("(gen_random_uuid())::text"))
+  storeId             String
+  tipo                StoreDomainType
+  hostname            String               @unique
+  cfCustomHostnameId  String?
+  estado              StoreDomainStatus    @default(pendiente)
+  sslEstado           StoreDomainSslStatus @default(pendiente)
+  verificacionDetalle Json?
+  errorMensaje        String?
+  canonicalRedirect   Boolean              @default(false)
+  creadoEn            DateTime             @default(now()) @db.Timestamptz(6)
+  verificadoEn        DateTime?            @db.Timestamptz(6)
+  updatedAt           DateTime             @default(now()) @updatedAt @db.Timestamptz(6)
+  store               Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@index([storeId, tipo])
+  @@map("store_domains")
+}
+

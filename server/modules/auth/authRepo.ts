@@ -1,4 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
+import { sanitizeSlugCandidate, validarNombre } from '../../../lib/reserved';
 import { measureDb } from '../../core';
 import { ALL_DB_DAYS } from '../shipping_payments';
 
@@ -270,25 +271,18 @@ export async function generateUniqueStoreSlug(
   prisma: PrismaClient,
   businessName: string
 ): Promise<string> {
-  const normalized = String(businessName || '')
-    .toLowerCase()
-    .trim()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 40);
-
-  const base = normalized.length >= 3 ? normalized : `tienda-${Date.now().toString(36).slice(-4)}`;
+  const base = sanitizeSlugCandidate(businessName, 'tienda').slice(0, 24);
 
   for (let attempt = 0; attempt < 8; attempt++) {
-    const candidate =
+    const rawCandidate =
       attempt === 0
         ? base
         : attempt <= 4
           ? `${base}-${attempt + 1}`
           : `${base}-${Math.random().toString(36).slice(2, 6)}`;
+    const check = validarNombre(rawCandidate);
+    if (!check.valid) continue;
+    const candidate = check.normalized;
     const existing = await prisma.store
       .findUnique({
         where: { username: candidate },
@@ -298,7 +292,7 @@ export async function generateUniqueStoreSlug(
     if (!existing) return candidate;
   }
 
-  return `${base}-${Date.now().toString(36).slice(-5)}`;
+  return `${base.slice(0, 22)}-${Date.now().toString(36).slice(-5)}`;
 }
 
 export async function findStoreUsernameByUserId(prisma: PrismaClient, userId: string) {

@@ -18,6 +18,9 @@ import { colorPalette, normalizeBusinessHoursSchedule } from '../mockData';
 import { publishMiWebApi } from '../services/miWebService';
 import { uploadImageToR2 } from '../services/r2Service';
 import { notifyAction } from '../components/ActionToast';
+import { validarNombre } from '@/lib/reserved';
+import { loadWorkspaceConfig } from '../services/workspaceConfigService';
+import { StoreLinkPanel } from './miweb/StoreLinkPanel';
 import {
   IoAddOutline,
   IoChevronBackOutline,
@@ -80,6 +83,9 @@ interface MiWebViewProps {
   onSavePaymentConfig?: (nextPaymentConfig: PaymentPageConfig) => Promise<boolean>;
   onBackToHome: () => void;
   onNavigateToSettings: (subTab: ConfiguracionSubTab) => void;
+  onNavigateToPlans?: () => void;
+  subscriptionPlanKey?: string;
+  onOpenDomainSettings?: () => void;
   onOpenHelp?: () => void;
   activeRail?: MiWebRail;
   drill?: MiWebDrill | null;
@@ -123,6 +129,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   onSavePaymentConfig,
   onBackToHome,
   onNavigateToSettings,
+  onNavigateToPlans,
+  subscriptionPlanKey,
+  onOpenDomainSettings,
   activeRail: controlledRail,
   drill: controlledDrill,
   onRouteChange,
@@ -217,7 +226,17 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   }, [controlledDrill]);
 
   // Sub-panel local editing states
-  const [slugInput, setSlugInput] = useState<string>(settings.username || '');
+  const [wsDomains, setWsDomains] = useState(
+    () => loadWorkspaceConfig(settings.username).business.domains
+  );
+  useEffect(() => {
+    const syncDomains = () => {
+      setWsDomains(loadWorkspaceConfig(settings.username).business.domains);
+    };
+    syncDomains();
+    window.addEventListener('lidini:workspace-cfg-changed', syncDomains);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', syncDomains);
+  }, [settings.username]);
   const [newChannelType, setNewChannelType] = useState<
     'instagram' | 'tiktok' | 'facebook' | 'twitter' | 'whatsapp'
   >('facebook');
@@ -351,7 +370,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   const logoFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeSlug = (draftSlug || settings.username || 'tienda').trim().toLowerCase();
-  const displayDomainUrl = `lidini.com/${activeSlug}`;
+  const activeCustomHost = wsDomains.customDomains.find((d) => d.estado === 'activo')?.hostname;
+  const activeSubHost =
+    wsDomains.subdomainEnabled && wsDomains.subdomain
+      ? `${wsDomains.subdomain}.lidini.com`
+      : null;
+  const displayDomainUrl =
+    (wsDomains.canonicalRedirect && activeCustomHost) ||
+    activeCustomHost ||
+    activeSubHost ||
+    `lidini.com/${activeSlug}`;
   const fullPublicUrl = `https://lidini.com/${encodeURIComponent(activeSlug)}`;
   const publishedSlug = (settings.username || activeSlug).trim().toLowerCase();
   const publishedDomainUrl = `lidini.com/${publishedSlug}`;
@@ -406,6 +434,13 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     }
     const targetSlug = settings.username;
     if (!targetSlug) return;
+    if (canEditStoreIdentity) {
+      const slugCheck = validarNombre(draftSlug);
+      if (!slugCheck.valid) {
+        notifyAction(slugCheck.error || 'El enlace de tu tienda no es válido.', 'error');
+        return;
+      }
+    }
     setIsPublishing(true);
     try {
       const res = await publishMiWebApi({
@@ -413,7 +448,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         config: draft,
         storePatch: {
           username: canEditStoreIdentity
-            ? draftSlug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '')
+            ? validarNombre(draftSlug).normalized
             : settings.username,
           businessName: draftBusinessName.trim() || settings.businessName,
           whatsappNumber: draftWhatsapp.trim(),
@@ -522,7 +557,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       await onUpdateSettings(nextSettings);
       if (res.newUsername) {
         setDraftSlug(res.newUsername);
-        setSlugInput(res.newUsername);
       }
       setPreviewRefreshKey((k) => k + 1);
       notifyAction(
@@ -1034,52 +1068,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
       return (
         <div>
           {renderBackHeader('Enlace de tu tienda')}
-          <div className="p-5 space-y-4">
-            {!canEditStoreIdentity && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] text-amber-800">
-                Solo el propietario del negocio puede cambiar el enlace público de la tienda.
-              </div>
-            )}
-            <div className="space-y-1.5">
-              <Label className="block text-[13px] font-bold text-slate-900">
-                Enlace de tu tienda
-              </Label>
-              <div className="flex items-center rounded-2xl border-2 border-[#164e43] px-3.5 py-2.5 bg-white text-[14px]">
-                <span className="text-slate-400 select-none shrink-0">lidini.com/</span>
-                <Input
-                  type="text"
-                  value={slugInput}
-                  disabled={!canEditStoreIdentity}
-                  onChange={(e) =>
-                    setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))
-                  }
-                  className="flex-1 min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-[14px] font-semibold text-slate-900 focus-visible:ring-0"
-                  placeholder="mitienda"
-                />
-              </div>
-              <p className="text-[12.5px] text-slate-500 leading-snug pt-1">
-                Quien ya tiene el enlace actual dejará de abrir la tienda con él.
-              </p>
-            </div>
-            {canEditStoreIdentity && (
-              <Button
-                type="button"
-                onClick={() => {
-                  const clean = slugInput.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-                  if (!clean) {
-                    notifyAction('Escribe un enlace válido', 'error');
-                    return;
-                  }
-                  setDraftSlug(clean);
-                  setDrill(null);
-                  notifyAction('Enlace actualizado. Pulsa Publicar para aplicarlo.');
-                }}
-                className="w-full py-3 h-auto rounded-full text-[13.5px]"
-              >
-                Cambiar el enlace
-              </Button>
-            )}
-          </div>
+          <StoreLinkPanel
+            settings={settings}
+            canEditStoreIdentity={canEditStoreIdentity}
+            draftSlug={draftSlug}
+            planKey={subscriptionPlanKey}
+            onApplyDraftSlug={(nextSlug) => setDraftSlug(nextSlug)}
+            onNavigateToPlans={onNavigateToPlans}
+          />
         </div>
       );
     }
@@ -1933,10 +1929,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         <div className="divide-y divide-slate-100">
           <button
             type="button"
-            onClick={() => {
-              setSlugInput(draftSlug);
-              setDrill('aj-enlace');
-            }}
+            onClick={() => setDrill('aj-enlace')}
             className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 transition-colors cursor-pointer"
           >
             <div className="min-w-0">

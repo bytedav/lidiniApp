@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type express from 'express';
 import type { PrismaClient } from '@prisma/client';
+import { validarNombre } from '../../../lib/reserved';
 import { createServerClient } from '@supabase/ssr';
 import { LRUCache } from 'lru-cache';
 import {
@@ -817,19 +818,19 @@ export async function completePendingStoreForUser(
     const cleanWhatsapp = String(storeInput.whatsappNumber || fallbackUserPhone || '').trim();
     const cleanPhone = String(storeInput.personalPhone || cleanWhatsapp || fallbackUserPhone || '').trim();
 
-    let cleanUsername = String(storeInput.username || '')
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9_-]/g, '');
-
-    if (storeInput.username && cleanUsername.length < 3) {
-      return {
-        status: 400,
-        body: {
-          success: false,
-          error: 'El nombre de usuario/enlace debe tener al menos 3 caracteres.',
-        },
-      };
+    let cleanUsername = '';
+    if (storeInput.username) {
+      const slugCheck = validarNombre(String(storeInput.username));
+      if (!slugCheck.valid) {
+        return {
+          status: 400,
+          body: {
+            success: false,
+            error: slugCheck.error || 'El nombre de usuario/enlace no es válido.',
+          },
+        };
+      }
+      cleanUsername = slugCheck.normalized;
     }
 
     if (!cleanUsername) {
@@ -1034,22 +1035,20 @@ export async function registerUserAndStore(params: {
 
   const cleanEmail = String(email).trim().toLowerCase();
   const cleanPassword = String(password).trim();
-  const cleanUsername = String(username)
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9_-]/g, '');
+  const usernameCheck = validarNombre(String(username));
+  const cleanUsername = usernameCheck.normalized;
   const cleanBusinessName = String(businessName).trim();
   const cleanCategory = String(category).trim();
   const cleanWhatsapp = String(whatsappNumber).trim();
   const cleanPhone = String(personalPhone || whatsappNumber).trim();
   const cleanCountry = String(country || 'Perú').trim();
 
-  if (cleanUsername.length < 3) {
+  if (!usernameCheck.valid) {
     return {
       status: 400,
       body: {
         success: false,
-        error: 'El nombre de usuario/enlace debe tener al menos 3 caracteres.',
+        error: usernameCheck.error || 'El nombre de usuario/enlace no es válido.',
       },
     };
   }

@@ -1,0 +1,613 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
+import {
+  LIDINI_ROOT_DOMAIN,
+  validarDominioPersonalizado,
+  validarNombre,
+} from '@/lib/reserved';
+import { notifyAction } from '../../components/ActionToast';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../../components/ui/alert-dialog';
+import { Badge } from '../../components/ui/badge';
+import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+  InputGroupText,
+} from '../../components/ui/input-group';
+import { Spinner } from '../../components/ui/spinner';
+import { Switch } from '../../components/ui/switch';
+import {
+  checkSubdomainAvailability,
+  createPendingCustomDomainRecord,
+  DEFAULT_FALLBACK_ORIGIN,
+  getCustomDomainPlanAllowance,
+  type SubdomainAvailabilityResult,
+} from '../../services/domainService';
+import {
+  loadWorkspaceConfig,
+  saveWorkspaceConfigSection,
+} from '../../services/workspaceConfigService';
+import type {
+  CustomDomainRecord,
+  StoreDomainStatus,
+  StoreDomainsWorkspaceConfig,
+  StoreSettings,
+} from '../../types';
+
+interface StoreLinkPanelProps {
+  settings: StoreSettings;
+  canEditStoreIdentity: boolean;
+  draftSlug: string;
+  planKey?: string;
+  onApplyDraftSlug: (nextSlug: string) => void;
+  onNavigateToPlans?: () => void;
+}
+
+function getStatusBadgeMeta(estado: StoreDomainStatus): {
+  label: string;
+  variant: 'warning' | 'success' | 'destructive';
+  Icon: React.ComponentType<{ className?: string }>;
+} {
+  if (estado === 'activo') {
+    return { label: 'Activo', variant: 'success', Icon: CheckCircle2 };
+  }
+  if (estado === 'error') {
+    return { label: 'Error', variant: 'destructive', Icon: AlertCircle };
+  }
+  return { label: 'Pendiente', variant: 'warning', Icon: Clock };
+}
+
+export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
+  settings,
+  canEditStoreIdentity,
+  draftSlug,
+  planKey,
+  onApplyDraftSlug,
+  onNavigateToPlans,
+}) => {
+  const savedStoreSlug = String(settings.username || '').trim().toLowerCase();
+
+  const [domainsConfig, setDomainsConfig] = useState<StoreDomainsWorkspaceConfig>(
+    () => loadWorkspaceConfig(settings.username).business.domains
+  );
+
+  useEffect(() => {
+    const syncFromWorkspace = () => {
+      setDomainsConfig(loadWorkspaceConfig(settings.username).business.domains);
+    };
+    syncFromWorkspace();
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (
+        !detail?.section ||
+        detail.section === 'business' ||
+        detail.section === 'workspaceHydration' ||
+        detail.section === 'serverHydration'
+      ) {
+        syncFromWorkspace();
+      }
+    };
+    window.addEventListener('lidini:workspace-cfg-changed', onChanged);
+    return () => window.removeEventListener('lidini:workspace-cfg-changed', onChanged);
+  }, [settings.username]);
+
+  const persistDomains = (nextDomains: StoreDomainsWorkspaceConfig) => {
+    setDomainsConfig(nextDomains);
+    const currentBiz = loadWorkspaceConfig(settings.username).business;
+    saveWorkspaceConfigSection(settings.username, 'business', {
+      ...currentBiz,
+      domains: nextDomains,
+    });
+  };
+
+  // 1. Enlace con nombre (lidini.com/store)
+  const [slugInput, setSlugInput] = useState<string>(draftSlug || savedStoreSlug);
+  const [slugAvailability, setSlugAvailability] = useState<SubdomainAvailabilityResult | null>(null);
+  const [checkingSlug, setCheckingSlug] = useState<boolean>(false);
+  const slugReqIdRef = useRef(0);
+
+  useEffect(() => {
+    setSlugInput(draftSlug || savedStoreSlug);
+  }, [draftSlug, savedStoreSlug]);
+
+  const slugValidation = validarNombre(slugInput);
+  const currentDraftSlug = (draftSlug || savedStoreSlug).trim().toLowerCase();
+  const isSlugDirty = slugValidation.normalized !== currentDraftSlug;
+
+  useEffect(() => {
+    const raw = slugInput.trim().toLowerCase();
+    if (!raw || raw === currentDraftSlug) {
+      setSlugAvailability(null);
+      setCheckingSlug(false);
+      return;
+    }
+
+    const localCheck = validarNombre(raw);
+    if (!localCheck.valid) {
+      setSlugAvailability({
+        name: localCheck.normalized,
+        valid: false,
+        available: false,
+        status: localCheck.reason === 'reserved' ? 'reserved' : 'invalid',
+        message: localCheck.error || 'Nombre inválido.',
+      });
+      setCheckingSlug(false);
+      return;
+    }
+
+    const reqId = ++slugReqIdRef.current;
+    setCheckingSlug(true);
+    const timer = window.setTimeout(async () => {
+      const result = await checkSubdomainAvailability(raw, {
+        currentStoreSlug: savedStoreSlug,
+        currentSubdomain: domainsConfig.subdomain,
+        storeId: settings.id,
+      });
+      if (slugReqIdRef.current === reqId) {
+        setSlugAvailability(result);
+        setCheckingSlug(false);
+      }
+    }, 260);
+
+    return () => window.clearTimeout(timer);
+  }, [slugInput, currentDraftSlug, savedStoreSlug, domainsConfig.subdomain, settings.id]);
+
+  const handleApplySlug = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditStoreIdentity || !isSlugDirty) return;
+    const check = validarNombre(slugInput);
+    if (!check.valid) {
+      notifyAction(check.error || 'Nombre inválido.', 'error');
+      return;
+    }
+    if (slugAvailability && !slugAvailability.available) {
+      notifyAction(slugAvailability.message || 'No disponible.', 'error');
+      return;
+    }
+    onApplyDraftSlug(check.normalized);
+    persistDomains({
+      ...domainsConfig,
+      subdomain: check.normalized,
+      subdomainUpdatedAt: new Date().toISOString(),
+    });
+    notifyAction('Enlace actualizado. Pulsa Publicar para aplicarlo.');
+  };
+
+  // 2. Subdominio (store.lidini.com) — Plan Comercial+
+  const planAllowance = getCustomDomainPlanAllowance(planKey);
+  const hasSubdomainPlan = planAllowance.subdomainIncluded;
+  const hasCustomDomainPlan = planAllowance.limit > 0;
+  const activeSubdomainName = currentDraftSlug || savedStoreSlug;
+  const [subdomainPlanBlocked, setSubdomainPlanBlocked] = useState<boolean>(false);
+
+  const handleToggleSubdomain = (enabled: boolean) => {
+    if (!canEditStoreIdentity) return;
+    if (enabled && !hasSubdomainPlan) {
+      setSubdomainPlanBlocked(true);
+      return;
+    }
+    setSubdomainPlanBlocked(false);
+    if (enabled && !validarNombre(activeSubdomainName).valid) {
+      notifyAction('Ingresa un nombre válido arriba primero.', 'error');
+      return;
+    }
+    persistDomains({
+      ...domainsConfig,
+      subdomainEnabled: enabled,
+      subdomain: activeSubdomainName,
+      subdomainUpdatedAt: new Date().toISOString(),
+    });
+    notifyAction(
+      enabled
+        ? `${activeSubdomainName}.${LIDINI_ROOT_DOMAIN} activado`
+        : 'Subdominio desactivado'
+    );
+  };
+
+  // 3. Dominio propio — Plan Premium
+  const customDomains = Array.isArray(domainsConfig.customDomains)
+    ? domainsConfig.customDomains
+    : [];
+  const [customDomainInput, setCustomDomainInput] = useState<string>('');
+  const [customDomainError, setCustomDomainError] = useState<string | null>(null);
+  const [verifyingDomainId, setVerifyingDomainId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CustomDomainRecord | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const liveCustomCheck = customDomainInput.trim()
+    ? validarDominioPersonalizado(customDomainInput)
+    : null;
+  const showPlanBlockedError =
+    !hasCustomDomainPlan &&
+    Boolean(liveCustomCheck?.valid || customDomainError === 'plan');
+
+  const handleCopy = async (value: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedKey(key);
+      notifyAction('Copiado', 'success');
+      window.setTimeout(() => {
+        setCopiedKey((prev) => (prev === key ? null : prev));
+      }, 1500);
+    } catch {
+      notifyAction(`Copia: ${value}`);
+    }
+  };
+
+  const handleConnectCustomDomain = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditStoreIdentity) return;
+
+    if (!hasCustomDomainPlan) {
+      setCustomDomainError('plan');
+      return;
+    }
+
+    const check = validarDominioPersonalizado(customDomainInput);
+    if (!check.valid) {
+      setCustomDomainError(check.error || 'Dominio inválido.');
+      return;
+    }
+
+    if (customDomains.some((d) => d.hostname === check.normalized)) {
+      setCustomDomainError('Este dominio ya está agregado.');
+      return;
+    }
+
+    if (customDomains.length >= planAllowance.limit) {
+      setCustomDomainError(`Límite de ${planAllowance.limit} dominio alcanzado.`);
+      return;
+    }
+
+    const created = createPendingCustomDomainRecord(check.normalized, DEFAULT_FALLBACK_ORIGIN);
+    persistDomains({
+      ...domainsConfig,
+      customDomains: [created, ...customDomains],
+    });
+    setCustomDomainInput('');
+    setCustomDomainError(null);
+    notifyAction(`${created.hostname} agregado`, 'success');
+  };
+
+  const handleVerifyDomain = async (domain: CustomDomainRecord) => {
+    if (!canEditStoreIdentity || verifyingDomainId) return;
+    setVerifyingDomainId(domain.id);
+    try {
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+      const nowIso = new Date().toISOString();
+      persistDomains({
+        ...domainsConfig,
+        customDomains: customDomains.map((d) =>
+          d.id === domain.id ? { ...d, lastCheckedAt: nowIso, errorMensaje: null } : d
+        ),
+      });
+      notifyAction('Verificación pendiente de conexión con Cloudflare.', 'info');
+    } finally {
+      setVerifyingDomainId(null);
+    }
+  };
+
+  const handleConfirmDelete = () => {
+    if (!deleteTarget || !canEditStoreIdentity) return;
+    const remaining = customDomains.filter((d) => d.id !== deleteTarget.id);
+    persistDomains({
+      ...domainsConfig,
+      customDomains: remaining,
+      canonicalRedirect: remaining.some((d) => d.estado === 'activo')
+        ? domainsConfig.canonicalRedirect
+        : false,
+    });
+    notifyAction('Dominio eliminado', 'success');
+    setDeleteTarget(null);
+  };
+
+  return (
+    <div className="divide-y divide-slate-100">
+      {/* 1. Enlace con nombre */}
+      <form onSubmit={handleApplySlug} className="px-5 py-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[14px] font-semibold text-slate-900">Enlace con nombre</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <InputGroup className="flex-1 h-10 rounded-xl overflow-hidden border-slate-200 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-slate-900 has-[[data-slot=input-group-control]:focus-visible]:ring-0 shadow-none">
+            <InputGroupAddon
+              align="inline-start"
+              className="self-stretch bg-slate-50 px-2.5 border-r border-slate-200"
+            >
+              <InputGroupText className="text-slate-500 text-[12px] select-none">
+                {LIDINI_ROOT_DOMAIN}/
+              </InputGroupText>
+            </InputGroupAddon>
+            <InputGroupInput
+              type="text"
+              value={slugInput}
+              maxLength={30}
+              disabled={!canEditStoreIdentity}
+              onChange={(e) =>
+                setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))
+              }
+              placeholder="mitienda"
+              className="h-full px-2.5 text-[13px] font-medium text-slate-900"
+            />
+          </InputGroup>
+
+          <Button
+            type="submit"
+            disabled={
+              !canEditStoreIdentity ||
+              !isSlugDirty ||
+              !slugValidation.valid ||
+              Boolean(slugAvailability && !slugAvailability.available)
+            }
+            className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold shrink-0 disabled:opacity-35"
+          >
+            Guardar
+          </Button>
+        </div>
+
+        {(checkingSlug || slugAvailability) && (
+          <div className="flex items-center gap-1.5 text-[12px]">
+            {checkingSlug ? (
+              <>
+                <Spinner className="size-3 text-slate-400 shrink-0" />
+                <span className="text-slate-500">Verificando...</span>
+              </>
+            ) : slugAvailability?.available ? (
+              <>
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                <span className="text-emerald-700">{slugAvailability.message}</span>
+              </>
+            ) : (
+              <span className="text-rose-600">{slugAvailability?.message}</span>
+            )}
+          </div>
+        )}
+      </form>
+
+      {/* 2. Subdominio */}
+      <div className="px-5 py-4 space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="text-[14px] font-semibold text-slate-900">Subdominio</span>
+              {!hasSubdomainPlan && (
+                <span className="text-[11px] font-medium text-slate-500">Plan Comercial</span>
+              )}
+            </div>
+            <span className="text-[12px] text-slate-500 font-mono truncate block mt-0.5">
+              {activeSubdomainName || 'store'}.{LIDINI_ROOT_DOMAIN}
+            </span>
+          </div>
+          <Switch
+            checked={hasSubdomainPlan && domainsConfig.subdomainEnabled}
+            disabled={!canEditStoreIdentity}
+            aria-label="Activar subdominio"
+            onCheckedChange={handleToggleSubdomain}
+          />
+        </div>
+
+        {subdomainPlanBlocked && !hasSubdomainPlan && (
+          <p className="text-[12px] text-slate-500 leading-snug">
+            Tu plan no incluye subdominio.{' '}
+            {onNavigateToPlans && (
+              <button
+                type="button"
+                onClick={onNavigateToPlans}
+                className="text-slate-900 font-medium underline underline-offset-2 hover:text-[#164e43] cursor-pointer"
+              >
+                Ver planes
+              </button>
+            )}
+          </p>
+        )}
+      </div>
+
+      {/* 3. Dominio propio */}
+      <div className="px-5 py-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[14px] font-semibold text-slate-900">Dominio propio</span>
+          {!hasCustomDomainPlan && (
+            <span className="text-[11px] font-medium text-slate-500">Plan Premium</span>
+          )}
+        </div>
+
+        <form onSubmit={handleConnectCustomDomain} className="space-y-2">
+          <div className="flex items-center gap-2">
+            <Input
+              type="text"
+              value={customDomainInput}
+              disabled={!canEditStoreIdentity}
+              onChange={(e) => {
+                setCustomDomainInput(e.target.value.toLowerCase());
+                if (customDomainError) setCustomDomainError(null);
+              }}
+              placeholder="mitienda.com"
+              className={`flex-1 h-10 rounded-xl bg-white text-[13.5px] text-slate-900 focus-visible:ring-0 ${
+                showPlanBlockedError || (customDomainError && customDomainError !== 'plan')
+                  ? 'border-rose-300 focus-visible:border-rose-400'
+                  : 'border-slate-300 focus-visible:border-slate-900'
+              }`}
+            />
+            <Button
+              type="submit"
+              disabled={!canEditStoreIdentity || !customDomainInput.trim()}
+              className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold shrink-0 disabled:opacity-40"
+            >
+              Conectar
+            </Button>
+          </div>
+
+          {showPlanBlockedError ? (
+            <p className="text-[12px] text-slate-500 leading-snug">
+              Tu plan no incluye dominio propio.{' '}
+              {onNavigateToPlans && (
+                <button
+                  type="button"
+                  onClick={onNavigateToPlans}
+                  className="text-slate-900 font-medium underline underline-offset-2 hover:text-[#164e43] cursor-pointer"
+                >
+                  Ver planes
+                </button>
+              )}
+            </p>
+          ) : (
+            customDomainError &&
+            customDomainError !== 'plan' && (
+              <p className="text-[12px] text-rose-600 leading-snug">{customDomainError}</p>
+            )
+          )}
+        </form>
+
+        {hasCustomDomainPlan && customDomains.length > 0 && (
+          <div className="space-y-3 pt-1">
+            {customDomains.map((domain) => {
+              const statusMeta = getStatusBadgeMeta(domain.estado);
+              const StatusIcon = statusMeta.Icon;
+              const isVerifying = verifyingDomainId === domain.id;
+
+              return (
+                <div
+                  key={domain.id}
+                  className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[13px] font-semibold font-mono text-slate-900 truncate">
+                      {domain.hostname}
+                    </span>
+                    <Badge variant={statusMeta.variant} appearance="light" size="sm" className="shrink-0">
+                      <StatusIcon className="w-3 h-3" />
+                      <span>{statusMeta.label}</span>
+                    </Badge>
+                  </div>
+
+                  {domain.estado === 'error' && domain.errorMensaje && (
+                    <p className="text-[11.5px] text-rose-600 leading-snug">
+                      {domain.errorMensaje}
+                    </p>
+                  )}
+
+                  <div className="space-y-1.5">
+                    {domain.verificacionDetalle.map((rec) => {
+                      const hostKey = `${domain.id}-${rec.id}-host`;
+                      const valKey = `${domain.id}-${rec.id}-val`;
+                      return (
+                        <div
+                          key={rec.id}
+                          className="rounded-lg border border-slate-200/80 bg-white px-2.5 py-2 space-y-1 text-[11.5px]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-semibold text-slate-800">{rec.type}</span>
+                            <button
+                              type="button"
+                              onClick={() => void handleCopy(rec.host, hostKey)}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-900 cursor-pointer"
+                            >
+                              <code className="font-mono truncate max-w-[160px]">{rec.host}</code>
+                              {copiedKey === hostKey ? (
+                                <Check className="w-3 h-3 text-emerald-600 shrink-0" />
+                              ) : (
+                                <Copy className="w-3 h-3 shrink-0" />
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 pt-0.5 border-t border-slate-100">
+                            <code className="font-mono text-slate-700 break-all">{rec.value}</code>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void handleCopy(rec.value, valKey)}
+                              className="h-6 px-2 text-[11px] font-semibold text-slate-700 hover:text-slate-900 shrink-0 gap-1"
+                            >
+                              {copiedKey === valKey ? (
+                                <Check className="w-3 h-3 text-emerald-600" />
+                              ) : (
+                                <Copy className="w-3 h-3" />
+                              )}
+                              <span>{copiedKey === valKey ? 'Copiado' : 'Copiar'}</span>
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!canEditStoreIdentity || isVerifying}
+                      onClick={() => void handleVerifyDomain(domain)}
+                      className="flex-1 h-8 rounded-lg bg-white text-[12px] font-semibold gap-1.5"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isVerifying ? 'animate-spin' : ''}`} />
+                      <span>{isVerifying ? 'Verificando' : 'Verificar'}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!canEditStoreIdentity}
+                      onClick={() => setDeleteTarget(domain)}
+                      className="h-8 px-3 rounded-lg bg-white text-rose-700 border-rose-200 hover:bg-rose-50 text-[12px] font-semibold gap-1.5 shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Eliminar</span>
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar dominio?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Se desvinculará <strong className="font-mono text-slate-900">{deleteTarget?.hostname}</strong> de tu tienda.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              className="bg-rose-700 hover:bg-rose-800 text-white"
+            >
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+};

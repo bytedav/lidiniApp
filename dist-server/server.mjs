@@ -1089,7 +1089,7 @@ import Fastify from "fastify";
 import fastifyCompress from "@fastify/compress";
 
 // server/modules/admin_saas/adminSaasService.ts
-import { LRUCache as LRUCache3 } from "lru-cache";
+import { LRUCache as LRUCache4 } from "lru-cache";
 
 // server/chatbot/chatbotRealtime.ts
 var SSE_REALTIME_CHANNEL = "lidini:sse:events";
@@ -2992,10 +2992,12 @@ function createCatalogRouter(deps) {
     getVerifiedAuth: getVerifiedAuth3,
     getCachedStoreSummary: getCachedStoreSummary3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2,
     deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2
   } = deps;
+  const requireCatalogManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
   const serviceDeps = {
     prisma: prisma2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2,
@@ -3018,7 +3020,7 @@ function createCatalogRouter(deps) {
       if (!store) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       const rawLimit = Number(req.query.limit || 100);
@@ -3089,27 +3091,21 @@ function createCatalogRouter(deps) {
           error: "No autenticado o sesi\xF3n expirada"
         });
       }
-      if (!auth.isAdmin && prod?.store) {
-        if (!isStoreOwnerOrAdmin2(auth, prod.store.userId)) {
-          return res.status(403).json({
+      if (!auth.isAdmin) {
+        const authStore = prod?.store ? { id: prod.storeId, ...prod.store } : targetStore;
+        if (!authStore) {
+          return res.status(404).json({
             success: false,
-            error: "Acceso denegado: No tienes permisos para eliminar productos de esta tienda"
+            error: "Producto o tienda no encontrado"
           });
         }
-        if (isStoreAdminSuspended2(prod.store)) {
+        if (!requireCatalogManager(auth, authStore.userId, authStore.id)) {
           return res.status(403).json({
             success: false,
-            error: "Cuenta suspendida por el administrador."
+            error: "Acceso denegado: Solo propietarios o administradores pueden eliminar productos"
           });
         }
-      } else if (!auth.isAdmin && !prod && targetStore) {
-        if (!isStoreOwnerOrAdmin2(auth, targetStore.userId)) {
-          return res.status(403).json({
-            success: false,
-            error: "Acceso denegado: No tienes permisos para eliminar productos de esta tienda"
-          });
-        }
-        if (isStoreAdminSuspended2(targetStore)) {
+        if (isStoreAdminSuspended2(authStore)) {
           return res.status(403).json({
             success: false,
             error: "Cuenta suspendida por el administrador."
@@ -3161,10 +3157,10 @@ function createCatalogRouter(deps) {
           error: "No autenticado o sesi\xF3n expirada"
         });
       }
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
         return res.status(403).json({
           success: false,
-          error: "Acceso denegado: No tienes permisos para modificar esta tienda"
+          error: "Acceso denegado: Solo propietarios o administradores pueden modificar el cat\xE1logo"
         });
       }
       if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
@@ -3209,10 +3205,10 @@ function createCatalogRouter(deps) {
       if (!store) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
         return res.status(403).json({
           success: false,
-          error: "Acceso denegado: No tienes permisos para modificar esta tienda"
+          error: "Acceso denegado: Solo propietarios o administradores pueden modificar el cat\xE1logo"
         });
       }
       if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
@@ -3253,10 +3249,10 @@ function createCatalogRouter(deps) {
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: "No autenticado o sesi\xF3n expirada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
         return res.status(403).json({
           success: false,
-          error: "Acceso denegado: No tienes permisos para modificar esta tienda"
+          error: "Acceso denegado: Solo propietarios o administradores pueden modificar el cat\xE1logo"
         });
       }
       if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
@@ -3293,8 +3289,11 @@ function createCatalogRouter(deps) {
       }
       const cleanName = parsed.data.name;
       if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: "Acceso denegado" });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden crear categor\xEDas"
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
         return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
@@ -3325,8 +3324,11 @@ function createCatalogRouter(deps) {
       const cleanOld = parsed.data.oldName;
       const cleanNew = parsed.data.newName;
       if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: "Acceso denegado" });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden renombrar categor\xEDas"
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
         return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
@@ -12195,14 +12197,14 @@ var DEFAULT_SELLER_CHANNELS = {
   whatsapp: true
 };
 var DEFAULT_SELLER_PAUSE_RULES = {
-  manualResumeMode: "Cuando quites la pausa manualmente",
+  manualResumeMode: "Despu\xE9s de 15 minutos",
   handoffWhenOccurs: "El vendedor se pausa",
-  handoffResumeMode: "Cuando quites la pausa manualmente",
+  handoffResumeMode: "Despu\xE9s de 15 minutos",
   saleWhenOccurs: "No se pausa por este motivo",
   cellReplyWhenOccurs: "El vendedor se pausa",
-  cellReplyResumeMode: "Cuando quites la pausa manualmente",
+  cellReplyResumeMode: "Despu\xE9s de 15 minutos",
   historyWhenOccurs: "El vendedor se pausa",
-  historyResumeMode: "Cuando quites la pausa manualmente"
+  historyResumeMode: "Despu\xE9s de 15 minutos"
 };
 function normalizeExcludedPhone(raw) {
   const rawStr = String(raw || "").trim();
@@ -12343,22 +12345,43 @@ function buildChannelsFromRows(rows) {
   }
   return out;
 }
+function normalizeSellerWhenOccurs(raw, fallback = DEFAULT_SELLER_PAUSE_RULES.handoffWhenOccurs) {
+  const clean = String(raw || "").trim().toLowerCase();
+  if (!clean) {
+    return fallback === "No se pausa por este motivo" ? "No se pausa por este motivo" : "El vendedor se pausa";
+  }
+  if (clean.includes("no se pausa")) return "No se pausa por este motivo";
+  if (clean.includes("se pausa")) return "El vendedor se pausa";
+  return fallback === "No se pausa por este motivo" ? "No se pausa por este motivo" : "El vendedor se pausa";
+}
+function normalizeSellerResumeMode(raw, fallback = DEFAULT_SELLER_PAUSE_RULES.manualResumeMode) {
+  const clean = String(raw || "").trim();
+  if (!clean) return fallback;
+  const lower = clean.toLowerCase();
+  if (lower.includes("15 min")) return "Despu\xE9s de 15 minutos";
+  if (lower.includes("30 min")) return "Despu\xE9s de 30 minutos";
+  if (lower.includes("1 hora") || lower.includes("2 horas") || lower.includes("24 horas")) {
+    return "Despu\xE9s de 1 hora";
+  }
+  if (lower.includes("manual")) return "Cuando quites la pausa manualmente";
+  return fallback;
+}
 function buildRulesFromRows(rows) {
   const out = { ...DEFAULT_SELLER_PAUSE_RULES };
   for (const r of rows) {
     if (r.ruleKey === "manual") {
-      out.manualResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.manualResumeMode;
+      out.manualResumeMode = normalizeSellerResumeMode(r.resumeMode, DEFAULT_SELLER_PAUSE_RULES.manualResumeMode);
     } else if (r.ruleKey === "handoff") {
-      out.handoffWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.handoffWhenOccurs;
-      out.handoffResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.handoffResumeMode;
+      out.handoffWhenOccurs = normalizeSellerWhenOccurs(r.whenOccurs, DEFAULT_SELLER_PAUSE_RULES.handoffWhenOccurs);
+      out.handoffResumeMode = normalizeSellerResumeMode(r.resumeMode, DEFAULT_SELLER_PAUSE_RULES.handoffResumeMode);
     } else if (r.ruleKey === "sale") {
-      out.saleWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.saleWhenOccurs;
+      out.saleWhenOccurs = normalizeSellerWhenOccurs(r.whenOccurs, DEFAULT_SELLER_PAUSE_RULES.saleWhenOccurs);
     } else if (r.ruleKey === "cell_reply") {
-      out.cellReplyWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.cellReplyWhenOccurs;
-      out.cellReplyResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.cellReplyResumeMode;
+      out.cellReplyWhenOccurs = normalizeSellerWhenOccurs(r.whenOccurs, DEFAULT_SELLER_PAUSE_RULES.cellReplyWhenOccurs);
+      out.cellReplyResumeMode = normalizeSellerResumeMode(r.resumeMode, DEFAULT_SELLER_PAUSE_RULES.cellReplyResumeMode);
     } else if (r.ruleKey === "history") {
-      out.historyWhenOccurs = r.whenOccurs || DEFAULT_SELLER_PAUSE_RULES.historyWhenOccurs;
-      out.historyResumeMode = r.resumeMode || DEFAULT_SELLER_PAUSE_RULES.historyResumeMode;
+      out.historyWhenOccurs = normalizeSellerWhenOccurs(r.whenOccurs, DEFAULT_SELLER_PAUSE_RULES.historyWhenOccurs);
+      out.historyResumeMode = normalizeSellerResumeMode(r.resumeMode, DEFAULT_SELLER_PAUSE_RULES.historyResumeMode);
     }
   }
   return out;
@@ -12414,7 +12437,7 @@ async function ensureAndLoadSellerSettings(prisma2, storeId) {
     {
       ruleKey: "sale",
       whenOccurs: DEFAULT_SELLER_PAUSE_RULES.saleWhenOccurs,
-      resumeMode: DEFAULT_SELLER_PAUSE_RULES.manualResumeMode
+      resumeMode: "Cuando quites la pausa manualmente"
     },
     {
       ruleKey: "cell_reply",
@@ -12549,6 +12572,19 @@ async function updateChatbotConfig(prisma2, storeId, patch) {
     excludedPhones: normalizeExcludedPhonesList(row.excludedPhones)
   };
 }
+function normalizeSellerRulesPatch(base, patch) {
+  const raw = { ...base, ...patch || {} };
+  return {
+    manualResumeMode: normalizeSellerResumeMode(raw.manualResumeMode, base.manualResumeMode),
+    handoffWhenOccurs: normalizeSellerWhenOccurs(raw.handoffWhenOccurs, base.handoffWhenOccurs),
+    handoffResumeMode: normalizeSellerResumeMode(raw.handoffResumeMode, base.handoffResumeMode),
+    saleWhenOccurs: normalizeSellerWhenOccurs(raw.saleWhenOccurs, base.saleWhenOccurs),
+    cellReplyWhenOccurs: normalizeSellerWhenOccurs(raw.cellReplyWhenOccurs, base.cellReplyWhenOccurs),
+    cellReplyResumeMode: normalizeSellerResumeMode(raw.cellReplyResumeMode, base.cellReplyResumeMode),
+    historyWhenOccurs: normalizeSellerWhenOccurs(raw.historyWhenOccurs, base.historyWhenOccurs),
+    historyResumeMode: normalizeSellerResumeMode(raw.historyResumeMode, base.historyResumeMode)
+  };
+}
 async function updateSellerConfig(prisma2, storeId, input) {
   if (!useDb()) {
     const cur = await getOrCreateChatbotConfig(prisma2, storeId);
@@ -12559,10 +12595,7 @@ async function updateSellerConfig(prisma2, storeId, input) {
         ...cur.channels,
         ...input.channels || {}
       },
-      rules: {
-        ...cur.rules,
-        ...input.rules || {}
-      }
+      rules: normalizeSellerRulesPatch(cur.rules, input.rules)
     };
     memConfigs.set(storeId, updated);
     return cloneSellerConfigFields(updated);
@@ -12588,7 +12621,7 @@ async function updateSellerConfig(prisma2, storeId, input) {
   }
   if (input.rules) {
     const current = await ensureAndLoadSellerSettings(prisma2, storeId);
-    const merged = { ...current.rules, ...input.rules };
+    const merged = normalizeSellerRulesPatch(current.rules, input.rules);
     const ruleUpserts = [
       {
         ruleKey: "manual",
@@ -12603,7 +12636,7 @@ async function updateSellerConfig(prisma2, storeId, input) {
       {
         ruleKey: "sale",
         whenOccurs: merged.saleWhenOccurs,
-        resumeMode: DEFAULT_SELLER_PAUSE_RULES.manualResumeMode
+        resumeMode: "Cuando quites la pausa manualmente"
       },
       {
         ruleKey: "cell_reply",
@@ -12634,10 +12667,110 @@ async function updateSellerConfig(prisma2, storeId, input) {
   }
   return getOrCreateChatbotConfig(prisma2, storeId);
 }
+function resolveResumeModeForPauseReason(rules, pauseReason) {
+  switch (pauseReason) {
+    case "sale":
+      return null;
+    case "handoff":
+      return rules.handoffResumeMode;
+    case "cell_reply":
+      return rules.cellReplyResumeMode;
+    case "history":
+      return rules.historyResumeMode;
+    case "manual":
+    default:
+      return rules.manualResumeMode;
+  }
+}
+async function syncAutoResumeForChangedPauseRulesInRepo(prisma2, storeId, params) {
+  const { prevRules, nextRules, excludedPhones } = params;
+  const now = params.now || /* @__PURE__ */ new Date();
+  const changedByReason = /* @__PURE__ */ new Map();
+  if (normalizeSellerResumeMode(prevRules.manualResumeMode) !== normalizeSellerResumeMode(nextRules.manualResumeMode)) {
+    changedByReason.set("manual", nextRules.manualResumeMode);
+  }
+  if (normalizeSellerResumeMode(prevRules.handoffResumeMode) !== normalizeSellerResumeMode(nextRules.handoffResumeMode)) {
+    changedByReason.set("handoff", nextRules.handoffResumeMode);
+  }
+  if (normalizeSellerResumeMode(prevRules.cellReplyResumeMode) !== normalizeSellerResumeMode(nextRules.cellReplyResumeMode)) {
+    changedByReason.set("cell_reply", nextRules.cellReplyResumeMode);
+  }
+  if (normalizeSellerResumeMode(prevRules.historyResumeMode) !== normalizeSellerResumeMode(nextRules.historyResumeMode)) {
+    changedByReason.set("history", nextRules.historyResumeMode);
+  }
+  if (changedByReason.size === 0) return [];
+  const computeAnchorDate = (rawLastMessageAt) => {
+    if (!rawLastMessageAt) return now;
+    const parsed = rawLastMessageAt instanceof Date ? rawLastMessageAt : new Date(rawLastMessageAt);
+    return Number.isFinite(parsed.getTime()) ? parsed : now;
+  };
+  const updates = [];
+  if (!useDb()) {
+    for (const conv of memConversations.values()) {
+      if (conv.storeId !== storeId || conv.completed || conv.mode !== "PERSONAL") continue;
+      if (isPhoneExcludedFromBot(excludedPhones, conv.customerPhone, conv.realPhone)) continue;
+      const reason = conv.pauseReason || "manual";
+      const nextResumeMode = changedByReason.get(reason);
+      if (!nextResumeMode) continue;
+      const anchor = computeAnchorDate(conv.lastMessageAt);
+      const nextAt = computeAutoResumeAt(nextResumeMode, anchor);
+      const nextIso = nextAt ? nextAt.toISOString() : null;
+      conv.autoResumeAt = nextIso;
+      memConversations.set(conv.id, conv);
+      updates.push({ conversationId: conv.id, autoResumeAt: nextIso });
+    }
+    return updates;
+  }
+  if (typeof prisma2?.chatbotConversation?.findMany !== "function") {
+    return [];
+  }
+  const openPaused = await prisma2.chatbotConversation.findMany({
+    where: { storeId, completed: false, mode: "PERSONAL" },
+    select: {
+      id: true,
+      customerPhone: true,
+      realPhone: true,
+      pauseReason: true,
+      lastMessageAt: true
+    }
+  });
+  const idsByTargetIso = /* @__PURE__ */ new Map();
+  for (const row of openPaused) {
+    if (isPhoneExcludedFromBot(excludedPhones, row.customerPhone, row.realPhone)) continue;
+    const reason = row.pauseReason || "manual";
+    const nextResumeMode = changedByReason.get(reason);
+    if (!nextResumeMode) continue;
+    const anchor = computeAnchorDate(row.lastMessageAt);
+    const nextAt = computeAutoResumeAt(nextResumeMode, anchor);
+    const nextIso = nextAt ? nextAt.toISOString() : null;
+    const bucketKey = nextIso ?? "__NULL__";
+    let bucket = idsByTargetIso.get(bucketKey);
+    if (!bucket) {
+      bucket = { date: nextAt, ids: [] };
+      idsByTargetIso.set(bucketKey, bucket);
+    }
+    bucket.ids.push(row.id);
+    updates.push({ conversationId: row.id, autoResumeAt: nextIso });
+  }
+  for (const bucket of idsByTargetIso.values()) {
+    if (bucket.ids.length === 0) continue;
+    await prisma2.chatbotConversation.updateMany({
+      where: { id: { in: bucket.ids } },
+      data: { autoResumeAt: bucket.date }
+    });
+  }
+  return updates;
+}
 function computeAutoResumeAt(resumeMode, now = /* @__PURE__ */ new Date()) {
   const clean = String(resumeMode || "").trim().toLowerCase();
-  if (clean.includes("30 minutos")) {
+  if (clean.includes("15 min")) {
+    return new Date(now.getTime() + 15 * 60 * 1e3);
+  }
+  if (clean.includes("30 min")) {
     return new Date(now.getTime() + 30 * 60 * 1e3);
+  }
+  if (clean.includes("1 hora")) {
+    return new Date(now.getTime() + 60 * 60 * 1e3);
   }
   if (clean.includes("2 horas")) {
     return new Date(now.getTime() + 2 * 60 * 60 * 1e3);
@@ -12860,6 +12993,30 @@ async function autoResumeExpiredConversations(prisma2, storeId, excludedPhones) 
     });
   }
   return eligibleIds;
+}
+async function findStoreIdsWithExpiredAutoResumeInRepo(prisma2, now = /* @__PURE__ */ new Date()) {
+  if (!useDb()) {
+    const storeIds = /* @__PURE__ */ new Set();
+    for (const conv of memConversations.values()) {
+      if (!conv.completed && conv.mode === "PERSONAL" && conv.autoResumeAt && new Date(conv.autoResumeAt).getTime() <= now.getTime()) {
+        storeIds.add(conv.storeId);
+      }
+    }
+    return Array.from(storeIds);
+  }
+  if (typeof prisma2?.chatbotConversation?.findMany !== "function") {
+    return [];
+  }
+  const rows = await prisma2.chatbotConversation.findMany({
+    where: {
+      completed: false,
+      mode: "PERSONAL",
+      autoResumeAt: { lte: now }
+    },
+    distinct: ["storeId"],
+    select: { storeId: true }
+  });
+  return rows.map((r) => r.storeId);
 }
 async function listConversationsForStore(prisma2, storeId, opts) {
   const cutoff = getChatbotRetentionCutoff();
@@ -13607,8 +13764,9 @@ async function syncExcludedConversationsToPersonal(prisma2, storeId, excludedPho
   if (!useDb()) {
     const updatedIds = [];
     for (const conv of memConversations.values()) {
-      if (conv.storeId === storeId && !conv.completed && conv.mode !== "PERSONAL" && isPhoneExcludedFromBot(normalized, conv.customerPhone, conv.realPhone)) {
+      if (conv.storeId === storeId && !conv.completed && (conv.mode !== "PERSONAL" || conv.autoResumeAt !== null) && isPhoneExcludedFromBot(normalized, conv.customerPhone, conv.realPhone)) {
         conv.mode = "PERSONAL";
+        conv.autoResumeAt = null;
         memConversations.set(conv.id, conv);
         updatedIds.push(conv.id);
       }
@@ -13619,14 +13777,18 @@ async function syncExcludedConversationsToPersonal(prisma2, storeId, excludedPho
     return [];
   }
   const rows = await prisma2.chatbotConversation.findMany({
-    where: { storeId, completed: false, mode: "IA" },
+    where: {
+      storeId,
+      completed: false,
+      OR: [{ mode: "IA" }, { autoResumeAt: { not: null } }]
+    },
     select: { id: true, customerPhone: true, realPhone: true }
   });
   const matchingIds = rows.filter((r) => isPhoneExcludedFromBot(normalized, r.customerPhone, r.realPhone)).map((r) => r.id);
   if (matchingIds.length > 0) {
     await prisma2.chatbotConversation.updateMany({
       where: { id: { in: matchingIds } },
-      data: { mode: "PERSONAL" }
+      data: { mode: "PERSONAL", autoResumeAt: null }
     });
   }
   return matchingIds;
@@ -17081,9 +17243,11 @@ function createChatbotRuntime(deps) {
     prisma: prisma2,
     getVerifiedAuth: getVerifiedAuth3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
     fetchFullStoreBySlug: fetchFullStoreBySlug3,
     fetchFullStoreByOwner: fetchFullStoreByOwner3
   } = deps;
+  const requireChatbotManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
   const liteStoreCache = /* @__PURE__ */ new Map();
   const LITE_CACHE_TTL_MS = 3e4;
   const fullStoreCache2 = /* @__PURE__ */ new Map();
@@ -17700,7 +17864,7 @@ function createChatbotRuntime(deps) {
     qrRenewInFlightByStore.set(storeId, task);
     return task;
   }
-  async function resolveAuthorizedStoreLite(req, res) {
+  async function resolveAuthorizedStoreLite(req, res, options = {}) {
     const auth = await getVerifiedAuth3(req, res);
     if (!auth.authenticated || !auth.user) {
       res.status(401).json({ success: false, error: "No autenticado o sesi\xF3n expirada" });
@@ -17710,16 +17874,26 @@ function createChatbotRuntime(deps) {
       req.query.storeSlug || req.body?.storeSlug || req.query.storeId || req.body?.storeId || ""
     ).trim();
     let store = slugOrId ? await getStoreLiteBySlugOrId(slugOrId) : null;
-    if (!store) {
+    if (!store && !slugOrId) {
       const cleanEmail = String(auth.user.email || "").toLowerCase().trim();
       store = await getStoreLiteByOwner(auth.user.id, cleanEmail, auth.dbUser?.id);
+      if (!store && auth.memberStoreRoles) {
+        const firstMemberStoreId = Object.keys(auth.memberStoreRoles).find(Boolean);
+        if (firstMemberStoreId) {
+          store = await getStoreLiteBySlugOrId(firstMemberStoreId);
+        }
+      }
     }
     if (!store) {
       res.status(404).json({ success: false, error: "Tienda no encontrada" });
       return null;
     }
-    if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-      res.status(403).json({ success: false, error: "Acceso denegado" });
+    const checkFn = options.requireManager ? requireChatbotManager : isStoreOwnerOrAdmin2;
+    if (!checkFn(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: options.requireManager ? "Acceso denegado: Solo propietarios o administradores pueden modificar esta configuraci\xF3n" : "Acceso denegado"
+      });
       return null;
     }
     return { auth, store };
@@ -18522,9 +18696,11 @@ function createPromotionsRouter(deps) {
     getVerifiedAuth: getVerifiedAuth3,
     getCachedStoreSummary: getCachedStoreSummary3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2
   } = deps;
+  const requirePromoManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
   const serviceDeps = {
     prisma: prisma2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2
@@ -18543,7 +18719,7 @@ function createPromotionsRouter(deps) {
         return res.status(400).json({ success: false, error: "Falta storeSlug" });
       }
       if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       const result = await listStorePromotionsAndHistory(prisma2, store.id);
@@ -18569,8 +18745,11 @@ function createPromotionsRouter(deps) {
       }
       const { promotion, historySummary, action } = parsed.data;
       if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: "Acceso denegado" });
+      if (!requirePromoManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden gestionar promociones"
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
         return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
@@ -18603,8 +18782,11 @@ function createPromotionsRouter(deps) {
       }
       const { historyId } = parsed.data;
       if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: "Acceso denegado" });
+      if (!requirePromoManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden deshacer cambios en promociones"
+        });
       }
       const result = await undoPromotionHistoryEntry(serviceDeps, {
         storeId: store.id,
@@ -18640,8 +18822,11 @@ function createPromotionsRouter(deps) {
       }
       const { isActive, historySummary } = parsed.data;
       if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: "Acceso denegado" });
+      if (!requirePromoManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden actualizar promociones"
+        });
       }
       const result = await togglePromotionActiveStatus(serviceDeps, {
         storeId: store.id,
@@ -18678,8 +18863,11 @@ function createPromotionsRouter(deps) {
         return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
       }
       if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: "Acceso denegado" });
+      if (!requirePromoManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden eliminar promociones"
+        });
       }
       const result = await deletePromotionRecord(serviceDeps, {
         storeId: store.id,
@@ -21332,7 +21520,7 @@ async function createMercadoPagoOrderPaymentLink(params) {
 }
 
 // server/modules/shipping_payments/shippingPaymentsRouter.ts
-async function authorizeStorePaymentOwner(deps, req, res, rawStoreSlug) {
+async function authorizeStorePaymentOwner(deps, req, res, rawStoreSlug, options = {}) {
   const cleanSlug = String(rawStoreSlug || "").toLowerCase().trim();
   const [auth, store] = await Promise.all([
     deps.getVerifiedAuth(req, res),
@@ -21346,10 +21534,11 @@ async function authorizeStorePaymentOwner(deps, req, res, rawStoreSlug) {
     res.status(404).json({ success: false, error: "Tienda no encontrada." });
     return null;
   }
-  if (!deps.isStoreOwnerOrAdmin(auth, store.userId)) {
+  const checkFn = options.requireManager ? deps.isStoreManagerOrAdmin || deps.isStoreOwnerOrAdmin : deps.isStoreOwnerOrAdmin;
+  if (!checkFn(auth, store.userId, store.id)) {
     res.status(403).json({
       success: false,
-      error: "Acceso denegado: no tienes permisos para gestionar pagos de esta tienda."
+      error: options.requireManager ? "Acceso denegado: solo propietarios o administradores pueden configurar Mercado Pago." : "Acceso denegado: no tienes permisos para gestionar pagos de esta tienda."
     });
     return null;
   }
@@ -21402,7 +21591,9 @@ function createShippingPaymentsRouter(deps) {
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: "storeSlug es requerido." });
       }
-      const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug);
+      const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug, {
+        requireManager: true
+      });
       if (!access) return;
       const actorUserId = String(access.auth.dbUser?.id || access.auth.user?.id || "");
       const result = await startMercadoPagoOAuth({
@@ -21460,7 +21651,9 @@ function createShippingPaymentsRouter(deps) {
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: "storeSlug es requerido." });
       }
-      const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug);
+      const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug, {
+        requireManager: true
+      });
       if (!access) return;
       const rawClientId = req.headers["x-lidini-client-id"];
       const originClientId = typeof rawClientId === "string" && rawClientId.trim() ? rawClientId.trim().slice(0, 64) : null;
@@ -21500,7 +21693,7 @@ function createShippingPaymentsRouter(deps) {
         if (!storeSummary) {
           return res.status(404).json({ success: false, error: "Tienda no encontrada." });
         }
-        if (!deps.isStoreOwnerOrAdmin(auth, storeSummary.userId)) {
+        if (!deps.isStoreOwnerOrAdmin(auth, storeSummary.userId, storeSummary.id)) {
           return res.status(403).json({
             success: false,
             error: "Acceso denegado: no tienes permisos para gestionar pagos de esta tienda."
@@ -21523,7 +21716,7 @@ function createShippingPaymentsRouter(deps) {
           error: "El pedido no pertenece a la tienda seleccionada."
         });
       }
-      if (!deps.isStoreOwnerOrAdmin(auth, order.store.userId)) {
+      if (!deps.isStoreOwnerOrAdmin(auth, order.store.userId, order.storeId)) {
         return res.status(403).json({
           success: false,
           error: "Acceso denegado: no tienes permisos para cobrar este pedido."
@@ -24403,6 +24596,40 @@ function isStoreManagerOrAdmin(auth, ownerUserId, storeId) {
   }
   return false;
 }
+function isStoreOwnerOnly(auth, ownerUserId) {
+  if (auth.isAdmin) return true;
+  if (ownerUserId && (ownerUserId === auth.user?.id || ownerUserId === auth.dbUser?.id)) {
+    return true;
+  }
+  return false;
+}
+function redactStorePayloadForAccessRole(storePayload, accessRole) {
+  if (!storePayload || accessRole !== "Usuario") {
+    return storePayload;
+  }
+  const redacted = { ...storePayload };
+  if ("apiKeys" in redacted) redacted.apiKeys = [];
+  if ("billingCards" in redacted) redacted.billingCards = [];
+  if ("mayaNumbers" in redacted) redacted.mayaNumbers = [];
+  if ("transactions" in redacted) redacted.transactions = [];
+  if ("notifyRecipientEmails" in redacted) redacted.notifyRecipientEmails = [];
+  if ("webBuilderDraft" in redacted) redacted.webBuilderDraft = null;
+  if ("balance" in redacted) redacted.balance = 0;
+  if (Array.isArray(redacted.members)) {
+    redacted.members = redacted.members.filter((m) => m && String(m.status || "active").toLowerCase() !== "pending").map((m) => {
+      if (!m || typeof m !== "object") return m;
+      const { inviteToken: _omitInviteToken, ...safeMember } = m;
+      return safeMember;
+    });
+  }
+  if (redacted.paymentConfig && typeof redacted.paymentConfig === "object") {
+    redacted.paymentConfig = {
+      ...redacted.paymentConfig,
+      mercadoPagoAccountLabel: ""
+    };
+  }
+  return redacted;
+}
 var SELF_PAUSE_REASON = "Tienda pausada temporalmente";
 function isStoreAdminSuspended(store) {
   if (!store?.isDisabled) return false;
@@ -25295,9 +25522,10 @@ async function loginUserAndLoadStore(params) {
   const isAdmin = dbUser?.role === "admin" || dbUser?.role === "superadmin";
   const slug = store?.username || "";
   const currentUserAccessRole = store ? fullStore?.userId === user.id || fullStore?.userId === dbUser?.id ? "Propietario" : memberStoreRoles[store.id] || (isAdmin ? "Admin" : "Propietario") : "Propietario";
-  if (fullStore) {
-    fullStore.currentUserAccessRole = currentUserAccessRole;
-  }
+  const responseFullStore = fullStore ? redactStorePayloadForAccessRole(
+    { ...fullStore, currentUserAccessRole },
+    currentUserAccessRole
+  ) : void 0;
   const onboardingFlags = buildUserOnboardingFlags(dbUser, user);
   return {
     status: 200,
@@ -25308,7 +25536,7 @@ async function loginUserAndLoadStore(params) {
       stores,
       storeCreationQuota,
       currentUserAccessRole,
-      fullStore: fullStore || void 0,
+      fullStore: responseFullStore,
       slug,
       isAdmin,
       noStore: !slug && !isAdmin && stores.length === 0,
@@ -25334,18 +25562,21 @@ function buildLiteBootstrapStorePayload(rawStore, currentUserAccessRole = "Propi
     planConfigName: sub.planConfig?.name,
     planKey: sub.planConfig?.planKey
   } : null;
-  return {
-    ...rawStore,
-    balance: rawStore.balance != null ? Number(rawStore.balance) : 15,
-    minOrderGeneral: rawStore.minOrderGeneral != null ? Number(rawStore.minOrderGeneral) : 0,
-    minOrderPickup: rawStore.minOrderPickup != null ? Number(rawStore.minOrderPickup) : null,
-    minOrderDelivery: rawStore.minOrderDelivery != null ? Number(rawStore.minOrderDelivery) : null,
-    lastPublishedAt: rawStore.lastPublishedAt instanceof Date ? rawStore.lastPublishedAt.toISOString() : rawStore.lastPublishedAt || "",
-    lastSeenNewsAt: rawStore.lastSeenNewsAt instanceof Date ? rawStore.lastSeenNewsAt.toISOString() : rawStore.lastSeenNewsAt || null,
-    subscription: normalizedSub,
-    currentUserAccessRole,
-    isLiteBootstrap: true
-  };
+  return redactStorePayloadForAccessRole(
+    {
+      ...rawStore,
+      balance: rawStore.balance != null ? Number(rawStore.balance) : 15,
+      minOrderGeneral: rawStore.minOrderGeneral != null ? Number(rawStore.minOrderGeneral) : 0,
+      minOrderPickup: rawStore.minOrderPickup != null ? Number(rawStore.minOrderPickup) : null,
+      minOrderDelivery: rawStore.minOrderDelivery != null ? Number(rawStore.minOrderDelivery) : null,
+      lastPublishedAt: rawStore.lastPublishedAt instanceof Date ? rawStore.lastPublishedAt.toISOString() : rawStore.lastPublishedAt || "",
+      lastSeenNewsAt: rawStore.lastSeenNewsAt instanceof Date ? rawStore.lastSeenNewsAt.toISOString() : rawStore.lastSeenNewsAt || null,
+      subscription: normalizedSub,
+      currentUserAccessRole,
+      isLiteBootstrap: true
+    },
+    currentUserAccessRole
+  );
 }
 async function getCurrentAuthSession(params) {
   const { prisma: prisma2, user, includeStore, preferredSlug, res } = params;
@@ -26430,11 +26661,13 @@ function createMiWebRouter(deps) {
     getVerifiedAuth: getVerifiedAuth3,
     getCachedStoreSummary: getCachedStoreSummary3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2,
     fetchFullStoreBySlug: fetchFullStoreBySlug3,
     selfPauseReason
   } = deps;
+  const requireWebManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
   const router = express4.Router();
   const serviceDeps = {
     prisma: prisma2,
@@ -26455,8 +26688,12 @@ function createMiWebRouter(deps) {
       res.status(404).json({ success: false, error: "Tienda no encontrada" });
       return null;
     }
-    if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-      res.status(403).json({ success: false, error: "Acceso denegado" });
+    const checkFn = options.requireManager ? requireWebManager : isStoreOwnerOrAdmin2;
+    if (!checkFn(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: options.requireManager ? "Acceso denegado: Solo propietarios o administradores pueden editar Mi web" : "Acceso denegado"
+      });
       return null;
     }
     if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended2(store)) {
@@ -26483,8 +26720,11 @@ function createMiWebRouter(deps) {
       const { config, storePatch, categories: incomingCategories } = parsed.data;
       const cleanSlug = rawCleanSlug;
       if (!store) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: "Acceso denegado" });
+      if (!requireWebManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden publicar cambios en Mi web"
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended2(store)) {
         return res.status(403).json({ success: false, error: "Cuenta suspendida por el administrador." });
@@ -26520,7 +26760,7 @@ function createMiWebRouter(deps) {
         }
         return res.status(400).json({ success: false, error: "Faltan par\xE1metros requeridos" });
       }
-      const ctx = await resolveAuthAndStore(req, res, cleanSlug);
+      const ctx = await resolveAuthAndStore(req, res, cleanSlug, { requireManager: true });
       if (!ctx) return;
       const updatedCats = await updateMiWebCategories(serviceDeps, {
         storeId: ctx.store.id,
@@ -26543,7 +26783,7 @@ function createMiWebRouter(deps) {
         }
         return res.status(400).json({ success: false, error: "Falta storeSlug" });
       }
-      const ctx = await resolveAuthAndStore(req, res, cleanSlug);
+      const ctx = await resolveAuthAndStore(req, res, cleanSlug, { requireManager: true });
       if (!ctx) return;
       const context = await getMiWebLiveContext(prisma2, ctx.store.id);
       if (!context) return res.status(404).json({ success: false, error: "Tienda no encontrada" });
@@ -29215,6 +29455,7 @@ async function updateStoreSettings(params) {
     originClientId,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
     isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
+    isStoreOwnerOnly: isStoreOwnerOnly2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2
   } = params;
@@ -29249,10 +29490,22 @@ async function updateStoreSettings(params) {
         }
       };
     }
+    const isOwnerOrPlatformAdmin = isStoreOwnerOnly2 ? isStoreOwnerOnly2(auth, store.userId) : Boolean(
+      auth.isAdmin || store.userId === auth.user?.id || store.userId === auth.dbUser?.id
+    );
     let targetUsername = store.username;
     if (updatedSettings.username !== void 0 && String(updatedSettings.username).trim() !== "") {
       const cleanNew = String(updatedSettings.username).toLowerCase().trim().replace(/[^a-z0-9_-]/g, "");
       if (cleanNew && cleanNew !== store.username) {
+        if (!isOwnerOrPlatformAdmin) {
+          return {
+            status: 403,
+            body: {
+              success: false,
+              error: "Solo el propietario puede modificar el enlace o usuario de la tienda."
+            }
+          };
+        }
         targetUsername = cleanNew;
       }
     }
@@ -29271,8 +29524,23 @@ async function updateStoreSettings(params) {
       storeUpdateData.isPersonalPhoneVerified = updatedSettings.isPersonalPhoneVerified;
     if (updatedSettings.country !== void 0) storeUpdateData.country = updatedSettings.country;
     if (updatedSettings.email !== void 0) {
-      storeUpdateData.email = updatedSettings.email;
-      storeUpdateData.emailNormalized = String(updatedSettings.email || "").trim().toLowerCase();
+      const incomingEmailNorm = String(updatedSettings.email || "").trim().toLowerCase();
+      if (!isOwnerOrPlatformAdmin) {
+        const currentProfile = await findStoreProfileSummaryById(prisma2, store.id).catch(() => null);
+        const currentEmailNorm = String(currentProfile?.email || "").trim().toLowerCase();
+        if (incomingEmailNorm !== currentEmailNorm) {
+          return {
+            status: 403,
+            body: {
+              success: false,
+              error: "Solo el propietario puede modificar el correo de acceso de la tienda."
+            }
+          };
+        }
+      } else {
+        storeUpdateData.email = updatedSettings.email;
+        storeUpdateData.emailNormalized = incomingEmailNorm;
+      }
     }
     if (updatedSettings.address !== void 0) storeUpdateData.address = updatedSettings.address;
     if (updatedSettings.highlightMessage !== void 0)
@@ -29329,7 +29597,19 @@ async function updateStoreSettings(params) {
       };
     }
     if (touchesSuspensionFields) {
-      if (updatedSettings.isDisabled !== void 0) {
+      const disabledChanged = updatedSettings.isDisabled !== void 0 && Boolean(updatedSettings.isDisabled) !== Boolean(store.isDisabled);
+      const reasonChanged = updatedSettings.disabledReason !== void 0 && String(updatedSettings.disabledReason || "").trim() !== String(store.disabledReason || "").trim();
+      const suspensionReasonChanged = updatedSettings.suspensionReason !== void 0 && requestedSuspensionReason !== String(store.suspensionReason || "").trim();
+      if (!isOwnerOrPlatformAdmin && (disabledChanged || reasonChanged || suspensionReasonChanged)) {
+        return {
+          status: 403,
+          body: {
+            success: false,
+            error: "Solo el propietario puede pausar o reactivar la tienda."
+          }
+        };
+      }
+      if (isOwnerOrPlatformAdmin && updatedSettings.isDisabled !== void 0) {
         const nextDisabled = Boolean(updatedSettings.isDisabled);
         storeUpdateData.isDisabled = nextDisabled;
         const incomingReason = updatedSettings.disabledReason !== void 0 ? String(updatedSettings.disabledReason || "").trim() : "";
@@ -29341,7 +29621,7 @@ async function updateStoreSettings(params) {
           storeUpdateData.disabledReason = null;
           storeUpdateData.suspensionReason = null;
         }
-      } else if (updatedSettings.disabledReason !== void 0) {
+      } else if (isOwnerOrPlatformAdmin && updatedSettings.disabledReason !== void 0) {
         const cleanReason = String(updatedSettings.disabledReason || "").trim();
         if (auth.isAdmin || !isStoreAdminSuspended2(store)) {
           storeUpdateData.disabledReason = cleanReason || null;
@@ -29904,7 +30184,809 @@ async function updateTeamModulesState(prisma2, storeId, patch, actor = "owner") 
 }
 
 // server/modules/store_settings/storeSettingsRouter.ts
+import { Router as Router2 } from "express";
+
+// server/modules/auth/authSchemas.ts
+import { z as z7 } from "zod";
+var registerAuthRequestSchema = z7.object({
+  businessName: z7.string().trim().min(1),
+  username: z7.string().trim().min(1),
+  category: z7.string().trim().min(1),
+  whatsappNumber: z7.string().trim().min(1),
+  personalPhone: z7.string().optional().nullable(),
+  country: z7.string().optional().nullable(),
+  email: z7.string().trim().min(1),
+  password: z7.string().trim().min(1)
+});
+var registerUserOnlySchema = z7.object({
+  fullName: z7.string().trim().min(2).max(120),
+  email: z7.string().trim().email().max(180),
+  phone: z7.string().trim().max(32).optional().nullable(),
+  countryCode: z7.string().trim().max(12).optional().nullable(),
+  password: z7.string().trim().min(8).max(128)
+});
+var loginAuthRequestSchema = z7.object({
+  email: z7.string().trim().min(1),
+  password: z7.string().trim().min(1)
+});
+var capturePhoneSchema = z7.object({
+  phone: z7.string().trim().min(6).max(32),
+  countryCode: z7.string().trim().min(2).max(12).default("+51")
+});
+var saveOnboardingProfileSchema = z7.object({
+  salesChannels: z7.array(z7.string().trim().min(1).max(80)).max(12).optional(),
+  dailyOrdersRange: z7.string().trim().max(80).optional(),
+  businessModel: z7.string().trim().max(80).optional(),
+  catalogSizeRange: z7.string().trim().max(80).optional(),
+  monthlyAdSpendRange: z7.string().trim().max(80).optional(),
+  acquisitionSource: z7.string().trim().max(120).optional(),
+  acquisitionOtherDetail: z7.string().trim().max(240).optional().nullable(),
+  whatsappOnboardingOptIn: z7.boolean().optional(),
+  completedSteps: z7.number().int().min(0).max(6).optional(),
+  markCompleted: z7.boolean().optional()
+});
+var completeStoreRequestSchema = z7.object({
+  businessName: z7.string().trim().min(1).max(120),
+  username: z7.string().trim().min(3).max(60).optional().nullable(),
+  category: z7.string().trim().min(1).max(120),
+  whatsappNumber: z7.string().trim().max(32).optional().nullable(),
+  personalPhone: z7.string().trim().max(32).optional().nullable(),
+  country: z7.string().trim().max(60).optional().nullable(),
+  currency: z7.string().trim().min(2).max(12).optional().nullable(),
+  whatsappOnboardingOptIn: z7.boolean().optional(),
+  createAdditional: z7.boolean().optional()
+});
+var respondStoreInvitationSchema = z7.object({
+  action: z7.enum(["accept", "reject"])
+});
+var acceptStoreInvitationTokenSchema = z7.object({
+  token: z7.string().trim().min(10).max(2048)
+});
+var authStoreAccessSummaryToolArgsSchema = z7.object({});
+
+// server/modules/auth/authRouter.ts
 import { Router } from "express";
+
+// server/modules/auth/googleOAuthService.ts
+import crypto11 from "node:crypto";
+import { LRUCache as LRUCache3 } from "lru-cache";
+var GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
+var GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+var GOOGLE_CALLBACK_PATH = "/api/auth/google/callback";
+var GOOGLE_STATE_TTL_MS = 10 * 60 * 1e3;
+var googleOAuthStateStore = new LRUCache3({
+  max: 2e3,
+  ttl: GOOGLE_STATE_TTL_MS
+});
+function getConfiguredGoogleCredentials() {
+  const clientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
+  const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || "").trim();
+  if (!clientId || !clientSecret) return null;
+  return { clientId, clientSecret };
+}
+function hashStateToken(rawState) {
+  return crypto11.createHash("sha256").update(rawState).digest("hex");
+}
+function parseSafeHttpOrigin(raw) {
+  const clean = String(raw || "").trim();
+  if (!clean) return null;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function resolveOriginFromRequest(req) {
+  const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+  const proto = forwardedProto === "https" || req.secure ? "https" : "http";
+  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
+  if (rawHost && /^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
+    const isLocal = /^(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(rawHost);
+    return `${isLocal ? proto : forwardedProto || "https"}://${rawHost}`;
+  }
+  const appUrl = parseSafeHttpOrigin(process.env.APP_URL);
+  return appUrl ? appUrl.origin : `http://localhost:${process.env.PORT || 3e3}`;
+}
+function resolveGoogleRedirectAndReturnOrigin(req, clientOrigin) {
+  const reqOrigin = resolveOriginFromRequest(req);
+  const reqParsed = parseSafeHttpOrigin(reqOrigin);
+  const appUrlParsed = parseSafeHttpOrigin(process.env.APP_URL);
+  const clientParsed = parseSafeHttpOrigin(clientOrigin);
+  let returnOrigin = reqOrigin;
+  if (clientParsed) {
+    const allowedHosts = new Set(
+      [reqParsed?.host, appUrlParsed?.host].filter(Boolean).map((h) => String(h).toLowerCase())
+    );
+    if (allowedHosts.has(clientParsed.host.toLowerCase())) {
+      returnOrigin = clientParsed.origin;
+    }
+  }
+  const configuredRedirect = parseSafeHttpOrigin(process.env.GOOGLE_REDIRECT_URI);
+  const isPreviewOrLocal = !reqParsed || /ais-dev-|ais-pre-|localhost|127\.0\.0\.1/i.test(reqParsed.host);
+  if (configuredRedirect && (!isPreviewOrLocal || reqParsed && configuredRedirect.host.toLowerCase() === reqParsed.host.toLowerCase())) {
+    return {
+      redirectUri: configuredRedirect.toString().replace(/\/+$/, ""),
+      returnOrigin
+    };
+  }
+  return {
+    redirectUri: `${returnOrigin.replace(/\/+$/, "")}${GOOGLE_CALLBACK_PATH}`,
+    returnOrigin
+  };
+}
+function escapeHtml2(raw) {
+  return String(raw || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function serializeForScript(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}
+function buildDirectGoogleCallbackHtml(params) {
+  const serializedPayload = serializeForScript(params.payload);
+  const serializedOrigin = serializeForScript(params.returnOrigin);
+  return `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeHtml2(params.title)} \xB7 Lidini</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #062019;
+      color: #0f172a;
+      padding: 20px;
+    }
+    .card {
+      max-width: 400px;
+      width: 100%;
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 9999px;
+      font-size: 20px;
+      font-weight: 700;
+      margin-bottom: 14px;
+      background: ${params.ok ? "#ecfdf5" : "#fef2f2"};
+      color: ${params.ok ? "#164e43" : "#dc2626"};
+    }
+    h1 { font-size: 18px; margin: 0 0 8px; color: #0f172a; }
+    p { font-size: 13.5px; color: #475569; margin: 0 0 18px; line-height: 1.45; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      background: #164e43;
+      color: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">${params.ok ? "\u2713" : "!"}</div>
+    <h1>${escapeHtml2(params.title)}</h1>
+    <p>${escapeHtml2(params.subtitle)}</p>
+    <button type="button" onclick="window.close()">Cerrar ventana</button>
+  </div>
+  <script>
+    (function () {
+      var payload = ${serializedPayload};
+      var targetOrigin = ${serializedOrigin} || window.location.origin;
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, targetOrigin);
+          window.setTimeout(function () {
+            try { window.close(); } catch (e) {}
+          }, 200);
+          return;
+        }
+      } catch (e) {}
+      try {
+        if (payload && payload.error) {
+          var errQs = new URLSearchParams({
+            error: String(payload.error || 'oauth_error'),
+            error_description: String(payload.errorDescription || '')
+          });
+          window.location.replace('/auth/callback?' + errQs.toString());
+        } else {
+          window.location.replace('/auth/callback');
+        }
+      } catch (e) {}
+    })();
+  </script>
+</body>
+</html>`;
+}
+function startDirectGoogleOAuth(params) {
+  const creds = getConfiguredGoogleCredentials();
+  if (!creds) {
+    return {
+      status: 200,
+      body: {
+        success: true,
+        mode: "supabase_fallback"
+      }
+    };
+  }
+  const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(
+    params.req,
+    params.clientOrigin
+  );
+  const rawState = crypto11.randomBytes(32).toString("base64url");
+  const stateHash = hashStateToken(rawState);
+  const rawNonce = crypto11.randomBytes(32).toString("base64url");
+  const hashedNonce = crypto11.createHash("sha256").update(rawNonce).digest("hex");
+  googleOAuthStateStore.set(stateHash, {
+    rawNonce,
+    redirectUri,
+    returnOrigin,
+    createdAt: Date.now()
+  });
+  const authUrl = new URL(GOOGLE_AUTH_URL);
+  authUrl.searchParams.set("client_id", creds.clientId);
+  authUrl.searchParams.set("redirect_uri", redirectUri);
+  authUrl.searchParams.set("response_type", "code");
+  authUrl.searchParams.set("scope", "openid email profile");
+  authUrl.searchParams.set("state", rawState);
+  authUrl.searchParams.set("nonce", hashedNonce);
+  authUrl.searchParams.set("access_type", "offline");
+  authUrl.searchParams.set("prompt", "select_account");
+  return {
+    status: 200,
+    body: {
+      success: true,
+      mode: "direct_google",
+      authUrl: authUrl.toString(),
+      redirectUri
+    }
+  };
+}
+async function handleDirectGoogleOAuthCallback(params) {
+  const { prisma: prisma2, req, res } = params;
+  const fallbackOrigin = resolveOriginFromRequest(req);
+  const code = typeof req.query.code === "string" ? req.query.code.trim() : "";
+  const state = typeof req.query.state === "string" ? req.query.state.trim() : "";
+  const error = typeof req.query.error === "string" ? req.query.error.trim() : "";
+  const errorDescription = typeof req.query.error_description === "string" ? req.query.error_description.trim() : "";
+  const stateHash = state ? hashStateToken(state) : "";
+  const stateEntry = stateHash ? googleOAuthStateStore.get(stateHash) : void 0;
+  if (stateHash) {
+    googleOAuthStateStore.delete(stateHash);
+  }
+  const returnOrigin = stateEntry?.returnOrigin || fallbackOrigin;
+  if (error) {
+    const isCancelled = error === "access_denied";
+    return {
+      status: 200,
+      html: buildDirectGoogleCallbackHtml({
+        ok: false,
+        title: isCancelled ? "Acceso cancelado" : "No se pudo completar el acceso",
+        subtitle: isCancelled ? "Cancelaste el inicio de sesi\xF3n con Google." : "Puedes cerrar esta ventana e intentarlo nuevamente.",
+        returnOrigin,
+        payload: {
+          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
+          error,
+          errorCode: error,
+          errorDescription: errorDescription || (isCancelled ? "Se cancel\xF3 el inicio de sesi\xF3n con Google." : "No se pudo completar el inicio de sesi\xF3n con Google.")
+        }
+      })
+    };
+  }
+  if (!code || !stateEntry) {
+    return {
+      status: 400,
+      html: buildDirectGoogleCallbackHtml({
+        ok: false,
+        title: "Sesi\xF3n de acceso inv\xE1lida o expirada",
+        subtitle: "Cierra esta ventana e intenta iniciar sesi\xF3n con Google nuevamente.",
+        returnOrigin,
+        payload: {
+          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
+          error: "invalid_state",
+          errorCode: "invalid_state",
+          errorDescription: "La solicitud de Google expir\xF3 o no es v\xE1lida. Int\xE9ntalo nuevamente."
+        }
+      })
+    };
+  }
+  const creds = getConfiguredGoogleCredentials();
+  if (!creds) {
+    return {
+      status: 503,
+      html: buildDirectGoogleCallbackHtml({
+        ok: false,
+        title: "Configuraci\xF3n incompleta",
+        subtitle: "Faltan las credenciales de Google en el servidor.",
+        returnOrigin,
+        payload: {
+          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
+          error: "oauth_not_configured",
+          errorCode: "oauth_not_configured",
+          errorDescription: "Google OAuth directo no est\xE1 configurado en el servidor."
+        }
+      })
+    };
+  }
+  try {
+    const tokenBody = new URLSearchParams({
+      code,
+      client_id: creds.clientId,
+      client_secret: creds.clientSecret,
+      redirect_uri: stateEntry.redirectUri,
+      grant_type: "authorization_code"
+    });
+    const googleTokenRes = await fetch(GOOGLE_TOKEN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: tokenBody.toString(),
+      signal: AbortSignal.timeout(1e4)
+    });
+    const tokenJson = await googleTokenRes.json().catch(() => null);
+    const idToken = typeof tokenJson?.id_token === "string" ? tokenJson.id_token.trim() : "";
+    if (!googleTokenRes.ok || !idToken) {
+      const googleErr = String(tokenJson?.error_description || tokenJson?.error || "").trim();
+      console.warn("[Google OAuth Direct] Token exchange failed:", googleTokenRes.status, googleErr);
+      return {
+        status: 400,
+        html: buildDirectGoogleCallbackHtml({
+          ok: false,
+          title: "No se pudo validar con Google",
+          subtitle: "Cierra esta ventana e intenta nuevamente.",
+          returnOrigin,
+          payload: {
+            type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
+            error: "token_exchange_failed",
+            errorCode: "token_exchange_failed",
+            errorDescription: "No se pudo intercambiar la autorizaci\xF3n con Google. Int\xE9ntalo nuevamente."
+          }
+        })
+      };
+    }
+    const supabaseClient = createExpressSupabaseClient(req, res, {
+      ignoreRequestCookies: true,
+      skipCodeVerifierCookies: true
+    });
+    const { data: authData, error: authErr } = await supabaseClient.auth.signInWithIdToken({
+      provider: "google",
+      token: idToken,
+      nonce: stateEntry.rawNonce
+    });
+    if (authErr || !authData?.session?.access_token || !authData?.user) {
+      console.warn("[Google OAuth Direct] Supabase signInWithIdToken failed:", authErr?.message);
+      return {
+        status: 400,
+        html: buildDirectGoogleCallbackHtml({
+          ok: false,
+          title: "No se pudo iniciar sesi\xF3n en Lidini",
+          subtitle: "Cierra esta ventana e intenta nuevamente.",
+          returnOrigin,
+          payload: {
+            type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
+            error: "supabase_id_token_error",
+            errorCode: "supabase_id_token_error",
+            errorDescription: authErr?.message || "No se pudo vincular tu cuenta de Google con Supabase. Int\xE9ntalo nuevamente."
+          }
+        })
+      };
+    }
+    const user = authData.user;
+    const cleanEmail = String(user.email || "").trim().toLowerCase();
+    const googleName = String(
+      user.user_metadata?.full_name || user.user_metadata?.name || ""
+    ).trim();
+    if (user.id && cleanEmail) {
+      const dbUser = await upsertDbUserSafe(prisma2, user.id, cleanEmail, googleName).catch(
+        () => null
+      );
+      if (dbUser) {
+        invalidateUserCache(user.id);
+        primeUserCache(dbUser, user.id);
+      }
+    }
+    return {
+      status: 200,
+      html: buildDirectGoogleCallbackHtml({
+        ok: true,
+        title: "Conectando con Lidini",
+        subtitle: "Tu cuenta de Google fue verificada. Volviendo a Lidini...",
+        returnOrigin,
+        payload: {
+          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
+          accessToken: authData.session.access_token,
+          refreshToken: authData.session.refresh_token,
+          expiresAt: authData.session.expires_at
+        }
+      })
+    };
+  } catch (err) {
+    console.error("[Google OAuth Direct] Unexpected callback error:", err?.message || err);
+    return {
+      status: 500,
+      html: buildDirectGoogleCallbackHtml({
+        ok: false,
+        title: "Error de conexi\xF3n con Google",
+        subtitle: "Ocurri\xF3 un error temporal. Cierra esta ventana e intenta nuevamente.",
+        returnOrigin,
+        payload: {
+          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
+          error: "internal_error",
+          errorCode: "internal_error",
+          errorDescription: "Ocurri\xF3 un error al conectar con Google. Int\xE9ntalo nuevamente."
+        }
+      })
+    };
+  }
+}
+
+// server/modules/auth/authRouter.ts
+function createAuthRouter(deps) {
+  const {
+    prisma: prisma2,
+    enforceIpRateLimit: enforceIpRateLimit2,
+    authRegisterRateLimiter: authRegisterRateLimiter2,
+    authLoginRateLimiter: authLoginRateLimiter2
+  } = deps;
+  const router = Router();
+  router.get("/api/auth/onboarding", async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(prisma2, req, res);
+      if (!auth.authenticated) {
+        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
+      }
+      const result = await getOnboardingStateForUser(prisma2, auth);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in GET /api/auth/onboarding:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al cargar el onboarding." });
+    }
+  });
+  router.post("/api/auth/capture-phone", async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(prisma2, req, res);
+      if (!auth.authenticated) {
+        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
+      }
+      const parsed = capturePhoneSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Ingresa un n\xFAmero de tel\xE9fono v\xE1lido." });
+      }
+      const result = await capturePhoneForUser(prisma2, auth, parsed.data);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in POST /api/auth/capture-phone:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al guardar tu tel\xE9fono." });
+    }
+  });
+  router.post("/api/auth/onboarding", async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(prisma2, req, res);
+      if (!auth.authenticated) {
+        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
+      }
+      const parsed = saveOnboardingProfileSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Datos de onboarding inv\xE1lidos." });
+      }
+      const result = await saveOnboardingProgressForUser(prisma2, auth, parsed.data);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in POST /api/auth/onboarding:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al guardar tu progreso." });
+    }
+  });
+  router.post("/api/auth/complete-store", async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(prisma2, req, res);
+      if (!auth.authenticated) {
+        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
+      }
+      const rawBody = req.body && typeof req.body === "object" ? req.body : {};
+      const hasStorePayload = Object.keys(rawBody).length > 0;
+      let parsedStoreInput = null;
+      if (hasStorePayload) {
+        const parsed = completeStoreRequestSchema.safeParse(rawBody);
+        if (!parsed.success) {
+          return res.status(400).json({ success: false, error: "Por favor completa todos los campos requeridos." });
+        }
+        parsedStoreInput = parsed.data;
+      }
+      const result = await completePendingStoreForUser(prisma2, auth, parsedStoreInput);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in POST /api/auth/complete-store:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al completar el registro." });
+    }
+  });
+  router.get("/api/auth/store-invitations/preview", async (req, res) => {
+    try {
+      const token = String(req.query.token || "").trim();
+      if (!token || token.length > 2048) {
+        return res.status(400).json({ success: false, error: "El enlace de invitaci\xF3n no es v\xE1lido." });
+      }
+      const result = await getStoreInvitationPreviewByToken(prisma2, token);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in GET /api/auth/store-invitations/preview:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al verificar la invitaci\xF3n."
+      });
+    }
+  });
+  router.post("/api/auth/store-invitations/accept-token", async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(prisma2, req, res);
+      if (!auth.authenticated) {
+        return res.status(401).json({ success: false, error: "Inicia sesi\xF3n o crea tu cuenta para aceptar." });
+      }
+      const parsed = acceptStoreInvitationTokenSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Token de invitaci\xF3n inv\xE1lido." });
+      }
+      const result = await acceptStoreInvitationByTokenForUser(prisma2, auth, parsed.data.token);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in POST /api/auth/store-invitations/accept-token:", err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || "Error al aceptar la invitaci\xF3n."
+      });
+    }
+  });
+  router.post("/api/auth/store-invitations/:memberId/respond", async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(prisma2, req, res);
+      if (!auth.authenticated) {
+        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
+      }
+      const memberId = String(req.params.memberId || "").trim();
+      if (!memberId) {
+        return res.status(400).json({ success: false, error: "Identificador de invitaci\xF3n requerido." });
+      }
+      const parsed = respondStoreInvitationSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Acci\xF3n inv\xE1lida. Debe ser aceptar o rechazar." });
+      }
+      const result = await respondStoreInvitationForUser(prisma2, auth, memberId, parsed.data.action);
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in POST /api/auth/store-invitations/:memberId/respond:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al responder a la invitaci\xF3n." });
+    }
+  });
+  router.post("/api/auth/register", async (req, res) => {
+    if (!enforceIpRateLimit2(
+      authRegisterRateLimiter2,
+      req,
+      res,
+      "register",
+      "Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto."
+    )) {
+      return;
+    }
+    try {
+      const parsed = registerAuthRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Por favor completa todos los campos requeridos." });
+      }
+      const result = await registerUserAndStore({
+        prisma: prisma2,
+        req,
+        res,
+        body: parsed.data
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in /api/auth/register:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al registrar comercio" });
+    }
+  });
+  router.post("/api/auth/register-user", async (req, res) => {
+    if (!enforceIpRateLimit2(
+      authRegisterRateLimiter2,
+      req,
+      res,
+      "register",
+      "Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto."
+    )) {
+      return;
+    }
+    try {
+      const parsed = registerUserOnlySchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Por favor completa tu nombre, correo v\xE1lido y contrase\xF1a (m\xEDn. 8 caracteres)." });
+      }
+      const result = await registerUserAccount({
+        prisma: prisma2,
+        req,
+        res,
+        body: parsed.data
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in /api/auth/register-user:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al registrar usuario" });
+    }
+  });
+  router.post("/api/auth/login", async (req, res) => {
+    if (!enforceIpRateLimit2(
+      authLoginRateLimiter2,
+      req,
+      res,
+      "login",
+      "Demasiados intentos de inicio de sesi\xF3n. Espera un minuto e intenta nuevamente."
+    )) {
+      return;
+    }
+    try {
+      const parsed = loginAuthRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({ success: false, error: "Por favor ingresa tu e-mail y contrase\xF1a." });
+      }
+      const result = await loginUserAndLoadStore({
+        prisma: prisma2,
+        req,
+        res,
+        email: parsed.data.email,
+        password: parsed.data.password
+      });
+      return res.status(result.status).json(result.body);
+    } catch (err) {
+      console.error("Error in /api/auth/login:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al iniciar sesi\xF3n" });
+    }
+  });
+  router.get("/api/auth/me", async (req, res) => {
+    try {
+      const tAuth0 = performance.now();
+      const user = req._authChecked ? req.authUser : await extractVerifiedUser(req, res);
+      if (res.locals.addServerTiming) {
+        res.locals.addServerTiming("auth", performance.now() - tAuth0);
+      }
+      if (!user) {
+        return res.status(401).json({ authenticated: false, user: null });
+      }
+      const includeStore = req.query.includeStore === "1";
+      const preferredSlug = typeof req.query.storeSlug === "string" ? req.query.storeSlug.trim().toLowerCase() : void 0;
+      const sessionData = await getCurrentAuthSession({
+        prisma: prisma2,
+        user,
+        includeStore,
+        preferredSlug,
+        res
+      });
+      return res.json(sessionData);
+    } catch (err) {
+      console.error("Error in GET /api/auth/me:", err);
+      return res.status(500).json({
+        authenticated: false,
+        user: null,
+        error: err?.message || "Error al verificar la sesi\xF3n actual."
+      });
+    }
+  });
+  router.post("/api/auth/google/start", (req, res) => {
+    if (!enforceIpRateLimit2(
+      authLoginRateLimiter2,
+      req,
+      res,
+      "google-oauth-start",
+      "Demasiados intentos de conexi\xF3n con Google. Espera un minuto e intenta nuevamente."
+    )) {
+      return;
+    }
+    const clientOrigin = typeof req.body?.origin === "string" ? req.body.origin : void 0;
+    const result = startDirectGoogleOAuth({ req, clientOrigin });
+    return res.status(result.status).json(result.body);
+  });
+  router.get(["/api/auth/google/callback", "/api/auth/google/callback/"], async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    const result = await handleDirectGoogleOAuthCallback({ prisma: prisma2, req, res });
+    return res.status(result.status).type("html").send(result.html);
+  });
+  router.get(["/api/auth/oauth/callback", "/api/auth/oauth/callback/"], (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    const html = buildGoogleOAuthCallbackHtml({
+      code: typeof req.query.code === "string" ? req.query.code : void 0,
+      error: typeof req.query.error === "string" ? req.query.error : void 0,
+      errorCode: typeof req.query.error_code === "string" ? req.query.error_code : void 0,
+      errorDescription: typeof req.query.error_description === "string" ? req.query.error_description : void 0
+    });
+    return res.status(200).type("html").send(html);
+  });
+  router.post("/api/auth/logout", (req, res) => {
+    logoutAuthSession(req, res);
+    return res.json({ success: true });
+  });
+  return router;
+}
+
+// server/modules/auth/index.ts
+var authModule = {
+  key: "auth",
+  name: "Autenticaci\xF3n, Sesi\xF3n y Control de Acceso",
+  description: "Gestiona autenticaci\xF3n SSR con Supabase Auth + verificaci\xF3n local JWKS, cach\xE9 de usuarios, registro at\xF3mico de usuario/tienda, roles admin/due\xF1o y cierre de sesi\xF3n.",
+  version: "1.0.0",
+  requiresPlan: null,
+  defaultEnabled: true,
+  permissions: ["auth:read"],
+  services: {
+    getCachedJwks,
+    primeUserCache,
+    invalidateUserCache,
+    invalidateUserCacheForUsersOrEmails,
+    getCachedDbUser,
+    extractVerifiedUser,
+    createApiAuthContextMiddleware,
+    getVerifiedAdminUser,
+    getVerifiedAuth,
+    isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
+    isStoreOwnerOrAdmin,
+    isStoreAdminSuspended,
+    redactStorePayloadForAccessRole,
+    completePendingStoreForUser,
+    registerUserAndStore,
+    loginUserAndLoadStore,
+    getCurrentAuthSession,
+    logoutAuthSession,
+    getStoreAccessSummaryForAgent
+  },
+  tools: [
+    {
+      name: "auth_get_store_access_summary",
+      description: "Consulta el estado de cuenta propietaria, rol, activaci\xF3n del usuario y estado de pausa/suspensi\xF3n de la tienda.",
+      parameters: {
+        type: "object",
+        properties: {}
+      },
+      inputSchema: authStoreAccessSummaryToolArgsSchema,
+      requiredPermissions: ["auth:read"],
+      isMutating: false,
+      execute: async (ctx) => {
+        const summary = await getStoreAccessSummaryForAgent(ctx.prisma, ctx.storeId);
+        if (!summary) {
+          return {
+            success: false,
+            summary: "No se encontr\xF3 la tienda.",
+            error: "STORE_NOT_FOUND"
+          };
+        }
+        return {
+          success: true,
+          data: summary,
+          summary: `Propietario @${summary.username}: ${summary.ownerEmail || summary.ownerUserId} (rol=${summary.ownerRole}, activo=${summary.ownerIsActive ? "s\xED" : "no"}, tienda=${summary.storeIsDisabled ? "deshabilitada" : "activa"}).`
+        };
+      }
+    }
+  ],
+  emits: [],
+  subscribesTo: {}
+};
+
+// server/modules/store_settings/storeSettingsRouter.ts
 function resolveAccessRoleFromAuth(auth, ownerUserId, storeId) {
   if (ownerUserId === auth.user?.id || ownerUserId === auth.dbUser?.id) {
     return "Propietario";
@@ -29924,12 +31006,13 @@ function createStoreSettingsRouter(deps) {
     getVerifiedAuth: getVerifiedAuth3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
     isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
+    isStoreOwnerOnly: isStoreOwnerOnly2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     selfPauseReason,
     deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2,
     invalidateMemberUserCaches
   } = deps;
-  const router = Router();
+  const router = Router2();
   router.get("/api/rubros", async (req, res) => {
     try {
       const forceFresh = req.query.fresh === "1";
@@ -29990,20 +31073,44 @@ function createStoreSettingsRouter(deps) {
           if (!partialStore) {
             return res.status(404).json({ error: "Tienda no encontrada" });
           }
-          return sendWithConditionalEtag(req, res, {
-            success: true,
-            store: { ...partialStore, currentUserAccessRole },
-            sections: requestedSections
-          });
+          const safePartialStore = redactStorePayloadForAccessRole(
+            { ...partialStore, currentUserAccessRole },
+            currentUserAccessRole
+          );
+          return sendWithConditionalEtag(
+            req,
+            res,
+            {
+              success: true,
+              store: safePartialStore,
+              sections: requestedSections
+            },
+            {
+              cacheControl: "private, no-cache",
+              vary: "Authorization, Cookie, Accept-Encoding"
+            }
+          );
         }
         const fullStore = await fetchFullStoreBySlug(prisma2, cleanSlug);
         if (!fullStore) {
           return res.status(404).json({ error: "Tienda no encontrada" });
         }
-        return sendWithConditionalEtag(req, res, {
-          success: true,
-          store: { ...fullStore, currentUserAccessRole }
-        });
+        const safeFullStore = redactStorePayloadForAccessRole(
+          { ...fullStore, currentUserAccessRole },
+          currentUserAccessRole
+        );
+        return sendWithConditionalEtag(
+          req,
+          res,
+          {
+            success: true,
+            store: safeFullStore
+          },
+          {
+            cacheControl: "private, no-cache",
+            vary: "Authorization, Cookie, Accept-Encoding"
+          }
+        );
       }
       const publicStore = await fetchPublicStorefrontBySlug(prisma2, cleanSlug);
       if (!publicStore) {
@@ -30043,6 +31150,7 @@ function createStoreSettingsRouter(deps) {
         originClientId,
         isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
         isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
+        isStoreOwnerOnly: isStoreOwnerOnly2,
         isStoreAdminSuspended: isStoreAdminSuspended2,
         selfPauseReason,
         deleteUnreferencedMediaUrls: deleteUnreferencedMediaUrls2
@@ -30107,7 +31215,7 @@ function createStoreSettingsRouter(deps) {
         auth,
         email: parsed.data.email,
         role: parsed.data.role,
-        isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+        isStoreOwnerOrAdmin: isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2,
         isStoreAdminSuspended: isStoreAdminSuspended2,
         invalidateMemberUserCaches
       });
@@ -30137,7 +31245,7 @@ function createStoreSettingsRouter(deps) {
         store,
         auth,
         memberId,
-        isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+        isStoreOwnerOrAdmin: isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2,
         isStoreAdminSuspended: isStoreAdminSuspended2,
         invalidateMemberUserCaches
       });
@@ -30719,23 +31827,23 @@ async function getStorePlanAndBalanceForAgent(prisma2, storeId) {
 }
 
 // server/modules/plans_billing/plansBillingSchemas.ts
-import { z as z7 } from "zod";
-var createBalanceTransactionRequestSchema = z7.object({
-  storeSlug: z7.any().optional(),
-  transaction: z7.record(z7.string(), z7.any()).optional()
+import { z as z8 } from "zod";
+var createBalanceTransactionRequestSchema = z8.object({
+  storeSlug: z8.any().optional(),
+  transaction: z8.record(z8.string(), z8.any()).optional()
 }).passthrough();
-var payPlanWithBalanceRequestSchema = z7.object({
-  storeSlug: z7.any().optional(),
-  amountPEN: z7.any().optional(),
-  planName: z7.any().optional(),
-  billingCycle: z7.any().optional(),
-  txId: z7.any().optional()
+var payPlanWithBalanceRequestSchema = z8.object({
+  storeSlug: z8.any().optional(),
+  amountPEN: z8.any().optional(),
+  planName: z8.any().optional(),
+  billingCycle: z8.any().optional(),
+  txId: z8.any().optional()
 }).passthrough();
-var storeSlugActionRequestSchema = z7.object({
-  storeSlug: z7.any().optional()
+var storeSlugActionRequestSchema = z8.object({
+  storeSlug: z8.any().optional()
 }).passthrough();
-var billingGetPlanAndBalanceToolArgsSchema = z7.object({});
-var billingSyncProductLimitsToolArgsSchema = z7.object({});
+var billingGetPlanAndBalanceToolArgsSchema = z8.object({});
+var billingSyncProductLimitsToolArgsSchema = z8.object({});
 
 // server/modules/plans_billing/plansBillingRouter.ts
 import express5 from "express";
@@ -30815,8 +31923,11 @@ function createPlansBillingRouter(deps) {
       if (!row) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, row.userId, row.storeId)) {
-        return res.status(403).json({ success: false, error: "Acceso denegado" });
+      if (!(isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2)(auth, row.userId, row.storeId)) {
+        return res.status(403).json({
+          success: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden consultar el saldo"
+        });
       }
       return sendWithConditionalEtag(
         req,
@@ -30965,7 +32076,9 @@ function createPlansBillingRouter(deps) {
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: "Datos inv\xE1lidos" });
       }
-      const ctx = await resolveStoreAndAuth(req, res, parsed.data.storeSlug);
+      const ctx = await resolveStoreAndAuth(req, res, parsed.data.storeSlug, {
+        requireManager: true
+      });
       if (!ctx) return;
       const syncResult = await syncStoreProductLimits(prisma2, ctx.store.id);
       return res.json({ success: true, result: syncResult });
@@ -32901,7 +34014,10 @@ async function findAdminMetricsSnapshot(prisma2) {
         expiringRows,
         txAggRows,
         newsCount2,
-        onboardingProfiles2
+        onboardingProfiles2,
+        monthlyTxRows,
+        monthlyStoreRows,
+        chatbotAggRows
       ] = await Promise.all([
         prisma2.$queryRawUnsafe(`
           SELECT
@@ -33021,7 +34137,35 @@ async function findAdminMetricsSnapshot(prisma2) {
             store: { select: { businessName: true, username: true } }
           },
           orderBy: { createdAt: "desc" }
-        }).catch(() => [])
+        }).catch(() => []),
+        prisma2.$queryRawUnsafe(`
+          SELECT
+            to_char(COALESCE(bt."approvedAt", bt."createdAt") AT TIME ZONE 'America/Lima', 'YYYY-MM') AS "monthKey",
+            COALESCE(SUM(CASE WHEN bt.status = 'completado' AND bt.type IN ('recarga_yape', 'recarga_transferencia') THEN bt.amount ELSE 0 END), 0)::double precision AS "revenue",
+            COALESCE(SUM(CASE WHEN bt.status = 'completado' AND bt.type = 'pago_plan' THEN ABS(bt.amount) ELSE 0 END), 0)::double precision AS "planSales"
+          FROM balance_transactions bt
+          JOIN stores s ON s.id = bt."storeId"
+          WHERE s."deletedAt" IS NULL
+            AND COALESCE(bt."approvedAt", bt."createdAt") >= NOW() - INTERVAL '7 months'
+          GROUP BY 1
+        `).catch(() => []),
+        prisma2.$queryRawUnsafe(`
+          SELECT
+            to_char(s."createdAt" AT TIME ZONE 'America/Lima', 'YYYY-MM') AS "monthKey",
+            COUNT(*)::int AS "newStores"
+          FROM stores s
+          WHERE s."deletedAt" IS NULL
+            AND s."createdAt" >= NOW() - INTERVAL '7 months'
+          GROUP BY 1
+        `).catch(() => []),
+        prisma2.$queryRawUnsafe(`
+          SELECT
+            COUNT(*) FILTER (WHERE cc."connectionStatus" = 'connected')::int AS "waConnected",
+            COUNT(*) FILTER (WHERE cc."connectionStatus" = 'qr')::int AS "waWaitingQr"
+          FROM chatbot_configs cc
+          JOIN stores s ON s.id = cc."storeId"
+          WHERE s."deletedAt" IS NULL
+        `).catch(() => [])
       ]);
       return {
         aggregated: {
@@ -33029,18 +34173,23 @@ async function findAdminMetricsSnapshot(prisma2) {
           disabledStoreRows: disabledStoreRows || [],
           expiringRows: expiringRows || [],
           txAgg: txAggRows?.[0] || {},
-          newsCount: newsCount2
+          newsCount: newsCount2,
+          monthlyTxRows: monthlyTxRows || [],
+          monthlyStoreRows: monthlyStoreRows || [],
+          chatbotAgg: chatbotAggRows?.[0] || { waConnected: 0, waWaitingQr: 0 }
         },
         stores: [],
         txs: [],
         newsCount: newsCount2,
-        onboardingProfiles: onboardingProfiles2
+        onboardingProfiles: onboardingProfiles2,
+        waConnected: Number(chatbotAggRows?.[0]?.waConnected) || 0,
+        waWaitingQr: Number(chatbotAggRows?.[0]?.waWaitingQr) || 0
       };
     } catch (err) {
       console.warn("[findAdminMetricsSnapshot] SQL aggregate fallback to Prisma:", err);
     }
   }
-  const [stores, txs, newsCount, onboardingProfiles] = await Promise.all([
+  const [stores, txs, newsCount, onboardingProfiles, waConnected, waWaitingQr] = await Promise.all([
     prisma2.store.findMany({
       where: { deletedAt: null },
       select: {
@@ -33102,9 +34251,19 @@ async function findAdminMetricsSnapshot(prisma2) {
         store: { select: { businessName: true, username: true } }
       },
       orderBy: { createdAt: "desc" }
-    }).catch(() => [])
+    }).catch(() => []),
+    prisma2.chatbotConfig.count({ where: { connectionStatus: "connected", store: { deletedAt: null } } }).catch(() => 0),
+    prisma2.chatbotConfig.count({ where: { connectionStatus: "qr", store: { deletedAt: null } } }).catch(() => 0)
   ]);
-  return { aggregated: null, stores, txs, newsCount, onboardingProfiles };
+  return {
+    aggregated: null,
+    stores,
+    txs,
+    newsCount,
+    onboardingProfiles,
+    waConnected,
+    waWaitingQr
+  };
 }
 async function findAdminStoresWithPlanCounts(prisma2, statusFilter) {
   const [stores, plans] = await Promise.all([
@@ -33129,6 +34288,9 @@ async function findAdminStoresWithPlanCounts(prisma2, statusFilter) {
         disabledReason: true,
         suspensionReason: true,
         adminNotes: true,
+        showMiWebModule: true,
+        moduleMayoristas: true,
+        moduleAsesores: true,
         createdAt: true,
         subscription: {
           select: {
@@ -33184,6 +34346,30 @@ async function findStoreHistorySnapshot(prisma2, storeId) {
     prisma2.subscription.findUnique({
       where: { storeId },
       include: { planConfig: { select: { name: true, productLimit: true, planKey: true } } }
+    }),
+    prisma2.store.findUnique({
+      where: { id: storeId },
+      select: {
+        id: true,
+        showMiWebModule: true,
+        moduleMayoristas: true,
+        moduleAsesores: true,
+        chatbotConfig: {
+          select: {
+            connectionStatus: true,
+            connectedPhone: true,
+            evolutionInstanceName: true,
+            isEnabled: true,
+            sellerActive: true
+          }
+        }
+      }
+    }),
+    prisma2.order.aggregate({
+      where: { storeId, isTestOrder: false },
+      _count: { _all: true },
+      _sum: { amount: true },
+      _max: { createdAt: true }
     })
   ]);
 }
@@ -33642,14 +34828,50 @@ async function findAdminFeedbacks(prisma2) {
     orderBy: { createdAt: "desc" },
     take: 150,
     include: {
-      store: { select: { businessName: true, username: true } }
+      store: {
+        select: {
+          id: true,
+          businessName: true,
+          username: true,
+          email: true,
+          whatsappNumber: true
+        }
+      }
     }
   });
 }
-async function findAdminAuditLogs(prisma2, safeLimit) {
+async function findFeedbackById(prisma2, id) {
+  return prisma2.feedback.findUnique({
+    where: { id },
+    include: {
+      store: { select: { id: true, username: true, businessName: true } }
+    }
+  });
+}
+async function deleteFeedbackRecord(prisma2, id) {
+  return prisma2.feedback.delete({ where: { id } });
+}
+async function findAdminAuditLogs(prisma2, params) {
+  const where = {};
+  if (params.action && params.action !== "todos") {
+    where.action = params.action;
+  }
+  const cleanQ = String(params.q || "").trim();
+  if (cleanQ) {
+    where.OR = [
+      { targetName: { contains: cleanQ, mode: "insensitive" } },
+      { targetId: { contains: cleanQ, mode: "insensitive" } },
+      { ip: { contains: cleanQ, mode: "insensitive" } },
+      { adminUser: { email: { contains: cleanQ, mode: "insensitive" } } }
+    ];
+  }
   return prisma2.adminAuditLog.findMany({
+    where,
     orderBy: { createdAt: "desc" },
-    take: safeLimit
+    take: params.limit,
+    include: {
+      adminUser: { select: { email: true, fullName: true } }
+    }
   });
 }
 async function findAdminUsers(prisma2, params) {
@@ -33662,6 +34884,7 @@ async function findAdminUsers(prisma2, params) {
   if (params.q) {
     where.OR = [
       { email: { contains: params.q, mode: "insensitive" } },
+      { fullName: { contains: params.q, mode: "insensitive" } },
       {
         stores: {
           some: {
@@ -33681,6 +34904,7 @@ async function findAdminUsers(prisma2, params) {
     select: {
       id: true,
       email: true,
+      fullName: true,
       role: true,
       isActive: true,
       createdAt: true,
@@ -33801,6 +35025,66 @@ async function deleteStoreMemberByAdmin(prisma2, storeId, memberId) {
   });
   return { found: true, isOwner: false, existing };
 }
+async function bulkUpdateStoresDisabledStatus(prisma2, params) {
+  const stores = await prisma2.store.findMany({
+    where: { id: { in: params.storeIds }, deletedAt: null },
+    select: { id: true, username: true }
+  });
+  if (stores.length === 0) return [];
+  const validIds = stores.map((s) => s.id);
+  await prisma2.store.updateMany({
+    where: { id: { in: validIds } },
+    data: {
+      isDisabled: params.isDisabled,
+      disabledReason: params.disabledReason,
+      suspensionReason: params.isDisabled ? "admin_suspension" : null
+    }
+  });
+  return stores;
+}
+async function updateStoreModulesRecord(prisma2, params) {
+  const data = {};
+  if (params.showMiWebModule !== void 0) data.showMiWebModule = Boolean(params.showMiWebModule);
+  if (params.moduleMayoristas !== void 0) data.moduleMayoristas = Boolean(params.moduleMayoristas);
+  if (params.moduleAsesores !== void 0) data.moduleAsesores = Boolean(params.moduleAsesores);
+  return prisma2.store.update({
+    where: { id: params.storeId },
+    data,
+    select: {
+      id: true,
+      username: true,
+      showMiWebModule: true,
+      moduleMayoristas: true,
+      moduleAsesores: true
+    }
+  });
+}
+async function createTargetedNewsBatch(prisma2, params) {
+  const stores = await prisma2.store.findMany({
+    where: { id: { in: params.storeIds }, deletedAt: null },
+    select: { id: true, username: true, businessName: true }
+  });
+  if (stores.length === 0) return [];
+  const created = await prisma2.$transaction(
+    stores.map(
+      (s) => prisma2.newsItem.create({
+        data: {
+          badge: params.badge,
+          title: params.title,
+          description: params.description,
+          targetAudience: "todos",
+          isPublished: true,
+          authorId: params.authorId || null,
+          storeId: s.id
+        }
+      })
+    )
+  );
+  return created.map((item, idx) => ({
+    newsItem: item,
+    store: stores[idx]
+  }));
+}
 
 // server/modules/admin_saas/adminSaasService.ts
 var PUBLIC_CACHE_TTL_MS3 = 2e4;
@@ -33810,7 +35094,7 @@ var saasConfigCache = null;
 var saasConfigInFlight = null;
 var newsGlobalCache = null;
 var newsGlobalInFlight = null;
-var adminMetricsCache = new LRUCache3({
+var adminMetricsCache = new LRUCache4({
   max: 5,
   ttl: ADMIN_METRICS_CACHE_TTL_MS
 });
@@ -34114,8 +35398,21 @@ async function getAdminSaasMetrics(prisma2, isStoreAdminSuspended2) {
       };
     };
     const onboardingMetrics = buildOnboardingMetrics(snapshot.onboardingProfiles);
+    const MONTH_SHORT_ES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+    const buildMonthSlots = () => {
+      const slots = [];
+      for (let offset = 5; offset >= 0; offset--) {
+        const d = new Date(Date.UTC(currentYear, currentMonth - 1 - offset, 1));
+        const y = d.getUTCFullYear();
+        const m = d.getUTCMonth() + 1;
+        const monthKey = `${y}-${String(m).padStart(2, "0")}`;
+        const label = `${MONTH_SHORT_ES[m - 1] || m} ${String(y).slice(-2)}`;
+        slots.push({ monthKey, label, revenue: 0, planSales: 0, newStores: 0 });
+      }
+      return slots;
+    };
     if (snapshot.aggregated) {
-      const { storeAgg, disabledStoreRows, expiringRows, txAgg, newsCount: newsCount2 } = snapshot.aggregated;
+      const { storeAgg, disabledStoreRows, expiringRows, txAgg, newsCount: newsCount2, monthlyTxRows = [], monthlyStoreRows = [] } = snapshot.aggregated;
       const totalStores2 = Number(storeAgg.totalStores) || 0;
       const activeStores2 = Number(storeAgg.activeStores) || 0;
       let disabledStores2 = 0;
@@ -34152,6 +35449,21 @@ async function getAdminSaasMetrics(prisma2, isStoreAdminSuspended2) {
       expiredSubs2.sort((a, b) => b.daysRemaining - a.daysRemaining);
       const paidSubs2 = inicialSubs2 + commercialSubs2 + premiumSubs2;
       const conversionRate2 = totalStores2 > 0 ? Number((paidSubs2 / totalStores2 * 100).toFixed(1)) : 0;
+      const slots = buildMonthSlots();
+      const slotMap = new Map(slots.map((s) => [s.monthKey, s]));
+      for (const row of monthlyTxRows) {
+        const slot = slotMap.get(String(row.monthKey || ""));
+        if (slot) {
+          slot.revenue = Number((Number(row.revenue) || 0).toFixed(2));
+          slot.planSales = Number((Number(row.planSales) || 0).toFixed(2));
+        }
+      }
+      for (const row of monthlyStoreRows) {
+        const slot = slotMap.get(String(row.monthKey || ""));
+        if (slot) {
+          slot.newStores = Number(row.newStores) || 0;
+        }
+      }
       const result = {
         totalStores: totalStores2,
         activeStores: activeStores2,
@@ -34178,7 +35490,10 @@ async function getAdminSaasMetrics(prisma2, isStoreAdminSuspended2) {
         storesWithoutProducts: storesWithoutProducts2,
         expiringSoonSubs: expiringSoonSubs2,
         expiredSubs: expiredSubs2,
-        onboardingMetrics
+        onboardingMetrics,
+        monthlySeries: slots,
+        waConnected: Number(snapshot.waConnected) || 0,
+        waWaitingQr: Number(snapshot.waWaitingQr) || 0
       };
       adminMetricsCache.set("default", result);
       return result;
@@ -34198,6 +35513,15 @@ async function getAdminSaasMetrics(prisma2, isStoreAdminSuspended2) {
       return ym.y === currentYear && ym.m === currentMonth;
     }).length;
     const storesWithoutProducts = stores.filter((s) => (s._count?.products ?? 0) === 0).length;
+    const fallbackSlots = buildMonthSlots();
+    const fallbackSlotMap = new Map(fallbackSlots.map((s) => [s.monthKey, s]));
+    for (const s of stores) {
+      if (!s.createdAt) continue;
+      const ym = getLimaYearMonth(new Date(s.createdAt));
+      const key = `${ym.y}-${String(ym.m).padStart(2, "0")}`;
+      const slot = fallbackSlotMap.get(key);
+      if (slot) slot.newStores++;
+    }
     let activeSubs = 0;
     let freeSubs = 0;
     let inicialSubs = 0;
@@ -34267,12 +35591,15 @@ async function getAdminSaasMetrics(prisma2, isStoreAdminSuspended2) {
       const refDate = refDateRaw ? new Date(refDateRaw) : new Date(t.createdAt);
       const validDate = !isNaN(refDate.getTime()) ? refDate : new Date(t.createdAt);
       const ym = getLimaYearMonth(validDate);
+      const monthKey = `${ym.y}-${String(ym.m).padStart(2, "0")}`;
+      const slot = fallbackSlotMap.get(monthKey);
       if (t.type === "recarga_yape" || t.type === "recarga_transferencia") {
         revenueTotal += amt;
         bonusesGrantedTotal += bonus;
         if (ym.y === currentYear && ym.m === currentMonth) revenueThisMonth += amt;
         if (ym.y === lastMonthYear && ym.m === lastMonthNum) revenueLastMonth += amt;
         if (validDate.getTime() >= thirtyDaysAgoMs) revenueLast30Days += amt;
+        if (slot) slot.revenue = Number((slot.revenue + amt).toFixed(2));
       } else if (t.type === "recarga_manual_admin") {
         const isWelcomeOrPromo = /bienvenida/i.test(t.title || "") || /^tx[-_]bono/i.test(t.id || "");
         if (isWelcomeOrPromo) {
@@ -34283,6 +35610,7 @@ async function getAdminSaasMetrics(prisma2, isStoreAdminSuspended2) {
       } else if (t.type === "pago_plan") {
         const spent = Math.abs(amt);
         if (ym.y === currentYear && ym.m === currentMonth) planSalesThisMonth += spent;
+        if (slot) slot.planSales = Number((slot.planSales + spent).toFixed(2));
       }
     }
     const fallbackResult = {
@@ -34311,7 +35639,10 @@ async function getAdminSaasMetrics(prisma2, isStoreAdminSuspended2) {
       storesWithoutProducts,
       expiringSoonSubs,
       expiredSubs,
-      onboardingMetrics
+      onboardingMetrics,
+      monthlySeries: fallbackSlots,
+      waConnected: Number(snapshot.waConnected) || 0,
+      waWaitingQr: Number(snapshot.waWaitingQr) || 0
     };
     adminMetricsCache.set("default", fallbackResult);
     return fallbackResult;
@@ -34351,6 +35682,9 @@ async function listAdminStores(prisma2, params) {
       disabledReason: st.disabledReason || "",
       suspensionReason: st.suspensionReason || null,
       adminNotes: st.adminNotes || "",
+      showMiWebModule: Boolean(st.showMiWebModule ?? true),
+      moduleMayoristas: Boolean(st.moduleMayoristas),
+      moduleAsesores: Boolean(st.moduleAsesores),
       planName: rawPlanName,
       planKey,
       planConfigId: sub?.planConfigId || `plan_${planKey}`,
@@ -34382,6 +35716,10 @@ async function listAdminStores(prisma2, params) {
   } else if (statusFilter === "deshabilitadas") {
     items = items.filter((st) => st.isDisabled && !params.isStoreAdminSuspended(st));
   }
+  const planFilter = String(params.plan || "").trim().toLowerCase();
+  if (planFilter && planFilter !== "todos") {
+    items = items.filter((st) => st.planKey === planFilter);
+  }
   if (search) {
     items = items.filter(
       (st) => st.username.toLowerCase().includes(search) || st.businessName.toLowerCase().includes(search) || st.email.toLowerCase().includes(search) || st.whatsappNumber.includes(search)
@@ -34390,14 +35728,36 @@ async function listAdminStores(prisma2, params) {
   return items;
 }
 async function getAdminStoreHistory(prisma2, storeId) {
-  const [transactions, subscription] = await findStoreHistorySnapshot(prisma2, storeId);
+  const [transactions, subscription, storeDetail, orderStats] = await findStoreHistorySnapshot(
+    prisma2,
+    storeId
+  );
   return {
     transactions: transactions.map((t) => ({
       ...t,
       amount: Number(t.amount) || 0,
       bonusAmount: t.bonusAmount != null ? Number(t.bonusAmount) : 0
     })),
-    subscription
+    subscription,
+    insight: {
+      modules: {
+        showMiWebModule: Boolean(storeDetail?.showMiWebModule ?? true),
+        moduleMayoristas: Boolean(storeDetail?.moduleMayoristas),
+        moduleAsesores: Boolean(storeDetail?.moduleAsesores)
+      },
+      chatbot: storeDetail?.chatbotConfig ? {
+        connectionStatus: storeDetail.chatbotConfig.connectionStatus,
+        connectedPhone: storeDetail.chatbotConfig.connectedPhone || null,
+        evolutionInstanceName: storeDetail.chatbotConfig.evolutionInstanceName || null,
+        isEnabled: Boolean(storeDetail.chatbotConfig.isEnabled),
+        sellerActive: Boolean(storeDetail.chatbotConfig.sellerActive)
+      } : null,
+      orderStats: {
+        totalOrders: orderStats?._count?._all ?? 0,
+        totalSales: Number(orderStats?._sum?.amount) || 0,
+        lastOrderAt: orderStats?._max?.createdAt ? new Date(orderStats._max.createdAt).toISOString() : null
+      }
+    }
   };
 }
 async function updateAdminStoreNotes(prisma2, params) {
@@ -34775,15 +36135,19 @@ async function listAdminPlans(prisma2) {
   return plans.map((p) => {
     const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
     const anualTotal = Number(p.anualTotalPricePEN) || 0;
+    const key = String(p.planKey || "").toLowerCase();
+    const canonicalName = key === "premium" ? "PLAN PREMIUM" : key === "comercial" ? "PLAN COMERCIAL" : key === "inicial" ? "PLAN INICIAL" : "PLAN GRATUITO";
+    const canonicalBadgeBg = key === "premium" ? "bg-[#a855f7]" : key === "comercial" ? "bg-[#ff7b72]" : key === "gratuito" ? "bg-emerald-100" : "bg-[#86efac]";
+    const canonicalBadgeText = key === "premium" || key === "comercial" ? "text-white" : key === "gratuito" ? "text-emerald-800" : "text-slate-800";
     return {
       id: p.id,
       planKey: p.planKey,
-      name: p.name,
+      name: canonicalName,
       maxProducts: p.productLimit ? `Hasta ${p.productLimit} productos.` : "Sin l\xEDmite.",
       productLimit: p.productLimit ?? null,
       storeLimit: p.storeLimit ?? null,
-      badgeBg: p.badgeBg || "bg-[#86efac]",
-      badgeText: p.badgeText || "text-slate-800",
+      badgeBg: canonicalBadgeBg,
+      badgeText: canonicalBadgeText,
       monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
       trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
       trimestralTotalPricePEN: trimTotal,
@@ -34901,12 +36265,42 @@ async function listAdminFeedbacks(prisma2) {
       hour: "2-digit",
       minute: "2-digit"
     }) : "",
-    storeName: f.store?.businessName || f.store?.username || "Tienda"
+    storeName: f.store?.businessName || f.store?.username || "Tienda",
+    storeUsername: f.store?.username || "",
+    storeEmail: f.store?.email || "",
+    storeWhatsapp: f.store?.whatsappNumber || ""
   }));
 }
-async function listAdminAuditLogs(prisma2, limit = 100) {
-  const safeLimit = Math.min(200, Math.max(10, Number(limit) || 100));
-  return findAdminAuditLogs(prisma2, safeLimit);
+async function deleteAdminFeedback(prisma2, params) {
+  const existing = await findFeedbackById(prisma2, params.id);
+  if (!existing) return null;
+  await deleteFeedbackRecord(prisma2, params.id);
+  recordAdminAuditLog(prisma2, {
+    audit: params.audit,
+    action: "ELIMINAR_NOVEDAD",
+    targetEntity: existing.storeId ? "Store" : "User",
+    targetId: existing.storeId || existing.userId || params.id,
+    targetName: existing.store?.username || "Feedback",
+    details: {
+      operation: "delete_feedback",
+      deletedFeedbackId: params.id,
+      messagePreview: existing.message.slice(0, 120)
+    }
+  });
+  return existing;
+}
+async function listAdminAuditLogs(prisma2, params = 100) {
+  const rawLimit = typeof params === "number" ? params : params?.limit;
+  const safeLimit = Math.min(250, Math.max(10, Number(rawLimit) || 100));
+  const q = typeof params === "object" ? params?.q : void 0;
+  const action = typeof params === "object" ? params?.action : void 0;
+  const logs = await findAdminAuditLogs(prisma2, { limit: safeLimit, q, action });
+  return logs.map((l) => ({
+    ...l,
+    adminEmail: l.adminUser?.email || null,
+    adminName: l.adminUser?.fullName || null,
+    adminUser: void 0
+  }));
 }
 async function listAdminUsers(prisma2, params) {
   const q = String(params.q || "").trim();
@@ -35083,9 +36477,98 @@ async function revokeAdminStoreMember(prisma2, deps, params) {
     members: refreshed?.members || []
   };
 }
+async function bulkToggleAdminStores(prisma2, params) {
+  const nextDisabled = Boolean(params.isDisabled);
+  const cleanReason = typeof params.reason === "string" ? params.reason.trim() : "";
+  const disabledReason = nextDisabled ? cleanReason || "Desactivado masivamente por el administrador" : null;
+  const updatedStores = await bulkUpdateStoresDisabledStatus(prisma2, {
+    storeIds: params.storeIds,
+    isDisabled: nextDisabled,
+    disabledReason
+  });
+  for (const s of updatedStores) {
+    params.invalidateStoreLookupCache(s.id);
+    params.invalidateStoreLookupCache(s.username);
+    publishStoreInvalidate(s.id, ["core", "settings"]);
+  }
+  invalidateAdminMetricsCache();
+  if (updatedStores.length > 0) {
+    recordAdminAuditLog(prisma2, {
+      audit: params.audit,
+      action: nextDisabled ? "DESACTIVAR_EMPRESA" : "ACTIVAR_EMPRESA",
+      targetEntity: "Store",
+      targetId: updatedStores[0].id,
+      targetName: `${updatedStores.length} empresas`,
+      details: {
+        bulk: true,
+        count: updatedStores.length,
+        storeUsernames: updatedStores.map((s) => s.username).slice(0, 25),
+        isDisabled: nextDisabled,
+        reason: disabledReason
+      }
+    });
+  }
+  return { count: updatedStores.length, storeIds: updatedStores.map((s) => s.id), isDisabled: nextDisabled };
+}
+async function notifyAdminStores(prisma2, params) {
+  const created = await createTargetedNewsBatch(prisma2, {
+    storeIds: params.storeIds,
+    badge: params.badge,
+    title: params.title,
+    description: params.description,
+    authorId: params.audit?.adminUserId || null
+  });
+  newsGlobalCache = null;
+  invalidateAdminMetricsCache();
+  for (const item of created) {
+    broadcastGlobalRealtimeEvent("news", item.store.id);
+  }
+  if (created.length > 0) {
+    recordAdminAuditLog(prisma2, {
+      audit: params.audit,
+      action: "CREAR_NOVEDAD",
+      targetEntity: "News",
+      targetId: created[0].newsItem.id,
+      targetName: `${params.title} (${created.length} empresa${created.length === 1 ? "" : "s"})`,
+      details: {
+        targetedNotice: true,
+        badge: params.badge,
+        count: created.length,
+        storeUsernames: created.map((c) => c.store.username).slice(0, 25)
+      }
+    });
+  }
+  return { count: created.length };
+}
+async function updateAdminStoreModules(prisma2, params) {
+  const updated = await updateStoreModulesRecord(prisma2, {
+    storeId: params.storeId,
+    showMiWebModule: params.showMiWebModule,
+    moduleMayoristas: params.moduleMayoristas,
+    moduleAsesores: params.moduleAsesores
+  });
+  invalidateStoreFeatureFlagsCache(updated.id);
+  params.invalidateStoreLookupCache(updated.id);
+  params.invalidateStoreLookupCache(updated.username);
+  publishStoreInvalidate(updated.id, ["core", "settings"]);
+  recordAdminAuditLog(prisma2, {
+    audit: params.audit,
+    action: "EDITAR_CONFIG_SAAS",
+    targetEntity: "Store",
+    targetId: updated.id,
+    targetName: updated.username,
+    details: {
+      operation: "toggle_store_modules",
+      showMiWebModule: updated.showMiWebModule,
+      moduleMayoristas: updated.moduleMayoristas,
+      moduleAsesores: updated.moduleAsesores
+    }
+  });
+  return updated;
+}
 
 // server/modules/orders/ordersService.ts
-import crypto11 from "node:crypto";
+import crypto12 from "node:crypto";
 
 // server/modules/orders/ordersRepo.ts
 async function generateNextStoreOrderNumberInRepo(prisma2, storeId) {
@@ -35445,6 +36928,7 @@ async function createOrderRecordInRepo(prisma2, data, options) {
   });
 }
 async function deleteOrderAtomicSqlInRepo(prisma2, params) {
+  const cleanEmail = String(params.authUserEmail || "").trim().toLowerCase();
   const rows = await prisma2.$queryRawUnsafe(
     `WITH target AS (
        SELECT o.id, o."storeId", o."workflowStage", s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason"
@@ -35457,7 +36941,22 @@ async function deleteOrderAtomicSqlInRepo(prisma2, params) {
        USING target t
        WHERE o.id = t.id
          AND t."workflowStage" <> 'finalizado'
-         AND ($2::boolean OR t."userId" = $3 OR t."userId" = $5)
+         AND (
+           $2::boolean
+           OR t."userId" = $3
+           OR t."userId" = $5
+           OR EXISTS (
+             SELECT 1 FROM "store_members" sm
+             WHERE sm."storeId" = t."storeId"
+               AND LOWER(COALESCE(sm.status, 'active')) = 'active'
+               AND LOWER(COALESCE(sm.role, '')) = 'admin'
+               AND (
+                 sm."userId" = $3
+                 OR sm."userId" = $5
+                 OR ($6 <> '' AND LOWER(sm.email) = $6)
+               )
+           )
+         )
          AND (
            $2::boolean
            OR NOT (
@@ -35483,7 +36982,8 @@ async function deleteOrderAtomicSqlInRepo(prisma2, params) {
     params.isAdmin,
     params.authUserId,
     params.selfPauseReasonLower,
-    params.resolvedDbUserId
+    params.resolvedDbUserId,
+    cleanEmail
   );
   return rows?.[0] || null;
 }
@@ -36783,7 +38283,7 @@ async function createFullOrder(prisma2, params) {
     }
   }
   const cleanOrderId = typeof providedOrderId === "string" && /^[A-Za-z0-9_-]{3,80}$/.test(providedOrderId.trim()) ? providedOrderId.trim() : void 0;
-  const resolvedOrderId = cleanOrderId || crypto11.randomUUID();
+  const resolvedOrderId = cleanOrderId || crypto12.randomUUID();
   const orderNumber = generatedOrderNumber;
   let normalizedPaidAmount = 0;
   let normalizedPendingPayment = calculatedAmount;
@@ -37192,20 +38692,34 @@ async function updateOrderStatusForAgent(deps, params) {
   });
 }
 async function deleteAuthorizedOrder(prisma2, params) {
-  const { orderId, auth, selfPauseReason, isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2, isStoreAdminSuspended: isStoreAdminSuspended2 } = params;
+  const {
+    orderId,
+    auth,
+    selfPauseReason,
+    isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
+    isStoreAdminSuspended: isStoreAdminSuspended2
+  } = params;
+  const managerCheck = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
+  const authEmail = String(auth.dbUser?.email || auth.user.email || "").trim().toLowerCase();
   if (process.env.DATABASE_URL) {
     const r = await deleteOrderAtomicSqlInRepo(prisma2, {
       orderId,
       isAdmin: auth.isAdmin,
       authUserId: auth.user.id,
       selfPauseReasonLower: selfPauseReason.toLowerCase(),
-      resolvedDbUserId: auth.dbUser?.id || auth.user.id
+      resolvedDbUserId: auth.dbUser?.id || auth.user.id,
+      authUserEmail: authEmail
     });
     if (!r || !r.found) {
       return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
     }
-    if (!isStoreOwnerOrAdmin2(auth, r.userId)) {
-      return { ok: false, httpStatus: 403, error: "Acceso denegado" };
+    if (!managerCheck(auth, r.userId, r.storeId)) {
+      return {
+        ok: false,
+        httpStatus: 403,
+        error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
+      };
     }
     if (!auth.isAdmin && isStoreAdminSuspended2({
       isDisabled: r.isDisabled,
@@ -37231,8 +38745,12 @@ async function deleteAuthorizedOrder(prisma2, params) {
   if (!order) {
     return { ok: false, httpStatus: 404, error: "Pedido no encontrado" };
   }
-  if (!isStoreOwnerOrAdmin2(auth, order.store.userId)) {
-    return { ok: false, httpStatus: 403, error: "Acceso denegado" };
+  if (!managerCheck(auth, order.store.userId, order.storeId)) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      error: "Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos."
+    };
   }
   if (order.workflowStage === "finalizado") {
     return {
@@ -37365,7 +38883,7 @@ async function trackOrderPublic(prisma2, orderId, maskers) {
 }
 
 // server/modules/orders/ordersSchemas.ts
-import { z as z8 } from "zod";
+import { z as z9 } from "zod";
 var orderStatusValues = [
   "Pendiente",
   "Confirmado",
@@ -37385,48 +38903,48 @@ var workflowStageValues = [
   "rechazado",
   "cancelado"
 ];
-var updateOrderStatusRequestSchema = z8.object({
-  orderId: z8.string().trim().min(1),
-  status: z8.string().optional(),
-  workflowStage: z8.string().optional(),
-  rejectionReason: z8.unknown().optional(),
-  rejectionComment: z8.unknown().optional(),
-  actor: z8.unknown().optional()
+var updateOrderStatusRequestSchema = z9.object({
+  orderId: z9.string().trim().min(1),
+  status: z9.string().optional(),
+  workflowStage: z9.string().optional(),
+  rejectionReason: z9.unknown().optional(),
+  rejectionComment: z9.unknown().optional(),
+  actor: z9.unknown().optional()
 }).refine((v) => Boolean(v.status || v.workflowStage), {
   message: "Falta orderId o status/workflowStage"
 });
-var bulkOrderStatusRequestSchema = z8.object({
-  orderIds: z8.array(z8.any()).min(1),
-  status: z8.unknown().optional(),
-  workflowStage: z8.unknown().optional(),
-  rejectionReason: z8.unknown().optional(),
-  rejectionComment: z8.unknown().optional()
+var bulkOrderStatusRequestSchema = z9.object({
+  orderIds: z9.array(z9.any()).min(1),
+  status: z9.unknown().optional(),
+  workflowStage: z9.unknown().optional(),
+  rejectionReason: z9.unknown().optional(),
+  rejectionComment: z9.unknown().optional()
 });
-var deleteOrderRequestSchema = z8.object({
-  orderId: z8.string().trim().min(1)
+var deleteOrderRequestSchema = z9.object({
+  orderId: z9.string().trim().min(1)
 });
-var patchOrderRequestSchema = z8.object({}).passthrough();
-var createOrderRequestSchema = z8.object({
-  storeSlug: z8.string().optional().nullable(),
-  storeId: z8.string().optional().nullable(),
-  items: z8.array(z8.any()).optional()
+var patchOrderRequestSchema = z9.object({}).passthrough();
+var createOrderRequestSchema = z9.object({
+  storeSlug: z9.string().optional().nullable(),
+  storeId: z9.string().optional().nullable(),
+  items: z9.array(z9.any()).optional()
 }).passthrough();
-var ordersListToolArgsSchema = z8.object({
-  search: z8.string().optional(),
-  status: z8.enum(orderStatusValues).optional(),
-  workflowStage: z8.enum(workflowStageValues).optional(),
-  onlyToday: z8.boolean().optional(),
-  limit: z8.coerce.number().int().min(1).max(100).optional()
+var ordersListToolArgsSchema = z9.object({
+  search: z9.string().optional(),
+  status: z9.enum(orderStatusValues).optional(),
+  workflowStage: z9.enum(workflowStageValues).optional(),
+  onlyToday: z9.boolean().optional(),
+  limit: z9.coerce.number().int().min(1).max(100).optional()
 });
-var ordersGetDetailToolArgsSchema = z8.object({
-  orderIdentifier: z8.string().trim().min(1)
+var ordersGetDetailToolArgsSchema = z9.object({
+  orderIdentifier: z9.string().trim().min(1)
 });
-var ordersUpdateStatusToolArgsSchema = z8.object({
-  orderIdentifier: z8.string().trim().min(1),
-  status: z8.enum(orderStatusValues).optional(),
-  workflowStage: z8.enum(workflowStageValues).optional(),
-  rejectionReason: z8.string().optional(),
-  rejectionComment: z8.string().optional()
+var ordersUpdateStatusToolArgsSchema = z9.object({
+  orderIdentifier: z9.string().trim().min(1),
+  status: z9.enum(orderStatusValues).optional(),
+  workflowStage: z9.enum(workflowStageValues).optional(),
+  rejectionReason: z9.string().optional(),
+  rejectionComment: z9.string().optional()
 }).refine((v) => Boolean(v.status || v.workflowStage), {
   message: "Debes indicar status o workflowStage."
 });
@@ -37471,6 +38989,7 @@ function createOrdersRouter(deps) {
     prisma: prisma2,
     getVerifiedAuth: getVerifiedAuth3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     selfPauseReason,
     enforceIpRateLimit: enforceIpRateLimit2,
@@ -37502,7 +39021,7 @@ function createOrdersRouter(deps) {
       if (!targetStore) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, targetStore.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, targetStore.userId, targetStore.id)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       const rawLimit = Number(req.query.limit || 30);
@@ -37585,7 +39104,7 @@ function createOrdersRouter(deps) {
       if (!existing) {
         return res.status(404).json({ success: false, error: "Pedido no encontrado" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, existing.store.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, existing.store.userId, existing.storeId)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       if (!auth.isAdmin && isStoreAdminSuspended2(existing.store)) {
@@ -37640,7 +39159,7 @@ function createOrdersRouter(deps) {
         return res.status(404).json({ success: false, error: "Pedidos no encontrados" });
       }
       for (const o of targetOrders) {
-        if (!isStoreOwnerOrAdmin2(auth, o.store.userId)) {
+        if (!isStoreOwnerOrAdmin2(auth, o.store.userId, o.storeId)) {
           return res.status(403).json({ success: false, error: "Acceso denegado a uno o m\xE1s pedidos" });
         }
         if (!auth.isAdmin && isStoreAdminSuspended2(o.store)) {
@@ -37687,7 +39206,7 @@ function createOrdersRouter(deps) {
       if (!existing) {
         return res.status(404).json({ success: false, error: "Pedido no encontrado" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, existing.store.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, existing.store.userId, existing.storeId)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       if (!auth.isAdmin && isStoreAdminSuspended2(existing.store)) {
@@ -37730,11 +39249,13 @@ function createOrdersRouter(deps) {
         orderId,
         auth: {
           isAdmin: auth.isAdmin,
-          user: { id: auth.user.id },
-          dbUser: auth.dbUser
+          user: { id: auth.user.id, email: auth.user.email },
+          dbUser: auth.dbUser,
+          memberStoreRoles: auth.memberStoreRoles
         },
         selfPauseReason,
         isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+        isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
         isStoreAdminSuspended: isStoreAdminSuspended2
       });
       if (!result.ok) {
@@ -37828,7 +39349,7 @@ function createOrdersRouter(deps) {
       }
       const isAdminCaller = Boolean(auth && auth.authenticated && auth.isAdmin);
       const isOwnerOrAdminCaller = Boolean(
-        auth && auth.authenticated && isStoreOwnerOrAdmin2(auth, targetStore.userId)
+        auth && auth.authenticated && isStoreOwnerOrAdmin2(auth, targetStore.userId, targetStore.id)
       );
       if (!isAdminCaller && isStoreAdminSuspended2(targetStore)) {
         return res.status(403).json({
@@ -38830,41 +40351,59 @@ function createChatbotAiOrchestrator(runtime) {
     const isDirectToOwnerMedia = Boolean(
       !isSimulated && (mediaType === "audio" || mediaType === "image" || mediaType === "video")
     );
+    const shouldPauseOnHandoff = cfg.rules.handoffWhenOccurs !== "No se pausa por este motivo";
+    const shouldPauseDirectMedia = isDirectToOwnerMedia && shouldPauseOnHandoff;
+    const parsedSavedIncomingDate = new Date(savedIncoming.createdAt);
+    const savedMsgAnchor = Number.isFinite(parsedSavedIncomingDate.getTime()) ? parsedSavedIncomingDate : /* @__PURE__ */ new Date();
     let reopenedFromCompleted = false;
     const convPatch = {};
     if (conv.completed) {
-      const reopenedMode = isExcluded || isDirectToOwnerMedia ? "PERSONAL" : "IA";
+      const preserveSalePause = !isExcluded && conv.pauseReason === "sale" && cfg.rules.saleWhenOccurs === "El vendedor se pausa";
+      const reopenedMode = isExcluded || shouldPauseDirectMedia || preserveSalePause ? "PERSONAL" : "IA";
       reopenedFromCompleted = true;
       conv.completed = false;
       conv.mode = reopenedMode;
-      conv.autoResumeAt = null;
-      if (isDirectToOwnerMedia && !isExcluded) {
+      if (isExcluded) {
+        conv.autoResumeAt = null;
+        convPatch.autoResumeAt = null;
+      } else if (preserveSalePause) {
+        conv.pauseReason = "sale";
+        conv.autoResumeAt = null;
+        convPatch.pauseReason = "sale";
+        convPatch.autoResumeAt = null;
+      } else if (shouldPauseDirectMedia) {
+        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode, savedMsgAnchor);
         conv.pauseReason = "handoff";
+        conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
         convPatch.pauseReason = "handoff";
+        convPatch.autoResumeAt = handoffResumeAt;
+      } else {
+        conv.pauseReason = null;
+        conv.autoResumeAt = null;
+        convPatch.pauseReason = null;
+        convPatch.autoResumeAt = null;
       }
       conv.cartData = preserveCartCrmMeta(conv.cartData, createEmptyCartState());
       conv.cartUpdatedAt = null;
       convPatch.completed = false;
       convPatch.mode = reopenedMode;
-      convPatch.autoResumeAt = null;
       convPatch.cartData = conv.cartData;
       convPatch.cartUpdatedAt = null;
-    } else if (isExcluded && conv.mode !== "PERSONAL") {
+    } else if (isExcluded && (conv.mode !== "PERSONAL" || conv.autoResumeAt !== null)) {
       conv.mode = "PERSONAL";
       conv.autoResumeAt = null;
       convPatch.mode = "PERSONAL";
       convPatch.autoResumeAt = null;
-    } else if (isDirectToOwnerMedia && !isStaleIncoming) {
-      if (conv.mode !== "PERSONAL") {
+    } else if (shouldPauseDirectMedia && !isStaleIncoming) {
+      const hasStricterExistingPause = conv.mode === "PERSONAL" && conv.autoResumeAt === null && (conv.pauseReason === "manual" || conv.pauseReason === "sale" && cfg.rules.saleWhenOccurs === "El vendedor se pausa");
+      if (!hasStricterExistingPause) {
+        const handoffResumeAt = computeAutoResumeAt(cfg.rules.handoffResumeMode, savedMsgAnchor);
         conv.mode = "PERSONAL";
         conv.pauseReason = "handoff";
-        conv.autoResumeAt = null;
+        conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
         convPatch.mode = "PERSONAL";
         convPatch.pauseReason = "handoff";
-        convPatch.autoResumeAt = null;
-      } else if (conv.autoResumeAt) {
-        conv.autoResumeAt = null;
-        convPatch.autoResumeAt = null;
+        convPatch.autoResumeAt = handoffResumeAt;
       }
     } else if (cfg.isEnabled && cfg.sellerActive && cfg.channels.whatsapp && !isExcluded && conv.mode === "PERSONAL" && conv.autoResumeAt && new Date(conv.autoResumeAt).getTime() <= Date.now()) {
       conv.mode = "IA";
@@ -38874,13 +40413,21 @@ function createChatbotAiOrchestrator(runtime) {
       convPatch.pauseReason = null;
       convPatch.autoResumeAt = null;
     } else if (isNew && !isSimulated && isStaleIncoming && !isExcluded && cfg.rules.historyWhenOccurs !== "No se pausa por este motivo") {
-      const historyResumeAt = computeAutoResumeAt(cfg.rules.historyResumeMode);
+      const historyResumeAt = computeAutoResumeAt(cfg.rules.historyResumeMode, savedMsgAnchor);
       conv.mode = "PERSONAL";
       conv.pauseReason = "history";
       conv.autoResumeAt = historyResumeAt ? historyResumeAt.toISOString() : null;
       convPatch.mode = "PERSONAL";
       convPatch.pauseReason = "history";
       convPatch.autoResumeAt = historyResumeAt;
+    } else if (!isExcluded && !isStaleIncoming && conv.mode === "PERSONAL" && conv.pauseReason !== "sale") {
+      const activeResumeMode = resolveResumeModeForPauseReason(cfg.rules, conv.pauseReason);
+      const nextAutoResumeAt = activeResumeMode ? computeAutoResumeAt(activeResumeMode, savedMsgAnchor) : null;
+      const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
+      if (nextAutoResumeIso !== conv.autoResumeAt) {
+        conv.autoResumeAt = nextAutoResumeIso;
+        convPatch.autoResumeAt = nextAutoResumeAt;
+      }
     }
     if (customerName && (!conv.customerName || conv.customerName === "Cliente de prueba")) {
       conv.customerName = customerName;
@@ -38925,7 +40472,7 @@ function createChatbotAiOrchestrator(runtime) {
       const updated = await getConversationById(prisma2, conv.id) || conv;
       return { shouldReply: false, conversation: updated };
     }
-    if (isDirectToOwnerMedia) {
+    if (shouldPauseDirectMedia) {
       console.info(`[Chatbot AI] Skip auto-reply: media directa a due\xF1o conv=${conv.id}`);
       cancelPendingDebounce(storeId, conv.customerPhone, conv.realPhone, customerPhone, realPhone);
       const updated = await getConversationById(prisma2, conv.id) || conv;
@@ -39738,14 +41285,15 @@ ${cleanUrl}`,
         }
       }
       if (turn.escalateToPersonal) {
-        const shouldPauseOnHandoff = publishedAgentSnapshot.messages?.pauseOnTransfer !== void 0 ? publishedAgentSnapshot.messages.pauseOnTransfer && cfg.rules.handoffWhenOccurs !== "No se pausa por este motivo" : cfg.rules.handoffWhenOccurs !== "No se pausa por este motivo";
-        const handoffResumeAt = shouldPauseOnHandoff ? computeAutoResumeAt(cfg.rules.handoffResumeMode) : null;
+        const shouldPauseOnHandoff = cfg.rules.handoffWhenOccurs !== "No se pausa por este motivo";
+        const handoffResumeAt = shouldPauseOnHandoff ? computeAutoResumeAt(cfg.rules.handoffResumeMode) : conv.autoResumeAt ? new Date(conv.autoResumeAt) : null;
         const targetMode = shouldPauseOnHandoff ? "PERSONAL" : conv.mode;
         const nextCartData = preserveCartCrmMeta(currentCartData, turn.nextState);
         conv.mode = targetMode;
         conv.cartData = nextCartData;
         if (shouldPauseOnHandoff) {
           conv.pauseReason = "handoff";
+          conv.autoResumeAt = handoffResumeAt ? handoffResumeAt.toISOString() : null;
         }
         await updateConversationFields(prisma2, conv.id, {
           mode: targetMode,
@@ -39891,6 +41439,9 @@ ${trackingBlock}`;
           if (shouldPauseOnSale) {
             conv.pauseReason = "sale";
             conv.autoResumeAt = null;
+          } else if (nextSaleMode === "IA") {
+            conv.pauseReason = null;
+            conv.autoResumeAt = null;
           }
           conv.cartData = saleCartData;
           await updateConversationFields(prisma2, conv.id, {
@@ -39898,7 +41449,7 @@ ${trackingBlock}`;
             mode: nextSaleMode,
             unreadCount: 0,
             isSale: true,
-            ...shouldPauseOnSale ? { pauseReason: "sale", autoResumeAt: null } : {},
+            ...shouldPauseOnSale ? { pauseReason: "sale", autoResumeAt: null } : nextSaleMode === "IA" ? { pauseReason: null, autoResumeAt: null } : {},
             cartData: saleCartData,
             cartUpdatedAt: null
           });
@@ -39911,7 +41462,7 @@ ${trackingBlock}`;
               mode: nextSaleMode,
               unreadCount: 0,
               isSale: true,
-              ...shouldPauseOnSale ? { pauseReason: "sale", autoResumeAt: null } : {}
+              ...shouldPauseOnSale ? { pauseReason: "sale", autoResumeAt: null } : nextSaleMode === "IA" ? { pauseReason: null, autoResumeAt: null } : {}
             }
           });
           await dispatchBotReply(confirmMsg);
@@ -40224,83 +41775,83 @@ Texto del cliente: ${aiInputText}` : `[Documento enviado por el cliente: ${docLa
 }
 
 // server/modules/chatbot/chatbotSchemas.ts
-import { z as z9 } from "zod";
-var chatbotGetStatusToolArgsSchema = z9.object({});
-var chatbotToggleSellerOrBotToolArgsSchema = z9.object({
-  isEnabled: z9.boolean().optional(),
-  sellerActive: z9.boolean().optional(),
-  whatsapp: z9.boolean().optional()
+import { z as z10 } from "zod";
+var chatbotGetStatusToolArgsSchema = z10.object({});
+var chatbotToggleSellerOrBotToolArgsSchema = z10.object({
+  isEnabled: z10.boolean().optional(),
+  sellerActive: z10.boolean().optional(),
+  whatsapp: z10.boolean().optional()
 });
-var chatbotSetConversationModeToolArgsSchema = z9.object({
-  conversationIdentifier: z9.string().trim().min(1, "Debes indicar el ID o tel\xE9fono de la conversaci\xF3n."),
-  mode: z9.enum(["IA", "PERSONAL"])
+var chatbotSetConversationModeToolArgsSchema = z10.object({
+  conversationIdentifier: z10.string().trim().min(1, "Debes indicar el ID o tel\xE9fono de la conversaci\xF3n."),
+  mode: z10.enum(["IA", "PERSONAL"])
 });
-var chatbotListTagsToolArgsSchema = z9.object({});
-var updateExcludedPhonesRequestSchema = z9.object({
-  excludedPhones: z9.array(z9.string())
+var chatbotListTagsToolArgsSchema = z10.object({});
+var updateExcludedPhonesRequestSchema = z10.object({
+  excludedPhones: z10.array(z10.string())
 });
-var updateSellerConfigRequestSchema = z9.object({
-  sellerActive: z9.boolean().optional(),
-  channels: z9.record(z9.string(), z9.unknown()).optional(),
-  rules: z9.record(z9.string(), z9.unknown()).optional()
+var updateSellerConfigRequestSchema = z10.object({
+  sellerActive: z10.boolean().optional(),
+  channels: z10.record(z10.string(), z10.unknown()).optional(),
+  rules: z10.record(z10.string(), z10.unknown()).optional()
 });
-var createTagRequestSchema = z9.object({
-  name: z9.string().trim().min(1, "El nombre de la etiqueta es requerido"),
-  color: z9.string().optional()
+var createTagRequestSchema = z10.object({
+  name: z10.string().trim().min(1, "El nombre de la etiqueta es requerido"),
+  color: z10.string().optional()
 });
-var updateTagRequestSchema = z9.object({
-  name: z9.string().optional(),
-  color: z9.string().optional()
+var updateTagRequestSchema = z10.object({
+  name: z10.string().optional(),
+  color: z10.string().optional()
 });
-var updateConversationTagsRequestSchema = z9.object({
-  tagIds: z9.array(z9.string())
+var updateConversationTagsRequestSchema = z10.object({
+  tagIds: z10.array(z10.string())
 });
-var updateConversationMetadataRequestSchema = z9.record(z9.string(), z9.unknown());
-var updateConversationModeRequestSchema = z9.object({
-  mode: z9.enum(["IA", "PERSONAL"]).optional()
+var updateConversationMetadataRequestSchema = z10.record(z10.string(), z10.unknown());
+var updateConversationModeRequestSchema = z10.object({
+  mode: z10.enum(["IA", "PERSONAL"]).optional()
 });
-var replyTextRequestSchema = z9.object({
-  text: z9.string().trim().min(1, "El mensaje no puede estar vac\xEDo")
+var replyTextRequestSchema = z10.object({
+  text: z10.string().trim().min(1, "El mensaje no puede estar vac\xEDo")
 });
-var simulateTurnRequestSchema = z9.object({
-  message: z9.string().trim().min(1, "Ingresa un mensaje para simular"),
-  mode: z9.enum(["publicado", "borrador"]).optional(),
-  draftOverride: z9.record(z9.string(), z9.unknown()).optional(),
-  customerName: z9.string().optional(),
-  conversationState: z9.any().optional(),
-  recentHistory: z9.array(z9.any()).optional()
+var simulateTurnRequestSchema = z10.object({
+  message: z10.string().trim().min(1, "Ingresa un mensaje para simular"),
+  mode: z10.enum(["publicado", "borrador"]).optional(),
+  draftOverride: z10.record(z10.string(), z10.unknown()).optional(),
+  customerName: z10.string().optional(),
+  conversationState: z10.any().optional(),
+  recentHistory: z10.array(z10.any()).optional()
 });
-var generateReminderRequestSchema = z9.object({
-  temperature: z9.enum(["frio", "tibio", "caliente"]).default("caliente"),
-  stepKey: z9.enum(["first", "second"]).default("first"),
-  sellerWrites: z9.boolean().default(true),
-  writingStyle: z9.string().optional(),
-  fixedMessage: z9.string().optional(),
-  sendCases: z9.object({
-    noPago: z9.boolean().optional(),
-    hizoPregunta: z9.boolean().optional(),
-    mostroInteres: z9.boolean().optional(),
-    loVaAPensar: z9.boolean().optional()
+var generateReminderRequestSchema = z10.object({
+  temperature: z10.enum(["frio", "tibio", "caliente"]).default("caliente"),
+  stepKey: z10.enum(["first", "second"]).default("first"),
+  sellerWrites: z10.boolean().default(true),
+  writingStyle: z10.string().optional(),
+  fixedMessage: z10.string().optional(),
+  sendCases: z10.object({
+    noPago: z10.boolean().optional(),
+    hizoPregunta: z10.boolean().optional(),
+    mostroInteres: z10.boolean().optional(),
+    loVaAPensar: z10.boolean().optional()
   }).optional(),
-  customRules: z9.array(
-    z9.object({
-      id: z9.string().optional(),
-      when: z9.string(),
-      whatToDo: z9.string()
+  customRules: z10.array(
+    z10.object({
+      id: z10.string().optional(),
+      when: z10.string(),
+      whatToDo: z10.string()
     })
   ).optional(),
-  attachmentName: z9.string().optional(),
-  scenarioKey: z9.string().optional(),
-  conversationId: z9.string().optional(),
-  customerName: z9.string().optional(),
-  recentHistory: z9.array(
-    z9.object({
-      sender: z9.string(),
-      text: z9.string()
+  attachmentName: z10.string().optional(),
+  scenarioKey: z10.string().optional(),
+  conversationId: z10.string().optional(),
+  customerName: z10.string().optional(),
+  recentHistory: z10.array(
+    z10.object({
+      sender: z10.string(),
+      text: z10.string()
     })
   ).optional(),
-  mode: z9.enum(["generate", "suggest_template"]).default("generate"),
-  draftOverride: z9.record(z9.string(), z9.unknown()).optional()
+  mode: z10.enum(["generate", "suggest_template"]).default("generate"),
+  draftOverride: z10.record(z10.string(), z10.unknown()).optional()
 });
 
 // server/modules/chatbot/channelRoutes.ts
@@ -40364,11 +41915,11 @@ function registerChatbotChannelRoutes(router, runtime) {
         conversations = conversations.map((c) => {
           if (c.completed) return c;
           const isExcluded = normalizedExcluded.length > 0 && isPhoneExcludedFromBot(normalizedExcluded, c.customerPhone, c.realPhone);
-          if (isExcluded && c.mode !== "PERSONAL") {
-            return { ...c, mode: "PERSONAL" };
+          if (isExcluded && (c.mode !== "PERSONAL" || c.autoResumeAt !== null)) {
+            return { ...c, mode: "PERSONAL", autoResumeAt: null };
           }
           if (shouldAutoResume && !isExcluded && c.mode === "PERSONAL" && c.autoResumeAt && new Date(c.autoResumeAt).getTime() <= nowMs) {
-            return { ...c, mode: "IA", autoResumeAt: null };
+            return { ...c, mode: "IA", pauseReason: null, autoResumeAt: null };
           }
           return c;
         });
@@ -40473,7 +42024,7 @@ function registerChatbotChannelRoutes(router, runtime) {
   });
   router.post("/connect", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       let cfg = await getOrCreateChatbotConfig(prisma2, store.id);
@@ -40536,7 +42087,7 @@ function registerChatbotChannelRoutes(router, runtime) {
   });
   router.get("/qr", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       let cfg = await getOrCreateChatbotConfig(prisma2, store.id);
@@ -40656,7 +42207,7 @@ function registerChatbotChannelRoutes(router, runtime) {
   });
   router.post("/disconnect", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const cfg = await getOrCreateChatbotConfig(prisma2, store.id);
@@ -40668,7 +42219,7 @@ function registerChatbotChannelRoutes(router, runtime) {
   });
   router.put("/excluded-phones", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const parsed = updateExcludedPhonesRequestSchema.safeParse(req.body || {});
@@ -40694,7 +42245,7 @@ function registerChatbotChannelRoutes(router, runtime) {
           type: "conversation:updated",
           storeId: store.id,
           conversationId: convId,
-          patch: { mode: "PERSONAL" }
+          patch: { mode: "PERSONAL", autoResumeAt: null }
         });
       }
       return res.json({ success: true, config: nextCfg, personalConversationIds });
@@ -40707,7 +42258,7 @@ function registerChatbotChannelRoutes(router, runtime) {
   });
   router.put("/seller-config", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store, auth } = authCtx;
       const parsedBody = updateSellerConfigRequestSchema.safeParse(req.body || {});
@@ -40737,12 +42288,19 @@ function registerChatbotChannelRoutes(router, runtime) {
         ];
         for (const key of allowedRuleKeys) {
           if (typeof body.rules[key] === "string" && body.rules[key].trim()) {
-            cleanRules[key] = body.rules[key].trim().slice(0, 120);
+            const rawVal = body.rules[key].trim().slice(0, 120);
+            cleanRules[key] = key.endsWith("WhenOccurs") ? normalizeSellerWhenOccurs(rawVal) : normalizeSellerResumeMode(rawVal);
           }
         }
         patchInput.rules = cleanRules;
       }
+      const prevCfg = await getOrCreateChatbotConfig(prisma2, store.id);
       const nextCfg = await updateSellerConfig(prisma2, store.id, patchInput);
+      const syncedAutoResumes = await syncAutoResumeForChangedPauseRulesInRepo(prisma2, store.id, {
+        prevRules: prevCfg.rules,
+        nextRules: nextCfg.rules,
+        excludedPhones: nextCfg.excludedPhones
+      });
       if (typeof patchInput.rules?.handoffWhenOccurs === "string") {
         try {
           const currentBundle = await getAgentConfigForStore(
@@ -40751,8 +42309,12 @@ function registerChatbotChannelRoutes(router, runtime) {
             store.businessName,
             store.username
           );
-          const nextPause = !patchInput.rules.handoffWhenOccurs.toLowerCase().includes("no se pausa");
-          if (currentBundle.messages.pauseOnTransfer !== nextPause) {
+          const nextPause = nextCfg.rules.handoffWhenOccurs !== "No se pausa por este motivo";
+          const draftDiffers = currentBundle.messages.pauseOnTransfer !== nextPause;
+          const publishedDiffers = Boolean(
+            currentBundle.publishedSnapshot && currentBundle.publishedSnapshot.messages.pauseOnTransfer !== nextPause
+          );
+          if (draftDiffers || publishedDiffers) {
             await saveAgentConfigForStore(prisma2, store.id, {
               storeName: store.businessName,
               storeSlug: store.username,
@@ -40769,13 +42331,34 @@ function registerChatbotChannelRoutes(router, runtime) {
         }
       }
       invalidateStoreCache(store.id);
+      invalidateAllChatbotRuntimeCaches(store.id);
+      invalidateStoreContextCache(store.id);
       if (typeof patchInput.sellerActive === "boolean") {
         invalidateStoreFeatureFlagsCache(store.id);
       }
       if (!nextCfg.isEnabled || !nextCfg.sellerActive || !nextCfg.channels.whatsapp) {
         cancelAllChatbotDebounceForStore(store.id);
       }
+      const resumedIds = nextCfg.isEnabled && nextCfg.sellerActive && nextCfg.channels.whatsapp ? await autoResumeExpiredConversations(prisma2, store.id, nextCfg.excludedPhones) : [];
+      const resumedSet = new Set(resumedIds);
       publishStoreEvent({ type: "config:updated", storeId: store.id, config: nextCfg });
+      for (const convId of resumedIds) {
+        publishStoreEvent({
+          type: "conversation:updated",
+          storeId: store.id,
+          conversationId: convId,
+          patch: { mode: "IA", pauseReason: null, autoResumeAt: null }
+        });
+      }
+      for (const item of syncedAutoResumes) {
+        if (resumedSet.has(item.conversationId)) continue;
+        publishStoreEvent({
+          type: "conversation:updated",
+          storeId: store.id,
+          conversationId: item.conversationId,
+          patch: { autoResumeAt: item.autoResumeAt }
+        });
+      }
       void domainEventBus.emit(
         "agent.config_changed",
         {
@@ -40797,7 +42380,7 @@ function registerChatbotChannelRoutes(router, runtime) {
   });
   router.post("/seller-config/reactivate-paused", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store, auth } = authCtx;
       const nextCfg = await updateSellerConfig(prisma2, store.id, { sellerActive: true });
@@ -40893,7 +42476,7 @@ function registerChatbotInboxRoutes(router, runtime) {
   });
   router.patch("/tags/:tagId", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const parsed = updateTagRequestSchema.safeParse(req.body || {});
@@ -40922,7 +42505,7 @@ function registerChatbotInboxRoutes(router, runtime) {
   });
   router.delete("/tags/:tagId", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const deleted = await deleteStoreTag(prisma2, store.id, req.params.tagId);
@@ -41109,13 +42692,13 @@ function registerChatbotInboxRoutes(router, runtime) {
       if (resumedIds.length > 0) {
         const resumedSet = new Set(resumedIds);
         conversations = conversations.map(
-          (c) => resumedSet.has(c.id) ? { ...c, mode: "IA", autoResumeAt: null } : c
+          (c) => resumedSet.has(c.id) ? { ...c, mode: "IA", pauseReason: null, autoResumeAt: null } : c
         );
       }
       if (syncedIds.length > 0) {
         const syncedSet = new Set(syncedIds);
         conversations = conversations.map(
-          (c) => syncedSet.has(c.id) ? { ...c, mode: "PERSONAL" } : c
+          (c) => syncedSet.has(c.id) ? { ...c, mode: "PERSONAL", autoResumeAt: null } : c
         );
       }
       return sendWithConditionalEtag(
@@ -41397,24 +42980,51 @@ ${transcript}`,
     try {
       const authCtx = await resolveAuthorizedStoreLite(req, res);
       if (!authCtx) return;
-      const conv = await getConversationMetaById(prisma2, req.params.id);
+      const [conv, cfg] = await Promise.all([
+        getConversationMetaById(prisma2, req.params.id),
+        getOrCreateChatbotConfig(prisma2, authCtx.store.id)
+      ]);
       if (!conv || conv.storeId !== authCtx.store.id) {
         return res.status(404).json({ success: false, error: "Conversaci\xF3n no encontrada" });
       }
+      const isExcluded = isPhoneExcludedFromBot(
+        cfg.excludedPhones,
+        conv.customerPhone,
+        conv.realPhone
+      );
+      const preserveSalePause = !isExcluded && conv.pauseReason === "sale" && cfg.rules.saleWhenOccurs === "El vendedor se pausa";
+      const nextPauseReason = isExcluded ? conv.pauseReason : preserveSalePause ? "sale" : "manual";
+      const nextAutoResumeAt = isExcluded || preserveSalePause ? null : computeAutoResumeAt(cfg.rules.manualResumeMode);
+      const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
       await updateConversationFields(prisma2, conv.id, {
         completed: false,
         mode: "PERSONAL",
+        pauseReason: nextPauseReason,
+        autoResumeAt: nextAutoResumeAt,
         unreadCount: 0
       });
       publishStoreEvent({
         type: "conversation:updated",
         storeId: authCtx.store.id,
         conversationId: conv.id,
-        patch: { completed: false, mode: "PERSONAL", unreadCount: 0 }
+        patch: {
+          completed: false,
+          mode: "PERSONAL",
+          pauseReason: nextPauseReason,
+          autoResumeAt: nextAutoResumeIso,
+          unreadCount: 0
+        }
       });
       return res.json({
         success: true,
-        conversationPatch: { id: conv.id, completed: false, mode: "PERSONAL", unreadCount: 0 }
+        conversationPatch: {
+          id: conv.id,
+          completed: false,
+          mode: "PERSONAL",
+          pauseReason: nextPauseReason,
+          autoResumeAt: nextAutoResumeIso,
+          unreadCount: 0
+        }
       });
     } catch (err) {
       return res.status(500).json({ success: false, error: err?.message || "Error reabriendo conversaci\xF3n" });
@@ -41444,25 +43054,25 @@ ${transcript}`,
         });
       }
       cancelPendingDebounce(store.id, conv.customerPhone, conv.realPhone);
-      const preserveSalePause = conv.mode === "PERSONAL" && conv.pauseReason === "sale";
+      const preserveSalePause = conv.mode === "PERSONAL" && conv.pauseReason === "sale" && cfg.rules.saleWhenOccurs === "El vendedor se pausa";
       const nextPauseReason = preserveSalePause ? "sale" : "manual";
-      const nextAutoResumeAt = preserveSalePause ? null : computeAutoResumeAt(cfg.rules.manualResumeMode);
+      const savedMsg = await appendChatMessage(prisma2, {
+        conversationId: conv.id,
+        sender: "store",
+        text,
+        externalMessageId: null,
+        deliveryStatus: "sent"
+      });
+      const parsedReplyDate = savedMsg?.createdAt ? new Date(savedMsg.createdAt) : /* @__PURE__ */ new Date();
+      const replyAnchor = Number.isFinite(parsedReplyDate.getTime()) ? parsedReplyDate : /* @__PURE__ */ new Date();
+      const nextAutoResumeAt = preserveSalePause ? null : computeAutoResumeAt(cfg.rules.manualResumeMode, replyAnchor);
       const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
-      const [savedMsg] = await Promise.all([
-        appendChatMessage(prisma2, {
-          conversationId: conv.id,
-          sender: "store",
-          text,
-          externalMessageId: null,
-          deliveryStatus: "sent"
-        }),
-        updateConversationFields(prisma2, conv.id, {
-          mode: "PERSONAL",
-          pauseReason: nextPauseReason,
-          autoResumeAt: nextAutoResumeAt,
-          unreadCount: 0
-        })
-      ]);
+      await updateConversationFields(prisma2, conv.id, {
+        mode: "PERSONAL",
+        pauseReason: nextPauseReason,
+        autoResumeAt: nextAutoResumeAt,
+        unreadCount: 0
+      });
       if (savedMsg) {
         publishStoreEvent({
           type: "message:created",
@@ -41608,29 +43218,29 @@ ${transcript}`,
           const uploaded = await deps.uploadMediaBuffer(file.buffer, cleanFileName, mime);
           mediaUrl = uploaded?.url || null;
         }
-        const preserveSalePause = conv.mode === "PERSONAL" && conv.pauseReason === "sale";
+        const preserveSalePause = conv.mode === "PERSONAL" && conv.pauseReason === "sale" && cfg.rules.saleWhenOccurs === "El vendedor se pausa";
         const nextPauseReason = preserveSalePause ? "sale" : "manual";
-        const nextAutoResumeAt = preserveSalePause ? null : computeAutoResumeAt(cfg.rules.manualResumeMode);
+        const savedMsg = await appendChatMessage(prisma2, {
+          conversationId: conv.id,
+          sender: "store",
+          text: caption,
+          mediaUrl,
+          mediaType: storedMediaType,
+          mediaMimeType: mime,
+          mediaFileName: cleanFileName,
+          externalMessageId: null,
+          deliveryStatus: "sent"
+        });
+        const parsedReplyDate = savedMsg?.createdAt ? new Date(savedMsg.createdAt) : /* @__PURE__ */ new Date();
+        const replyAnchor = Number.isFinite(parsedReplyDate.getTime()) ? parsedReplyDate : /* @__PURE__ */ new Date();
+        const nextAutoResumeAt = preserveSalePause ? null : computeAutoResumeAt(cfg.rules.manualResumeMode, replyAnchor);
         const nextAutoResumeIso = nextAutoResumeAt ? nextAutoResumeAt.toISOString() : null;
-        const [savedMsg] = await Promise.all([
-          appendChatMessage(prisma2, {
-            conversationId: conv.id,
-            sender: "store",
-            text: caption,
-            mediaUrl,
-            mediaType: storedMediaType,
-            mediaMimeType: mime,
-            mediaFileName: cleanFileName,
-            externalMessageId: null,
-            deliveryStatus: "sent"
-          }),
-          updateConversationFields(prisma2, conv.id, {
-            mode: "PERSONAL",
-            pauseReason: nextPauseReason,
-            autoResumeAt: nextAutoResumeAt,
-            unreadCount: 0
-          })
-        ]);
+        await updateConversationFields(prisma2, conv.id, {
+          mode: "PERSONAL",
+          pauseReason: nextPauseReason,
+          autoResumeAt: nextAutoResumeAt,
+          unreadCount: 0
+        });
         const preview = formatChatbotMessagePreview(caption, storedMediaType, cleanFileName);
         if (savedMsg) {
           publishStoreEvent({
@@ -41784,18 +43394,27 @@ function registerChatbotAgentConfigRoutes(router, runtime) {
   });
   router.put("/agent-config", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store, auth } = authCtx;
       const body = req.body || {};
+      const rawPatch = body.patch && typeof body.patch === "object" ? body.patch : body;
       const bundle = await saveAgentConfigForStore(prisma2, store.id, {
         storeName: store.businessName,
         storeSlug: store.username,
-        patch: body.patch && typeof body.patch === "object" ? body.patch : body,
+        patch: rawPatch,
         publish: Boolean(body.publish),
         publishedAt: typeof body.publishedAt === "string" ? body.publishedAt : void 0
       });
       if (body.publish) {
+        if (typeof rawPatch?.messages?.pauseOnTransfer === "boolean") {
+          await updateSellerConfig(prisma2, store.id, {
+            rules: {
+              handoffWhenOccurs: rawPatch.messages.pauseOnTransfer ? "El vendedor se pausa" : "No se pausa por este motivo"
+            }
+          }).catch(() => {
+          });
+        }
         fullStoreCache2.delete(store.id);
         invalidateStoreContextCache(store.id);
         const updatedSellerCfg = await getOrCreateChatbotConfig(prisma2, store.id);
@@ -41822,7 +43441,7 @@ function registerChatbotAgentConfigRoutes(router, runtime) {
   });
   router.post("/simulate", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const parsed = simulateTurnRequestSchema.safeParse(req.body || {});
@@ -42029,7 +43648,7 @@ ${simSuffix}` : simSuffix
   });
   router.post("/flows/copilot", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const body = req.body || {};
@@ -42226,7 +43845,7 @@ ${JSON.stringify(userPayload)}`,
   });
   router.get("/flows/copilot/sessions", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const sessions = await listCopilotSessionsForStore(prisma2, authCtx.store.id);
       return sendWithConditionalEtag(
@@ -42247,7 +43866,7 @@ ${JSON.stringify(userPayload)}`,
   });
   router.post("/flows/copilot/sessions", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const title = typeof req.body?.title === "string" && req.body.title.trim() ? req.body.title.trim().slice(0, 80) : "Nueva conversaci\xF3n";
       const session = await createCopilotSessionForStore(prisma2, authCtx.store.id, title);
@@ -42261,7 +43880,7 @@ ${JSON.stringify(userPayload)}`,
   });
   router.patch("/flows/copilot/sessions/:sessionId/messages/:messageId/applied", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const appliedSummary = String(req.body?.appliedSummary || "Aplicado al flujo").slice(0, 200);
       const updated = await markCopilotMessageAppliedForStore(
@@ -42284,7 +43903,7 @@ ${JSON.stringify(userPayload)}`,
   });
   router.patch("/flows/copilot/auth", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const enabled = Boolean(req.body?.enabled);
       const result = await updateCopilotAuthorizationForStore(
@@ -42303,7 +43922,7 @@ ${JSON.stringify(userPayload)}`,
   });
   router.post("/reminders/generate-message", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const parsed = generateReminderRequestSchema.safeParse(req.body || {});
@@ -42395,7 +44014,7 @@ ${JSON.stringify(userPayload)}`,
   });
   router.get("/reminders-preview", async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const [bundle, conversations, sellerCfg] = await Promise.all([
@@ -42418,7 +44037,9 @@ ${JSON.stringify(userPayload)}`,
         if (up === "TIBIO") return "tibio";
         return "caliente";
       };
-      const candidates = sellerPaused || !snap.reminders.enabled || activeRules.length === 0 ? [] : conversations.filter((c) => c.mode === "IA" && !c.completed && !c.unsubscribed).filter((c) => {
+      const candidates = sellerPaused || !snap.reminders.enabled || activeRules.length === 0 ? [] : conversations.filter(
+        (c) => c.mode === "IA" && !c.completed && !c.unsubscribed && !isPhoneExcludedFromBot(sellerCfg.excludedPhones, c.customerPhone, c.realPhone)
+      ).filter((c) => {
         const lastAt = new Date(c.lastMessageAt).getTime();
         const idleMin = Math.floor((now - lastAt) / 6e4);
         const convTemp = mapLeadTempKey(c.leadTemperature);
@@ -42456,7 +44077,7 @@ ${JSON.stringify(userPayload)}`,
 }
 
 // server/modules/chatbot/webhookHandler.ts
-import crypto12 from "node:crypto";
+import crypto13 from "node:crypto";
 var EVOLUTION_MESSAGE_WRAPPER_KEYS = [
   "ephemeralMessage",
   "EphemeralMessage",
@@ -42760,7 +44381,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
       ).trim();
       const expectedBuf = Buffer.from(evoCfg.webhookSecret, "utf8");
       const incomingBuf = Buffer.from(incomingSecret, "utf8");
-      if (expectedBuf.length !== incomingBuf.length || !crypto12.timingSafeEqual(expectedBuf, incomingBuf)) {
+      if (expectedBuf.length !== incomingBuf.length || !crypto13.timingSafeEqual(expectedBuf, incomingBuf)) {
         return res.status(401).json({ success: false, error: "Invalid webhook secret" });
       }
       const body = req.body || {};
@@ -43150,7 +44771,7 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
             }
           }
           if (buffer && buffer.length > 0) {
-            const mediaSha256 = crypto12.createHash("sha256").update(buffer).digest("hex");
+            const mediaSha256 = crypto13.createHash("sha256").update(buffer).digest("hex");
             const contentKey = `${store.id}:${canonicalKey}:${directionTag}:${mediaType}:${mediaSha256}:${cleanText}`;
             if (checkAndMarkTimedKey(
               seenIncomingMediaHashes,
@@ -43305,20 +44926,84 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
               incrementUnread: false
             });
             if (!savedStoreMsg) return;
-            const shouldPauseOnCellReply = cfg.rules.cellReplyWhenOccurs !== "No se pausa por este motivo";
-            const hasStricterExistingPause = conv.mode === "PERSONAL" && conv.autoResumeAt === null && (conv.pauseReason === "manual" || conv.pauseReason === "sale");
-            const applyCellPause = shouldPauseOnCellReply && !hasStricterExistingPause;
-            const nextCellMode = applyCellPause ? "PERSONAL" : conv.mode;
-            const nextCellAutoResumeAt = applyCellPause ? computeAutoResumeAt(cfg.rules.cellReplyResumeMode) : conv.autoResumeAt ? new Date(conv.autoResumeAt) : null;
-            if (conv.mode !== nextCellMode || conv.completed || (conv.unreadCount || 0) > 0 || applyCellPause) {
+            const isStaleFromMe = Boolean(
+              msgTimestampMs && Date.now() - msgTimestampMs > TEN_MINUTES_MS
+            );
+            const isExcluded = isPhoneExcludedFromBot(
+              cfg.excludedPhones,
+              conv.customerPhone,
+              conv.realPhone,
+              customerPhone,
+              realPhone
+            );
+            let nextCellMode = conv.mode;
+            let nextCompleted = conv.completed;
+            let nextUnreadCount = conv.unreadCount || 0;
+            let nextPauseReason = conv.pauseReason;
+            let nextCellAutoResumeAt = conv.autoResumeAt ? new Date(conv.autoResumeAt) : null;
+            let stateChanged = false;
+            const parsedSavedStoreDate = new Date(savedStoreMsg.createdAt);
+            const savedStoreMsgAnchor = Number.isFinite(parsedSavedStoreDate.getTime()) ? parsedSavedStoreDate : /* @__PURE__ */ new Date();
+            if (isExcluded) {
+              nextCellMode = "PERSONAL";
+              nextCompleted = false;
+              nextUnreadCount = 0;
+              nextCellAutoResumeAt = null;
+              stateChanged = conv.mode !== "PERSONAL" || conv.completed || (conv.unreadCount || 0) > 0 || conv.autoResumeAt !== null;
+            } else if (isStaleFromMe) {
+              if (convRes.isNew && cfg.rules.historyWhenOccurs !== "No se pausa por este motivo") {
+                nextCellMode = "PERSONAL";
+                nextCompleted = false;
+                nextUnreadCount = 0;
+                nextPauseReason = "history";
+                nextCellAutoResumeAt = computeAutoResumeAt(
+                  cfg.rules.historyResumeMode,
+                  savedStoreMsgAnchor
+                );
+                stateChanged = true;
+              }
+            } else {
+              const shouldPauseOnCellReply = cfg.rules.cellReplyWhenOccurs !== "No se pausa por este motivo";
+              const hasStricterExistingPause = conv.mode === "PERSONAL" && conv.autoResumeAt === null && (conv.pauseReason === "manual" || conv.pauseReason === "sale" && cfg.rules.saleWhenOccurs === "El vendedor se pausa");
+              const applyCellPause = shouldPauseOnCellReply && !hasStricterExistingPause;
+              nextCompleted = false;
+              nextUnreadCount = 0;
+              if (applyCellPause) {
+                nextCellMode = "PERSONAL";
+                nextPauseReason = "cell_reply";
+                nextCellAutoResumeAt = computeAutoResumeAt(
+                  cfg.rules.cellReplyResumeMode,
+                  savedStoreMsgAnchor
+                );
+                stateChanged = true;
+              } else {
+                let timerChanged = false;
+                if (conv.mode === "PERSONAL" && conv.pauseReason !== "sale") {
+                  const activeResumeMode = resolveResumeModeForPauseReason(
+                    cfg.rules,
+                    conv.pauseReason
+                  );
+                  const refreshedResumeAt = activeResumeMode ? computeAutoResumeAt(activeResumeMode, savedStoreMsgAnchor) : null;
+                  const prevIso = conv.autoResumeAt ? new Date(conv.autoResumeAt).toISOString() : null;
+                  const nextIso = refreshedResumeAt ? refreshedResumeAt.toISOString() : null;
+                  if (nextIso !== prevIso) {
+                    nextCellAutoResumeAt = refreshedResumeAt;
+                    timerChanged = true;
+                  }
+                }
+                stateChanged = timerChanged || conv.mode !== nextCellMode || conv.completed || (conv.unreadCount || 0) > 0;
+              }
+            }
+            if (stateChanged) {
               await updateConversationFields(prisma2, conv.id, {
                 mode: nextCellMode,
-                completed: false,
-                unreadCount: 0,
+                completed: nextCompleted,
+                unreadCount: nextUnreadCount,
                 autoResumeAt: nextCellAutoResumeAt,
-                ...applyCellPause ? { pauseReason: "cell_reply" } : {}
+                pauseReason: nextPauseReason
               });
             }
+            const nextCellAutoResumeIso = nextCellAutoResumeAt ? nextCellAutoResumeAt.toISOString() : null;
             publishStoreEvent({
               type: "message:created",
               storeId: store.id,
@@ -43329,10 +45014,10 @@ function createEvolutionWebhookHandler(runtime, processIncomingCustomerMessage) 
                 realPhone: conv.realPhone,
                 customerName: conv.customerName,
                 mode: nextCellMode,
-                completed: false,
-                unreadCount: 0,
-                autoResumeAt: nextCellAutoResumeAt ? nextCellAutoResumeAt.toISOString() : null,
-                ...applyCellPause ? { pauseReason: "cell_reply" } : {},
+                completed: nextCompleted,
+                unreadCount: nextUnreadCount,
+                autoResumeAt: nextCellAutoResumeIso,
+                pauseReason: nextPauseReason,
                 lastMessageAt: savedStoreMsg.createdAt,
                 lastMessagePreview: formatChatbotMessagePreview(
                   savedStoreMsg.text,
@@ -43474,6 +45159,56 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
       });
     } catch (err) {
       return res.status(500).json({ success: false, error: err?.message || "Error cargando chatbot admin" });
+    }
+  });
+  adminRouter.post("/disconnect", async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser3(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const storeId = typeof req.body?.storeId === "string" ? req.body.storeId.trim() : "";
+      const instanceName = typeof req.body?.instanceName === "string" ? req.body.instanceName.trim() : "";
+      if (!storeId && !instanceName) {
+        return res.status(400).json({ success: false, error: "Se requiere storeId o instanceName" });
+      }
+      if (instanceName && getEvolutionConfig().isConfigured) {
+        await deleteEvolutionInstance(instanceName).catch(() => false);
+      }
+      let targetName = instanceName || storeId;
+      if (storeId && process.env.DATABASE_URL) {
+        const store = await prisma2.store.findUnique({ where: { id: storeId }, select: { username: true } }).catch(() => null);
+        if (store?.username) targetName = store.username;
+        await clearDisconnectedInstanceConfig(storeId);
+        publishStoreEvent({
+          type: "config:updated",
+          storeId,
+          config: { connectionStatus: "disconnected", connectedPhone: null, lastQrCode: null }
+        });
+      }
+      if (process.env.DATABASE_URL) {
+        await prisma2.adminAuditLog.create({
+          data: {
+            adminUserId: adminCheck.user?.id || null,
+            action: "EDITAR_CONFIG_SAAS",
+            targetEntity: storeId ? "Store" : "SaasSetting",
+            targetId: storeId || instanceName,
+            targetName,
+            details: {
+              operation: "admin_force_disconnect_whatsapp",
+              storeId: storeId || null,
+              instanceName: instanceName || null,
+              executedBy: adminCheck.user?.email || null
+            },
+            ip: String(req.ip || "").slice(0, 120) || null,
+            userAgent: String(req.headers["user-agent"] || "").slice(0, 300) || null
+          }
+        }).catch(() => {
+        });
+      }
+      return res.json({ success: true, disconnected: true, storeId: storeId || null, instanceName: instanceName || null });
+    } catch (err) {
+      return res.status(500).json({ success: false, error: err?.message || "Error al desconectar instancia WhatsApp" });
     }
   });
   async function notifyOrderStatusChangeToWhatsapp(orderId, newStatus) {
@@ -43664,6 +45399,40 @@ function registerChatbotAdminAndMonitor(adminRouter, runtime) {
       void runCheck();
     }, ONE_HOUR_MS);
     timer.unref?.();
+    const AUTO_RESUME_SWEEP_MS = 60 * 1e3;
+    let autoResumeSweepRunning = false;
+    const runAutoResumeSweep = async () => {
+      if (autoResumeSweepRunning) return;
+      autoResumeSweepRunning = true;
+      try {
+        const dueStoreIds = await findStoreIdsWithExpiredAutoResumeInRepo(prisma2, /* @__PURE__ */ new Date());
+        for (const storeId of dueStoreIds) {
+          const cfg = await getOrCreateChatbotConfig(prisma2, storeId);
+          if (!cfg.isEnabled || !cfg.sellerActive || !cfg.channels.whatsapp) continue;
+          const resumedIds = await autoResumeExpiredConversations(
+            prisma2,
+            storeId,
+            cfg.excludedPhones
+          );
+          for (const convId of resumedIds) {
+            publishStoreEvent({
+              type: "conversation:updated",
+              storeId,
+              conversationId: convId,
+              patch: { mode: "IA", pauseReason: null, autoResumeAt: null }
+            });
+          }
+        }
+      } catch (err) {
+        console.warn("[Chatbot AutoResume]", err?.message || err);
+      } finally {
+        autoResumeSweepRunning = false;
+      }
+    };
+    const autoResumeTimer = setInterval(() => {
+      void runAutoResumeSweep();
+    }, AUTO_RESUME_SWEEP_MS);
+    autoResumeTimer.unref?.();
   }
   return {
     notifyOrderStatusChangeToWhatsapp,
@@ -45822,78 +47591,78 @@ async function listCrmSegmentsAndTags(prisma2, storeId) {
 }
 
 // server/modules/crm/crmSchemas.ts
-import { z as z10 } from "zod";
+import { z as z11 } from "zod";
 var contactOptInStatusValues = ["confirmado", "sin_confirmar", "de_baja"];
-var createContactRequestSchema = z10.object({
-  phone: z10.any().optional(),
-  countryCode: z10.any().optional(),
-  name: z10.any().optional(),
-  email: z10.any().optional(),
-  notes: z10.any().optional(),
-  docType: z10.any().optional(),
-  docNumber: z10.any().optional(),
-  tags: z10.any().optional(),
-  country: z10.any().optional(),
-  language: z10.any().optional(),
-  optInStatus: z10.any().optional(),
-  optInSource: z10.any().optional(),
-  upsertIfExists: z10.boolean().optional(),
-  allowWithoutPhone: z10.boolean().optional(),
-  source: z10.any().optional()
+var createContactRequestSchema = z11.object({
+  phone: z11.any().optional(),
+  countryCode: z11.any().optional(),
+  name: z11.any().optional(),
+  email: z11.any().optional(),
+  notes: z11.any().optional(),
+  docType: z11.any().optional(),
+  docNumber: z11.any().optional(),
+  tags: z11.any().optional(),
+  country: z11.any().optional(),
+  language: z11.any().optional(),
+  optInStatus: z11.any().optional(),
+  optInSource: z11.any().optional(),
+  upsertIfExists: z11.boolean().optional(),
+  allowWithoutPhone: z11.boolean().optional(),
+  source: z11.any().optional()
 }).passthrough();
-var importContactsRequestSchema = z10.object({
-  rows: z10.array(z10.any()).optional()
+var importContactsRequestSchema = z11.object({
+  rows: z11.array(z11.any()).optional()
 }).passthrough();
-var patchContactRequestSchema = z10.object({
-  name: z10.any().optional(),
-  email: z10.any().optional(),
-  country: z10.any().optional(),
-  language: z10.any().optional(),
-  notes: z10.any().optional(),
-  repurchaseCycleDays: z10.any().optional(),
-  optInStatus: z10.any().optional(),
-  optInSource: z10.any().optional(),
-  fieldValues: z10.record(z10.string(), z10.any()).optional()
+var patchContactRequestSchema = z11.object({
+  name: z11.any().optional(),
+  email: z11.any().optional(),
+  country: z11.any().optional(),
+  language: z11.any().optional(),
+  notes: z11.any().optional(),
+  repurchaseCycleDays: z11.any().optional(),
+  optInStatus: z11.any().optional(),
+  optInSource: z11.any().optional(),
+  fieldValues: z11.record(z11.string(), z11.any()).optional()
 }).passthrough();
-var bulkContactsRequestSchema = z10.object({
-  customerIds: z10.array(z10.any()).optional(),
-  action: z10.string().optional(),
-  tagName: z10.any().optional(),
-  tagId: z10.any().optional()
+var bulkContactsRequestSchema = z11.object({
+  customerIds: z11.array(z11.any()).optional(),
+  action: z11.string().optional(),
+  tagName: z11.any().optional(),
+  tagId: z11.any().optional()
 }).passthrough();
-var addContactTagRequestSchema = z10.object({
-  tagId: z10.any().optional(),
-  label: z10.any().optional()
+var addContactTagRequestSchema = z11.object({
+  tagId: z11.any().optional(),
+  label: z11.any().optional()
 }).passthrough();
-var createCustomFieldRequestSchema = z10.object({
-  label: z10.any().optional(),
-  fieldType: z10.any().optional()
+var createCustomFieldRequestSchema = z11.object({
+  label: z11.any().optional(),
+  fieldType: z11.any().optional()
 }).passthrough();
-var patchCustomFieldRequestSchema = z10.object({
-  label: z10.any().optional(),
-  isVisible: z10.any().optional(),
-  sortOrder: z10.any().optional()
+var patchCustomFieldRequestSchema = z11.object({
+  label: z11.any().optional(),
+  isVisible: z11.any().optional(),
+  sortOrder: z11.any().optional()
 }).passthrough();
-var createSegmentRequestSchema = z10.object({
-  name: z10.any().optional(),
-  groupOperator: z10.any().optional(),
-  groups: z10.array(z10.any()).optional()
+var createSegmentRequestSchema = z11.object({
+  name: z11.any().optional(),
+  groupOperator: z11.any().optional(),
+  groups: z11.array(z11.any()).optional()
 }).passthrough();
-var crmSearchContactsToolArgsSchema = z10.object({
-  search: z10.string().optional(),
-  tagName: z10.string().optional(),
-  optInStatus: z10.enum(contactOptInStatusValues).optional(),
-  limit: z10.coerce.number().int().min(1).max(100).optional()
+var crmSearchContactsToolArgsSchema = z11.object({
+  search: z11.string().optional(),
+  tagName: z11.string().optional(),
+  optInStatus: z11.enum(contactOptInStatusValues).optional(),
+  limit: z11.coerce.number().int().min(1).max(100).optional()
 });
-var crmUpdateContactToolArgsSchema = z10.object({
-  contactIdentifier: z10.string().trim().min(1),
-  name: z10.string().optional(),
-  email: z10.string().optional(),
-  notes: z10.string().optional(),
-  optInStatus: z10.enum(contactOptInStatusValues).optional(),
-  addTagName: z10.string().optional()
+var crmUpdateContactToolArgsSchema = z11.object({
+  contactIdentifier: z11.string().trim().min(1),
+  name: z11.string().optional(),
+  email: z11.string().optional(),
+  notes: z11.string().optional(),
+  optInStatus: z11.enum(contactOptInStatusValues).optional(),
+  addTagName: z11.string().optional()
 });
-var crmListSegmentsAndTagsToolArgsSchema = z10.object({});
+var crmListSegmentsAndTagsToolArgsSchema = z11.object({});
 
 // server/modules/crm/crmRouter.ts
 import express11 from "express";
@@ -45941,7 +47710,7 @@ function createCrmContactsRoutes(shared) {
   });
   router.post("/import", async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const parsed = importContactsRequestSchema.safeParse(req.body || {});
       const rows = parsed.success && Array.isArray(parsed.data.rows) ? parsed.data.rows : [];
@@ -45963,7 +47732,12 @@ function createCrmContactsRoutes(shared) {
   });
   router.post("/bulk", async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const rawAction = String(req.body?.action || "").trim().toLowerCase();
+      const isDestructiveBulk = rawAction === "delete" || rawAction === "unsubscribe";
+      const ctx = await resolveStoreAndAuth(req, res, {
+        checkSuspension: true,
+        requireManager: isDestructiveBulk
+      });
       if (!ctx) return;
       const parsed = bulkContactsRequestSchema.safeParse(req.body || {});
       const bodyData = parsed.success ? parsed.data : req.body || {};
@@ -46007,7 +47781,7 @@ function createCrmContactsRoutes(shared) {
   });
   router.delete("/:id", async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const result = await deleteCrmContact(prisma2, ctx.store.id, req.params.id);
       if (!result.ok) {
@@ -46070,7 +47844,7 @@ function createCrmCustomFieldsRoutes(shared) {
   const router = express9.Router();
   router.post("/columns", async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const parsed = createCustomFieldRequestSchema.safeParse(req.body || {});
       const bodyData = parsed.success ? parsed.data : req.body || {};
@@ -46086,7 +47860,7 @@ function createCrmCustomFieldsRoutes(shared) {
   });
   router.patch("/columns/:colId", async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const parsed = patchCustomFieldRequestSchema.safeParse(req.body || {});
       const bodyData = parsed.success ? parsed.data : req.body || {};
@@ -46102,7 +47876,7 @@ function createCrmCustomFieldsRoutes(shared) {
   });
   router.delete("/columns/:colId", async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const result = await deleteCrmCustomField(prisma2, ctx.store.id, req.params.colId);
       if (!result.ok) {
@@ -46124,7 +47898,7 @@ function createCrmSegmentsRoutes(shared) {
   const router = express10.Router();
   router.post("/segments", async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const parsed = createSegmentRequestSchema.safeParse(req.body || {});
       const bodyData = parsed.success ? parsed.data : req.body || {};
@@ -46140,7 +47914,7 @@ function createCrmSegmentsRoutes(shared) {
   });
   router.delete("/segments/:segId", async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const result = await deleteCrmSegment(prisma2, ctx.store.id, req.params.segId);
       if (!result.ok) {
@@ -46162,9 +47936,11 @@ function createCrmRouter(deps) {
     getVerifiedAuth: getVerifiedAuth3,
     getCachedStoreSummary: getCachedStoreSummary3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     publishStoreEvent: publishStoreEvent2
   } = deps;
+  const requireCrmManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
   const router = express11.Router();
   async function resolveStoreAndAuth(req, res, options = {}) {
     const rawSlug = String(req.query.storeSlug || req.body?.storeSlug || "").trim();
@@ -46185,8 +47961,12 @@ function createCrmRouter(deps) {
       res.status(401).json({ success: false, error: "No autenticado o sesi\xF3n expirada" });
       return null;
     }
-    if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-      res.status(403).json({ success: false, error: "Acceso denegado" });
+    const checkFn = options.requireManager ? requireCrmManager : isStoreOwnerOrAdmin2;
+    if (!checkFn(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: options.requireManager ? "Acceso denegado: Solo propietarios o administradores pueden realizar esta acci\xF3n en contactos" : "Acceso denegado"
+      });
       return null;
     }
     if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended2(store)) {
@@ -46442,24 +48222,24 @@ async function getCajaSalesSummaryForAgent(prisma2, storeId, days = 1) {
 }
 
 // server/modules/caja/cajaSchemas.ts
-import { z as z11 } from "zod";
-var updateCajaSettingsRequestSchema = z11.object({
-  storeSlug: z11.any().optional(),
-  nombre: z11.any().optional(),
-  correo: z11.any().optional(),
-  observacion: z11.any().optional(),
-  cajaAskName: z11.any().optional(),
-  cajaAskEmail: z11.any().optional(),
-  cajaAskNote: z11.any().optional()
+import { z as z12 } from "zod";
+var updateCajaSettingsRequestSchema = z12.object({
+  storeSlug: z12.any().optional(),
+  nombre: z12.any().optional(),
+  correo: z12.any().optional(),
+  observacion: z12.any().optional(),
+  cajaAskName: z12.any().optional(),
+  cajaAskEmail: z12.any().optional(),
+  cajaAskNote: z12.any().optional()
 }).passthrough();
-var cajaGetSettingsToolArgsSchema = z11.object({});
-var cajaUpdateSettingsToolArgsSchema = z11.object({
-  nombre: z11.boolean().optional(),
-  correo: z11.boolean().optional(),
-  observacion: z11.boolean().optional()
+var cajaGetSettingsToolArgsSchema = z12.object({});
+var cajaUpdateSettingsToolArgsSchema = z12.object({
+  nombre: z12.boolean().optional(),
+  correo: z12.boolean().optional(),
+  observacion: z12.boolean().optional()
 });
-var cajaSalesSummaryToolArgsSchema = z11.object({
-  days: z11.coerce.number().int().min(1).max(90).optional()
+var cajaSalesSummaryToolArgsSchema = z12.object({
+  days: z12.coerce.number().int().min(1).max(90).optional()
 });
 
 // server/modules/caja/cajaRouter.ts
@@ -46471,9 +48251,11 @@ function createCajaRouter(deps) {
     getVerifiedAuth: getVerifiedAuth3,
     getCachedStoreSummary: getCachedStoreSummary3,
     isStoreOwnerOrAdmin: isStoreOwnerOrAdmin2,
+    isStoreManagerOrAdmin: isStoreManagerOrAdmin2,
     isStoreAdminSuspended: isStoreAdminSuspended2,
     invalidateStoreLookupCache: invalidateStoreLookupCache2
   } = deps;
+  const requireCajaManager = isStoreManagerOrAdmin2 || isStoreOwnerOrAdmin2;
   async function resolveStoreAndAuth(req, res, rawSlug, options = {}) {
     if (!rawSlug) {
       res.status(400).json({ success: false, error: "Falta storeSlug" });
@@ -46492,8 +48274,11 @@ function createCajaRouter(deps) {
       res.status(401).json({ success: false, error: "No autenticado o sesi\xF3n expirada" });
       return null;
     }
-    if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
-      res.status(403).json({ success: false, error: "Acceso denegado" });
+    if (!requireCajaManager(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: "Acceso denegado: Solo propietarios o administradores pueden modificar la configuraci\xF3n de Caja"
+      });
       return null;
     }
     if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended2(store)) {
@@ -46904,20 +48689,20 @@ async function getTopSellingProductsReport(prisma2, storeId, opts = {}) {
 }
 
 // server/modules/reports/reportsSchemas.ts
-import { z as z12 } from "zod";
+import { z as z13 } from "zod";
 var reportPeriodValues = ["today", "7d", "30d", "month", "all"];
-var recordPublicVisitRequestSchema = z12.object({
-  storeSlug: z12.any().optional(),
-  storeId: z12.any().optional(),
-  sessionKey: z12.any().optional()
+var recordPublicVisitRequestSchema = z13.object({
+  storeSlug: z13.any().optional(),
+  storeId: z13.any().optional(),
+  sessionKey: z13.any().optional()
 }).passthrough();
-var reportsSalesAndVisitsToolArgsSchema = z12.object({
-  period: z12.enum(reportPeriodValues).optional(),
-  days: z12.coerce.number().int().min(1).max(365).optional()
+var reportsSalesAndVisitsToolArgsSchema = z13.object({
+  period: z13.enum(reportPeriodValues).optional(),
+  days: z13.coerce.number().int().min(1).max(365).optional()
 });
-var reportsTopSellingToolArgsSchema = z12.object({
-  days: z12.coerce.number().int().min(1).max(365).optional(),
-  limit: z12.coerce.number().int().min(1).max(50).optional()
+var reportsTopSellingToolArgsSchema = z13.object({
+  days: z13.coerce.number().int().min(1).max(365).optional(),
+  limit: z13.coerce.number().int().min(1).max(50).optional()
 });
 
 // server/modules/reports/reportsRouter.ts
@@ -46981,7 +48766,7 @@ function createReportsRouter(deps) {
       if (targetStore.isDisabled) {
         return res.json({ success: true, recorded: false, reason: "disabled" });
       }
-      if (auth && auth.authenticated && (auth.user?.id === targetStore.userId || auth.dbUser?.id === targetStore.userId)) {
+      if (auth && auth.authenticated && isStoreOwnerOrAdmin2(auth, targetStore.userId, targetStore.id)) {
         return res.json({ success: true, recorded: false, reason: "owner" });
       }
       let sessionKey = typeof rawSessionKey === "string" ? rawSessionKey.trim().slice(0, 128) : "";
@@ -47037,13 +48822,22 @@ function createReportsRouter(deps) {
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: "No autenticado" });
       }
-      const targetStore = explicitKey ? prefetchedStore : await resolveProtectedVisitsStore(prisma2, {
+      let targetStore = explicitKey ? prefetchedStore : await resolveProtectedVisitsStore(prisma2, {
         ownerId: auth.dbUser?.id || auth.user.id
       });
+      if (!targetStore && !explicitKey) {
+        const firstMemberStoreId = Object.keys(auth.memberStoreRoles || {}).find(Boolean);
+        if (firstMemberStoreId) {
+          targetStore = await resolveProtectedVisitsStore(prisma2, {
+            storeId: firstMemberStoreId,
+            ownerId: ""
+          });
+        }
+      }
       if (!targetStore) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, targetStore.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, targetStore.userId, targetStore.id)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       const visits = await listStoreVisits(prisma2, targetStore.id);
@@ -47150,92 +48944,109 @@ var reportsModule = {
 };
 
 // server/modules/admin_saas/adminSaasSchemas.ts
-import { z as z13 } from "zod";
-var createFeedbackRequestSchema = z13.object({
-  storeSlug: z13.string().optional().nullable(),
-  message: z13.string().trim().min(1, "Falta el mensaje")
+import { z as z14 } from "zod";
+var createFeedbackRequestSchema = z14.object({
+  storeSlug: z14.string().optional().nullable(),
+  message: z14.string().trim().min(1, "Falta el mensaje")
 });
-var deleteAdminNewsRequestSchema = z13.object({
-  newsId: z13.string().trim().min(1, "Falta newsId")
+var deleteAdminNewsRequestSchema = z14.object({
+  newsId: z14.string().trim().min(1, "Falta newsId")
 });
-var deleteAdminStoreRequestSchema = z13.object({
-  storeId: z13.string().trim().min(1, "Falta storeId"),
-  hardDelete: z13.boolean().optional()
+var deleteAdminStoreRequestSchema = z14.object({
+  storeId: z14.string().trim().min(1, "Falta storeId"),
+  hardDelete: z14.boolean().optional()
 });
-var reviewAdminRechargeRequestSchema = z13.object({
-  txId: z13.string().trim().min(1, "Faltan par\xE1metros requeridos (txId, newStatus)"),
-  newStatus: z13.enum(["completado", "rechazado"]),
-  adminNotes: z13.string().optional().nullable(),
-  badge: z13.string().optional().nullable()
+var reviewAdminRechargeRequestSchema = z14.object({
+  txId: z14.string().trim().min(1, "Faltan par\xE1metros requeridos (txId, newStatus)"),
+  newStatus: z14.enum(["completado", "rechazado"]),
+  adminNotes: z14.string().optional().nullable(),
+  badge: z14.string().optional().nullable()
 });
-var updateAdminSaasConfigRequestSchema = z13.object({}).passthrough();
-var updateAdminStoreNotesRequestSchema = z13.object({
-  storeId: z13.string().trim().min(1, "Falta storeId"),
-  adminNotes: z13.string().optional().nullable()
+var updateAdminSaasConfigRequestSchema = z14.object({}).passthrough();
+var updateAdminStoreNotesRequestSchema = z14.object({
+  storeId: z14.string().trim().min(1, "Falta storeId"),
+  adminNotes: z14.string().optional().nullable()
 });
-var adjustAdminStoreBalanceRequestSchema = z13.object({
-  storeId: z13.string().trim().min(1, "Falta storeId"),
-  mode: z13.enum(["credit", "debit"]).optional().default("credit"),
-  amount: z13.any().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n > 0, { message: "El monto debe ser mayor a 0" }),
-  bonusAmount: z13.any().optional().transform((v) => v === void 0 || v === null || v === "" ? 0 : Number(v)).refine((n) => Number.isFinite(n), { message: "Bono inv\xE1lido" }),
-  reason: z13.string().trim().min(1, "Debes indicar el motivo del movimiento")
+var adjustAdminStoreBalanceRequestSchema = z14.object({
+  storeId: z14.string().trim().min(1, "Falta storeId"),
+  mode: z14.enum(["credit", "debit"]).optional().default("credit"),
+  amount: z14.any().transform((v) => Number(v)).refine((n) => Number.isFinite(n) && n > 0, { message: "El monto debe ser mayor a 0" }),
+  bonusAmount: z14.any().optional().transform((v) => v === void 0 || v === null || v === "" ? 0 : Number(v)).refine((n) => Number.isFinite(n), { message: "Bono inv\xE1lido" }),
+  reason: z14.string().trim().min(1, "Debes indicar el motivo del movimiento")
 });
-var updateAdminStoreSubscriptionRequestSchema = z13.object({
-  storeId: z13.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
-  planName: z13.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
-  billingCycle: z13.string().optional().nullable(),
-  planExpiryDate: z13.string().optional().nullable(),
-  planIsActive: z13.boolean().optional().default(true),
-  reason: z13.string().optional().nullable()
+var updateAdminStoreSubscriptionRequestSchema = z14.object({
+  storeId: z14.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
+  planName: z14.string().trim().min(1, "Faltan par\xE1metros requeridos (storeId, planName)"),
+  billingCycle: z14.string().optional().nullable(),
+  planExpiryDate: z14.string().optional().nullable(),
+  planIsActive: z14.boolean().optional().default(true),
+  reason: z14.string().optional().nullable()
 });
-var upsertAdminRubroRequestSchema = z13.object({
-  id: z13.string().optional().nullable(),
-  name: z13.string().trim().min(1, "El nombre del rubro es obligatorio"),
-  sortOrder: z13.coerce.number().optional(),
-  isActive: z13.boolean().optional()
+var upsertAdminRubroRequestSchema = z14.object({
+  id: z14.string().optional().nullable(),
+  name: z14.string().trim().min(1, "El nombre del rubro es obligatorio"),
+  sortOrder: z14.coerce.number().optional(),
+  isActive: z14.boolean().optional()
 });
-var toggleAdminStoreStatusRequestSchema = z13.object({
-  storeId: z13.string().trim().min(1, "Falta storeId"),
-  isDisabled: z13.unknown().optional(),
-  reason: z13.string().optional().nullable()
+var toggleAdminStoreStatusRequestSchema = z14.object({
+  storeId: z14.string().trim().min(1, "Falta storeId"),
+  isDisabled: z14.unknown().optional(),
+  reason: z14.string().optional().nullable()
 });
-var updateAdminPlanRequestSchema = z13.object({
-  planId: z13.string().trim().min(1, "Falta planId o planData"),
-  planData: z13.record(z13.string(), z13.any())
+var updateAdminPlanRequestSchema = z14.object({
+  planId: z14.string().trim().min(1, "Falta planId o planData"),
+  planData: z14.record(z14.string(), z14.any())
 });
-var upsertAdminNewsRequestSchema = z13.object({
-  id: z13.string().optional().nullable(),
-  badge: z13.string().optional().nullable(),
-  title: z13.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
-  description: z13.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
-  targetAudience: z13.string().optional().nullable(),
-  isPublished: z13.boolean().optional(),
-  storeId: z13.string().optional().nullable()
+var upsertAdminNewsRequestSchema = z14.object({
+  id: z14.string().optional().nullable(),
+  badge: z14.string().optional().nullable(),
+  title: z14.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
+  description: z14.string().trim().min(1, "El t\xEDtulo y la descripci\xF3n son obligatorios"),
+  targetAudience: z14.string().optional().nullable(),
+  isPublished: z14.boolean().optional(),
+  storeId: z14.string().optional().nullable()
 });
-var updateAdminUserRoleRequestSchema = z13.object({
-  userId: z13.string().trim().min(1, "Falta userId"),
-  role: z13.string().optional(),
-  isActive: z13.boolean().optional()
+var updateAdminUserRoleRequestSchema = z14.object({
+  userId: z14.string().trim().min(1, "Falta userId"),
+  role: z14.string().optional(),
+  isActive: z14.boolean().optional()
 });
-var runR2AuditRequestSchema = z13.object({
-  dryRun: z13.boolean().optional(),
-  graceMinutes: z13.number().finite().optional(),
-  checkExternalUrls: z13.boolean().optional()
+var runR2AuditRequestSchema = z14.object({
+  dryRun: z14.boolean().optional(),
+  graceMinutes: z14.number().finite().optional(),
+  checkExternalUrls: z14.boolean().optional()
 });
-var runDbOrphansAuditRequestSchema = z13.object({
-  dryRun: z13.boolean().optional(),
-  cleanSoftDeletedStores: z13.boolean().optional(),
-  cleanOrphanUsers: z13.boolean().optional(),
-  cleanAuthOrphanUsers: z13.boolean().optional()
+var runDbOrphansAuditRequestSchema = z14.object({
+  dryRun: z14.boolean().optional(),
+  cleanSoftDeletedStores: z14.boolean().optional(),
+  cleanOrphanUsers: z14.boolean().optional(),
+  cleanAuthOrphanUsers: z14.boolean().optional()
 });
-var adminSaasGetMetricsToolArgsSchema = z13.object({});
-var adminSaasListPendingRechargesToolArgsSchema = z13.object({});
-var upsertAdminStoreMemberRequestSchema = z13.object({
-  email: z13.string().trim().email("Ingresa un correo electr\xF3nico v\xE1lido"),
-  name: z13.string().trim().max(120).optional().nullable(),
-  phone: z13.string().trim().max(40).optional().nullable(),
-  role: z13.enum(["Admin", "Usuario"]).optional().default("Admin"),
-  status: z13.enum(["active", "pending"]).optional().default("active")
+var adminSaasGetMetricsToolArgsSchema = z14.object({});
+var adminSaasListPendingRechargesToolArgsSchema = z14.object({});
+var upsertAdminStoreMemberRequestSchema = z14.object({
+  email: z14.string().trim().email("Ingresa un correo electr\xF3nico v\xE1lido"),
+  name: z14.string().trim().max(120).optional().nullable(),
+  phone: z14.string().trim().max(40).optional().nullable(),
+  role: z14.enum(["Admin", "Usuario"]).optional().default("Admin"),
+  status: z14.enum(["active", "pending"]).optional().default("active")
+});
+var bulkToggleStoresRequestSchema = z14.object({
+  storeIds: z14.array(z14.string().trim().min(1)).min(1, "Selecciona al menos una empresa").max(100),
+  isDisabled: z14.boolean(),
+  reason: z14.string().trim().max(300).optional().nullable()
+});
+var bulkNotifyStoresRequestSchema = z14.object({
+  storeIds: z14.array(z14.string().trim().min(1)).min(1, "Selecciona al menos una empresa").max(100),
+  badge: z14.enum(["NUEVO", "MEJORA", "ACTUALIZACION", "AVISO", "IMPORTANTE", "MANTENIMIENTO", "PROMO"]).optional().default("AVISO"),
+  title: z14.string().trim().min(1, "El t\xEDtulo es obligatorio").max(160),
+  description: z14.string().trim().min(1, "El mensaje es obligatorio").max(2e3)
+});
+var updateAdminStoreModulesRequestSchema = z14.object({
+  storeId: z14.string().trim().min(1, "Falta storeId"),
+  showMiWebModule: z14.boolean().optional(),
+  moduleMayoristas: z14.boolean().optional(),
+  moduleAsesores: z14.boolean().optional()
 });
 
 // server/modules/admin_saas/adminSaasRouter.ts
@@ -47284,6 +49095,7 @@ function registerAdminStoresRoutes(router, ctx) {
       const stores = await listAdminStores(prisma2, {
         q: String(req.query.q || ""),
         filter: String(req.query.filter || "todas"),
+        plan: String(req.query.plan || "todos"),
         isStoreAdminSuspended: isStoreAdminSuspended2
       });
       return sendWithConditionalEtag(
@@ -47570,6 +49382,85 @@ function registerAdminStoresRoutes(router, ctx) {
       return res.status(500).json({ success: false, error: err?.message || "Error al eliminar tienda y usuario" });
     }
   });
+  router.post("/api/admin/stores/bulk-toggle", async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser3(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = bulkToggleStoresRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Par\xE1metros inv\xE1lidos"
+        });
+      }
+      const result = await bulkToggleAdminStores(prisma2, {
+        storeIds: parsed.data.storeIds,
+        isDisabled: parsed.data.isDisabled,
+        reason: parsed.data.reason || void 0,
+        invalidateStoreLookupCache: invalidateStoreLookupCache2,
+        audit: buildAuditContext2(req, adminCheck.user)
+      });
+      return res.json({ success: true, ...result });
+    } catch (err) {
+      console.error("Error in POST /api/admin/stores/bulk-toggle:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error en acci\xF3n masiva" });
+    }
+  });
+  router.post("/api/admin/stores/notify", async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser3(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = bulkNotifyStoresRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Par\xE1metros inv\xE1lidos para el aviso"
+        });
+      }
+      const result = await notifyAdminStores(prisma2, {
+        storeIds: parsed.data.storeIds,
+        badge: parsed.data.badge,
+        title: parsed.data.title,
+        description: parsed.data.description,
+        audit: buildAuditContext2(req, adminCheck.user)
+      });
+      return res.json({ success: true, ...result });
+    } catch (err) {
+      console.error("Error in POST /api/admin/stores/notify:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al enviar avisos" });
+    }
+  });
+  router.post("/api/admin/stores/modules", async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser3(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const parsed = updateAdminStoreModulesRequestSchema.safeParse(req.body || {});
+      if (!parsed.success) {
+        return res.status(400).json({
+          success: false,
+          error: parsed.error.issues[0]?.message || "Datos inv\xE1lidos"
+        });
+      }
+      const store = await updateAdminStoreModules(prisma2, {
+        storeId: parsed.data.storeId,
+        showMiWebModule: parsed.data.showMiWebModule,
+        moduleMayoristas: parsed.data.moduleMayoristas,
+        moduleAsesores: parsed.data.moduleAsesores,
+        invalidateStoreLookupCache: invalidateStoreLookupCache2,
+        audit: buildAuditContext2(req, adminCheck.user)
+      });
+      return res.json({ success: true, store });
+    } catch (err) {
+      console.error("Error in POST /api/admin/stores/modules:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al actualizar m\xF3dulos" });
+    }
+  });
 }
 
 // server/modules/admin_saas/plansBillingRoutes.ts
@@ -47780,6 +49671,25 @@ function registerAdminContentRoutes(router, ctx) {
       return res.status(500).json({ success: false, error: err?.message || "Error al cargar feedbacks" });
     }
   });
+  router.delete("/api/admin/feedbacks/:id", async (req, res) => {
+    try {
+      const adminCheck = await getVerifiedAdminUser3(req, res);
+      if (!adminCheck.authorized) {
+        return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
+      }
+      const deleted = await deleteAdminFeedback(prisma2, {
+        id: req.params.id,
+        audit: buildAuditContext2(req, adminCheck.user)
+      });
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: "Comentario no encontrado" });
+      }
+      return res.json({ success: true });
+    } catch (err) {
+      console.error("Error in DELETE /api/admin/feedbacks/:id:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Error al eliminar feedback" });
+    }
+  });
   router.get("/api/news", async (req, res) => {
     try {
       const { storeId, username } = req.query;
@@ -47987,7 +49897,11 @@ function registerAdminSecurityMaintenanceRoutes(router, ctx) {
       if (!adminCheck.authorized) {
         return res.status(adminCheck.status || 403).json({ success: false, error: adminCheck.error });
       }
-      const logs = await listAdminAuditLogs(prisma2, Number(req.query.limit) || 100);
+      const logs = await listAdminAuditLogs(prisma2, {
+        limit: Number(req.query.limit) || 120,
+        q: typeof req.query.q === "string" ? req.query.q : void 0,
+        action: typeof req.query.action === "string" ? req.query.action : void 0
+      });
       return sendWithConditionalEtag(
         req,
         res,
@@ -48276,804 +50190,6 @@ var adminSaasModule = {
   subscribesTo: {}
 };
 
-// server/modules/auth/authSchemas.ts
-import { z as z14 } from "zod";
-var registerAuthRequestSchema = z14.object({
-  businessName: z14.string().trim().min(1),
-  username: z14.string().trim().min(1),
-  category: z14.string().trim().min(1),
-  whatsappNumber: z14.string().trim().min(1),
-  personalPhone: z14.string().optional().nullable(),
-  country: z14.string().optional().nullable(),
-  email: z14.string().trim().min(1),
-  password: z14.string().trim().min(1)
-});
-var registerUserOnlySchema = z14.object({
-  fullName: z14.string().trim().min(2).max(120),
-  email: z14.string().trim().email().max(180),
-  phone: z14.string().trim().max(32).optional().nullable(),
-  countryCode: z14.string().trim().max(12).optional().nullable(),
-  password: z14.string().trim().min(8).max(128)
-});
-var loginAuthRequestSchema = z14.object({
-  email: z14.string().trim().min(1),
-  password: z14.string().trim().min(1)
-});
-var capturePhoneSchema = z14.object({
-  phone: z14.string().trim().min(6).max(32),
-  countryCode: z14.string().trim().min(2).max(12).default("+51")
-});
-var saveOnboardingProfileSchema = z14.object({
-  salesChannels: z14.array(z14.string().trim().min(1).max(80)).max(12).optional(),
-  dailyOrdersRange: z14.string().trim().max(80).optional(),
-  businessModel: z14.string().trim().max(80).optional(),
-  catalogSizeRange: z14.string().trim().max(80).optional(),
-  monthlyAdSpendRange: z14.string().trim().max(80).optional(),
-  acquisitionSource: z14.string().trim().max(120).optional(),
-  acquisitionOtherDetail: z14.string().trim().max(240).optional().nullable(),
-  whatsappOnboardingOptIn: z14.boolean().optional(),
-  completedSteps: z14.number().int().min(0).max(6).optional(),
-  markCompleted: z14.boolean().optional()
-});
-var completeStoreRequestSchema = z14.object({
-  businessName: z14.string().trim().min(1).max(120),
-  username: z14.string().trim().min(3).max(60).optional().nullable(),
-  category: z14.string().trim().min(1).max(120),
-  whatsappNumber: z14.string().trim().max(32).optional().nullable(),
-  personalPhone: z14.string().trim().max(32).optional().nullable(),
-  country: z14.string().trim().max(60).optional().nullable(),
-  currency: z14.string().trim().min(2).max(12).optional().nullable(),
-  whatsappOnboardingOptIn: z14.boolean().optional(),
-  createAdditional: z14.boolean().optional()
-});
-var respondStoreInvitationSchema = z14.object({
-  action: z14.enum(["accept", "reject"])
-});
-var acceptStoreInvitationTokenSchema = z14.object({
-  token: z14.string().trim().min(10).max(2048)
-});
-var authStoreAccessSummaryToolArgsSchema = z14.object({});
-
-// server/modules/auth/authRouter.ts
-import { Router as Router2 } from "express";
-
-// server/modules/auth/googleOAuthService.ts
-import crypto13 from "node:crypto";
-import { LRUCache as LRUCache4 } from "lru-cache";
-var GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
-var GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
-var GOOGLE_CALLBACK_PATH = "/api/auth/google/callback";
-var GOOGLE_STATE_TTL_MS = 10 * 60 * 1e3;
-var googleOAuthStateStore = new LRUCache4({
-  max: 2e3,
-  ttl: GOOGLE_STATE_TTL_MS
-});
-function getConfiguredGoogleCredentials() {
-  const clientId = String(process.env.GOOGLE_CLIENT_ID || "").trim();
-  const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || "").trim();
-  if (!clientId || !clientSecret) return null;
-  return { clientId, clientSecret };
-}
-function hashStateToken(rawState) {
-  return crypto13.createHash("sha256").update(rawState).digest("hex");
-}
-function parseSafeHttpOrigin(raw) {
-  const clean = String(raw || "").trim();
-  if (!clean) return null;
-  try {
-    const parsed = new URL(clean);
-    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-function resolveOriginFromRequest(req) {
-  const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
-  const proto = forwardedProto === "https" || req.secure ? "https" : "http";
-  const rawHost = String(req.headers["x-forwarded-host"] || req.get("host") || "").split(",")[0].trim();
-  if (rawHost && /^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
-    const isLocal = /^(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(rawHost);
-    return `${isLocal ? proto : forwardedProto || "https"}://${rawHost}`;
-  }
-  const appUrl = parseSafeHttpOrigin(process.env.APP_URL);
-  return appUrl ? appUrl.origin : `http://localhost:${process.env.PORT || 3e3}`;
-}
-function resolveGoogleRedirectAndReturnOrigin(req, clientOrigin) {
-  const reqOrigin = resolveOriginFromRequest(req);
-  const reqParsed = parseSafeHttpOrigin(reqOrigin);
-  const appUrlParsed = parseSafeHttpOrigin(process.env.APP_URL);
-  const clientParsed = parseSafeHttpOrigin(clientOrigin);
-  let returnOrigin = reqOrigin;
-  if (clientParsed) {
-    const allowedHosts = new Set(
-      [reqParsed?.host, appUrlParsed?.host].filter(Boolean).map((h) => String(h).toLowerCase())
-    );
-    if (allowedHosts.has(clientParsed.host.toLowerCase())) {
-      returnOrigin = clientParsed.origin;
-    }
-  }
-  const configuredRedirect = parseSafeHttpOrigin(process.env.GOOGLE_REDIRECT_URI);
-  const isPreviewOrLocal = !reqParsed || /ais-dev-|ais-pre-|localhost|127\.0\.0\.1/i.test(reqParsed.host);
-  if (configuredRedirect && (!isPreviewOrLocal || reqParsed && configuredRedirect.host.toLowerCase() === reqParsed.host.toLowerCase())) {
-    return {
-      redirectUri: configuredRedirect.toString().replace(/\/+$/, ""),
-      returnOrigin
-    };
-  }
-  return {
-    redirectUri: `${returnOrigin.replace(/\/+$/, "")}${GOOGLE_CALLBACK_PATH}`,
-    returnOrigin
-  };
-}
-function escapeHtml2(raw) {
-  return String(raw || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-function serializeForScript(value) {
-  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-}
-function buildDirectGoogleCallbackHtml(params) {
-  const serializedPayload = serializeForScript(params.payload);
-  const serializedOrigin = serializeForScript(params.returnOrigin);
-  return `<!DOCTYPE html>
-<html lang="es">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml2(params.title)} \xB7 Lidini</title>
-  <style>
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #062019;
-      color: #0f172a;
-      padding: 20px;
-    }
-    .card {
-      max-width: 400px;
-      width: 100%;
-      background: #ffffff;
-      border-radius: 18px;
-      padding: 28px 24px;
-      text-align: center;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 44px;
-      height: 44px;
-      border-radius: 9999px;
-      font-size: 20px;
-      font-weight: 700;
-      margin-bottom: 14px;
-      background: ${params.ok ? "#ecfdf5" : "#fef2f2"};
-      color: ${params.ok ? "#164e43" : "#dc2626"};
-    }
-    h1 { font-size: 18px; margin: 0 0 8px; color: #0f172a; }
-    p { font-size: 13.5px; color: #475569; margin: 0 0 18px; line-height: 1.45; }
-    button {
-      border: 0;
-      border-radius: 10px;
-      padding: 10px 18px;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      background: #164e43;
-      color: #ffffff;
-    }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="badge">${params.ok ? "\u2713" : "!"}</div>
-    <h1>${escapeHtml2(params.title)}</h1>
-    <p>${escapeHtml2(params.subtitle)}</p>
-    <button type="button" onclick="window.close()">Cerrar ventana</button>
-  </div>
-  <script>
-    (function () {
-      var payload = ${serializedPayload};
-      var targetOrigin = ${serializedOrigin} || window.location.origin;
-      try {
-        if (window.opener && !window.opener.closed) {
-          window.opener.postMessage(payload, targetOrigin);
-          window.setTimeout(function () {
-            try { window.close(); } catch (e) {}
-          }, 200);
-          return;
-        }
-      } catch (e) {}
-      try {
-        if (payload && payload.error) {
-          var errQs = new URLSearchParams({
-            error: String(payload.error || 'oauth_error'),
-            error_description: String(payload.errorDescription || '')
-          });
-          window.location.replace('/auth/callback?' + errQs.toString());
-        } else {
-          window.location.replace('/auth/callback');
-        }
-      } catch (e) {}
-    })();
-  </script>
-</body>
-</html>`;
-}
-function startDirectGoogleOAuth(params) {
-  const creds = getConfiguredGoogleCredentials();
-  if (!creds) {
-    return {
-      status: 200,
-      body: {
-        success: true,
-        mode: "supabase_fallback"
-      }
-    };
-  }
-  const { redirectUri, returnOrigin } = resolveGoogleRedirectAndReturnOrigin(
-    params.req,
-    params.clientOrigin
-  );
-  const rawState = crypto13.randomBytes(32).toString("base64url");
-  const stateHash = hashStateToken(rawState);
-  const rawNonce = crypto13.randomBytes(32).toString("base64url");
-  const hashedNonce = crypto13.createHash("sha256").update(rawNonce).digest("hex");
-  googleOAuthStateStore.set(stateHash, {
-    rawNonce,
-    redirectUri,
-    returnOrigin,
-    createdAt: Date.now()
-  });
-  const authUrl = new URL(GOOGLE_AUTH_URL);
-  authUrl.searchParams.set("client_id", creds.clientId);
-  authUrl.searchParams.set("redirect_uri", redirectUri);
-  authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("scope", "openid email profile");
-  authUrl.searchParams.set("state", rawState);
-  authUrl.searchParams.set("nonce", hashedNonce);
-  authUrl.searchParams.set("access_type", "offline");
-  authUrl.searchParams.set("prompt", "select_account");
-  return {
-    status: 200,
-    body: {
-      success: true,
-      mode: "direct_google",
-      authUrl: authUrl.toString(),
-      redirectUri
-    }
-  };
-}
-async function handleDirectGoogleOAuthCallback(params) {
-  const { prisma: prisma2, req, res } = params;
-  const fallbackOrigin = resolveOriginFromRequest(req);
-  const code = typeof req.query.code === "string" ? req.query.code.trim() : "";
-  const state = typeof req.query.state === "string" ? req.query.state.trim() : "";
-  const error = typeof req.query.error === "string" ? req.query.error.trim() : "";
-  const errorDescription = typeof req.query.error_description === "string" ? req.query.error_description.trim() : "";
-  const stateHash = state ? hashStateToken(state) : "";
-  const stateEntry = stateHash ? googleOAuthStateStore.get(stateHash) : void 0;
-  if (stateHash) {
-    googleOAuthStateStore.delete(stateHash);
-  }
-  const returnOrigin = stateEntry?.returnOrigin || fallbackOrigin;
-  if (error) {
-    const isCancelled = error === "access_denied";
-    return {
-      status: 200,
-      html: buildDirectGoogleCallbackHtml({
-        ok: false,
-        title: isCancelled ? "Acceso cancelado" : "No se pudo completar el acceso",
-        subtitle: isCancelled ? "Cancelaste el inicio de sesi\xF3n con Google." : "Puedes cerrar esta ventana e intentarlo nuevamente.",
-        returnOrigin,
-        payload: {
-          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
-          error,
-          errorCode: error,
-          errorDescription: errorDescription || (isCancelled ? "Se cancel\xF3 el inicio de sesi\xF3n con Google." : "No se pudo completar el inicio de sesi\xF3n con Google.")
-        }
-      })
-    };
-  }
-  if (!code || !stateEntry) {
-    return {
-      status: 400,
-      html: buildDirectGoogleCallbackHtml({
-        ok: false,
-        title: "Sesi\xF3n de acceso inv\xE1lida o expirada",
-        subtitle: "Cierra esta ventana e intenta iniciar sesi\xF3n con Google nuevamente.",
-        returnOrigin,
-        payload: {
-          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
-          error: "invalid_state",
-          errorCode: "invalid_state",
-          errorDescription: "La solicitud de Google expir\xF3 o no es v\xE1lida. Int\xE9ntalo nuevamente."
-        }
-      })
-    };
-  }
-  const creds = getConfiguredGoogleCredentials();
-  if (!creds) {
-    return {
-      status: 503,
-      html: buildDirectGoogleCallbackHtml({
-        ok: false,
-        title: "Configuraci\xF3n incompleta",
-        subtitle: "Faltan las credenciales de Google en el servidor.",
-        returnOrigin,
-        payload: {
-          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
-          error: "oauth_not_configured",
-          errorCode: "oauth_not_configured",
-          errorDescription: "Google OAuth directo no est\xE1 configurado en el servidor."
-        }
-      })
-    };
-  }
-  try {
-    const tokenBody = new URLSearchParams({
-      code,
-      client_id: creds.clientId,
-      client_secret: creds.clientSecret,
-      redirect_uri: stateEntry.redirectUri,
-      grant_type: "authorization_code"
-    });
-    const googleTokenRes = await fetch(GOOGLE_TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: tokenBody.toString(),
-      signal: AbortSignal.timeout(1e4)
-    });
-    const tokenJson = await googleTokenRes.json().catch(() => null);
-    const idToken = typeof tokenJson?.id_token === "string" ? tokenJson.id_token.trim() : "";
-    if (!googleTokenRes.ok || !idToken) {
-      const googleErr = String(tokenJson?.error_description || tokenJson?.error || "").trim();
-      console.warn("[Google OAuth Direct] Token exchange failed:", googleTokenRes.status, googleErr);
-      return {
-        status: 400,
-        html: buildDirectGoogleCallbackHtml({
-          ok: false,
-          title: "No se pudo validar con Google",
-          subtitle: "Cierra esta ventana e intenta nuevamente.",
-          returnOrigin,
-          payload: {
-            type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
-            error: "token_exchange_failed",
-            errorCode: "token_exchange_failed",
-            errorDescription: "No se pudo intercambiar la autorizaci\xF3n con Google. Int\xE9ntalo nuevamente."
-          }
-        })
-      };
-    }
-    const supabaseClient = createExpressSupabaseClient(req, res, {
-      ignoreRequestCookies: true,
-      skipCodeVerifierCookies: true
-    });
-    const { data: authData, error: authErr } = await supabaseClient.auth.signInWithIdToken({
-      provider: "google",
-      token: idToken,
-      nonce: stateEntry.rawNonce
-    });
-    if (authErr || !authData?.session?.access_token || !authData?.user) {
-      console.warn("[Google OAuth Direct] Supabase signInWithIdToken failed:", authErr?.message);
-      return {
-        status: 400,
-        html: buildDirectGoogleCallbackHtml({
-          ok: false,
-          title: "No se pudo iniciar sesi\xF3n en Lidini",
-          subtitle: "Cierra esta ventana e intenta nuevamente.",
-          returnOrigin,
-          payload: {
-            type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
-            error: "supabase_id_token_error",
-            errorCode: "supabase_id_token_error",
-            errorDescription: authErr?.message || "No se pudo vincular tu cuenta de Google con Supabase. Int\xE9ntalo nuevamente."
-          }
-        })
-      };
-    }
-    const user = authData.user;
-    const cleanEmail = String(user.email || "").trim().toLowerCase();
-    const googleName = String(
-      user.user_metadata?.full_name || user.user_metadata?.name || ""
-    ).trim();
-    if (user.id && cleanEmail) {
-      const dbUser = await upsertDbUserSafe(prisma2, user.id, cleanEmail, googleName).catch(
-        () => null
-      );
-      if (dbUser) {
-        invalidateUserCache(user.id);
-        primeUserCache(dbUser, user.id);
-      }
-    }
-    return {
-      status: 200,
-      html: buildDirectGoogleCallbackHtml({
-        ok: true,
-        title: "Conectando con Lidini",
-        subtitle: "Tu cuenta de Google fue verificada. Volviendo a Lidini...",
-        returnOrigin,
-        payload: {
-          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
-          accessToken: authData.session.access_token,
-          refreshToken: authData.session.refresh_token,
-          expiresAt: authData.session.expires_at
-        }
-      })
-    };
-  } catch (err) {
-    console.error("[Google OAuth Direct] Unexpected callback error:", err?.message || err);
-    return {
-      status: 500,
-      html: buildDirectGoogleCallbackHtml({
-        ok: false,
-        title: "Error de conexi\xF3n con Google",
-        subtitle: "Ocurri\xF3 un error temporal. Cierra esta ventana e intenta nuevamente.",
-        returnOrigin,
-        payload: {
-          type: "LIDINI_GOOGLE_OAUTH_CALLBACK",
-          error: "internal_error",
-          errorCode: "internal_error",
-          errorDescription: "Ocurri\xF3 un error al conectar con Google. Int\xE9ntalo nuevamente."
-        }
-      })
-    };
-  }
-}
-
-// server/modules/auth/authRouter.ts
-function createAuthRouter(deps) {
-  const {
-    prisma: prisma2,
-    enforceIpRateLimit: enforceIpRateLimit2,
-    authRegisterRateLimiter: authRegisterRateLimiter2,
-    authLoginRateLimiter: authLoginRateLimiter2
-  } = deps;
-  const router = Router2();
-  router.get("/api/auth/onboarding", async (req, res) => {
-    try {
-      const auth = await getVerifiedAuth(prisma2, req, res);
-      if (!auth.authenticated) {
-        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
-      }
-      const result = await getOnboardingStateForUser(prisma2, auth);
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in GET /api/auth/onboarding:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al cargar el onboarding." });
-    }
-  });
-  router.post("/api/auth/capture-phone", async (req, res) => {
-    try {
-      const auth = await getVerifiedAuth(prisma2, req, res);
-      if (!auth.authenticated) {
-        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
-      }
-      const parsed = capturePhoneSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Ingresa un n\xFAmero de tel\xE9fono v\xE1lido." });
-      }
-      const result = await capturePhoneForUser(prisma2, auth, parsed.data);
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in POST /api/auth/capture-phone:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al guardar tu tel\xE9fono." });
-    }
-  });
-  router.post("/api/auth/onboarding", async (req, res) => {
-    try {
-      const auth = await getVerifiedAuth(prisma2, req, res);
-      if (!auth.authenticated) {
-        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
-      }
-      const parsed = saveOnboardingProfileSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Datos de onboarding inv\xE1lidos." });
-      }
-      const result = await saveOnboardingProgressForUser(prisma2, auth, parsed.data);
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in POST /api/auth/onboarding:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al guardar tu progreso." });
-    }
-  });
-  router.post("/api/auth/complete-store", async (req, res) => {
-    try {
-      const auth = await getVerifiedAuth(prisma2, req, res);
-      if (!auth.authenticated) {
-        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
-      }
-      const rawBody = req.body && typeof req.body === "object" ? req.body : {};
-      const hasStorePayload = Object.keys(rawBody).length > 0;
-      let parsedStoreInput = null;
-      if (hasStorePayload) {
-        const parsed = completeStoreRequestSchema.safeParse(rawBody);
-        if (!parsed.success) {
-          return res.status(400).json({ success: false, error: "Por favor completa todos los campos requeridos." });
-        }
-        parsedStoreInput = parsed.data;
-      }
-      const result = await completePendingStoreForUser(prisma2, auth, parsedStoreInput);
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in POST /api/auth/complete-store:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al completar el registro." });
-    }
-  });
-  router.get("/api/auth/store-invitations/preview", async (req, res) => {
-    try {
-      const token = String(req.query.token || "").trim();
-      if (!token || token.length > 2048) {
-        return res.status(400).json({ success: false, error: "El enlace de invitaci\xF3n no es v\xE1lido." });
-      }
-      const result = await getStoreInvitationPreviewByToken(prisma2, token);
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in GET /api/auth/store-invitations/preview:", err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error al verificar la invitaci\xF3n."
-      });
-    }
-  });
-  router.post("/api/auth/store-invitations/accept-token", async (req, res) => {
-    try {
-      const auth = await getVerifiedAuth(prisma2, req, res);
-      if (!auth.authenticated) {
-        return res.status(401).json({ success: false, error: "Inicia sesi\xF3n o crea tu cuenta para aceptar." });
-      }
-      const parsed = acceptStoreInvitationTokenSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Token de invitaci\xF3n inv\xE1lido." });
-      }
-      const result = await acceptStoreInvitationByTokenForUser(prisma2, auth, parsed.data.token);
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in POST /api/auth/store-invitations/accept-token:", err);
-      return res.status(500).json({
-        success: false,
-        error: err?.message || "Error al aceptar la invitaci\xF3n."
-      });
-    }
-  });
-  router.post("/api/auth/store-invitations/:memberId/respond", async (req, res) => {
-    try {
-      const auth = await getVerifiedAuth(prisma2, req, res);
-      if (!auth.authenticated) {
-        return res.status(401).json({ success: false, error: "No hay sesi\xF3n de usuario activa." });
-      }
-      const memberId = String(req.params.memberId || "").trim();
-      if (!memberId) {
-        return res.status(400).json({ success: false, error: "Identificador de invitaci\xF3n requerido." });
-      }
-      const parsed = respondStoreInvitationSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Acci\xF3n inv\xE1lida. Debe ser aceptar o rechazar." });
-      }
-      const result = await respondStoreInvitationForUser(prisma2, auth, memberId, parsed.data.action);
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in POST /api/auth/store-invitations/:memberId/respond:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al responder a la invitaci\xF3n." });
-    }
-  });
-  router.post("/api/auth/register", async (req, res) => {
-    if (!enforceIpRateLimit2(
-      authRegisterRateLimiter2,
-      req,
-      res,
-      "register",
-      "Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto."
-    )) {
-      return;
-    }
-    try {
-      const parsed = registerAuthRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Por favor completa todos los campos requeridos." });
-      }
-      const result = await registerUserAndStore({
-        prisma: prisma2,
-        req,
-        res,
-        body: parsed.data
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in /api/auth/register:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al registrar comercio" });
-    }
-  });
-  router.post("/api/auth/register-user", async (req, res) => {
-    if (!enforceIpRateLimit2(
-      authRegisterRateLimiter2,
-      req,
-      res,
-      "register",
-      "Demasiados intentos de registro desde esta IP. Intenta nuevamente en un minuto."
-    )) {
-      return;
-    }
-    try {
-      const parsed = registerUserOnlySchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Por favor completa tu nombre, correo v\xE1lido y contrase\xF1a (m\xEDn. 8 caracteres)." });
-      }
-      const result = await registerUserAccount({
-        prisma: prisma2,
-        req,
-        res,
-        body: parsed.data
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in /api/auth/register-user:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al registrar usuario" });
-    }
-  });
-  router.post("/api/auth/login", async (req, res) => {
-    if (!enforceIpRateLimit2(
-      authLoginRateLimiter2,
-      req,
-      res,
-      "login",
-      "Demasiados intentos de inicio de sesi\xF3n. Espera un minuto e intenta nuevamente."
-    )) {
-      return;
-    }
-    try {
-      const parsed = loginAuthRequestSchema.safeParse(req.body || {});
-      if (!parsed.success) {
-        return res.status(400).json({ success: false, error: "Por favor ingresa tu e-mail y contrase\xF1a." });
-      }
-      const result = await loginUserAndLoadStore({
-        prisma: prisma2,
-        req,
-        res,
-        email: parsed.data.email,
-        password: parsed.data.password
-      });
-      return res.status(result.status).json(result.body);
-    } catch (err) {
-      console.error("Error in /api/auth/login:", err);
-      return res.status(500).json({ success: false, error: err?.message || "Error al iniciar sesi\xF3n" });
-    }
-  });
-  router.get("/api/auth/me", async (req, res) => {
-    try {
-      const tAuth0 = performance.now();
-      const user = req._authChecked ? req.authUser : await extractVerifiedUser(req, res);
-      if (res.locals.addServerTiming) {
-        res.locals.addServerTiming("auth", performance.now() - tAuth0);
-      }
-      if (!user) {
-        return res.status(401).json({ authenticated: false, user: null });
-      }
-      const includeStore = req.query.includeStore === "1";
-      const preferredSlug = typeof req.query.storeSlug === "string" ? req.query.storeSlug.trim().toLowerCase() : void 0;
-      const sessionData = await getCurrentAuthSession({
-        prisma: prisma2,
-        user,
-        includeStore,
-        preferredSlug,
-        res
-      });
-      return res.json(sessionData);
-    } catch (err) {
-      console.error("Error in GET /api/auth/me:", err);
-      return res.status(500).json({
-        authenticated: false,
-        user: null,
-        error: err?.message || "Error al verificar la sesi\xF3n actual."
-      });
-    }
-  });
-  router.post("/api/auth/google/start", (req, res) => {
-    if (!enforceIpRateLimit2(
-      authLoginRateLimiter2,
-      req,
-      res,
-      "google-oauth-start",
-      "Demasiados intentos de conexi\xF3n con Google. Espera un minuto e intenta nuevamente."
-    )) {
-      return;
-    }
-    const clientOrigin = typeof req.body?.origin === "string" ? req.body.origin : void 0;
-    const result = startDirectGoogleOAuth({ req, clientOrigin });
-    return res.status(result.status).json(result.body);
-  });
-  router.get(["/api/auth/google/callback", "/api/auth/google/callback/"], async (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    const result = await handleDirectGoogleOAuthCallback({ prisma: prisma2, req, res });
-    return res.status(result.status).type("html").send(result.html);
-  });
-  router.get(["/api/auth/oauth/callback", "/api/auth/oauth/callback/"], (req, res) => {
-    res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    const html = buildGoogleOAuthCallbackHtml({
-      code: typeof req.query.code === "string" ? req.query.code : void 0,
-      error: typeof req.query.error === "string" ? req.query.error : void 0,
-      errorCode: typeof req.query.error_code === "string" ? req.query.error_code : void 0,
-      errorDescription: typeof req.query.error_description === "string" ? req.query.error_description : void 0
-    });
-    return res.status(200).type("html").send(html);
-  });
-  router.post("/api/auth/logout", (req, res) => {
-    logoutAuthSession(req, res);
-    return res.json({ success: true });
-  });
-  return router;
-}
-
-// server/modules/auth/index.ts
-var authModule = {
-  key: "auth",
-  name: "Autenticaci\xF3n, Sesi\xF3n y Control de Acceso",
-  description: "Gestiona autenticaci\xF3n SSR con Supabase Auth + verificaci\xF3n local JWKS, cach\xE9 de usuarios, registro at\xF3mico de usuario/tienda, roles admin/due\xF1o y cierre de sesi\xF3n.",
-  version: "1.0.0",
-  requiresPlan: null,
-  defaultEnabled: true,
-  permissions: ["auth:read"],
-  services: {
-    getCachedJwks,
-    primeUserCache,
-    invalidateUserCache,
-    invalidateUserCacheForUsersOrEmails,
-    getCachedDbUser,
-    extractVerifiedUser,
-    createApiAuthContextMiddleware,
-    getVerifiedAdminUser,
-    getVerifiedAuth,
-    isStoreManagerOrAdmin,
-    isStoreOwnerOrAdmin,
-    isStoreAdminSuspended,
-    completePendingStoreForUser,
-    registerUserAndStore,
-    loginUserAndLoadStore,
-    getCurrentAuthSession,
-    logoutAuthSession,
-    getStoreAccessSummaryForAgent
-  },
-  tools: [
-    {
-      name: "auth_get_store_access_summary",
-      description: "Consulta el estado de cuenta propietaria, rol, activaci\xF3n del usuario y estado de pausa/suspensi\xF3n de la tienda.",
-      parameters: {
-        type: "object",
-        properties: {}
-      },
-      inputSchema: authStoreAccessSummaryToolArgsSchema,
-      requiredPermissions: ["auth:read"],
-      isMutating: false,
-      execute: async (ctx) => {
-        const summary = await getStoreAccessSummaryForAgent(ctx.prisma, ctx.storeId);
-        if (!summary) {
-          return {
-            success: false,
-            summary: "No se encontr\xF3 la tienda.",
-            error: "STORE_NOT_FOUND"
-          };
-        }
-        return {
-          success: true,
-          data: summary,
-          summary: `Propietario @${summary.username}: ${summary.ownerEmail || summary.ownerUserId} (rol=${summary.ownerRole}, activo=${summary.ownerIsActive ? "s\xED" : "no"}, tienda=${summary.storeIsDisabled ? "deshabilitada" : "activa"}).`
-        };
-      }
-    }
-  ],
-  emits: [],
-  subscribesTo: {}
-};
-
 // server/modules/media_r2/mediaR2Service.ts
 import path3 from "path";
 import fs2 from "fs";
@@ -49309,7 +50425,7 @@ async function checkUserAccessPrivateMediaInDb(prisma2, uid1, uid2, key, userEma
   const pattern = `%${key}%`;
   const encodedPattern = `%${encodeURIComponent(key)}%`;
   const cleanEmail = String(userEmail || "").trim().toLowerCase();
-  const authorizedPredicate = `(
+  const staffAuthorizedPredicate = `(
     s."userId" = $1 OR s."userId" = $2
     OR EXISTS (
       SELECT 1 FROM "store_members" sm
@@ -49322,16 +50438,30 @@ async function checkUserAccessPrivateMediaInDb(prisma2, uid1, uid2, key, userEma
         )
     )
   )`;
+  const managerAuthorizedPredicate = `(
+    s."userId" = $1 OR s."userId" = $2
+    OR EXISTS (
+      SELECT 1 FROM "store_members" sm
+      WHERE sm."storeId" = s.id
+        AND LOWER(COALESCE(sm.status, 'active')) = 'active'
+        AND LOWER(COALESCE(sm.role, '')) = 'admin'
+        AND (
+          sm."userId" = $1
+          OR sm."userId" = $2
+          OR ($5 <> '' AND LOWER(sm.email) = $5)
+        )
+    )
+  )`;
   const rows = await prisma2.$queryRawUnsafe(
     `SELECT 1 AS found FROM chatbot_messages cm
        JOIN chatbot_conversations cc ON cc.id = cm."conversationId"
        JOIN stores s ON s.id = cc."storeId"
-       WHERE ${authorizedPredicate}
+       WHERE ${staffAuthorizedPredicate}
          AND (cm."mediaUrl" LIKE $3 OR cm."mediaUrl" LIKE $4)
        UNION ALL
        SELECT 1 AS found FROM balance_transactions bt
        JOIN stores s ON s.id = bt."storeId"
-       WHERE ${authorizedPredicate}
+       WHERE ${managerAuthorizedPredicate}
          AND (bt."receiptUrl" LIKE $3 OR bt."receiptUrl" LIKE $4)
        LIMIT 1`,
     uid1,
@@ -52080,9 +53210,22 @@ var OWNER_PERMISSIONS = [
   "media:write",
   "auth:read"
 ];
+var STAFF_READONLY_PERMISSIONS = [
+  "store:read",
+  "catalog:read",
+  "promotions:read",
+  "orders:read",
+  "shipping:read",
+  "chatbot:read",
+  "crm:read",
+  "mi_web:read",
+  "reports:read",
+  "auth:read"
+];
 function createAgentRouter(deps) {
   const router = express16.Router();
-  async function resolveOwnerStore(req, res, requestedStoreId) {
+  const requireAgentManager = deps.isStoreManagerOrAdmin || deps.isStoreOwnerOrAdmin;
+  async function resolveOwnerStore(req, res, requestedStoreId, options = {}) {
     const cleanRequestedId = String(
       requestedStoreId || req.query.storeId || req.body?.storeId || ""
     ).trim();
@@ -52108,8 +53251,10 @@ function createAgentRouter(deps) {
       res.status(401).json({ ok: false, error: "No autenticado o sesi\xF3n expirada." });
       return null;
     }
+    const memberStoreIds = Object.keys(auth.memberStoreRoles || {}).filter(Boolean);
     const store = cleanRequestedId ? prefetchedStore : await deps.prisma.store.findFirst({
       where: {
+        deletedAt: null,
         OR: [
           { userId },
           ...userEmail ? [{ email: { equals: userEmail, mode: "insensitive" } }] : []
@@ -52125,14 +53270,33 @@ function createAgentRouter(deps) {
         disabledReason: true,
         suspensionReason: true
       }
-    });
+    }) || (memberStoreIds.length > 0 ? await deps.prisma.store.findFirst({
+      where: {
+        deletedAt: null,
+        id: { in: memberStoreIds }
+      },
+      select: {
+        id: true,
+        userId: true,
+        email: true,
+        username: true,
+        businessName: true,
+        isDisabled: true,
+        disabledReason: true,
+        suspensionReason: true
+      }
+    }) : null);
     if (!store) {
       res.status(404).json({ ok: false, error: "Tienda no encontrada." });
       return null;
     }
-    const allowed = deps.isStoreOwnerOrAdmin(auth, store.userId);
+    const canManageStore = requireAgentManager(auth, store.userId, store.id);
+    const allowed = options.requireManager ? canManageStore : deps.isStoreOwnerOrAdmin(auth, store.userId, store.id);
     if (!allowed) {
-      res.status(403).json({ ok: false, error: "No autorizado para operar el agente de esta tienda." });
+      res.status(403).json({
+        ok: false,
+        error: options.requireManager ? "Acceso denegado: Solo propietarios o administradores pueden ejecutar acciones administrativas del agente." : "No autorizado para operar el agente de esta tienda."
+      });
       return null;
     }
     if (!auth.isAdmin && deps.isStoreAdminSuspended(store)) {
@@ -52140,11 +53304,13 @@ function createAgentRouter(deps) {
       return null;
     }
     const isSuperAdmin = Boolean(auth.isAdmin);
+    const isRestrictedUser = !canManageStore;
     return {
       auth: { userId, email: userEmail },
       store,
       isSuperAdmin,
-      grantedPermissions: isSuperAdmin ? [...OWNER_PERMISSIONS, "admin:all"] : OWNER_PERMISSIONS
+      isRestrictedUser,
+      grantedPermissions: isSuperAdmin ? [...OWNER_PERMISSIONS, "admin:all"] : canManageStore ? OWNER_PERMISSIONS : STAFF_READONLY_PERMISSIONS
     };
   }
   router.get("/catalog", async (req, res) => {
@@ -52197,6 +53363,12 @@ function createAgentRouter(deps) {
     try {
       const ctx = await resolveOwnerStore(req, res, parsed.data.storeId);
       if (!ctx) return;
+      if (parsed.data.mode === "administracion" && ctx.isRestrictedUser) {
+        return res.status(403).json({
+          ok: false,
+          error: "Acceso denegado: Solo propietarios o administradores pueden usar el agente en modo administraci\xF3n."
+        });
+      }
       const result = await runPlatformAgentTurn({
         prisma: deps.prisma,
         storeId: ctx.store.id,
@@ -52223,7 +53395,7 @@ function createAgentRouter(deps) {
       });
     }
     try {
-      const ctx = await resolveOwnerStore(req, res, parsed.data.storeId);
+      const ctx = await resolveOwnerStore(req, res, parsed.data.storeId, { requireManager: true });
       if (!ctx) return;
       const outcome = await confirmAndExecutePendingAction({
         prisma: deps.prisma,
@@ -52242,7 +53414,7 @@ function createAgentRouter(deps) {
   });
   router.post("/rollback/:logId", async (req, res) => {
     try {
-      const ctx = await resolveOwnerStore(req, res);
+      const ctx = await resolveOwnerStore(req, res, void 0, { requireManager: true });
       if (!ctx) return;
       const logId = String(req.params.logId || "").trim();
       if (!logId) {
@@ -52265,7 +53437,7 @@ function createAgentRouter(deps) {
   });
   router.get("/logs", async (req, res) => {
     try {
-      const ctx = await resolveOwnerStore(req, res);
+      const ctx = await resolveOwnerStore(req, res, void 0, { requireManager: true });
       if (!ctx) return;
       const limit = Number(req.query.limit) || 40;
       const logs = await listAiActionLogsForStore(deps.prisma, ctx.store.id, limit);
@@ -52321,10 +53493,25 @@ async function resolveTargetStore(prisma2, auth, storeIdOrSlug) {
   }
   const authUserId = auth?.dbUser?.id || auth?.user?.id;
   if (!authUserId) return null;
-  return prisma2.store.findFirst({
+  const ownedStore = await prisma2.store.findFirst({
     where: {
       deletedAt: null,
       userId: authUserId
+    },
+    select: {
+      id: true,
+      userId: true,
+      username: true,
+      businessName: true
+    }
+  });
+  if (ownedStore) return ownedStore;
+  const memberStoreIds = Object.keys(auth?.memberStoreRoles || {}).filter(Boolean);
+  if (memberStoreIds.length === 0) return null;
+  return prisma2.store.findFirst({
+    where: {
+      deletedAt: null,
+      id: { in: memberStoreIds }
     },
     select: {
       id: true,
@@ -52373,7 +53560,7 @@ function createPushRouter(deps) {
       if (!store) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       const endpointQuery = String(req.query.endpoint || "").trim();
@@ -52423,7 +53610,7 @@ function createPushRouter(deps) {
       if (!store) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       const saved = await upsertPushSubscription(prisma2, {
@@ -52469,7 +53656,7 @@ function createPushRouter(deps) {
       if (!store) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       const removed = await removePushSubscription(prisma2, {
@@ -52506,7 +53693,7 @@ function createPushRouter(deps) {
       if (!store) {
         return res.status(404).json({ success: false, error: "Tienda no encontrada" });
       }
-      if (!isStoreOwnerOrAdmin2(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin2(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: "Acceso denegado" });
       }
       const summary = await sendPushNotificationToStore(
@@ -52670,6 +53857,7 @@ var chatbotModule2 = createChatbotModule({
   getVerifiedAuth: getVerifiedAuth2,
   getVerifiedAdminUser: getVerifiedAdminUser2,
   isStoreOwnerOrAdmin,
+  isStoreManagerOrAdmin,
   fetchFullStoreBySlug: fetchFullStoreBySlug2,
   fetchFullStoreByOwner: fetchFullStoreByOwner2,
   uploadMediaBuffer: (buffer, originalName, mimeType) => uploadToStorage(prisma, buffer, originalName, mimeType, "chatbot-media"),
@@ -52843,6 +54031,7 @@ app.use(
     getVerifiedAuth: getVerifiedAuth2,
     getCachedStoreSummary: getCachedStoreSummary2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     isValidPrivateMediaUrl
   })
@@ -52852,9 +54041,12 @@ app.use(
     prisma,
     getVerifiedAuth: getVerifiedAuth2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
     isStoreAdminSuspended,
     selfPauseReason: SELF_PAUSE_REASON,
-    deleteUnreferencedMediaUrls: (urls) => deleteUnreferencedMediaUrls(prisma, urls)
+    deleteUnreferencedMediaUrls: (urls) => deleteUnreferencedMediaUrls(prisma, urls),
+    invalidateMemberUserCaches: (targets) => invalidateUserCacheForUsersOrEmails(prisma, targets)
   })
 );
 app.use(
@@ -52863,6 +54055,7 @@ app.use(
     getVerifiedAuth: getVerifiedAuth2,
     getCachedStoreSummary: getCachedStoreSummary2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache
   })
@@ -52872,6 +54065,7 @@ app.use(
     prisma,
     getVerifiedAuth: getVerifiedAuth2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     selfPauseReason: SELF_PAUSE_REASON,
     enforceIpRateLimit,
@@ -52899,6 +54093,7 @@ app.use(
     getVerifiedAuth: getVerifiedAuth2,
     getCachedStoreSummary: getCachedStoreSummary2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     deleteUnreferencedMediaUrls: (urls) => deleteUnreferencedMediaUrls(prisma, urls)
@@ -52910,6 +54105,7 @@ app.use(
     getVerifiedAuth: getVerifiedAuth2,
     getCachedStoreSummary: getCachedStoreSummary2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache
   })
@@ -52920,6 +54116,7 @@ app.use(
     getVerifiedAuth: getVerifiedAuth2,
     getCachedStoreSummary: getCachedStoreSummary2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     fetchFullStoreBySlug: fetchFullStoreBySlug2,
@@ -52962,6 +54159,7 @@ app.use(
     getVerifiedAuth: getVerifiedAuth2,
     getCachedStoreSummary: getCachedStoreSummary2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     publishStoreEvent
   })
@@ -52972,6 +54170,7 @@ app.use(
     prisma,
     getVerifiedAuth: getVerifiedAuth2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended
   })
 );
@@ -52989,6 +54188,7 @@ app.use(
     getVerifiedAuth: getVerifiedAuth2,
     getCachedStoreSummary: getCachedStoreSummary2,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache
   })

@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
+import { LIDINI_ROOT_DOMAIN, validarNombre } from '../../../lib/reserved';
 import { sendWithConditionalEtag } from '../../core';
 import {
   createStoreInvitationSchema,
@@ -108,6 +109,93 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         success: false,
         rubros: [],
         error: err?.message || 'Error al obtener rubros',
+      });
+    }
+  });
+
+  // API: Verificación en vivo de disponibilidad de subdominio/slug (espacio de nombres compartido)
+  router.get('/api/domains/availability', async (req, res) => {
+    try {
+      const auth = await getVerifiedAuth(req, res);
+      if (!auth.authenticated || !auth.user) {
+        return res.status(401).json({ success: false, error: 'No autenticado' });
+      }
+
+      const rawName = String(req.query.name || '').trim();
+      const excludeStoreId = String(req.query.excludeStoreId || '').trim();
+      const excludeStoreSlug = String(req.query.excludeStoreSlug || '').trim().toLowerCase();
+
+      const check = validarNombre(rawName);
+      if (!check.valid) {
+        return res.json({
+          success: true,
+          name: check.normalized,
+          valid: false,
+          available: false,
+          reason: check.reason === 'reserved' ? 'reserved' : 'invalid',
+          message: check.error || 'Nombre inválido.',
+        });
+      }
+
+      const normalized = check.normalized;
+      if (process.env.DATABASE_URL) {
+        const existingStore = await prisma.store
+          .findFirst({
+            where: {
+              username: normalized,
+              deletedAt: null,
+            },
+            select: { id: true, username: true },
+          })
+          .catch(() => null);
+
+        if (
+          existingStore &&
+          existingStore.id !== excludeStoreId &&
+          existingStore.username.toLowerCase() !== excludeStoreSlug
+        ) {
+          return res.json({
+            success: true,
+            name: normalized,
+            valid: true,
+            available: false,
+            reason: 'taken',
+            message: `"${normalized}" ya está ocupado por otra tienda.`,
+          });
+        }
+
+        const existingDomain = await (prisma as any).storeDomain
+          ?.findUnique?.({
+            where: { hostname: `${normalized}.${LIDINI_ROOT_DOMAIN}` },
+            select: { storeId: true },
+          })
+          .catch(() => null);
+
+        if (existingDomain && existingDomain.storeId !== excludeStoreId) {
+          return res.json({
+            success: true,
+            name: normalized,
+            valid: true,
+            available: false,
+            reason: 'taken',
+            message: `El subdominio ${normalized}.${LIDINI_ROOT_DOMAIN} ya está en uso.`,
+          });
+        }
+      }
+
+      return res.json({
+        success: true,
+        name: normalized,
+        valid: true,
+        available: true,
+        reason: null,
+        message: `${normalized}.${LIDINI_ROOT_DOMAIN} está disponible.`,
+      });
+    } catch (err: any) {
+      console.error('Error in GET /api/domains/availability:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Error verificando disponibilidad',
       });
     }
   });
