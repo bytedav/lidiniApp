@@ -247,6 +247,12 @@ const envBaseSchema = z.object({
   GOOGLE_CLIENT_ID: optionalString(),
   GOOGLE_CLIENT_SECRET: optionalString(),
   GOOGLE_REDIRECT_URI: optionalHttpUrl('GOOGLE_REDIRECT_URI'),
+
+  // Cloudflare for SaaS (subdominios y dominios propios)
+  CLOUDFLARE_API_TOKEN: optionalString(),
+  CLOUDFLARE_ZONE_ID: optionalString(),
+  CLOUDFLARE_FALLBACK_ORIGIN: optionalString().transform((v) => v ?? 'origin.lidini.com'),
+  CLOUDFLARE_CNAME_TARGET: optionalString().transform((v) => v ?? 'connect.lidini.com'),
 });
 
 export type ValidatedEnv = z.infer<typeof envBaseSchema>;
@@ -389,6 +395,12 @@ export function validateEnv(
   if (Boolean(data.GOOGLE_CLIENT_ID) !== Boolean(data.GOOGLE_CLIENT_SECRET)) {
     warnings.push(
       '[GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET] Deben configurarse juntos para activar Google OAuth directo; mientras falte alguno se usará el flujo estándar de Supabase.'
+    );
+  }
+
+  if (Boolean(data.CLOUDFLARE_API_TOKEN) !== Boolean(data.CLOUDFLARE_ZONE_ID)) {
+    warnings.push(
+      '[CLOUDFLARE_*] CLOUDFLARE_API_TOKEN y CLOUDFLARE_ZONE_ID deben definirse juntos para conectar dominios propios con Cloudflare for SaaS.'
     );
   }
 

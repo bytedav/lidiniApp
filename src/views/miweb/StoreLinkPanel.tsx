@@ -37,9 +37,12 @@ import { Spinner } from '../../components/ui/spinner';
 import { Switch } from '../../components/ui/switch';
 import {
   checkSubdomainAvailability,
-  createPendingCustomDomainRecord,
-  DEFAULT_FALLBACK_ORIGIN,
+  connectCustomDomainInApi,
+  deleteCustomDomainInApi,
+  fetchStoreDomainsFromApi,
   getCustomDomainPlanAllowance,
+  toggleStoreSubdomainInApi,
+  verifyCustomDomainInApi,
   type SubdomainAvailabilityResult,
 } from '../../services/domainService';
 import {
@@ -89,6 +92,18 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
   const [domainsConfig, setDomainsConfig] = useState<StoreDomainsWorkspaceConfig>(
     () => loadWorkspaceConfig(settings.username).business.domains
   );
+  const [togglingSubdomain, setTogglingSubdomain] = useState<boolean>(false);
+  const [connectingCustomDomain, setConnectingCustomDomain] = useState<boolean>(false);
+  const [deletingDomainId, setDeletingDomainId] = useState<string | null>(null);
+
+  const persistDomains = (nextDomains: StoreDomainsWorkspaceConfig) => {
+    setDomainsConfig(nextDomains);
+    const currentBiz = loadWorkspaceConfig(settings.username).business;
+    saveWorkspaceConfigSection(settings.username, 'business', {
+      ...currentBiz,
+      domains: nextDomains,
+    });
+  };
 
   useEffect(() => {
     const syncFromWorkspace = () => {
@@ -110,14 +125,25 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
     return () => window.removeEventListener('lidini:workspace-cfg-changed', onChanged);
   }, [settings.username]);
 
-  const persistDomains = (nextDomains: StoreDomainsWorkspaceConfig) => {
-    setDomainsConfig(nextDomains);
-    const currentBiz = loadWorkspaceConfig(settings.username).business;
-    saveWorkspaceConfigSection(settings.username, 'business', {
-      ...currentBiz,
-      domains: nextDomains,
+  useEffect(() => {
+    if (!savedStoreSlug) return;
+    let active = true;
+    void fetchStoreDomainsFromApi(savedStoreSlug).then((res) => {
+      if (!active || !res.success) return;
+      const current = loadWorkspaceConfig(savedStoreSlug).business.domains;
+      const hydrated: StoreDomainsWorkspaceConfig = {
+        ...current,
+        subdomainEnabled: Boolean(res.subdomainEnabled),
+        subdomain: res.subdomain || current.subdomain || savedStoreSlug,
+        canonicalRedirect: Boolean(res.canonicalRedirect),
+        customDomains: Array.isArray(res.customDomains) ? res.customDomains : current.customDomains,
+      };
+      setDomainsConfig(hydrated);
     });
-  };
+    return () => {
+      active = false;
+    };
+  }, [savedStoreSlug]);
 
   // 1. Enlace con nombre (lidini.com/store)
   const [slugInput, setSlugInput] = useState<string>(draftSlug || savedStoreSlug);
@@ -199,8 +225,8 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
   const activeSubdomainName = currentDraftSlug || savedStoreSlug;
   const [subdomainPlanBlocked, setSubdomainPlanBlocked] = useState<boolean>(false);
 
-  const handleToggleSubdomain = (enabled: boolean) => {
-    if (!canEditStoreIdentity) return;
+  const handleToggleSubdomain = async (enabled: boolean) => {
+    if (!canEditStoreIdentity || togglingSubdomain) return;
     if (enabled && !hasSubdomainPlan) {
       setSubdomainPlanBlocked(true);
       return;
@@ -210,15 +236,27 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       notifyAction('Ingresa un nombre válido arriba primero.', 'error');
       return;
     }
+
+    const prevConfig = domainsConfig;
+    setTogglingSubdomain(true);
     persistDomains({
       ...domainsConfig,
       subdomainEnabled: enabled,
       subdomain: activeSubdomainName,
       subdomainUpdatedAt: new Date().toISOString(),
     });
+
+    const res = await toggleStoreSubdomainInApi(savedStoreSlug, enabled, activeSubdomainName);
+    setTogglingSubdomain(false);
+    if (!res.success) {
+      persistDomains(prevConfig);
+      notifyAction(res.error || 'No se pudo actualizar el subdominio.', 'error');
+      return;
+    }
+
     notifyAction(
-      enabled
-        ? `${activeSubdomainName}.${LIDINI_ROOT_DOMAIN} activado`
+      res.subdomainEnabled
+        ? `${res.subdomain || activeSubdomainName}.${LIDINI_ROOT_DOMAIN} activado`
         : 'Subdominio desactivado'
     );
   };
@@ -253,9 +291,9 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
     }
   };
 
-  const handleConnectCustomDomain = (e: React.FormEvent) => {
+  const handleConnectCustomDomain = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canEditStoreIdentity) return;
+    if (!canEditStoreIdentity || connectingCustomDomain) return;
 
     if (!hasCustomDomainPlan) {
       setCustomDomainError('plan');
@@ -278,46 +316,75 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
       return;
     }
 
-    const created = createPendingCustomDomainRecord(check.normalized, DEFAULT_FALLBACK_ORIGIN);
-    persistDomains({
-      ...domainsConfig,
-      customDomains: [created, ...customDomains],
-    });
-    setCustomDomainInput('');
+    setConnectingCustomDomain(true);
     setCustomDomainError(null);
-    notifyAction(`${created.hostname} agregado`, 'success');
+    try {
+      const res = await connectCustomDomainInApi(savedStoreSlug, check.normalized);
+      if (!res.success || !res.domain) {
+        setCustomDomainError(res.error || 'No se pudo conectar el dominio.');
+        return;
+      }
+      persistDomains({
+        ...domainsConfig,
+        customDomains: [res.domain, ...customDomains.filter((d) => d.id !== res.domain!.id)],
+      });
+      setCustomDomainInput('');
+      setCustomDomainError(null);
+      notifyAction(`${res.domain.hostname} conectado`, 'success');
+    } finally {
+      setConnectingCustomDomain(false);
+    }
   };
 
   const handleVerifyDomain = async (domain: CustomDomainRecord) => {
     if (!canEditStoreIdentity || verifyingDomainId) return;
     setVerifyingDomainId(domain.id);
     try {
-      await new Promise((resolve) => window.setTimeout(resolve, 400));
-      const nowIso = new Date().toISOString();
+      const res = await verifyCustomDomainInApi(savedStoreSlug, domain.id);
+      if (!res.success || !res.domain) {
+        notifyAction(res.error || 'No se pudo verificar el dominio.', 'error');
+        return;
+      }
+      const updated = res.domain;
       persistDomains({
         ...domainsConfig,
-        customDomains: customDomains.map((d) =>
-          d.id === domain.id ? { ...d, lastCheckedAt: nowIso, errorMensaje: null } : d
-        ),
+        customDomains: customDomains.map((d) => (d.id === domain.id ? updated : d)),
       });
-      notifyAction('Verificación pendiente de conexión con Cloudflare.', 'info');
+      if (updated.estado === 'activo') {
+        notifyAction(`${updated.hostname} activo con SSL`, 'success');
+      } else if (updated.estado === 'error') {
+        notifyAction(updated.errorMensaje || 'Error en la validación DNS.', 'error');
+      } else {
+        notifyAction('DNS aún pendiente de propagación.', 'info');
+      }
     } finally {
       setVerifyingDomainId(null);
     }
   };
 
-  const handleConfirmDelete = () => {
-    if (!deleteTarget || !canEditStoreIdentity) return;
-    const remaining = customDomains.filter((d) => d.id !== deleteTarget.id);
-    persistDomains({
-      ...domainsConfig,
-      customDomains: remaining,
-      canonicalRedirect: remaining.some((d) => d.estado === 'activo')
-        ? domainsConfig.canonicalRedirect
-        : false,
-    });
-    notifyAction('Dominio eliminado', 'success');
-    setDeleteTarget(null);
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget || !canEditStoreIdentity || deletingDomainId) return;
+    const target = deleteTarget;
+    setDeletingDomainId(target.id);
+    try {
+      const res = await deleteCustomDomainInApi(savedStoreSlug, target.id);
+      if (!res.success) {
+        notifyAction(res.error || 'No se pudo eliminar el dominio.', 'error');
+        return;
+      }
+      const remaining = customDomains.filter((d) => d.id !== target.id);
+      persistDomains({
+        ...domainsConfig,
+        customDomains: remaining,
+        canonicalRedirect: remaining.some((d) => d.estado === 'activo')
+          ? domainsConfig.canonicalRedirect
+          : false,
+      });
+      notifyAction('Dominio eliminado', 'success');
+      setDeleteTarget(null);
+    } finally {
+      setDeletingDomainId(null);
+    }
   };
 
   return (
@@ -400,9 +467,9 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
           </div>
           <Switch
             checked={hasSubdomainPlan && domainsConfig.subdomainEnabled}
-            disabled={!canEditStoreIdentity}
+            disabled={!canEditStoreIdentity || togglingSubdomain}
             aria-label="Activar subdominio"
-            onCheckedChange={handleToggleSubdomain}
+            onCheckedChange={(checked) => void handleToggleSubdomain(checked)}
           />
         </div>
 
@@ -431,12 +498,12 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
           )}
         </div>
 
-        <form onSubmit={handleConnectCustomDomain} className="space-y-2">
+        <form onSubmit={(e) => void handleConnectCustomDomain(e)} className="space-y-2">
           <div className="flex items-center gap-2">
             <Input
               type="text"
               value={customDomainInput}
-              disabled={!canEditStoreIdentity}
+              disabled={!canEditStoreIdentity || connectingCustomDomain}
               onChange={(e) => {
                 setCustomDomainInput(e.target.value.toLowerCase());
                 if (customDomainError) setCustomDomainError(null);
@@ -450,10 +517,10 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
             />
             <Button
               type="submit"
-              disabled={!canEditStoreIdentity || !customDomainInput.trim()}
+              disabled={!canEditStoreIdentity || connectingCustomDomain || !customDomainInput.trim()}
               className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[13px] font-semibold shrink-0 disabled:opacity-40"
             >
-              Conectar
+              {connectingCustomDomain ? 'Conectando...' : 'Conectar'}
             </Button>
           </div>
 
@@ -598,12 +665,16 @@ export const StoreLinkPanel: React.FC<StoreLinkPanelProps> = ({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel disabled={Boolean(deletingDomainId)}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleConfirmDelete}
+              disabled={Boolean(deletingDomainId)}
+              onClick={(e) => {
+                e.preventDefault();
+                void handleConfirmDelete();
+              }}
               className="bg-rose-700 hover:bg-rose-800 text-white"
             >
-              Eliminar
+              {deletingDomainId ? 'Eliminando...' : 'Eliminar'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

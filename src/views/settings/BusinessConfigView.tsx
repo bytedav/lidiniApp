@@ -52,7 +52,6 @@ import {
 } from '../../services/workspaceConfigService';
 
 import { isPlainLeftClick, pathFromState } from '../../routing/dashboardRoutes';
-import { DominioConfigTab } from './DominioConfigTab';
 import { Avatar, AvatarFallback } from '../../components/ui/avatar';
 import { Button } from '../../components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '../../components/ui/empty';
@@ -95,7 +94,6 @@ import {
 
 export type BusinessConfigTabId =
   | 'cuenta'
-  | 'dominio'
   | 'miembros'
   | 'modulos'
   | 'maya'
@@ -123,8 +121,6 @@ interface BusinessConfigViewProps {
   onTabChange?: (tab: BusinessConfigTabId) => void;
   onSyncModulesState?: (patch: Partial<Pick<StoreSettings, 'moduleMayoristas'>>) => void;
   onNavigateToProducts?: () => void;
-  onNavigateToPlans?: () => void;
-  subscriptionPlanKey?: string;
 }
 
 const COUNTRY_OPTIONS = ['Perú', 'México', 'Colombia', 'Chile', 'Ecuador', 'Argentina', 'España'];
@@ -156,8 +152,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   onTabChange,
   onSyncModulesState,
   onNavigateToProducts,
-  onNavigateToPlans,
-  subscriptionPlanKey,
 }) => {
   const [internalActiveTab, setInternalActiveTab] = useState<BusinessConfigTabId>(
     controlledActiveTab ?? initialTab
@@ -268,7 +262,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
   const tabs: Array<{ id: BusinessConfigTabId; label: string }> = [
     { id: 'cuenta', label: 'Cuenta' },
-    { id: 'dominio', label: 'Dominio' },
     { id: 'miembros', label: 'Gestión de miembros' },
     { id: 'modulos', label: 'Módulos' },
     { id: 'maya', label: 'Maya' },
@@ -745,17 +738,6 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             </Button>
           </div>
         </div>
-      )}
-
-      {/* TAB 1B: Dominio */}
-      {activeTab === 'dominio' && (
-        <DominioConfigTab
-          settings={settings}
-          domainsConfig={biz.domains}
-          onUpdateDomains={(nextDomains) => updateBusiness({ domains: nextDomains })}
-          onNavigateToPlans={onNavigateToPlans}
-          planKey={subscriptionPlanKey}
-        />
       )}
 
       {/* TAB 2: Gestión de miembros */}

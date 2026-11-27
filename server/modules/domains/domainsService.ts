@@ -1,0 +1,537 @@
+import type { PrismaClient } from '@prisma/client';
+import { LRUCache } from 'lru-cache';
+import {
+  classifyHost,
+  LIDINI_ROOT_DOMAIN,
+  normalizeHost,
+  validarDominioPersonalizado,
+  validarNombre,
+} from '../../../lib/reserved';
+import {
+  createCustomHostnameInCloudflare,
+  deleteCustomHostnameFromCloudflare,
+  findCustomHostnameByName,
+  getCloudflareConfig,
+  getCustomHostnameFromCloudflare,
+  isCloudflareConfigured,
+} from './cloudflareClient';
+import {
+  countCustomDomainsForStoreInRepo,
+  createCustomDomainInRepo,
+  deleteStoreDomainByIdInRepo,
+  findActiveStoreByHostInRepo,
+  findConflictingStoreByUsernameInRepo,
+  findStoreDomainByHostnameInRepo,
+  findStoreDomainByIdInRepo,
+  getStoreWithPlanForDomains,
+  listPendingCustomDomainsInRepo,
+  listStoreDomainsInRepo,
+  updateCanonicalRedirectInRepo,
+  updateCustomDomainInRepo,
+  upsertStoreSubdomainInRepo,
+} from './domainsRepo';
+
+export interface DomainDto {
+  id: string;
+  hostname: string;
+  tipo: 'subdominio' | 'personalizado';
+  cfCustomHostnameId: string | null;
+  estado: 'pendiente' | 'activo' | 'error';
+  sslEstado: 'pendiente' | 'activo' | 'error';
+  verificacionDetalle: Array<{
+    id: string;
+    type: 'CNAME' | 'TXT';
+    host: string;
+    value: string;
+    purpose: string;
+  }>;
+  errorMensaje: string | null;
+  canonicalRedirect: boolean;
+  creadoEn: string;
+  verificadoEn: string | null;
+  lastCheckedAt: string | null;
+}
+
+export interface StoreDomainsOverviewDto {
+  subdomainEnabled: boolean;
+  subdomain: string;
+  canonicalRedirect: boolean;
+  cnameTarget: string;
+  fallbackOrigin: string;
+  cloudflareConfigured: boolean;
+  customDomains: DomainDto[];
+}
+
+type HostLookupCacheValue =
+  | { found: false }
+  | {
+      found: true;
+      storeId: string;
+      storeSlug: string;
+      isAccountDisabled: boolean;
+      tipo: 'subdominio' | 'personalizado';
+      canonicalRedirect: boolean;
+    };
+
+const hostResolutionCache = new LRUCache<string, HostLookupCacheValue>({
+  max: 2000,
+  ttl: 30_000,
+});
+
+export function invalidateDomainHostCache(hostname?: string): void {
+  if (!hostname) {
+    hostResolutionCache.clear();
+    return;
+  }
+  const clean = normalizeHost(hostname);
+  if (clean) hostResolutionCache.delete(clean);
+}
+
+function formatDomainDto(row: any): DomainDto {
+  return {
+    id: String(row.id),
+    hostname: String(row.hostname),
+    tipo: row.tipo === 'subdominio' ? 'subdominio' : 'personalizado',
+    cfCustomHostnameId: row.cfCustomHostnameId ? String(row.cfCustomHostnameId) : null,
+    estado: row.estado === 'activo' || row.estado === 'error' ? row.estado : 'pendiente',
+    sslEstado:
+      row.sslEstado === 'activo' || row.sslEstado === 'error' ? row.sslEstado : 'pendiente',
+    verificacionDetalle: Array.isArray(row.verificacionDetalle) ? row.verificacionDetalle : [],
+    errorMensaje: row.errorMensaje ? String(row.errorMensaje) : null,
+    canonicalRedirect: Boolean(row.canonicalRedirect),
+    creadoEn: row.creadoEn instanceof Date ? row.creadoEn.toISOString() : String(row.creadoEn),
+    verificadoEn:
+      row.verificadoEn instanceof Date
+        ? row.verificadoEn.toISOString()
+        : row.verificadoEn
+          ? String(row.verificadoEn)
+          : null,
+    lastCheckedAt:
+      row.updatedAt instanceof Date ? row.updatedAt.toISOString() : row.updatedAt ? String(row.updatedAt) : null,
+  };
+}
+
+function resolveStoreEntitlements(storeWithPlan: Awaited<ReturnType<typeof getStoreWithPlanForDomains>>) {
+  const sub = storeWithPlan?.subscription;
+  const isExpired =
+    sub?.planExpiryDate != null && new Date(sub.planExpiryDate).getTime() < Date.now();
+  const isActive = Boolean(sub && sub.planIsActive !== false && !isExpired);
+  const rawPlanKey = isActive
+    ? String(sub?.planConfig?.planKey || sub?.planConfigId || 'gratuito')
+        .trim()
+        .toLowerCase()
+    : 'gratuito';
+
+  const dbCustomLimit = Number(sub?.planConfig?.customDomainLimit ?? 0);
+  const isPremium =
+    rawPlanKey.includes('premium') || rawPlanKey.includes('empresarial') || rawPlanKey.includes('enterprise');
+  const isComercial =
+    rawPlanKey.includes('comercial') || rawPlanKey.includes('crecimiento') || rawPlanKey.includes('pro');
+
+  const customDomainLimit = isActive
+    ? dbCustomLimit > 0
+      ? dbCustomLimit
+      : isPremium
+        ? 5
+        : 0
+    : 0;
+  const subdomainIncluded = isActive && (isComercial || isPremium || customDomainLimit > 0);
+
+  return {
+    planKey: rawPlanKey,
+    subdomainIncluded,
+    customDomainLimit,
+  };
+}
+
+export async function getStoreDomainsOverview(
+  prisma: PrismaClient,
+  storeId: string,
+  storeUsername: string
+): Promise<StoreDomainsOverviewDto> {
+  const rows = await listStoreDomainsInRepo(prisma, storeId);
+  const subRow = rows.find((r) => r.tipo === 'subdominio');
+  const customRows = rows.filter((r) => r.tipo === 'personalizado');
+  const cfConfig = getCloudflareConfig();
+
+  const subSlug = subRow?.hostname
+    ? subRow.hostname.replace(new RegExp(`\\.${LIDINI_ROOT_DOMAIN}$`, 'i'), '')
+    : storeUsername;
+
+  return {
+    subdomainEnabled: Boolean(subRow && subRow.estado === 'activo'),
+    subdomain: String(subSlug || storeUsername || '').toLowerCase(),
+    canonicalRedirect: customRows.some((r) => r.canonicalRedirect),
+    cnameTarget: cfConfig.cnameTarget,
+    fallbackOrigin: cfConfig.fallbackOrigin,
+    cloudflareConfigured: cfConfig.configured,
+    customDomains: customRows.map(formatDomainDto),
+  };
+}
+
+export async function setStoreSubdomain(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    enabled: boolean;
+    requestedName?: string;
+  }
+): Promise<
+  | { ok: true; subdomainEnabled: boolean; subdomain: string }
+  | { ok: false; status: number; error: string }
+> {
+  const store = await getStoreWithPlanForDomains(prisma, params.storeId);
+  if (!store || store.deletedAt) {
+    return { ok: false, status: 404, error: 'Tienda no encontrada.' };
+  }
+
+  const entitlements = resolveStoreEntitlements(store);
+  if (params.enabled && !entitlements.subdomainIncluded) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Tu plan actual no incluye subdominio. Disponible desde Plan Comercial.',
+    };
+  }
+
+  const candidateRaw = params.requestedName?.trim() ? params.requestedName : store.username;
+  const nameCheck = validarNombre(candidateRaw);
+  if (!nameCheck.valid) {
+    return {
+      ok: false,
+      status: 400,
+      error: nameCheck.error || 'Nombre de subdominio inválido.',
+    };
+  }
+
+  const normalizedName = nameCheck.normalized;
+  const fullHostname = `${normalizedName}.${LIDINI_ROOT_DOMAIN}`;
+
+  const [conflictingStore, existingDomain] = await Promise.all([
+    findConflictingStoreByUsernameInRepo(prisma, normalizedName, store.id),
+    findStoreDomainByHostnameInRepo(prisma, fullHostname),
+  ]);
+
+  if (conflictingStore) {
+    return {
+      ok: false,
+      status: 409,
+      error: `El nombre "${normalizedName}" ya está en uso por otro negocio.`,
+    };
+  }
+
+  if (existingDomain && existingDomain.storeId !== store.id) {
+    return {
+      ok: false,
+      status: 409,
+      error: `El subdominio ${fullHostname} ya está en uso por otro negocio.`,
+    };
+  }
+
+  const prevSub = await listStoreDomainsInRepo(prisma, store.id).then((rows) =>
+    rows.find((r) => r.tipo === 'subdominio')
+  );
+
+  await upsertStoreSubdomainInRepo(prisma, {
+    storeId: store.id,
+    hostname: fullHostname,
+    enabled: params.enabled,
+  });
+
+  if (prevSub?.hostname) invalidateDomainHostCache(prevSub.hostname);
+  invalidateDomainHostCache(fullHostname);
+
+  return {
+    ok: true,
+    subdomainEnabled: params.enabled,
+    subdomain: normalizedName,
+  };
+}
+
+export async function connectCustomDomain(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    rawHostname: string;
+  }
+): Promise<
+  | { ok: true; domain: DomainDto }
+  | { ok: false; status: number; error: string }
+> {
+  const store = await getStoreWithPlanForDomains(prisma, params.storeId);
+  if (!store || store.deletedAt) {
+    return { ok: false, status: 404, error: 'Tienda no encontrada.' };
+  }
+
+  const entitlements = resolveStoreEntitlements(store);
+  if (entitlements.customDomainLimit <= 0) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Tu plan actual no incluye dominio propio. Disponible en Plan Premium.',
+    };
+  }
+
+  const validation = validarDominioPersonalizado(params.rawHostname);
+  if (!validation.valid) {
+    return {
+      ok: false,
+      status: 400,
+      error: validation.error || 'Dominio inválido.',
+    };
+  }
+
+  const cleanHostname = validation.normalized;
+  const [existingDomain, currentCount] = await Promise.all([
+    findStoreDomainByHostnameInRepo(prisma, cleanHostname),
+    countCustomDomainsForStoreInRepo(prisma, store.id),
+  ]);
+
+  if (existingDomain) {
+    return {
+      ok: false,
+      status: 409,
+      error:
+        existingDomain.storeId === store.id
+          ? 'Este dominio ya está agregado en tu tienda.'
+          : 'Este dominio ya está conectado a otro negocio en Lidini.',
+    };
+  }
+
+  if (currentCount >= entitlements.customDomainLimit) {
+    return {
+      ok: false,
+      status: 403,
+      error: `Alcanzaste el límite de ${entitlements.customDomainLimit} dominio(s) propios de tu plan.`,
+    };
+  }
+
+  if (!isCloudflareConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        'Cloudflare for SaaS aún no está configurado en el servidor (falta CLOUDFLARE_API_TOKEN).',
+    };
+  }
+
+  const cfRes = await createCustomHostnameInCloudflare(cleanHostname);
+  if (!cfRes.ok) {
+    return {
+      ok: false,
+      status: cfRes.status,
+      error: cfRes.error,
+    };
+  }
+
+  const created = await createCustomDomainInRepo(prisma, {
+    storeId: store.id,
+    hostname: cleanHostname,
+    cfCustomHostnameId: cfRes.snapshot.cfCustomHostnameId,
+    estado: cfRes.snapshot.estado,
+    sslEstado: cfRes.snapshot.sslEstado,
+    verificacionDetalle: cfRes.snapshot.verificacionDetalle,
+    errorMensaje: cfRes.snapshot.errorMensaje,
+    verificadoEn: cfRes.snapshot.verificadoEn,
+  });
+
+  invalidateDomainHostCache(cleanHostname);
+  return { ok: true, domain: formatDomainDto(created) };
+}
+
+export async function verifyCustomDomain(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    domainId: string;
+  }
+): Promise<
+  | { ok: true; domain: DomainDto }
+  | { ok: false; status: number; error: string }
+> {
+  const existing = await findStoreDomainByIdInRepo(prisma, params.domainId, params.storeId);
+  if (!existing || existing.tipo !== 'personalizado') {
+    return { ok: false, status: 404, error: 'Dominio no encontrado.' };
+  }
+
+  if (!isCloudflareConfigured()) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        'Cloudflare for SaaS aún no está configurado en el servidor (falta CLOUDFLARE_API_TOKEN).',
+    };
+  }
+
+  let cfSnapshotRes = existing.cfCustomHostnameId
+    ? await getCustomHostnameFromCloudflare(existing.cfCustomHostnameId)
+    : null;
+
+  if (!cfSnapshotRes || !cfSnapshotRes.ok) {
+    const byName = await findCustomHostnameByName(existing.hostname);
+    if (byName) {
+      cfSnapshotRes = { ok: true, snapshot: byName };
+    } else if (!existing.cfCustomHostnameId) {
+      cfSnapshotRes = await createCustomHostnameInCloudflare(existing.hostname);
+    }
+  }
+
+  if (!cfSnapshotRes || !cfSnapshotRes.ok) {
+    return {
+      ok: false,
+      status: cfSnapshotRes?.status || 502,
+      error: cfSnapshotRes?.error || 'No se pudo verificar el dominio en Cloudflare.',
+    };
+  }
+
+  const snap = cfSnapshotRes.snapshot;
+  const updated = await updateCustomDomainInRepo(prisma, existing.id, {
+    cfCustomHostnameId: snap.cfCustomHostnameId,
+    estado: snap.estado,
+    sslEstado: snap.sslEstado,
+    verificacionDetalle: snap.verificacionDetalle,
+    errorMensaje: snap.errorMensaje,
+    verificadoEn: snap.verificadoEn ?? existing.verificadoEn,
+  });
+
+  invalidateDomainHostCache(existing.hostname);
+  return { ok: true, domain: formatDomainDto(updated) };
+}
+
+export async function removeCustomDomain(
+  prisma: PrismaClient,
+  params: {
+    storeId: string;
+    domainId: string;
+  }
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const existing = await findStoreDomainByIdInRepo(prisma, params.domainId, params.storeId);
+  if (!existing || existing.tipo !== 'personalizado') {
+    return { ok: false, status: 404, error: 'Dominio no encontrado.' };
+  }
+
+  if (existing.cfCustomHostnameId && isCloudflareConfigured()) {
+    const cfDel = await deleteCustomHostnameFromCloudflare(existing.cfCustomHostnameId);
+    if (!cfDel.ok) {
+      return {
+        ok: false,
+        status: 502,
+        error: cfDel.error || 'No se pudo eliminar el dominio de Cloudflare.',
+      };
+    }
+  }
+
+  await deleteStoreDomainByIdInRepo(prisma, existing.id);
+  invalidateDomainHostCache(existing.hostname);
+  return { ok: true };
+}
+
+export async function setCanonicalRedirectForStore(
+  prisma: PrismaClient,
+  params: { storeId: string; canonicalRedirect: boolean }
+): Promise<{ ok: true; canonicalRedirect: boolean }> {
+  await updateCanonicalRedirectInRepo(prisma, params.storeId, params.canonicalRedirect);
+  const rows = await listStoreDomainsInRepo(prisma, params.storeId);
+  for (const r of rows) invalidateDomainHostCache(r.hostname);
+  return { ok: true, canonicalRedirect: params.canonicalRedirect };
+}
+
+export async function resolveHostToStore(
+  prisma: PrismaClient,
+  rawHost: string
+): Promise<
+  | {
+      kind: 'root' | 'reserved_subdomain' | 'invalid_subdomain';
+      host: string;
+      subdomain?: string;
+    }
+  | {
+      kind: 'store_subdomain' | 'custom_domain';
+      host: string;
+      found: boolean;
+      storeId?: string;
+      storeSlug?: string;
+      isAccountDisabled?: boolean;
+      canonicalRedirect?: boolean;
+    }
+> {
+  const normalized = normalizeHost(rawHost);
+  const classified = classifyHost(normalized, LIDINI_ROOT_DOMAIN);
+
+  if (
+    classified.kind === 'root' ||
+    classified.kind === 'reserved_subdomain' ||
+    classified.kind === 'invalid_subdomain'
+  ) {
+    return classified;
+  }
+
+  const cached = hostResolutionCache.get(normalized);
+  if (cached) {
+    if (!cached.found) {
+      return { kind: classified.kind, host: normalized, found: false };
+    }
+    return {
+      kind: classified.kind,
+      host: normalized,
+      found: true,
+      storeId: cached.storeId,
+      storeSlug: cached.storeSlug,
+      isAccountDisabled: cached.isAccountDisabled,
+      canonicalRedirect: cached.canonicalRedirect,
+    };
+  }
+
+  const hit = await findActiveStoreByHostInRepo(prisma, normalized).catch(() => null);
+  if (!hit) {
+    hostResolutionCache.set(normalized, { found: false }, { ttl: 10_000 });
+    return { kind: classified.kind, host: normalized, found: false };
+  }
+
+  hostResolutionCache.set(normalized, {
+    found: true,
+    storeId: hit.storeId,
+    storeSlug: hit.storeSlug,
+    isAccountDisabled: hit.isAccountDisabled,
+    tipo: hit.tipo === 'subdominio' ? 'subdominio' : 'personalizado',
+    canonicalRedirect: hit.canonicalRedirect,
+  });
+
+  return {
+    kind: classified.kind,
+    host: normalized,
+    found: true,
+    storeId: hit.storeId,
+    storeSlug: hit.storeSlug,
+    isAccountDisabled: hit.isAccountDisabled,
+    canonicalRedirect: hit.canonicalRedirect,
+  };
+}
+
+export function startCustomDomainVerificationMonitor(prisma: PrismaClient): () => void {
+  let running = false;
+  const intervalMs = 120_000;
+
+  const tick = async () => {
+    if (running || !isCloudflareConfigured()) return;
+    running = true;
+    try {
+      const pending = await listPendingCustomDomainsInRepo(prisma, 15);
+      for (const dom of pending) {
+        await verifyCustomDomain(prisma, {
+          storeId: dom.storeId,
+          domainId: dom.id,
+        }).catch(() => {});
+      }
+    } catch {
+      // ignore transient monitor errors
+    } finally {
+      running = false;
+    }
+  };
+
+  const timer = setInterval(() => void tick(), intervalMs);
+  if (typeof timer.unref === 'function') timer.unref();
+
+  return () => clearInterval(timer);
+}

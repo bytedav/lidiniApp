@@ -1477,6 +1477,20 @@ export async function markStoreNewsSeenInRepo(
   });
 }
 
+const workspaceWriteQueueByStoreId = new Map<string, Promise<unknown>>();
+
+function enqueueStoreWorkspaceWrite<T>(storeId: string, task: () => Promise<T>): Promise<T> {
+  const previous = workspaceWriteQueueByStoreId.get(storeId) || Promise.resolve();
+  const next = previous.catch(() => undefined).then(task);
+  const cleanup = next.finally(() => {
+    if (workspaceWriteQueueByStoreId.get(storeId) === cleanup) {
+      workspaceWriteQueueByStoreId.delete(storeId);
+    }
+  });
+  workspaceWriteQueueByStoreId.set(storeId, cleanup);
+  return next;
+}
+
 export async function saveWorkspaceSettingsInRepo(
   prisma: PrismaClient,
   params: {
@@ -1528,53 +1542,101 @@ export async function saveWorkspaceSettingsInRepo(
     }>;
   }
 ): Promise<{ affectedUserIds: string[]; affectedEmails: string[] }> {
-  return prisma.$transaction(async (tx) => {
-    const affectedUserIds = new Set<string>();
-    const affectedEmails = new Set<string>();
-
-    if (Object.keys(params.storePatch).length > 0) {
-      await tx.store.update({
-        where: { id: params.storeId },
-        data: params.storePatch,
-      });
-    }
-
-    if (params.members !== undefined) {
-      const [existingMembers, storeOwner] = await Promise.all([
-        tx.storeMember.findMany({
-          where: { storeId: params.storeId },
-          select: {
-            id: true,
-            email: true,
-            name: true,
-            phone: true,
-            userId: true,
-            grantedByUserId: true,
-            invitedAt: true,
-            acceptedAt: true,
-            isOwner: true,
-          },
-        }),
-        tx.store.findUnique({
-          where: { id: params.storeId },
-          select: {
-            userId: true,
-            emailNormalized: true,
-            email: true,
-            businessName: true,
-            personalPhone: true,
-            whatsappNumber: true,
-            user: {
-              select: {
-                id: true,
-                email: true,
-                fullName: true,
-                phone: true,
+  return enqueueStoreWorkspaceWrite(params.storeId, async () => {
+    const storeOwner =
+      params.members !== undefined
+        ? await prisma.store.findUnique({
+            where: { id: params.storeId },
+            select: {
+              userId: true,
+              emailNormalized: true,
+              email: true,
+              businessName: true,
+              personalPhone: true,
+              whatsappNumber: true,
+              user: {
+                select: {
+                  id: true,
+                  email: true,
+                  fullName: true,
+                  phone: true,
+                },
               },
             },
-          },
-        }),
-      ]);
+          })
+        : null;
+
+    const precomputedEmails = new Set<string>();
+    if (params.members !== undefined) {
+      for (const raw of params.members) {
+        const cleanEmail = String(raw.email || '').trim().toLowerCase();
+        if (cleanEmail) precomputedEmails.add(cleanEmail);
+      }
+      const ownerMail = (
+        storeOwner?.user?.email ||
+        storeOwner?.emailNormalized ||
+        storeOwner?.email ||
+        ''
+      )
+        .trim()
+        .toLowerCase();
+      if (ownerMail) precomputedEmails.add(ownerMail);
+    }
+
+    const matchedUsers =
+      params.members !== undefined && precomputedEmails.size > 0
+        ? await prisma.user.findMany({
+            where: {
+              OR: Array.from(precomputedEmails).map((e) => ({
+                email: { equals: e, mode: 'insensitive' as const },
+              })),
+            },
+            select: { id: true, email: true },
+          })
+        : [];
+    const userIdByEmail = new Map(
+      matchedUsers.map((u) => [u.email.trim().toLowerCase(), u.id])
+    );
+
+    const runTransaction = () =>
+      prisma.$transaction(
+        async (tx) => {
+          const affectedUserIds = new Set<string>();
+          const affectedEmails = new Set<string>();
+
+          const hasStorePatch = Object.keys(params.storePatch).length > 0;
+          const [existingMembers, existingKeys] = await Promise.all([
+            params.members !== undefined
+              ? tx.storeMember.findMany({
+                  where: { storeId: params.storeId },
+                  select: {
+                    id: true,
+                    email: true,
+                    name: true,
+                    phone: true,
+                    userId: true,
+                    grantedByUserId: true,
+                    invitedAt: true,
+                    acceptedAt: true,
+                    isOwner: true,
+                  },
+                })
+              : Promise.resolve([]),
+            params.apiKeys !== undefined
+              ? tx.storeApiKey.findMany({
+                  where: { storeId: params.storeId },
+                  select: { id: true, keyHash: true },
+                })
+              : Promise.resolve([]),
+            hasStorePatch
+              ? tx.store.update({
+                  where: { id: params.storeId },
+                  data: params.storePatch,
+                })
+              : Promise.resolve(null),
+          ]);
+
+          if (params.members !== undefined) {
 
       const realOwnerEmail = (
         storeOwner?.user?.email ||
@@ -1684,22 +1746,6 @@ export async function saveWorkspaceSettingsInRepo(
         }
       }
 
-      const emailList = Array.from(uniqueNormalizedMembers.keys());
-      const matchedUsers =
-        emailList.length > 0
-          ? await tx.user.findMany({
-              where: {
-                OR: emailList.map((e) => ({
-                  email: { equals: e, mode: 'insensitive' as const },
-                })),
-              },
-              select: { id: true, email: true },
-            })
-          : [];
-      const userIdByEmail = new Map(
-        matchedUsers.map((u) => [u.email.trim().toLowerCase(), u.id])
-      );
-
       await tx.storeMember.deleteMany({ where: { storeId: params.storeId } });
 
       if (uniqueNormalizedMembers.size > 0) {
@@ -1776,10 +1822,6 @@ export async function saveWorkspaceSettingsInRepo(
     }
 
     if (params.apiKeys !== undefined) {
-      const existingKeys = await tx.storeApiKey.findMany({
-        where: { storeId: params.storeId },
-        select: { id: true, keyHash: true },
-      });
       const existingHashById = new Map(existingKeys.map((k) => [k.id, k.keyHash]));
       await tx.storeApiKey.deleteMany({ where: { storeId: params.storeId } });
       if (params.apiKeys.length > 0) {
@@ -1827,10 +1869,23 @@ export async function saveWorkspaceSettingsInRepo(
       }
     }
 
-    return {
-      affectedUserIds: Array.from(affectedUserIds),
-      affectedEmails: Array.from(affectedEmails),
-    };
+          return {
+            affectedUserIds: Array.from(affectedUserIds),
+            affectedEmails: Array.from(affectedEmails),
+          };
+        },
+        { maxWait: 15_000, timeout: 25_000 }
+      );
+
+    try {
+      return await runTransaction();
+    } catch (err: any) {
+      if (err?.code === 'P2028') {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await runTransaction();
+      }
+      throw err;
+    }
   });
 }
 
@@ -1860,7 +1915,8 @@ export async function createStoreInvitationInRepo(
     return { ok: false, status: 400, error: 'Ingresa un correo electrónico válido.' };
   }
 
-  return prisma.$transaction(async (tx) => {
+  return prisma.$transaction(
+    async (tx) => {
     const [storeOwner, existingMembers, matchedUser] = await Promise.all([
       tx.store.findUnique({
         where: { id: params.storeId },
@@ -1966,7 +2022,9 @@ export async function createStoreInvitationInRepo(
         userId: created.userId,
       },
     };
-  });
+    },
+    { maxWait: 15_000, timeout: 25_000 }
+  );
 }
 
 export async function deleteStoreInvitationInRepo(

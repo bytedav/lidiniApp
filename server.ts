@@ -53,6 +53,7 @@ import {
   createStoreSettingsRouter,
   fetchFullStoreByOwner as fetchFullStoreByOwnerFromModule,
   fetchFullStoreBySlug as fetchFullStoreBySlugFromModule,
+  fetchPublicStorefrontBySlug,
   getCachedStoreSummary as getCachedStoreSummaryFromModule,
   invalidateRubrosCache,
   invalidateStoreLookupCache,
@@ -75,7 +76,11 @@ import {
 import { createPushRouter } from './server/push/pushRouter';
 import { getOrInitVapidKeys, registerOrderPushEventListener } from './server/push/pushService';
 import { validateEnvOrThrow } from './server/config/env';
-import { createHostResolutionMiddleware } from './server/modules/domains/hostResolution';
+import {
+  createDomainsRouter,
+  createHostResolutionMiddleware,
+  startCustomDomainVerificationMonitor,
+} from './server/modules/domains';
 
 const runtimeNodeEnv = process.env.NODE_ENV;
 const runtimePort = process.env.PORT;
@@ -161,6 +166,10 @@ if (!normalizedDatabaseUrl) {
   try {
     prisma = new PrismaClient({
       datasources: { db: { url: normalizedDatabaseUrl } },
+      transactionOptions: {
+        maxWait: 10_000,
+        timeout: 25_000,
+      },
     });
     if (!isProductionEnv) {
       void prisma.$connect().catch(() => {});
@@ -253,7 +262,7 @@ app.post(
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 app.use(cookieParser());
-app.use(createHostResolutionMiddleware());
+app.use(createHostResolutionMiddleware({ prisma }));
 app.use('/api', createRouteTimingMiddleware(200));
 
 // Compresión Brotli rápida para respuestas JSON >= 1.5 KB (ahorra 20-35% vs gzip)
@@ -640,6 +649,17 @@ app.use(
     invalidateStoreLookupCache,
   })
 );
+app.use(
+  createDomainsRouter({
+    prisma,
+    getVerifiedAuth,
+    getCachedStoreSummary,
+    isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
+    isStoreAdminSuspended,
+    fetchPublicStorefrontBySlug,
+  })
+);
 
 app.all('/api/{*splat}', (_req, res) => {
   res.status(404).json({ success: false, error: 'Ruta API no encontrada' });
@@ -667,6 +687,7 @@ async function startServer() {
     .catch(() => {});
   chatbotModule.startChatbotHealthMonitor();
   startMercadoPagoTokenRefreshMonitor(prisma, invalidateStoreLookupCache);
+  const stopDomainMonitor = startCustomDomainVerificationMonitor(prisma);
   const hotFastify = await createHotPublicFastifyRouter({
     prisma,
     getAppVersionInfo,
@@ -765,6 +786,7 @@ async function startServer() {
   });
 
   const gracefulShutdown = async () => {
+    stopDomainMonitor();
     httpServer.close();
     await Promise.allSettled([hotFastify.close(), shutdownDistributedStore(), prisma.$disconnect()]);
     process.exit(0);

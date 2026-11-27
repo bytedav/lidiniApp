@@ -3,6 +3,7 @@ import {
   validarDominioPersonalizado,
   validarNombre,
 } from '@/lib/reserved';
+import { fetchWithAuthRetry } from './storeService';
 import type {
   CustomDomainRecord,
   StoreDomainDnsRecord,
@@ -10,7 +11,8 @@ import type {
   StoreSettings,
 } from '../types';
 
-export const DEFAULT_FALLBACK_ORIGIN = `proxy.${LIDINI_ROOT_DOMAIN}`;
+export const DEFAULT_CNAME_TARGET = `connect.${LIDINI_ROOT_DOMAIN}`;
+export const DEFAULT_FALLBACK_ORIGIN = DEFAULT_CNAME_TARGET;
 
 export interface SubdomainAvailabilityResult {
   name: string;
@@ -25,6 +27,18 @@ export interface CustomDomainPlanAllowance {
   planLabel: string;
   subdomainIncluded: boolean;
   limit: number;
+}
+
+export interface StoreDomainsOverviewResponse {
+  success: boolean;
+  subdomainEnabled?: boolean;
+  subdomain?: string;
+  canonicalRedirect?: boolean;
+  cnameTarget?: string;
+  fallbackOrigin?: string;
+  cloudflareConfigured?: boolean;
+  customDomains?: CustomDomainRecord[];
+  error?: string;
 }
 
 export function getCustomDomainPlanAllowance(planKey?: string | null): CustomDomainPlanAllowance {
@@ -53,13 +67,9 @@ export function getCustomDomainPlanAllowance(planKey?: string | null): CustomDom
   };
 }
 
-/**
- * Genera el registro CNAME y el registro TXT de verificación esperados para un dominio propio.
- * En la siguiente fase estos registros se reemplazarán dinámicamente con la respuesta real de Cloudflare.
- */
 export function buildCustomDomainDnsRecords(
   hostname: string,
-  fallbackOrigin: string = DEFAULT_FALLBACK_ORIGIN
+  cnameTarget: string = DEFAULT_CNAME_TARGET
 ): StoreDomainDnsRecord[] {
   const cleanHost = hostname.trim().toLowerCase();
   const parts = cleanHost.split('.');
@@ -76,7 +86,7 @@ export function buildCustomDomainDnsRecords(
       id: `dns-cname-${cleanHost}`,
       type: 'CNAME',
       host: cnameHost,
-      value: fallbackOrigin,
+      value: cnameTarget,
       purpose: 'Enruta el tráfico de tu dominio hacia Lidini',
     },
     {
@@ -91,7 +101,7 @@ export function buildCustomDomainDnsRecords(
 
 export function createPendingCustomDomainRecord(
   rawHostname: string,
-  fallbackOrigin: string = DEFAULT_FALLBACK_ORIGIN
+  cnameTarget: string = DEFAULT_CNAME_TARGET
 ): CustomDomainRecord {
   const validation = validarDominioPersonalizado(rawHostname);
   const hostname = validation.normalized;
@@ -102,7 +112,7 @@ export function createPendingCustomDomainRecord(
     cfCustomHostnameId: null,
     estado: 'pendiente',
     sslEstado: 'pendiente',
-    verificacionDetalle: buildCustomDomainDnsRecords(hostname, fallbackOrigin),
+    verificacionDetalle: buildCustomDomainDnsRecords(hostname, cnameTarget),
     errorMensaje: null,
     creadoEn: new Date().toISOString(),
     verificadoEn: null,
@@ -111,8 +121,7 @@ export function createPendingCustomDomainRecord(
 }
 
 /**
- * Verifica formato, nombres reservados y disponibilidad contra el backend (/api/domains/availability)
- * con respaldo local seguro si el servidor aún no responde o está sin conexión.
+ * Verifica formato, nombres reservados y disponibilidad contra el backend (/api/domains/availability).
  */
 export async function checkSubdomainAvailability(
   rawName: string,
@@ -183,6 +192,117 @@ export async function checkSubdomainAvailability(
     status: 'available',
     message: `${normalized}.${LIDINI_ROOT_DOMAIN} cumple con el formato y no está reservado.`,
   };
+}
+
+export async function fetchStoreDomainsFromApi(
+  storeSlug: string
+): Promise<StoreDomainsOverviewResponse> {
+  const cleanSlug = String(storeSlug || '').trim().toLowerCase();
+  if (!cleanSlug) return { success: false, error: 'Store inválido' };
+  try {
+    const resp = await fetchWithAuthRetry(
+      `/api/domains?storeSlug=${encodeURIComponent(cleanSlug)}`,
+      { method: 'GET' }
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success) {
+      return { success: false, error: json?.error || `Error (${resp.status})` };
+    }
+    return json as StoreDomainsOverviewResponse;
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error cargando dominios' };
+  }
+}
+
+export async function toggleStoreSubdomainInApi(
+  storeSlug: string,
+  enabled: boolean,
+  subdomain?: string
+): Promise<{ success: boolean; subdomainEnabled?: boolean; subdomain?: string; error?: string }> {
+  const cleanSlug = String(storeSlug || '').trim().toLowerCase();
+  try {
+    const resp = await fetchWithAuthRetry('/api/domains/subdomain', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeSlug: cleanSlug, enabled, ...(subdomain ? { subdomain } : {}) }),
+    });
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success) {
+      return { success: false, error: json?.error || `Error (${resp.status})` };
+    }
+    return {
+      success: true,
+      subdomainEnabled: Boolean(json.subdomainEnabled),
+      subdomain: String(json.subdomain || subdomain || cleanSlug),
+    };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error actualizando subdominio' };
+  }
+}
+
+export async function connectCustomDomainInApi(
+  storeSlug: string,
+  hostname: string
+): Promise<{ success: boolean; domain?: CustomDomainRecord; error?: string }> {
+  const cleanSlug = String(storeSlug || '').trim().toLowerCase();
+  try {
+    const resp = await fetchWithAuthRetry('/api/domains/custom', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storeSlug: cleanSlug, hostname }),
+    });
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.domain) {
+      return { success: false, error: json?.error || `Error (${resp.status})` };
+    }
+    return { success: true, domain: json.domain as CustomDomainRecord };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error conectando dominio propio' };
+  }
+}
+
+export async function verifyCustomDomainInApi(
+  storeSlug: string,
+  domainId: string
+): Promise<{ success: boolean; domain?: CustomDomainRecord; error?: string }> {
+  const cleanSlug = String(storeSlug || '').trim().toLowerCase();
+  try {
+    const resp = await fetchWithAuthRetry(
+      `/api/domains/custom/${encodeURIComponent(domainId)}/verify`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ storeSlug: cleanSlug }),
+      }
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success || !json.domain) {
+      return { success: false, error: json?.error || `Error (${resp.status})` };
+    }
+    return { success: true, domain: json.domain as CustomDomainRecord };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error verificando dominio' };
+  }
+}
+
+export async function deleteCustomDomainInApi(
+  storeSlug: string,
+  domainId: string
+): Promise<{ success: boolean; error?: string }> {
+  const cleanSlug = String(storeSlug || '').trim().toLowerCase();
+  try {
+    const resp = await fetchWithAuthRetry(
+      `/api/domains/custom/${encodeURIComponent(domainId)}?storeSlug=${encodeURIComponent(cleanSlug)}`,
+      { method: 'DELETE' }
+    );
+    const json = await resp.json().catch(() => null);
+    if (!resp.ok || !json?.success) {
+      return { success: false, error: json?.error || `Error (${resp.status})` };
+    }
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error eliminando dominio' };
+  }
 }
 
 export function getPrimaryStorePublicUrl(

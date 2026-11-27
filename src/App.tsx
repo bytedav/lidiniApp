@@ -3857,15 +3857,6 @@ export default function App() {
                     setSettings((prev) => ({ ...prev, ...patch }));
                   }}
                   onNavigateToProducts={() => handleNavigateToTab('productos', 'mis-productos')}
-                  onNavigateToPlans={() => handleNavigateToTab('planes')}
-                  subscriptionPlanKey={
-                    isFreePlan || isStorePlanDeactivated
-                      ? 'gratuito'
-                      : subscription?.planKey ||
-                        subscription?.planConfigId ||
-                        subscription?.planName ||
-                        'gratuito'
-                  }
                   defaultSubTab={settingsSubTab}
                   onActiveSubTabChange={(sub) => {
                     if (sub === 'cuenta-api-keys') {
@@ -4131,12 +4122,6 @@ export default function App() {
                         subscription?.planConfigId ||
                         subscription?.planName ||
                         'gratuito'
-                  }
-                  onOpenDomainSettings={() =>
-                    navigateDashboardRoute(
-                      { tab: 'configuracion', subtab: 'cuenta', businessConfigTab: 'dominio' },
-                      'push'
-                    )
                   }
                   onOpenHelp={() => setIsHelpModalOpen(true)}
                 />

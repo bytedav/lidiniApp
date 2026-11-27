@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
-import { validarNombre } from '../../../lib/reserved';
+import { LIDINI_ROOT_DOMAIN, validarNombre } from '../../../lib/reserved';
+import { invalidateDomainHostCache } from '../domains/domainsService';
 import {
   StepTimer,
   bumpStoreEtagVersion,
@@ -1166,6 +1167,21 @@ export async function updateStoreSettings(
               },
             };
           }
+          const conflictingDomain = await prisma.storeDomain
+            .findUnique({
+              where: { hostname: `${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN}` },
+              select: { storeId: true },
+            })
+            .catch(() => null);
+          if (conflictingDomain && conflictingDomain.storeId !== store.id) {
+            return {
+              status: 409,
+              body: {
+                success: false,
+                error: `El subdominio ${slugCheck.normalized}.${LIDINI_ROOT_DOMAIN} ya está en uso por otra tienda.`,
+              },
+            };
+          }
         }
         targetUsername = slugCheck.normalized;
       }
@@ -1494,6 +1510,19 @@ export async function updateStoreSettings(
           void deleteUnreferencedMediaUrls(replacedStoreUrls).catch(() => {});
         });
       }
+    }
+
+    if (storeUpdateData.username !== undefined && process.env.DATABASE_URL) {
+      const oldSubHost = `${store.username}.${LIDINI_ROOT_DOMAIN}`;
+      const newSubHost = `${targetUsername}.${LIDINI_ROOT_DOMAIN}`;
+      await prisma.storeDomain
+        .updateMany({
+          where: { storeId: store.id, tipo: 'subdominio' },
+          data: { hostname: newSubHost },
+        })
+        .catch(() => {});
+      invalidateDomainHostCache(oldSubHost);
+      invalidateDomainHostCache(newSubHost);
     }
 
     if (storeUpdateData.showMiWebModule !== undefined) {

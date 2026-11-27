@@ -85,7 +85,6 @@ interface MiWebViewProps {
   onNavigateToSettings: (subTab: ConfiguracionSubTab) => void;
   onNavigateToPlans?: () => void;
   subscriptionPlanKey?: string;
-  onOpenDomainSettings?: () => void;
   onOpenHelp?: () => void;
   activeRail?: MiWebRail;
   drill?: MiWebDrill | null;
@@ -131,7 +130,6 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   onNavigateToSettings,
   onNavigateToPlans,
   subscriptionPlanKey,
-  onOpenDomainSettings,
   activeRail: controlledRail,
   drill: controlledDrill,
   onRouteChange,

@@ -12,6 +12,7 @@ import {
   isPreviewOrLocalHost,
   resolveRequestHost,
 } from '../server/modules/domains/hostResolution';
+import { mapCloudflareHostnameToSnapshot } from '../server/modules/domains/cloudflareClient';
 
 function runTests() {
   // 1. Reserved names completeness
@@ -24,6 +25,12 @@ function runTests() {
     'panel',
     'dashboard',
     'proxy',
+    'origin',
+    'connect',
+    'orders',
+    'wa',
+    'rsend',
+    'send',
     'cdn',
     'static',
     'assets',
@@ -114,6 +121,16 @@ function runTests() {
     host: 'app.lidini.com',
     subdomain: 'app',
   });
+  assert.deepEqual(classifyHost('origin.lidini.com'), {
+    kind: 'reserved_subdomain',
+    host: 'origin.lidini.com',
+    subdomain: 'origin',
+  });
+  assert.deepEqual(classifyHost('connect.lidini.com'), {
+    kind: 'reserved_subdomain',
+    host: 'connect.lidini.com',
+    subdomain: 'connect',
+  });
   assert.deepEqual(classifyHost('mi-restaurante.lidini.com'), {
     kind: 'store_subdomain',
     host: 'mi-restaurante.lidini.com',
@@ -134,7 +151,53 @@ function runTests() {
   assert.equal(resolveRequestHost('ais-dev-abc123.us-west2.run.app:443').classification.kind, 'root');
   assert.equal(resolveRequestHost('a.b.lidini.com').classification.kind, 'invalid_subdomain');
 
-  console.log('PASS: All domain, reserved name, and host resolution unit tests succeeded.');
+  // 7. Cloudflare Custom Hostname snapshot mapping
+  const pendingSnap = mapCloudflareHostnameToSnapshot(
+    {
+      id: 'cf-host-1',
+      hostname: 'Pedidos.MiRestaurante.com',
+      status: 'pending',
+      ownership_verification: {
+        type: 'txt',
+        name: '_cf-custom-hostname.pedidos.mirestaurante.com',
+        value: 'token-owner-123',
+      },
+      ssl: {
+        status: 'pending_validation',
+        validation_records: [
+          {
+            txt_name: '_acme-challenge.pedidos.mirestaurante.com',
+            txt_value: 'token-ssl-456',
+          },
+        ],
+      },
+    },
+    'connect.lidini.com'
+  );
+  assert.equal(pendingSnap.hostname, 'pedidos.mirestaurante.com');
+  assert.equal(pendingSnap.estado, 'pendiente');
+  assert.equal(pendingSnap.sslEstado, 'pendiente');
+  assert.equal(pendingSnap.verificacionDetalle[0]?.type, 'CNAME');
+  assert.equal(pendingSnap.verificacionDetalle[0]?.host, 'pedidos');
+  assert.equal(pendingSnap.verificacionDetalle[0]?.value, 'connect.lidini.com');
+  assert.equal(pendingSnap.verificacionDetalle.length, 3);
+
+  const activeSnap = mapCloudflareHostnameToSnapshot(
+    {
+      id: 'cf-host-2',
+      hostname: 'mirestaurante.com',
+      status: 'active',
+      ssl: { status: 'active' },
+    },
+    'connect.lidini.com'
+  );
+  assert.equal(activeSnap.estado, 'activo');
+  assert.equal(activeSnap.sslEstado, 'activo');
+  assert.equal(activeSnap.verificacionDetalle[0]?.host, '@');
+  assert.equal(activeSnap.verificacionDetalle[0]?.value, 'connect.lidini.com');
+  assert.ok(activeSnap.verificadoEn instanceof Date);
+
+  console.log('PASS: All domain, reserved name, Cloudflare snapshot, and host resolution unit tests succeeded.');
 }
 
 runTests();

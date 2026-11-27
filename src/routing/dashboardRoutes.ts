@@ -158,7 +158,6 @@ const AGENT_SUBTAB_TO_SLUG: Record<string, string> = {
 };
 
 const BUSINESS_CONFIG_SLUG_TO_TAB: Record<string, BusinessConfigTabId> = {
-  dominio: 'dominio',
   miembros: 'miembros',
   modulos: 'modulos',
   maya: 'maya',
@@ -169,7 +168,6 @@ const BUSINESS_CONFIG_SLUG_TO_TAB: Record<string, BusinessConfigTabId> = {
 
 const BUSINESS_CONFIG_TAB_TO_SLUG: Record<BusinessConfigTabId, string> = {
   cuenta: '',
-  dominio: 'dominio',
   miembros: 'miembros',
   modulos: 'modulos',
   maya: 'maya',
@@ -924,7 +922,6 @@ export function getDashboardPageTitle(state: DashboardRouteState): string {
     const bcTab = state.subtab === 'cuenta-api-keys' ? 'api_keys' : state.businessConfigTab || 'cuenta';
     const bcTitleMap: Record<BusinessConfigTabId, string> = {
       cuenta: 'Configuración',
-      dominio: 'Dominio · Configuración',
       miembros: 'Miembros · Configuración',
       modulos: 'Módulos · Configuración',
       maya: 'Maya AI · Configuración',

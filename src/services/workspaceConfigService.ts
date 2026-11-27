@@ -1422,6 +1422,8 @@ const workspaceSyncTimersBySlug = new Map<string, number>();
 const inFlightAgentWriteCountBySlug = new Map<string, number>();
 const agentWriteChainBySlug = new Map<string, Promise<unknown>>();
 const inFlightWorkspaceWritesBySlug = new Set<string>();
+const inFlightWorkspaceWriteCountBySlug = new Map<string, number>();
+const workspaceWriteChainBySlug = new Map<string, Promise<unknown>>();
 const lastWriteFinishedAtBySlug = new Map<string, number>();
 const transientRawApiKeysById = new Map<string, string>();
 let flushListenersAttached = false;
@@ -1480,6 +1482,28 @@ function isRestrictedSessionMember(): boolean {
   return Boolean(session && !session.isAdmin && session.currentUserAccessRole === 'Usuario');
 }
 
+function enqueueWorkspaceWrite<T>(cleanSlug: string, task: () => Promise<T>): Promise<T> {
+  const prevCount = inFlightWorkspaceWriteCountBySlug.get(cleanSlug) || 0;
+  inFlightWorkspaceWriteCountBySlug.set(cleanSlug, prevCount + 1);
+  inFlightWorkspaceWritesBySlug.add(cleanSlug);
+  const previous = workspaceWriteChainBySlug.get(cleanSlug) || Promise.resolve();
+  const nextPromise = previous
+    .catch(() => undefined)
+    .then(task)
+    .finally(() => {
+      const cur = (inFlightWorkspaceWriteCountBySlug.get(cleanSlug) || 1) - 1;
+      if (cur <= 0) {
+        inFlightWorkspaceWriteCountBySlug.delete(cleanSlug);
+        inFlightWorkspaceWritesBySlug.delete(cleanSlug);
+      } else {
+        inFlightWorkspaceWriteCountBySlug.set(cleanSlug, cur);
+      }
+      lastWriteFinishedAtBySlug.set(cleanSlug, Date.now());
+    });
+  workspaceWriteChainBySlug.set(cleanSlug, nextPromise);
+  return nextPromise;
+}
+
 function executeAgentBackendSync(cleanSlug: string): void {
   if (!cleanSlug || cleanSlug === 'default') return;
   if (isRestrictedSessionMember()) return;
@@ -1499,103 +1523,100 @@ function executeAgentBackendSync(cleanSlug: string): void {
 function executeWorkspaceBackendSync(cleanSlug: string): void {
   if (!cleanSlug || cleanSlug === 'default') return;
   if (isRestrictedSessionMember()) return;
-  const latest = loadWorkspaceConfig(cleanSlug);
-  const rawKeyIdsUsed: string[] = [];
-  const apiKeysPayload = (latest.business.apiKeys || []).map((ak) => {
-    const rawKey = transientRawApiKeysById.get(ak.id);
-    if (rawKey) rawKeyIdsUsed.push(ak.id);
-    return {
-      id: ak.id,
-      name: ak.name,
-      prefix: ak.prefix,
-      secretPreview: ak.secretPreview,
-      ...(rawKey ? { rawKey } : {}),
-      scope: ak.scope,
-      active: ak.active,
-    };
-  });
-  const activeIntegrationIds = filterActiveIntegrationIds(latest.integrations.connectedIds || []);
-  const integrationDetails = latest.integrations.details || {};
-  const knownProviderKeys = Array.from(
-    new Set([...activeIntegrationIds, ...Object.keys(integrationDetails)])
-  ).filter((id) => filterActiveIntegrationIds([id]).length > 0);
-  const activeSet = new Set(activeIntegrationIds);
-
-  const cleanMembersPayload = [
-    ...sanitizeMembersList(latest.business.members).map((m) => ({
-      id: m.id,
-      name: m.name,
-      email: m.email,
-      phone: m.phone || '',
-      role: m.role,
-      status: 'active',
-      isOwner: Boolean(m.isOwner),
-    })),
-    ...(latest.business.pendingInvites || []).map((inv) => ({
-      id: inv.id,
-      name: inv.email.split('@')[0] || 'Invitado',
-      email: inv.email,
-      phone: '',
-      role: inv.role,
-      status: 'pending',
-      isOwner: false,
-    })),
-  ];
-
-  inFlightWorkspaceWritesBySlug.add(cleanSlug);
-  void saveWorkspaceSettingsToBackend(cleanSlug, {
-    moduleMayoristas: latest.business.modules.mayoristas,
-    moduleAsesores: latest.business.modules.asesores,
-    notifySoundEnabled: latest.business.notifications.soundEnabled,
-    notifyEmailNewOrder: latest.business.notifications.emailNewOrder,
-    notifyEmailLowStock: latest.business.notifications.emailLowStock,
-    notifyEmailDailySummary: latest.business.notifications.emailDailySummary,
-    notifyRecipientEmails: latest.business.notifications.recipientEmails.filter(
-      (em) => !isPlaceholderDemoMemberEmail(em)
-    ),
-    metricsConfigJson: latest.metrics,
-    ...(cleanMembersPayload.length > 0 ? { members: cleanMembersPayload } : {}),
-    mayaNumbers: (latest.business.mayaNumbers || []).map((mn) => ({
-      id: mn.id,
-      label: mn.label,
-      phone: mn.phone,
-      permissions: [mn.permissions],
-      active: mn.active,
-    })),
-    billingCards: (latest.business.billingCards || []).map((bc) => ({
-      id: bc.id,
-      brand: bc.brand,
-      last4: bc.last4,
-      expiry: bc.expiry,
-      holderName: bc.holderName,
-      isDefault: bc.isDefault,
-    })),
-    apiKeys: apiKeysPayload,
-    integrations: knownProviderKeys.map((id) => {
-      const detail = integrationDetails[id];
-      const isConnected = activeSet.has(id);
+  void enqueueWorkspaceWrite(cleanSlug, async () => {
+    const latest = loadWorkspaceConfig(cleanSlug);
+    const rawKeyIdsUsed: string[] = [];
+    const apiKeysPayload = (latest.business.apiKeys || []).map((ak) => {
+      const rawKey = transientRawApiKeysById.get(ak.id);
+      if (rawKey) rawKeyIdsUsed.push(ak.id);
       return {
-        providerKey: id,
-        isConnected,
-        ...(detail?.externalLabel ? { externalLabel: detail.externalLabel } : {}),
-        ...(detail?.configJson ? { configJson: detail.configJson } : {}),
-        ...(detail?.connectedAt ? { connectedAt: detail.connectedAt } : {}),
+        id: ak.id,
+        name: ak.name,
+        prefix: ak.prefix,
+        secretPreview: ak.secretPreview,
+        ...(rawKey ? { rawKey } : {}),
+        scope: ak.scope,
+        active: ak.active,
       };
-    }),
-  })
-    .then((res) => {
-      if (res.success) {
-        for (const usedId of rawKeyIdsUsed) {
-          transientRawApiKeysById.delete(usedId);
-        }
-      } else {
-        notifyAction(res.error || 'No se pudo guardar la configuración en el servidor.', 'error');
-      }
-    })
-    .finally(() => {
-      inFlightWorkspaceWritesBySlug.delete(cleanSlug);
-      lastWriteFinishedAtBySlug.set(cleanSlug, Date.now());
     });
+    const activeIntegrationIds = filterActiveIntegrationIds(latest.integrations.connectedIds || []);
+    const integrationDetails = latest.integrations.details || {};
+    const knownProviderKeys = Array.from(
+      new Set([...activeIntegrationIds, ...Object.keys(integrationDetails)])
+    ).filter((id) => filterActiveIntegrationIds([id]).length > 0);
+    const activeSet = new Set(activeIntegrationIds);
+
+    const cleanMembersPayload = [
+      ...sanitizeMembersList(latest.business.members).map((m) => ({
+        id: m.id,
+        name: m.name,
+        email: m.email,
+        phone: m.phone || '',
+        role: m.role,
+        status: 'active',
+        isOwner: Boolean(m.isOwner),
+      })),
+      ...(latest.business.pendingInvites || []).map((inv) => ({
+        id: inv.id,
+        name: inv.email.split('@')[0] || 'Invitado',
+        email: inv.email,
+        phone: '',
+        role: inv.role,
+        status: 'pending',
+        isOwner: false,
+      })),
+    ];
+
+    const res = await saveWorkspaceSettingsToBackend(cleanSlug, {
+      moduleMayoristas: latest.business.modules.mayoristas,
+      moduleAsesores: latest.business.modules.asesores,
+      notifySoundEnabled: latest.business.notifications.soundEnabled,
+      notifyEmailNewOrder: latest.business.notifications.emailNewOrder,
+      notifyEmailLowStock: latest.business.notifications.emailLowStock,
+      notifyEmailDailySummary: latest.business.notifications.emailDailySummary,
+      notifyRecipientEmails: latest.business.notifications.recipientEmails.filter(
+        (em) => !isPlaceholderDemoMemberEmail(em)
+      ),
+      metricsConfigJson: latest.metrics,
+      ...(cleanMembersPayload.length > 0 ? { members: cleanMembersPayload } : {}),
+      mayaNumbers: (latest.business.mayaNumbers || []).map((mn) => ({
+        id: mn.id,
+        label: mn.label,
+        phone: mn.phone,
+        permissions: [mn.permissions],
+        active: mn.active,
+      })),
+      billingCards: (latest.business.billingCards || []).map((bc) => ({
+        id: bc.id,
+        brand: bc.brand,
+        last4: bc.last4,
+        expiry: bc.expiry,
+        holderName: bc.holderName,
+        isDefault: bc.isDefault,
+      })),
+      apiKeys: apiKeysPayload,
+      integrations: knownProviderKeys.map((id) => {
+        const detail = integrationDetails[id];
+        const isConnected = activeSet.has(id);
+        return {
+          providerKey: id,
+          isConnected,
+          ...(detail?.externalLabel ? { externalLabel: detail.externalLabel } : {}),
+          ...(detail?.configJson ? { configJson: detail.configJson } : {}),
+          ...(detail?.connectedAt ? { connectedAt: detail.connectedAt } : {}),
+        };
+      }),
+    });
+
+    if (res.success) {
+      for (const usedId of rawKeyIdsUsed) {
+        transientRawApiKeysById.delete(usedId);
+      }
+    } else {
+      notifyAction(res.error || 'No se pudo guardar la configuración en el servidor.', 'error');
+    }
+    return res;
+  });
 }
 
 export function flushPendingWorkspaceSyncs(slug?: string): void {

@@ -97,8 +97,6 @@ interface SettingsViewProps {
   onOnlinePaymentGenerated?: (orderId: string, payment: OrderOnlinePaymentSummary) => void;
   onSyncModulesState?: (patch: Partial<Pick<StoreSettings, 'moduleMayoristas'>>) => void;
   onNavigateToProducts?: () => void;
-  onNavigateToPlans?: () => void;
-  subscriptionPlanKey?: string;
 }
 
 interface SettingsViewInnerProps extends SettingsViewProps {
@@ -158,8 +156,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onMercadoPagoStatusSync,
   onSyncModulesState,
   onNavigateToProducts,
-  onNavigateToPlans,
-  subscriptionPlanKey,
 }) => {
   const perms = resolveStorePermissions(settings);
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(
@@ -884,8 +880,6 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           onLogoutEverywhere={onLogout}
           onSyncModulesState={onSyncModulesState}
           onNavigateToProducts={onNavigateToProducts}
-          onNavigateToPlans={onNavigateToPlans}
-          subscriptionPlanKey={subscriptionPlanKey}
           initialTab={activeSubTab === 'cuenta-api-keys' ? 'api_keys' : businessConfigTab || 'cuenta'}
           activeTab={
             activeSubTab === 'cuenta-api-keys'
