@@ -21,6 +21,7 @@ import {
   ONBOARDING_MODEL_LABELS,
   SaaSMetrics,
 } from '../../services/adminService';
+import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../../utils/planMeta';
 import { SubTabsNav } from '../../components/SubTabsNav';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '../../components/ui/chart';
 import { AnimatedNumber } from '../../components/dashboardblocks/animated-number';
@@ -71,13 +72,7 @@ const cleanWhatsappDigits = (raw: string) => {
   return digits;
 };
 
-const formatPlanShort = (planName: string) => {
-  const upper = (planName || '').toUpperCase();
-  if (upper.includes('PREMIUM')) return 'Premium';
-  if (upper.includes('COMERCIAL')) return 'Comercial';
-  if (upper.includes('INICIAL')) return 'Inicial';
-  return 'Gratuito';
-};
+const formatPlanShort = (planName: string) => getCanonicalPlanMeta(planName).name;
 
 export const AdminResumen: React.FC<AdminResumenProps> = ({
   metrics,
@@ -213,9 +208,9 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               value={<AnimatedNumber value={Number(metrics.activeSubs || 0)} formatter={(v) => Math.round(v)} />}
               footer={
                 <>
-                  <span className="text-amber-700 whitespace-nowrap">{metrics.commercialSubs} Comercial</span>
+                  <span className="text-[#e05248] font-bold whitespace-nowrap">{metrics.commercialSubs} {CANONICAL_PLAN_META.comercial.name}</span>
                   <span className="text-slate-300">•</span>
-                  <span className="text-purple-700 whitespace-nowrap">{metrics.premiumSubs} Premium</span>
+                  <span className="text-[#a855f7] font-bold whitespace-nowrap">{metrics.premiumSubs} {CANONICAL_PLAN_META.premium.name}</span>
                 </>
               }
             />
@@ -385,30 +380,38 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-3.5 rounded-lg bg-slate-50/75 border border-slate-200/80">
-                <div className="text-slate-500 font-semibold">Gratuito</div>
-                <div className="text-xl font-bold tabular-nums text-slate-900 mt-1">{metrics.freeSubs}</div>
+              <div className="p-3.5 rounded-lg bg-emerald-50/70 border border-emerald-200/80">
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
+                  {CANONICAL_PLAN_META.gratuito.name}
+                </span>
+                <div className="text-xl font-bold tabular-nums text-emerald-950 mt-2">{metrics.freeSubs}</div>
               </div>
-              <div className="p-3.5 rounded-lg bg-emerald-50/60 border border-emerald-200">
-                <div className="text-emerald-800 font-semibold">Inicial</div>
-                <div className="text-xl font-bold tabular-nums text-emerald-900 mt-1">{metrics.inicialSubs}</div>
+              <div className="p-3.5 rounded-lg bg-[#86efac]/20 border border-[#86efac]">
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
+                  {CANONICAL_PLAN_META.inicial.name}
+                </span>
+                <div className="text-xl font-bold tabular-nums text-slate-900 mt-2">{metrics.inicialSubs}</div>
               </div>
-              <div className="p-3.5 rounded-lg bg-amber-50/70 border border-amber-200">
-                <div className="text-amber-800 font-semibold">Comercial</div>
-                <div className="text-xl font-bold tabular-nums text-amber-900 mt-1">{metrics.commercialSubs}</div>
+              <div className="p-3.5 rounded-lg bg-[#ff7b72]/10 border border-[#ff7b72]/40">
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
+                  {CANONICAL_PLAN_META.comercial.name}
+                </span>
+                <div className="text-xl font-bold tabular-nums text-slate-900 mt-2">{metrics.commercialSubs}</div>
               </div>
-              <div className="p-3.5 rounded-lg bg-purple-50/70 border border-purple-200">
-                <div className="text-purple-800 font-semibold">Premium</div>
-                <div className="text-xl font-bold tabular-nums text-purple-900 mt-1">{metrics.premiumSubs}</div>
+              <div className="p-3.5 rounded-lg bg-[#a855f7]/10 border border-[#a855f7]/35">
+                <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
+                  {CANONICAL_PLAN_META.premium.name}
+                </span>
+                <div className="text-xl font-bold tabular-nums text-slate-900 mt-2">{metrics.premiumSubs}</div>
               </div>
             </div>
 
             {(() => {
               const breakdownSegments = [
-                { label: 'Gratuito', value: Number(metrics.freeSubs || 0), color: '#64748b' },
-                { label: 'Inicial', value: Number(metrics.inicialSubs || 0), color: '#10b981' },
-                { label: 'Comercial', value: Number(metrics.commercialSubs || 0), color: '#f59e0b' },
-                { label: 'Premium', value: Number(metrics.premiumSubs || 0), color: '#7c3aed' },
+                { label: CANONICAL_PLAN_META.gratuito.name, value: Number(metrics.freeSubs || 0), color: CANONICAL_PLAN_META.gratuito.hex },
+                { label: CANONICAL_PLAN_META.inicial.name, value: Number(metrics.inicialSubs || 0), color: CANONICAL_PLAN_META.inicial.hex },
+                { label: CANONICAL_PLAN_META.comercial.name, value: Number(metrics.commercialSubs || 0), color: CANONICAL_PLAN_META.comercial.hex },
+                { label: CANONICAL_PLAN_META.premium.name, value: Number(metrics.premiumSubs || 0), color: CANONICAL_PLAN_META.premium.hex },
               ];
               return (
                 <div className="space-y-2">
@@ -420,10 +423,10 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
 
             {(() => {
               const tierData = [
-                { name: 'Gratuito', count: Number(metrics.freeSubs || 0), fill: '#64748b' },
-                { name: 'Inicial', count: Number(metrics.inicialSubs || 0), fill: '#10b981' },
-                { name: 'Comercial', count: Number(metrics.commercialSubs || 0), fill: '#f59e0b' },
-                { name: 'Premium', count: Number(metrics.premiumSubs || 0), fill: '#7c3aed' },
+                { name: CANONICAL_PLAN_META.gratuito.name, count: Number(metrics.freeSubs || 0), fill: CANONICAL_PLAN_META.gratuito.hex },
+                { name: CANONICAL_PLAN_META.inicial.name, count: Number(metrics.inicialSubs || 0), fill: CANONICAL_PLAN_META.inicial.hex },
+                { name: CANONICAL_PLAN_META.comercial.name, count: Number(metrics.commercialSubs || 0), fill: CANONICAL_PLAN_META.comercial.hex },
+                { name: CANONICAL_PLAN_META.premium.name, count: Number(metrics.premiumSubs || 0), fill: CANONICAL_PLAN_META.premium.hex },
               ];
               const totalTierCount = Math.max(
                 1,
@@ -639,8 +642,9 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
               <div className="divide-y divide-slate-100">
                 {expiringAll.map((item) => {
                   const waDigits = cleanWhatsappDigits(item.whatsappNumber);
+                  const planMeta = getCanonicalPlanMeta(item.planName);
                   const waText = encodeURIComponent(
-                    `Hola ${item.businessName}, te escribimos de LIDINI para recordarte que tu Plan ${formatPlanShort(
+                    `Hola ${item.businessName}, te escribimos de LIDINI para recordarte que tu ${formatPlanShort(
                       item.planName
                     )} ${item.isExpired ? 'venció recientemente' : `vence pronto (${new Date(item.planExpiryDate).toLocaleDateString('es-PE')})`}. ¿Te ayudamos con la renovación?`
                   );
@@ -666,9 +670,11 @@ export const AdminResumen: React.FC<AdminResumenProps> = ({
                               : `Vence en ${item.daysRemaining} d`}
                           </Badge>
                         </div>
-                        <div className="text-slate-500 mt-1">
-                          Plan <b>{formatPlanShort(item.planName)}</b> ({item.billingCycle}) • Fecha límite:{' '}
-                          {new Date(item.planExpiryDate).toLocaleDateString('es-PE')}
+                        <div className="text-slate-500 mt-1.5 flex items-center gap-1.5 flex-wrap">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase ${planMeta.badgeClass}`}>
+                            {planMeta.name}
+                          </span>
+                          <span>({item.billingCycle}) • Fecha límite: {new Date(item.planExpiryDate).toLocaleDateString('es-PE')}</span>
                         </div>
                       </div>
 

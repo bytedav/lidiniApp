@@ -10,6 +10,7 @@ import { ProductsTableSkeleton } from '../components/Skeleton';
 import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { generateProductsPlanillaXlsx, parseProductsPlanillaXlsx } from '../utils/planillaExcel';
 import { resolveStorePermissions, type StoreAccessRole } from '../utils/rolePermissions';
+import { getCanonicalPlanMeta } from '../utils/planMeta';
 import {
   lidiniSortableTableFeatures,
   type LidiniSortableColumnDef,
@@ -302,15 +303,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     return 25;
   })();
 
-  const planDisplayName = (() => {
-    if (subscription?.planConfigName) return subscription.planConfigName;
-    const raw = (subscription?.planName || '').toUpperCase();
-    if (raw === 'PLAN_GRATUITO' || raw.includes('GRATUITO')) return 'Plan Gratuito';
-    if (raw.includes('INICIAL')) return 'Plan Inicial';
-    if (raw.includes('COMERCIAL')) return 'Plan Comercial';
-    if (raw.includes('PREMIUM')) return 'Plan Premium';
-    return subscription?.planName || 'Plan Gratuito';
-  })();
+  const planMeta = getCanonicalPlanMeta(subscription?.planName || subscription?.planConfigName);
+  const planDisplayName = planMeta.name;
 
   const activeUnarchivedCount = products.filter((p) => !p.isArchived).length;
   const archivedCount = products.filter((p) => p.isArchived).length;
@@ -5789,7 +5783,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               Límite de productos alcanzado
             </DialogTitle>
             <DialogDescription className="text-sm text-slate-600 leading-relaxed">
-              Tu <strong>{planDisplayName}</strong> permite publicar hasta <strong>{effectiveProductLimit} productos</strong> y ya cuentas con <strong>{products.length} productos</strong> registrados.
+              Tu{' '}
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase align-middle ${planMeta.badgeClass}`}>
+                {planDisplayName}
+              </span>{' '}
+              permite publicar hasta <strong>{effectiveProductLimit} productos</strong> y ya cuentas con <strong>{products.length} productos</strong> registrados.
             </DialogDescription>
           </DialogHeader>
 
@@ -5835,7 +5833,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               Producto archivado por límite de plan
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-600 leading-relaxed">
-              El producto <strong className="text-slate-900 font-semibold">&quot;{lockedArchivedProduct?.name}&quot;</strong> fue archivado automáticamente porque supera la capacidad de <strong className="text-slate-900 font-semibold">{effectiveProductLimit ?? 15} productos</strong> de tu {planDisplayName}.
+              El producto <strong className="text-slate-900 font-semibold">&quot;{lockedArchivedProduct?.name}&quot;</strong> fue archivado automáticamente porque supera la capacidad de <strong className="text-slate-900 font-semibold">{effectiveProductLimit ?? 15} productos</strong> de tu{' '}
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase align-middle ${planMeta.badgeClass}`}>
+                {planDisplayName}
+              </span>
+              .
             </DialogDescription>
           </DialogHeader>
 

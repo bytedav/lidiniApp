@@ -10,6 +10,7 @@ import {
   IoChevronForwardOutline,
 } from '../../components/Icons';
 import { AdminNewsItem, NEWS_BADGE_CONFIG } from '../../services/adminService';
+import { getCanonicalPlanMeta } from '../../utils/planMeta';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -86,18 +87,30 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
         meta: { headerClassName: 'whitespace-nowrap', cellClassName: 'whitespace-nowrap' },
         cell: ({ row }) => {
           const item = row.original;
-          return item.storeName ? (
-            <Badge variant="warning" size="xs" className="gap-1">
-              <IoStorefrontOutline className="w-3 h-3 shrink-0" />
-              <span>{item.storeName}</span>
-            </Badge>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-xs text-slate-600 font-medium capitalize whitespace-nowrap">
-              <IoPeopleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span>
-                {item.targetAudience === 'todos' ? 'Todas las empresas' : item.targetAudience}
+          if (item.storeName) {
+            return (
+              <Badge variant="warning" size="xs" className="gap-1">
+                <IoStorefrontOutline className="w-3 h-3 shrink-0" />
+                <span>{item.storeName}</span>
+              </Badge>
+            );
+          }
+          if (item.targetAudience === 'todos') {
+            return (
+              <span className="inline-flex items-center gap-1 text-xs text-slate-600 font-medium whitespace-nowrap">
+                <IoPeopleOutline className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span>Todas las empresas</span>
               </span>
-            </span>
+            );
+          }
+          const planMeta = getCanonicalPlanMeta(item.targetAudience);
+          return (
+            <Badge
+              appearance="solid"
+              className={`px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
+            >
+              {planMeta.name}
+            </Badge>
           );
         },
       },
@@ -234,15 +247,23 @@ export const AdminNovedades: React.FC<AdminNovedadesProps> = ({
                       <IoStorefrontOutline className="w-3.5 h-3.5" />
                       <span>{selectedNews.storeName}</span>
                     </Badge>
-                  ) : (
-                    <Badge variant="secondary" size="sm" className="gap-1 capitalize">
+                  ) : selectedNews.targetAudience === 'todos' ? (
+                    <Badge variant="secondary" size="sm" className="gap-1">
                       <IoPeopleOutline className="w-3.5 h-3.5" />
-                      <span>
-                        {selectedNews.targetAudience === 'todos'
-                          ? 'Todas las empresas'
-                          : `Plan ${selectedNews.targetAudience}`}
-                      </span>
+                      <span>Todas las empresas</span>
                     </Badge>
+                  ) : (
+                    (() => {
+                      const planMeta = getCanonicalPlanMeta(selectedNews.targetAudience);
+                      return (
+                        <Badge
+                          appearance="solid"
+                          className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border-transparent ${planMeta.badgeClass}`}
+                        >
+                          {planMeta.name}
+                        </Badge>
+                      );
+                    })()
                   )}
                 </div>
 

@@ -1000,122 +1000,128 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         ],
       },
     ],
-    equipo: [
-      {
-        id: 'vendedor',
-        label: 'Vendedor',
-        href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-resumen' }),
-        icon: <MenuVendedorIcon className="w-[21px] h-[21px]" />,
-        isActive: activeTab === 'configuracion' && isSellerConfigSubTab,
-        rightIcon: !effectiveTeamModules.sellerActive ? (
-          <Badge variant="warning" appearance="light" size="xs" className="rounded-full leading-none">
-            Pausado
-          </Badge>
-        ) : undefined,
-        onClick: () => navigateTo('configuracion', 'vendedor-resumen'),
-        subItems: [
+    equipo: perms.canAccessSeller
+      ? [
           {
-            id: 'tu-negocio',
-            label: 'Tu negocio',
-            href: pathFromState({ tab: 'configuracion', subtab: 'informacion-general' }),
-            icon: <IoStorefrontOutline className="w-4 h-4" />,
-            isActive: activeTab === 'configuracion' && activeSubTab === 'informacion-general',
-            onClick: () => navigateTo('configuracion', 'informacion-general'),
-          },
-          {
-            id: 'envios-plazos',
-            label: 'Envíos y plazos',
-            href: pathFromState({ tab: 'configuracion', subtab: 'envios-plazos' }),
-            icon: <IoCarOutline className="w-4 h-4" />,
-            isActive: activeTab === 'configuracion' && activeSubTab === 'envios-plazos',
-            onClick: () => navigateTo('configuracion', 'envios-plazos'),
-          },
-          {
-            id: 'metodos-pago',
-            label: 'Métodos de pago',
-            href: pathFromState({ tab: 'configuracion', subtab: 'metodos-pago' }),
-            icon: <IoCardOutline className="w-4 h-4" />,
-            isActive: activeTab === 'configuracion' && activeSubTab === 'metodos-pago',
-            onClick: () => navigateTo('configuracion', 'metodos-pago'),
-          },
-          {
-            id: 'agente-ai',
-            label: 'Agente AI',
-            icon: <MenuVendedorIcon className="w-4 h-4" />,
-            isActive:
-              activeTab === 'configuracion' &&
-              (activeSubTab === 'agente-personalidad' ||
-                activeSubTab === 'agente-mensajes' ||
-                activeSubTab === 'agente-flujos'),
+            id: 'vendedor',
+            label: 'Vendedor',
+            href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-resumen' }),
+            icon: <MenuVendedorIcon className="w-[21px] h-[21px]" />,
+            isActive: activeTab === 'configuracion' && isSellerConfigSubTab,
+            rightIcon: !effectiveTeamModules.sellerActive ? (
+              <Badge variant="warning" appearance="light" size="xs" className="rounded-full leading-none">
+                Pausado
+              </Badge>
+            ) : undefined,
+            onClick: () => navigateTo('configuracion', 'vendedor-resumen'),
             subItems: [
               {
-                id: 'agente-ai-personalidad',
-                label: 'Personalidad',
-                href: pathFromState({ tab: 'configuracion', subtab: 'agente-personalidad' }),
-                isActive:
-                  activeTab === 'configuracion' && activeSubTab === 'agente-personalidad',
-                onClick: () => navigateTo('configuracion', 'agente-personalidad'),
+                id: 'tu-negocio',
+                label: 'Tu negocio',
+                href: pathFromState({ tab: 'configuracion', subtab: 'informacion-general' }),
+                icon: <IoStorefrontOutline className="w-4 h-4" />,
+                isActive: activeTab === 'configuracion' && activeSubTab === 'informacion-general',
+                onClick: () => navigateTo('configuracion', 'informacion-general'),
               },
               {
-                id: 'agente-ai-mensajes',
-                label: 'Mensajes',
-                href: pathFromState({ tab: 'configuracion', subtab: 'agente-mensajes' }),
-                isActive:
-                  activeTab === 'configuracion' && activeSubTab === 'agente-mensajes',
-                onClick: () => navigateTo('configuracion', 'agente-mensajes'),
+                id: 'envios-plazos',
+                label: 'Envíos y plazos',
+                href: pathFromState({ tab: 'configuracion', subtab: 'envios-plazos' }),
+                icon: <IoCarOutline className="w-4 h-4" />,
+                isActive: activeTab === 'configuracion' && activeSubTab === 'envios-plazos',
+                onClick: () => navigateTo('configuracion', 'envios-plazos'),
               },
               {
-                id: 'agente-ai-flujos',
-                label: 'Flujos y Reglas',
-                href: pathFromState({ tab: 'configuracion', subtab: 'agente-flujos' }),
+                id: 'metodos-pago',
+                label: 'Métodos de pago',
+                href: pathFromState({ tab: 'configuracion', subtab: 'metodos-pago' }),
+                icon: <IoCardOutline className="w-4 h-4" />,
+                isActive: activeTab === 'configuracion' && activeSubTab === 'metodos-pago',
+                onClick: () => navigateTo('configuracion', 'metodos-pago'),
+              },
+              {
+                id: 'agente-ai',
+                label: 'Agente AI',
+                icon: <MenuVendedorIcon className="w-4 h-4" />,
                 isActive:
-                  activeTab === 'configuracion' && activeSubTab === 'agente-flujos',
-                onClick: () => navigateTo('configuracion', 'agente-flujos'),
+                  activeTab === 'configuracion' &&
+                  (activeSubTab === 'agente-personalidad' ||
+                    activeSubTab === 'agente-mensajes' ||
+                    activeSubTab === 'agente-flujos'),
+                subItems: [
+                  {
+                    id: 'agente-ai-personalidad',
+                    label: 'Personalidad',
+                    href: pathFromState({ tab: 'configuracion', subtab: 'agente-personalidad' }),
+                    isActive:
+                      activeTab === 'configuracion' && activeSubTab === 'agente-personalidad',
+                    onClick: () => navigateTo('configuracion', 'agente-personalidad'),
+                  },
+                  {
+                    id: 'agente-ai-mensajes',
+                    label: 'Mensajes',
+                    href: pathFromState({ tab: 'configuracion', subtab: 'agente-mensajes' }),
+                    isActive:
+                      activeTab === 'configuracion' && activeSubTab === 'agente-mensajes',
+                    onClick: () => navigateTo('configuracion', 'agente-mensajes'),
+                  },
+                  {
+                    id: 'agente-ai-flujos',
+                    label: 'Flujos y Reglas',
+                    href: pathFromState({ tab: 'configuracion', subtab: 'agente-flujos' }),
+                    isActive:
+                      activeTab === 'configuracion' && activeSubTab === 'agente-flujos',
+                    onClick: () => navigateTo('configuracion', 'agente-flujos'),
+                  },
+                ],
+              },
+              {
+                id: 'vendedor-recordatorios',
+                label: 'Recordatorios',
+                href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-recordatorios' }),
+                icon: <MenuRecordatoriosIcon className="w-4 h-4" />,
+                badgeText: 'Nuevo',
+                isActive:
+                  activeTab === 'configuracion' && activeSubTab === 'vendedor-recordatorios',
+                onClick: () => navigateTo('configuracion', 'vendedor-recordatorios'),
+              },
+              {
+                id: 'preguntas-frecuentes',
+                label: 'Preguntas frecuentes',
+                href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-faq' }),
+                icon: <MenuPreguntasIcon className="w-4 h-4" />,
+                isActive: activeTab === 'configuracion' && activeSubTab === 'vendedor-faq',
+                onClick: () => navigateTo('configuracion', 'vendedor-faq'),
               },
             ],
           },
-          {
-            id: 'vendedor-recordatorios',
-            label: 'Recordatorios',
-            href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-recordatorios' }),
-            icon: <MenuRecordatoriosIcon className="w-4 h-4" />,
-            badgeText: 'Nuevo',
-            isActive:
-              activeTab === 'configuracion' && activeSubTab === 'vendedor-recordatorios',
-            onClick: () => navigateTo('configuracion', 'vendedor-recordatorios'),
-          },
-          {
-            id: 'preguntas-frecuentes',
-            label: 'Preguntas frecuentes',
-            href: pathFromState({ tab: 'configuracion', subtab: 'vendedor-faq' }),
-            icon: <MenuPreguntasIcon className="w-4 h-4" />,
-            isActive: activeTab === 'configuracion' && activeSubTab === 'vendedor-faq',
-            onClick: () => navigateTo('configuracion', 'vendedor-faq'),
-          },
-        ],
-      },
-      ...(effectiveTeamModules.showMiWebModule
+          ...(perms.canAccessMiWeb && effectiveTeamModules.showMiWebModule
+            ? [
+                {
+                  id: 'mi-web',
+                  label: 'Mi web',
+                  href: pathFromState({ tab: 'mi-web' }),
+                  icon: <MenuMiWebIcon className="w-[21px] h-[21px]" />,
+                  isActive: activeTab === 'mi-web',
+                  onClick: () => navigateTo('mi-web'),
+                } satisfies SidebarEntry,
+              ]
+            : []),
+        ]
+      : [],
+    negocio: [
+      ...(perms.canAccessPromotions
         ? [
             {
-              id: 'mi-web',
-              label: 'Mi web',
-              href: pathFromState({ tab: 'mi-web' }),
-              icon: <MenuMiWebIcon className="w-[21px] h-[21px]" />,
-              isActive: activeTab === 'mi-web',
-              onClick: () => navigateTo('mi-web'),
+              id: 'promociones',
+              label: 'Promociones',
+              href: pathFromState({ tab: 'promociones' }),
+              icon: <MenuPromocionesIcon className="w-[21px] h-[21px]" />,
+              isActive: activeTab === 'promociones',
+              onClick: () => navigateTo('promociones'),
             } satisfies SidebarEntry,
           ]
         : []),
-    ],
-    negocio: [
-      {
-        id: 'promociones',
-        label: 'Promociones',
-        href: pathFromState({ tab: 'promociones' }),
-        icon: <MenuPromocionesIcon className="w-[21px] h-[21px]" />,
-        isActive: activeTab === 'promociones',
-        onClick: () => navigateTo('promociones'),
-      },
       {
         id: 'contactos',
         label: 'Contactos',
@@ -1124,40 +1130,52 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         isActive: activeTab === 'contactos',
         onClick: () => navigateTo('contactos'),
       },
-      {
-        id: 'metricas',
-        label: 'Métricas',
-        href: pathFromState({ tab: 'reportes' }),
-        icon: <MenuMetricasIcon className="w-[21px] h-[21px]" />,
-        isActive: activeTab === 'reportes',
-        onClick: () => navigateTo('reportes'),
-      },
-      {
-        id: 'canales',
-        label: 'Canales',
-        icon: <MenuCanalesIcon className="w-[21px] h-[21px]" />,
-        isActive: isExtraChannelSubTab,
-        rightIcon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
-        subItems: [
-          {
-            id: 'canal-whatsapp',
-            label: 'WhatsApp',
-            href: pathFromState({ tab: 'chatbot', subtab: 'canal-whatsapp' }),
-            icon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
-            rightDotColor: 'bg-[#10b981]',
-            isActive: activeTab === 'chatbot' && activeSubTab === 'canal-whatsapp',
-            onClick: () => navigateTo('chatbot', 'canal-whatsapp'),
-          },
-        ],
-      },
-      {
-        id: 'integraciones',
-        label: 'Integraciones',
-        href: pathFromState({ tab: 'integraciones' }),
-        icon: <MenuIntegracionesIcon className="w-[21px] h-[21px]" />,
-        isActive: activeTab === 'integraciones',
-        onClick: () => navigateTo('integraciones'),
-      },
+      ...(perms.canAccessReports
+        ? [
+            {
+              id: 'metricas',
+              label: 'Métricas',
+              href: pathFromState({ tab: 'reportes' }),
+              icon: <MenuMetricasIcon className="w-[21px] h-[21px]" />,
+              isActive: activeTab === 'reportes',
+              onClick: () => navigateTo('reportes'),
+            } satisfies SidebarEntry,
+          ]
+        : []),
+      ...(perms.canAccessWhatsappChannel
+        ? [
+            {
+              id: 'canales',
+              label: 'Canales',
+              icon: <MenuCanalesIcon className="w-[21px] h-[21px]" />,
+              isActive: isExtraChannelSubTab,
+              rightIcon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
+              subItems: [
+                {
+                  id: 'canal-whatsapp',
+                  label: 'WhatsApp',
+                  href: pathFromState({ tab: 'chatbot', subtab: 'canal-whatsapp' }),
+                  icon: <IoLogoWhatsapp className="w-4 h-4 text-[#16a34a]" />,
+                  rightDotColor: 'bg-[#10b981]',
+                  isActive: activeTab === 'chatbot' && activeSubTab === 'canal-whatsapp',
+                  onClick: () => navigateTo('chatbot', 'canal-whatsapp'),
+                },
+              ],
+            } satisfies SidebarEntry,
+          ]
+        : []),
+      ...(perms.canAccessIntegrations
+        ? [
+            {
+              id: 'integraciones',
+              label: 'Integraciones',
+              href: pathFromState({ tab: 'integraciones' }),
+              icon: <MenuIntegracionesIcon className="w-[21px] h-[21px]" />,
+              isActive: activeTab === 'integraciones',
+              onClick: () => navigateTo('integraciones'),
+            } satisfies SidebarEntry,
+          ]
+        : []),
     ],
   };
 
@@ -1490,17 +1508,25 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
   if (isDefaultStoreNav) {
     const extraNavItems: SearchMenuResult[] = [
-      {
-        id: 'search-configuracion',
-        label: 'Configuración',
-        href: pathFromState({ tab: 'configuracion', subtab: 'cuenta', businessConfigTab: 'cuenta' }),
-        group: 'Más',
-        icon: <IoSettingsOutline className="w-[18px] h-[18px]" />,
-        onSelect: () => {
-          navigateTo('configuracion', 'cuenta');
-          setIsSearchOpen(false);
-        },
-      },
+      ...(perms.canAccessAccountSettings
+        ? [
+            {
+              id: 'search-configuracion',
+              label: 'Configuración',
+              href: pathFromState({
+                tab: 'configuracion',
+                subtab: 'cuenta',
+                businessConfigTab: 'cuenta',
+              }),
+              group: 'Más',
+              icon: <IoSettingsOutline className="w-[18px] h-[18px]" />,
+              onSelect: () => {
+                navigateTo('configuracion', 'cuenta');
+                setIsSearchOpen(false);
+              },
+            },
+          ]
+        : []),
       ...(perms.canManageApiKeys
         ? [
             {
@@ -1520,7 +1546,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             },
           ]
         : []),
-      ...(onOpenHelp
+      ...(perms.canAccessHelpSupport && onOpenHelp
         ? [
             {
               id: 'search-centro-ayuda',
@@ -2228,128 +2254,132 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               <div className={sidebarCollapsed ? 'space-y-0' : 'space-y-0.5'}>{storeMenuGroups.top.map(renderSidebarEntry)}</div>
 
               {/* MI EQUIPO */}
-              {sidebarCollapsed && <div className="my-1.5 mx-2.5 border-t border-slate-200/80" />}
-              <div className={`${sidebarCollapsed ? 'space-y-0' : 'pt-2.5 mt-1 space-y-0.5'}`}>
-                {!sidebarCollapsed && (
-                  <div className="px-2.5 pb-1 flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      MI EQUIPO
-                    </span>
-                    {perms.canEditStoreSettings && (
-                    <Popover open={isTeamPopoverOpen} onOpenChange={setIsTeamPopoverOpen}>
-                      <PopoverTrigger asChild>
-                        <button
-                          ref={teamTriggerRef}
-                          type="button"
-                          onClick={() => {
-                            setMorePopover(null);
-                            setCollapsedFlyout(null);
-                            setIsNotificationsOpen(false);
-                            setIsAccountMenuOpen(false);
-                          }}
-                          title="Tu equipo"
-                          aria-label="Tu equipo"
-                          className={`w-5 h-5 rounded-md flex items-center justify-center cursor-pointer transition-colors ${
-                            isTeamPopoverOpen
-                              ? 'bg-[#164e43] text-white'
-                              : 'bg-[#f0fdf4] hover:bg-emerald-100 text-[#164e43]'
-                          }`}
-                        >
-                          <IoAddOutline className="w-3.5 h-3.5" />
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent
-                        side="right"
-                        align="start"
-                        sideOffset={12}
-                        className="hidden md:block z-[60] w-80 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-4"
-                      >
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3.5">
-                          TU EQUIPO
-                        </div>
+              {(storeMenuGroups.equipo.length > 0 || perms.canEditStoreSettings) && (
+                <>
+                  {sidebarCollapsed && <div className="my-1.5 mx-2.5 border-t border-slate-200/80" />}
+                  <div className={`${sidebarCollapsed ? 'space-y-0' : 'pt-2.5 mt-1 space-y-0.5'}`}>
+                    {!sidebarCollapsed && (
+                      <div className="px-2.5 pb-1 flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          MI EQUIPO
+                        </span>
+                        {perms.canEditStoreSettings && (
+                        <Popover open={isTeamPopoverOpen} onOpenChange={setIsTeamPopoverOpen}>
+                          <PopoverTrigger asChild>
+                            <button
+                              ref={teamTriggerRef}
+                              type="button"
+                              onClick={() => {
+                                setMorePopover(null);
+                                setCollapsedFlyout(null);
+                                setIsNotificationsOpen(false);
+                                setIsAccountMenuOpen(false);
+                              }}
+                              title="Tu equipo"
+                              aria-label="Tu equipo"
+                              className={`w-5 h-5 rounded-md flex items-center justify-center cursor-pointer transition-colors ${
+                                isTeamPopoverOpen
+                                  ? 'bg-[#164e43] text-white'
+                                  : 'bg-[#f0fdf4] hover:bg-emerald-100 text-[#164e43]'
+                              }`}
+                            >
+                              <IoAddOutline className="w-3.5 h-3.5" />
+                            </button>
+                          </PopoverTrigger>
+                          <PopoverContent
+                            side="right"
+                            align="start"
+                            sideOffset={12}
+                            className="hidden md:block z-[60] w-80 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-4"
+                          >
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-3.5">
+                              TU EQUIPO
+                            </div>
 
-                        <div className="space-y-3.5">
-                          {/* Row 1: Vendedor (IA) */}
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <Avatar className="size-9">
-                                <AvatarFallback
-                                  className={`text-white text-xs font-bold transition-colors ${
-                                    effectiveTeamModules.sellerActive ? 'bg-[#164e43]' : 'bg-amber-600'
-                                  }`}
-                                >
-                                  IA
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="min-w-0">
-                                <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
-                                  Vendedor
+                            <div className="space-y-3.5">
+                              {/* Row 1: Vendedor (IA) */}
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <Avatar className="size-9">
+                                    <AvatarFallback
+                                      className={`text-white text-xs font-bold transition-colors ${
+                                        effectiveTeamModules.sellerActive ? 'bg-[#164e43]' : 'bg-amber-600'
+                                      }`}
+                                    >
+                                      IA
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <div className="min-w-0">
+                                    <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
+                                      Vendedor
+                                    </div>
+                                    <div
+                                      className={`text-[12px] truncate mt-0.5 ${
+                                        effectiveTeamModules.sellerActive
+                                          ? 'text-slate-500'
+                                          : 'text-amber-700 font-semibold'
+                                      }`}
+                                    >
+                                      {effectiveTeamModules.sellerActive ? 'Activo' : 'Pausado'}
+                                    </div>
+                                  </div>
                                 </div>
-                                <div
-                                  className={`text-[12px] truncate mt-0.5 ${
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant={effectiveTeamModules.sellerActive ? 'outline' : 'default'}
+                                  onClick={() => handleToggleTeamModule('sellerActive', !effectiveTeamModules.sellerActive)}
+                                  className={`px-3.5 py-1.5 h-auto rounded-full text-[12px] font-semibold shrink-0 ${
                                     effectiveTeamModules.sellerActive
-                                      ? 'text-slate-500'
-                                      : 'text-amber-700 font-semibold'
+                                      ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                      : 'bg-[#164e43] hover:bg-[#123e35] text-white'
                                   }`}
                                 >
-                                  {effectiveTeamModules.sellerActive ? 'Activo' : 'Pausado'}
-                                </div>
+                                  {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
+                                </Button>
                               </div>
-                            </div>
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant={effectiveTeamModules.sellerActive ? 'outline' : 'default'}
-                              onClick={() => handleToggleTeamModule('sellerActive', !effectiveTeamModules.sellerActive)}
-                              className={`px-3.5 py-1.5 h-auto rounded-full text-[12px] font-semibold shrink-0 ${
-                                effectiveTeamModules.sellerActive
-                                  ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                  : 'bg-[#164e43] hover:bg-[#123e35] text-white'
-                              }`}
-                            >
-                              {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
-                            </Button>
-                          </div>
 
-                          {/* Row 2: Mi web (W) */}
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <Avatar className="size-9 border border-emerald-200/70">
-                                <AvatarFallback className="bg-[#ecfdf5] text-[#164e43] text-xs font-bold">
-                                  W
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="min-w-0">
-                                <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
-                                  Mi web
+                              {/* Row 2: Mi web (W) */}
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <Avatar className="size-9 border border-emerald-200/70">
+                                    <AvatarFallback className="bg-[#ecfdf5] text-[#164e43] text-xs font-bold">
+                                      W
+                                    </AvatarFallback>
+                                  </Avatar>
+                                  <div className="min-w-0">
+                                    <div className="text-[13.5px] font-bold text-slate-900 leading-tight truncate">
+                                      Mi web
+                                    </div>
+                                    <div className="text-[12px] text-slate-500 truncate mt-0.5">
+                                      Tu catálogo en un link
+                                    </div>
+                                  </div>
                                 </div>
-                                <div className="text-[12px] text-slate-500 truncate mt-0.5">
-                                  Tu catálogo en un link
-                                </div>
+                                <Button
+                                  type="button"
+                                  size="xs"
+                                  variant={effectiveTeamModules.showMiWebModule ? 'soft' : 'default'}
+                                  onClick={() => handleToggleTeamModule('showMiWebModule', !effectiveTeamModules.showMiWebModule, 'Mi web')}
+                                  className={`px-3.5 py-1.5 h-auto rounded-full text-[12px] font-semibold shrink-0 ${
+                                    effectiveTeamModules.showMiWebModule
+                                      ? 'bg-[#f0fdf4] border-emerald-200/80 text-[#164e43] hover:bg-[#ecfdf5]'
+                                      : 'bg-[#164e43] hover:bg-[#123e35] text-white'
+                                  }`}
+                                >
+                                  {effectiveTeamModules.showMiWebModule ? 'Quitar' : 'Sumar'}
+                                </Button>
                               </div>
                             </div>
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant={effectiveTeamModules.showMiWebModule ? 'soft' : 'default'}
-                              onClick={() => handleToggleTeamModule('showMiWebModule', !effectiveTeamModules.showMiWebModule, 'Mi web')}
-                              className={`px-3.5 py-1.5 h-auto rounded-full text-[12px] font-semibold shrink-0 ${
-                                effectiveTeamModules.showMiWebModule
-                                  ? 'bg-[#f0fdf4] border-emerald-200/80 text-[#164e43] hover:bg-[#ecfdf5]'
-                                  : 'bg-[#164e43] hover:bg-[#123e35] text-white'
-                              }`}
-                            >
-                              {effectiveTeamModules.showMiWebModule ? 'Quitar' : 'Sumar'}
-                            </Button>
-                          </div>
-                        </div>
-                      </PopoverContent>
-                    </Popover>
+                          </PopoverContent>
+                        </Popover>
+                        )}
+                      </div>
                     )}
+                    {storeMenuGroups.equipo.map(renderSidebarEntry)}
                   </div>
-                )}
-                {storeMenuGroups.equipo.map(renderSidebarEntry)}
-              </div>
+                </>
+              )}
 
               {/* MI NEGOCIO */}
               {sidebarCollapsed && <div className="my-1.5 mx-2.5 border-t border-slate-200/80" />}
@@ -3214,115 +3244,128 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           style={{ top: `${morePopover.top}px`, left: `${morePopover.left}px` }}
           className="hidden md:block fixed z-[60] w-64 max-w-[calc(100vw-24px)] max-h-[calc(100dvh-24px)] overflow-y-auto bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-2 animate-scale-in"
         >
-          <div className="space-y-0.5">
-            <a
-              href={pathFromState({
-                tab: 'configuracion',
-                subtab: 'cuenta',
-                businessConfigTab: 'cuenta',
-              })}
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                navigateTo('configuracion', 'cuenta');
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <IoSettingsOutline className="w-4 h-4 text-slate-500 shrink-0" />
-              <span>Configuración</span>
-            </a>
-            {perms.canManageApiKeys && (
-              <a
-                href={pathFromState({
-                  tab: 'configuracion',
-                  subtab: 'cuenta-api-keys',
-                  businessConfigTab: 'api_keys',
-                })}
-                onClick={(e) => {
-                  if (!isPlainLeftClick(e)) return;
-                  e.preventDefault();
-                  navigateTo('configuracion', 'cuenta-api-keys');
-                }}
-                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-              >
-                <span className="flex items-center gap-2.5">
-                  <IoKeyOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                  <span>Claves API</span>
-                </span>
-              </a>
-            )}
-            {perms.canManageBilling && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMorePopover(null);
-                  if (onOpenBalance) {
-                    onOpenBalance();
-                  } else {
-                    triggerComingSoon('Saldo y Recargas');
-                  }
-                }}
-                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-              >
-                <span className="flex items-center gap-2.5">
-                  <IoWalletOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                  <span>Saldo y Recargas</span>
-                </span>
-              </button>
-            )}
-          </div>
+          {(perms.canAccessAccountSettings || perms.canManageApiKeys || perms.canManageBilling) && (
+            <>
+              <div className="space-y-0.5">
+                {perms.canAccessAccountSettings && (
+                  <a
+                    href={pathFromState({
+                      tab: 'configuracion',
+                      subtab: 'cuenta',
+                      businessConfigTab: 'cuenta',
+                    })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
+                      navigateTo('configuracion', 'cuenta');
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                  >
+                    <IoSettingsOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                    <span>Configuración</span>
+                  </a>
+                )}
+                {perms.canManageApiKeys && (
+                  <a
+                    href={pathFromState({
+                      tab: 'configuracion',
+                      subtab: 'cuenta-api-keys',
+                      businessConfigTab: 'api_keys',
+                    })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
+                      navigateTo('configuracion', 'cuenta-api-keys');
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <IoKeyOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                      <span>Claves API</span>
+                    </span>
+                  </a>
+                )}
+                {perms.canManageBilling && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMorePopover(null);
+                      if (onOpenBalance) {
+                        onOpenBalance();
+                      } else {
+                        triggerComingSoon('Saldo y Recargas');
+                      }
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <IoWalletOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                      <span>Saldo y Recargas</span>
+                    </span>
+                  </button>
+                )}
+              </div>
 
-          <div className="my-2 border-t border-slate-100" />
-          <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            AYUDA
-          </div>
+              <div className="my-2 border-t border-slate-100" />
+            </>
+          )}
+
+          {perms.canAccessHelpSupport && (
+            <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              AYUDA
+            </div>
+          )}
           <div className="space-y-0.5">
-            <button
-              type="button"
-              onClick={() => triggerComingSoon('Tutoriales')}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <IoSchoolOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Tutoriales</span>
-              </span>
-              {renderProntoBadge()}
-            </button>
-            <button
-              type="button"
-              onClick={() => triggerComingSoon('Asesorías con expertos')}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <MenuAsesoriasIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Asesorías con expertos</span>
-              </span>
-              {renderProntoBadge()}
-            </button>
-            {onOpenHelp && (
-              <button
-                type="button"
-                onClick={() => {
-                  setMorePopover(null);
-                  onOpenHelp();
-                }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-              >
-                <IoHeadsetOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                <span>Centro de ayuda</span>
-              </button>
+            {perms.canAccessHelpSupport && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => triggerComingSoon('Tutoriales')}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <IoSchoolOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Tutoriales</span>
+                  </span>
+                  {renderProntoBadge()}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerComingSoon('Asesorías con expertos')}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <MenuAsesoriasIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Asesorías con expertos</span>
+                  </span>
+                  {renderProntoBadge()}
+                </button>
+                {onOpenHelp && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMorePopover(null);
+                      onOpenHelp();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                  >
+                    <IoHeadsetOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                    <span>Centro de ayuda</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => triggerComingSoon('Mis tickets')}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <IoHelpBuoyOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Mis tickets</span>
+                  </span>
+                  {renderProntoBadge()}
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              onClick={() => triggerComingSoon('Mis tickets')}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <IoHelpBuoyOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Mis tickets</span>
-              </span>
-              {renderProntoBadge()}
-            </button>
             {onOpenFeedback && (
               <button
                 type="button"
@@ -3338,45 +3381,49 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             )}
           </div>
 
-          <div className="my-2 border-t border-slate-100" />
-          <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-            BENEFICIOS
-          </div>
-          <div className="space-y-0.5">
-            <button
-              type="button"
-              onClick={() => triggerComingSoon('Beneficios para ti')}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <IoSparklesOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Beneficios para ti</span>
-              </span>
-              {renderProntoBadge()}
-            </button>
-            <button
-              type="button"
-              onClick={() => triggerComingSoon('Programa de referidos')}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <IoGiftOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Programa de referidos</span>
-              </span>
-              {renderProntoBadge()}
-            </button>
-            <button
-              type="button"
-              onClick={() => triggerComingSoon('Acceso anticipado')}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <IoFlaskOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                <span>Acceso anticipado</span>
-              </span>
-              {renderProntoBadge()}
-            </button>
-          </div>
+          {perms.canAccessHelpSupport && (
+            <>
+              <div className="my-2 border-t border-slate-100" />
+              <div className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                BENEFICIOS
+              </div>
+              <div className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => triggerComingSoon('Beneficios para ti')}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <IoSparklesOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Beneficios para ti</span>
+                  </span>
+                  {renderProntoBadge()}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerComingSoon('Programa de referidos')}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <IoGiftOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Programa de referidos</span>
+                  </span>
+                  {renderProntoBadge()}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerComingSoon('Acceso anticipado')}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-400 hover:text-slate-600 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <IoFlaskOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Acceso anticipado</span>
+                  </span>
+                  {renderProntoBadge()}
+                </button>
+              </div>
+            </>
+          )}
         </div>
       )}
 

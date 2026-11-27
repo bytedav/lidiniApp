@@ -7,6 +7,7 @@ import {
   IoChevronForwardOutline,
 } from '../../components/Icons';
 import { AdminPlanItem } from '../../services/adminService';
+import { getCanonicalPlanMeta } from '../../utils/planMeta';
 import { Skeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -27,12 +28,7 @@ interface AdminPlanesProps {
   onEditPlan: (plan: AdminPlanItem) => void;
 }
 
-const getPlanBadgeStyle = (planKey: string) => {
-  if (planKey === 'premium') return 'bg-[#a855f7] text-white';
-  if (planKey === 'comercial') return 'bg-[#ff7b72] text-white';
-  if (planKey === 'gratuito') return 'bg-emerald-100 text-emerald-800';
-  return 'bg-[#86efac] text-slate-800';
-};
+const getPlanBadgeStyle = (planKey: string) => getCanonicalPlanMeta(planKey).badgeClass;
 
 export const AdminPlanes: React.FC<AdminPlanesProps> = ({
   plans,
@@ -92,11 +88,12 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-4">
                     <Badge
-                      className={`px-2.5 py-1.5 rounded-md text-xs font-bold tracking-wider uppercase ${getPlanBadgeStyle(
+                      appearance="solid"
+                      className={`px-2.5 py-1.5 rounded-md text-xs font-bold tracking-wider uppercase border-transparent ${getPlanBadgeStyle(
                         plan.planKey
                       )}`}
                     >
-                      {plan.name}
+                      {getCanonicalPlanMeta(plan.planKey).name}
                     </Badge>
 
                     <Button
@@ -190,16 +187,17 @@ export const AdminPlanes: React.FC<AdminPlanesProps> = ({
               <SheetHeader className="p-5 sm:p-6 pr-12 sticky top-0 bg-white z-20">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <Badge
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase ${getPlanBadgeStyle(
+                    appearance="solid"
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase border-transparent ${getPlanBadgeStyle(
                       selectedPlan.planKey
                     )}`}
                   >
-                    {selectedPlan.name}
+                    {getCanonicalPlanMeta(selectedPlan.planKey).name}
                   </Badge>
-                  <SheetTitle className="sr-only">Detalle del plan {selectedPlan.name}</SheetTitle>
+                  <SheetTitle className="sr-only">Detalle del plan {getCanonicalPlanMeta(selectedPlan.planKey).name}</SheetTitle>
                 </div>
                 <SheetDescription className="sr-only">
-                  Tarifas y beneficios incluidos en {selectedPlan.name}
+                  Tarifas y beneficios incluidos en {getCanonicalPlanMeta(selectedPlan.planKey).name}
                 </SheetDescription>
               </SheetHeader>
 

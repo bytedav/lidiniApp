@@ -148,7 +148,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
   router.post('/simulate', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const parsed = simulateTurnRequestSchema.safeParse(req.body || {});
@@ -796,7 +796,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
   router.get('/reminders-preview', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const [bundle, conversations, sellerCfg] = await Promise.all([

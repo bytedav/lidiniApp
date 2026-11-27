@@ -14,6 +14,7 @@ import {
 } from '../../components/Icons';
 import { DashboardLayout } from '../../components/Header';
 import { notifyAction } from '../../components/ActionToast';
+import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../../utils/planMeta';
 import { AdminShellSkeleton, Skeleton } from '../../components/Skeleton';
 import { Alert, AlertDescription, AlertTitle } from '../../components/ui/alert';
 import { Badge } from '../../components/ui/badge';
@@ -1471,11 +1472,14 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
           {planForEdit && (
             <>
               <DialogHeader className="p-4 pr-10 border-b border-slate-100 bg-slate-50 shrink-0">
-                <DialogTitle className="text-sm">
-                  Editar Tarifas y Beneficios: {planForEdit.name}
+                <DialogTitle className="text-sm flex items-center gap-2 flex-wrap">
+                  <span>Editar Tarifas y Beneficios:</span>
+                  <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${getCanonicalPlanMeta(planForEdit.planKey).badgeClass}`}>
+                    {getCanonicalPlanMeta(planForEdit.planKey).name}
+                  </span>
                 </DialogTitle>
                 <DialogDescription className="sr-only">
-                  Configuración de precios y límites del plan {planForEdit.name}
+                  Configuración de precios y límites del plan {getCanonicalPlanMeta(planForEdit.planKey).name}
                 </DialogDescription>
               </DialogHeader>
 
@@ -1725,11 +1729,17 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                     <SelectItem value="todos">Todos los Planes</SelectItem>
                     {plans
                       .filter((p) => p.isActive !== false && String(p.planKey || '').toLowerCase() !== 'gratuito')
-                      .map((p) => (
-                        <SelectItem key={p.id} value={p.planKey}>
-                          Solo {p.name}
-                        </SelectItem>
-                      ))}
+                      .map((p) => {
+                        const meta = getCanonicalPlanMeta(p.planKey);
+                        return (
+                          <SelectItem key={p.id} value={p.planKey}>
+                            <span className="inline-flex items-center gap-2">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${meta.dotClass}`} />
+                              <span>Solo {meta.name}</span>
+                            </span>
+                          </SelectItem>
+                        );
+                      })}
                   </SelectContent>
                 </Select>
               </div>
@@ -1850,10 +1860,30 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="PLAN_GRATUITO">Plan Gratuito</SelectItem>
-                        <SelectItem value="PLAN_INICIAL">Plan Inicial</SelectItem>
-                        <SelectItem value="PLAN_COMERCIAL">Plan Comercial</SelectItem>
-                        <SelectItem value="PLAN_PREMIUM">Plan Premium</SelectItem>
+                        <SelectItem value="PLAN_GRATUITO">
+                          <span className="inline-flex items-center gap-2">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${CANONICAL_PLAN_META.gratuito.dotClass}`} />
+                            <span>{CANONICAL_PLAN_META.gratuito.name}</span>
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="PLAN_INICIAL">
+                          <span className="inline-flex items-center gap-2">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${CANONICAL_PLAN_META.inicial.dotClass}`} />
+                            <span>{CANONICAL_PLAN_META.inicial.name}</span>
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="PLAN_COMERCIAL">
+                          <span className="inline-flex items-center gap-2">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${CANONICAL_PLAN_META.comercial.dotClass}`} />
+                            <span>{CANONICAL_PLAN_META.comercial.name}</span>
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="PLAN_PREMIUM">
+                          <span className="inline-flex items-center gap-2">
+                            <span className={`w-2 h-2 rounded-full shrink-0 ${CANONICAL_PLAN_META.premium.dotClass}`} />
+                            <span>{CANONICAL_PLAN_META.premium.name}</span>
+                          </span>
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

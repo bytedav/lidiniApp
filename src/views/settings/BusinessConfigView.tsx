@@ -1788,7 +1788,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
               <p className="font-bold text-slate-900">Usuario</p>
               <p className="mt-0.5">
-                Puede atender conversaciones en vivo, generar enlaces de pago, crear y actualizar pedidos y contactos operativos, sin editar ni eliminar configuración sensible, catálogo o facturación.
+                Solo tiene acceso a Inicio, Conversaciones, Pedidos (Todos los pedidos y Caja), Productos (Mis productos y Catálogo visual en solo lectura), Contactos y Danos tu opinión. El resto de módulos (Vendedor, Mi web, Promociones, Métricas, Canales, Integraciones, Configuración, Ayuda y Planes) permanece oculto.
               </p>
             </div>
           </div>

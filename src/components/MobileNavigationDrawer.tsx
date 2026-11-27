@@ -589,132 +589,145 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
 
             {/* "< Más" Scrollable Sections */}
             <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1">
+              {(perms.canAccessAccountSettings || perms.canManageApiKeys || perms.canManageBilling) && (
+                <>
+                  <div className="space-y-0.5">
+                    {perms.canAccessAccountSettings && (
+                      <a
+                        href={pathFromState({
+                          tab: 'configuracion',
+                          subtab: 'cuenta',
+                          businessConfigTab: 'cuenta',
+                        })}
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
+                          onClose();
+                          onNavigateTo('configuracion', 'cuenta');
+                        }}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
+                      >
+                        <IoSettingsOutline className="w-5 h-5 text-slate-500 shrink-0" />
+                        <span>Configuración</span>
+                      </a>
+                    )}
+
+                    {perms.canManageApiKeys && (
+                      <a
+                        href={pathFromState({
+                          tab: 'configuracion',
+                          subtab: 'cuenta-api-keys',
+                          businessConfigTab: 'api_keys',
+                        })}
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
+                          onClose();
+                          onNavigateTo('configuracion', 'cuenta-api-keys');
+                        }}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
+                      >
+                        <span className="flex items-center gap-3">
+                          <IoKeyOutline className="w-5 h-5 text-slate-500 shrink-0" />
+                          <span>Claves API</span>
+                        </span>
+                      </a>
+                    )}
+
+                    {perms.canManageBilling && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => {
+                          onClose();
+                          if (onOpenBalance) {
+                            onOpenBalance();
+                          } else {
+                            onComingSoon('Saldo y Recargas');
+                          }
+                        }}
+                        className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 text-left"
+                      >
+                        <span className="flex items-center gap-3">
+                          <IoWalletOutline className="w-5 h-5 text-slate-500 shrink-0" />
+                          <span>Saldo y Recargas</span>
+                        </span>
+                        <span className="text-xs font-bold text-[#164e43] tabular-nums">
+                          S/ {balance.toFixed(2)}
+                        </span>
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="my-2 border-t border-slate-100" />
+                </>
+              )}
+
+              {perms.canAccessHelpSupport && (
+                <div className="px-3 pt-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  AYUDA
+                </div>
+              )}
               <div className="space-y-0.5">
-                <a
-                  href={pathFromState({
-                    tab: 'configuracion',
-                    subtab: 'cuenta',
-                    businessConfigTab: 'cuenta',
-                  })}
-                  onClick={(e) => {
-                    if (!isPlainLeftClick(e)) return;
-                    e.preventDefault();
-                    onClose();
-                    onNavigateTo('configuracion', 'cuenta');
-                  }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
-                >
-                  <IoSettingsOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                  <span>Configuración</span>
-                </a>
+                {perms.canAccessHelpSupport && (
+                  <>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => onComingSoon('Tutoriales')}
+                      className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
+                    >
+                      <span className="flex items-center gap-3">
+                        <IoSchoolOutline className="w-5 h-5 text-slate-400 shrink-0" />
+                        <span>Tutoriales</span>
+                      </span>
+                      {renderProntoBadge()}
+                    </Button>
 
-                {perms.canManageApiKeys && (
-                  <a
-                    href={pathFromState({
-                      tab: 'configuracion',
-                      subtab: 'cuenta-api-keys',
-                      businessConfigTab: 'api_keys',
-                    })}
-                    onClick={(e) => {
-                      if (!isPlainLeftClick(e)) return;
-                      e.preventDefault();
-                      onClose();
-                      onNavigateTo('configuracion', 'cuenta-api-keys');
-                    }}
-                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
-                  >
-                    <span className="flex items-center gap-3">
-                      <IoKeyOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                      <span>Claves API</span>
-                    </span>
-                  </a>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => onComingSoon('Asesorías con expertos')}
+                      className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
+                    >
+                      <span className="flex items-center gap-3">
+                        <MenuAsesoriasIcon className="w-5 h-5 text-slate-400 shrink-0" />
+                        <span>Asesorías con expertos</span>
+                      </span>
+                      {renderProntoBadge()}
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        onClose();
+                        if (onOpenHelp) {
+                          onOpenHelp();
+                        } else {
+                          onComingSoon('Centro de ayuda');
+                        }
+                      }}
+                      className="w-full h-auto justify-start gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 text-left"
+                    >
+                      <IoHeadsetOutline className="w-5 h-5 text-slate-500 shrink-0" />
+                      <span>Centro de ayuda</span>
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => onComingSoon('Mis tickets')}
+                      className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
+                    >
+                      <span className="flex items-center gap-3">
+                        <IoHelpBuoyOutline className="w-5 h-5 text-slate-400 shrink-0" />
+                        <span>Mis tickets</span>
+                      </span>
+                      {renderProntoBadge()}
+                    </Button>
+                  </>
                 )}
-
-                {perms.canManageBilling && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      onClose();
-                      if (onOpenBalance) {
-                        onOpenBalance();
-                      } else {
-                        onComingSoon('Saldo y Recargas');
-                      }
-                    }}
-                    className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 text-left"
-                  >
-                    <span className="flex items-center gap-3">
-                      <IoWalletOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                      <span>Saldo y Recargas</span>
-                    </span>
-                    <span className="text-xs font-bold text-[#164e43] tabular-nums">
-                      S/ {balance.toFixed(2)}
-                    </span>
-                  </Button>
-                )}
-              </div>
-
-              <div className="my-2 border-t border-slate-100" />
-              <div className="px-3 pt-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                AYUDA
-              </div>
-              <div className="space-y-0.5">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => onComingSoon('Tutoriales')}
-                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
-                >
-                  <span className="flex items-center gap-3">
-                    <IoSchoolOutline className="w-5 h-5 text-slate-400 shrink-0" />
-                    <span>Tutoriales</span>
-                  </span>
-                  {renderProntoBadge()}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => onComingSoon('Asesorías con expertos')}
-                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
-                >
-                  <span className="flex items-center gap-3">
-                    <MenuAsesoriasIcon className="w-5 h-5 text-slate-400 shrink-0" />
-                    <span>Asesorías con expertos</span>
-                  </span>
-                  {renderProntoBadge()}
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    onClose();
-                    if (onOpenHelp) {
-                      onOpenHelp();
-                    } else {
-                      onComingSoon('Centro de ayuda');
-                    }
-                  }}
-                  className="w-full h-auto justify-start gap-3 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 text-left"
-                >
-                  <IoHeadsetOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                  <span>Centro de ayuda</span>
-                </Button>
-
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => onComingSoon('Mis tickets')}
-                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
-                >
-                  <span className="flex items-center gap-3">
-                    <IoHelpBuoyOutline className="w-5 h-5 text-slate-400 shrink-0" />
-                    <span>Mis tickets</span>
-                  </span>
-                  {renderProntoBadge()}
-                </Button>
 
                 <Button
                   type="button"
@@ -734,50 +747,54 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                 </Button>
               </div>
 
-              <div className="my-2 border-t border-slate-100" />
-              <div className="px-3 pt-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                BENEFICIOS
-              </div>
-              <div className="space-y-0.5 pb-4">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => onComingSoon('Beneficios para ti')}
-                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
-                >
-                  <span className="flex items-center gap-3">
-                    <IoSparklesOutline className="w-5 h-5 text-slate-400 shrink-0" />
-                    <span>Beneficios para ti</span>
-                  </span>
-                  {renderProntoBadge()}
-                </Button>
+              {perms.canAccessHelpSupport && (
+                <>
+                  <div className="my-2 border-t border-slate-100" />
+                  <div className="px-3 pt-1 pb-1 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                    BENEFICIOS
+                  </div>
+                  <div className="space-y-0.5 pb-4">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => onComingSoon('Beneficios para ti')}
+                      className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
+                    >
+                      <span className="flex items-center gap-3">
+                        <IoSparklesOutline className="w-5 h-5 text-slate-400 shrink-0" />
+                        <span>Beneficios para ti</span>
+                      </span>
+                      {renderProntoBadge()}
+                    </Button>
 
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => onComingSoon('Programa de referidos')}
-                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
-                >
-                  <span className="flex items-center gap-3">
-                    <IoGiftOutline className="w-5 h-5 text-slate-400 shrink-0" />
-                    <span>Programa de referidos</span>
-                  </span>
-                  {renderProntoBadge()}
-                </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => onComingSoon('Programa de referidos')}
+                      className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
+                    >
+                      <span className="flex items-center gap-3">
+                        <IoGiftOutline className="w-5 h-5 text-slate-400 shrink-0" />
+                        <span>Programa de referidos</span>
+                      </span>
+                      {renderProntoBadge()}
+                    </Button>
 
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => onComingSoon('Acceso anticipado')}
-                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
-                >
-                  <span className="flex items-center gap-3">
-                    <IoFlaskOutline className="w-5 h-5 text-slate-400 shrink-0" />
-                    <span>Acceso anticipado</span>
-                  </span>
-                  {renderProntoBadge()}
-                </Button>
-              </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => onComingSoon('Acceso anticipado')}
+                      className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-700 hover:bg-slate-50 text-left"
+                    >
+                      <span className="flex items-center gap-3">
+                        <IoFlaskOutline className="w-5 h-5 text-slate-400 shrink-0" />
+                        <span>Acceso anticipado</span>
+                      </span>
+                      {renderProntoBadge()}
+                    </Button>
+                  </div>
+                </>
+              )}
             </div>
           </>
         ) : (
@@ -974,138 +991,140 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                 <>
                   <div className="space-y-0.5">{storeMenuGroups.top.map(renderDrawerEntry)}</div>
 
-                  <div className="pt-3 space-y-0.5">
-                    <div className="px-3 pb-1 flex items-center justify-between">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                        MI EQUIPO
-                      </span>
-                      {perms.canEditStoreSettings && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          onClick={() => setTeamModalOpen((v) => !v)}
-                          aria-label="Gestionar tu equipo"
-                          className={`size-6 rounded-lg ${
-                            teamModalOpen
-                              ? 'bg-[#164e43] text-white hover:bg-[#164e43] hover:text-white'
-                              : 'bg-[#ecfdf5] text-[#164e43] hover:bg-[#d1fae5] hover:text-[#164e43]'
-                          }`}
-                        >
-                          <IoAddOutline className="w-4 h-4" />
-                        </Button>
-                      )}
-                    </div>
-
-                    {perms.canEditStoreSettings && teamModalOpen && (
-                      <Card className="mx-1.5 mb-2 p-3 rounded-2xl bg-slate-50/90 border-slate-200/90 space-y-3 animate-scale-in shadow-none">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-                            TU EQUIPO
-                          </span>
+                  {(storeMenuGroups.equipo.length > 0 || perms.canEditStoreSettings) && (
+                    <div className="pt-3 space-y-0.5">
+                      <div className="px-3 pb-1 flex items-center justify-between">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          MI EQUIPO
+                        </span>
+                        {perms.canEditStoreSettings && (
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon-sm"
-                            aria-label="Cerrar panel de equipo"
-                            onClick={() => setTeamModalOpen(false)}
-                            className="size-6 rounded-full text-slate-400 hover:text-slate-600 p-0.5"
+                            onClick={() => setTeamModalOpen((v) => !v)}
+                            aria-label="Gestionar tu equipo"
+                            className={`size-6 rounded-lg ${
+                              teamModalOpen
+                                ? 'bg-[#164e43] text-white hover:bg-[#164e43] hover:text-white'
+                                : 'bg-[#ecfdf5] text-[#164e43] hover:bg-[#d1fae5] hover:text-[#164e43]'
+                            }`}
                           >
-                            <IoCloseOutline className="w-4 h-4" />
+                            <IoAddOutline className="w-4 h-4" />
                           </Button>
-                        </div>
+                        )}
+                      </div>
 
-                        <div className="space-y-2.5">
-                          <div className="flex items-center justify-between gap-2.5">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <Avatar className="size-8">
-                                <AvatarFallback
-                                  className={`text-white text-[11px] font-bold transition-colors ${
-                                    effectiveTeamModules.sellerActive
-                                      ? 'bg-[#164e43]'
-                                      : 'bg-amber-600'
-                                  }`}
-                                >
-                                  IA
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold text-slate-900 truncate">
-                                  Vendedor
-                                </div>
-                                <div
-                                  className={`text-[11px] ${
-                                    effectiveTeamModules.sellerActive
-                                      ? 'text-slate-500'
-                                      : 'text-amber-700 font-semibold'
-                                  }`}
-                                >
-                                  {effectiveTeamModules.sellerActive ? 'Activo' : 'Pausado'}
-                                </div>
-                              </div>
-                            </div>
+                      {perms.canEditStoreSettings && teamModalOpen && (
+                        <Card className="mx-1.5 mb-2 p-3 rounded-2xl bg-slate-50/90 border-slate-200/90 space-y-3 animate-scale-in shadow-none">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                              TU EQUIPO
+                            </span>
                             <Button
                               type="button"
-                              size="xs"
-                              variant={effectiveTeamModules.sellerActive ? 'outline' : 'default'}
-                              onClick={() =>
-                                onToggleTeamModule(
-                                  'sellerActive',
-                                  !effectiveTeamModules.sellerActive
-                                )
-                              }
-                              className={`px-3 py-1 h-auto rounded-full text-[11px] font-semibold ${
-                                effectiveTeamModules.sellerActive
-                                  ? 'bg-white border-slate-200 text-slate-700'
-                                  : 'bg-[#164e43] text-white hover:bg-[#123e35]'
-                              }`}
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Cerrar panel de equipo"
+                              onClick={() => setTeamModalOpen(false)}
+                              className="size-6 rounded-full text-slate-400 hover:text-slate-600 p-0.5"
                             >
-                              {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
+                              <IoCloseOutline className="w-4 h-4" />
                             </Button>
                           </div>
 
-                          <div className="flex items-center justify-between gap-2.5">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <Avatar className="size-8">
-                                <AvatarFallback className="bg-[#ecfdf5] text-[#164e43] text-[11px] font-bold">
-                                  W
-                                </AvatarFallback>
-                              </Avatar>
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold text-slate-900 truncate">
-                                  Mi web
-                                </div>
-                                <div className="text-[11px] text-slate-500 truncate">
-                                  Tu catálogo en un link
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <Avatar className="size-8">
+                                  <AvatarFallback
+                                    className={`text-white text-[11px] font-bold transition-colors ${
+                                      effectiveTeamModules.sellerActive
+                                        ? 'bg-[#164e43]'
+                                        : 'bg-amber-600'
+                                    }`}
+                                  >
+                                    IA
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-slate-900 truncate">
+                                    Vendedor
+                                  </div>
+                                  <div
+                                    className={`text-[11px] ${
+                                      effectiveTeamModules.sellerActive
+                                        ? 'text-slate-500'
+                                        : 'text-amber-700 font-semibold'
+                                    }`}
+                                  >
+                                    {effectiveTeamModules.sellerActive ? 'Activo' : 'Pausado'}
+                                  </div>
                                 </div>
                               </div>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant={effectiveTeamModules.sellerActive ? 'outline' : 'default'}
+                                onClick={() =>
+                                  onToggleTeamModule(
+                                    'sellerActive',
+                                    !effectiveTeamModules.sellerActive
+                                  )
+                                }
+                                className={`px-3 py-1 h-auto rounded-full text-[11px] font-semibold ${
+                                  effectiveTeamModules.sellerActive
+                                    ? 'bg-white border-slate-200 text-slate-700'
+                                    : 'bg-[#164e43] text-white hover:bg-[#123e35]'
+                                }`}
+                              >
+                                {effectiveTeamModules.sellerActive ? 'Pausar' : 'Activar'}
+                              </Button>
                             </div>
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant={effectiveTeamModules.showMiWebModule ? 'soft' : 'default'}
-                              onClick={() =>
-                                onToggleTeamModule(
-                                  'showMiWebModule',
-                                  !effectiveTeamModules.showMiWebModule,
-                                  'Mi web'
-                                )
-                              }
-                              className={`px-3 py-1 h-auto rounded-full text-[11px] font-semibold ${
-                                effectiveTeamModules.showMiWebModule
-                                  ? 'bg-[#ecfdf5] border border-emerald-200 text-[#164e43]'
-                                  : 'bg-[#164e43] text-white hover:bg-[#123e35]'
-                              }`}
-                            >
-                              {effectiveTeamModules.showMiWebModule ? 'Quitar' : 'Sumar'}
-                            </Button>
-                          </div>
-                        </div>
-                      </Card>
-                    )}
 
-                    {storeMenuGroups.equipo.map(renderDrawerEntry)}
-                  </div>
+                            <div className="flex items-center justify-between gap-2.5">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <Avatar className="size-8">
+                                  <AvatarFallback className="bg-[#ecfdf5] text-[#164e43] text-[11px] font-bold">
+                                    W
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-slate-900 truncate">
+                                    Mi web
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 truncate">
+                                    Tu catálogo en un link
+                                  </div>
+                                </div>
+                              </div>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant={effectiveTeamModules.showMiWebModule ? 'soft' : 'default'}
+                                onClick={() =>
+                                  onToggleTeamModule(
+                                    'showMiWebModule',
+                                    !effectiveTeamModules.showMiWebModule,
+                                    'Mi web'
+                                  )
+                                }
+                                className={`px-3 py-1 h-auto rounded-full text-[11px] font-semibold ${
+                                  effectiveTeamModules.showMiWebModule
+                                    ? 'bg-[#ecfdf5] border border-emerald-200 text-[#164e43]'
+                                    : 'bg-[#164e43] text-white hover:bg-[#123e35]'
+                                }`}
+                              >
+                                {effectiveTeamModules.showMiWebModule ? 'Quitar' : 'Sumar'}
+                              </Button>
+                            </div>
+                          </div>
+                        </Card>
+                      )}
+
+                      {storeMenuGroups.equipo.map(renderDrawerEntry)}
+                    </div>
+                  )}
 
                   <div className="pt-3 space-y-0.5">
                     <div className="px-3 pb-1">
@@ -1116,7 +1135,7 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                     {storeMenuGroups.negocio.map(renderDrawerEntry)}
 
                     {/* Ayuda (movido desde la barra superior al menú lateral) */}
-                    {onOpenHelp && (
+                    {perms.canAccessHelpSupport && onOpenHelp && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -1179,24 +1198,26 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
               <Collapsible open={accountExpanded} onOpenChange={setAccountExpanded}>
                 <CollapsibleContent>
                   <Card className="rounded-2xl bg-slate-50 border-slate-200/80 p-2 space-y-1 text-xs shadow-none mb-2">
-                    <a
-                      href={pathFromState({
-                        tab: 'configuracion',
-                        subtab: 'cuenta',
-                        businessConfigTab: 'cuenta',
-                      })}
-                      onClick={(e) => {
-                        if (!isPlainLeftClick(e)) return;
-                        e.preventDefault();
-                        onClose();
-                        onNavigateTo('configuracion', 'cuenta');
-                      }}
-                      className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
-                    >
-                      <IoSettingsOutline className="w-4 h-4 text-slate-500" />
-                      <span>Cuenta y tienda</span>
-                    </a>
-                    {onOpenHelp && (
+                    {perms.canAccessAccountSettings && (
+                      <a
+                        href={pathFromState({
+                          tab: 'configuracion',
+                          subtab: 'cuenta',
+                          businessConfigTab: 'cuenta',
+                        })}
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
+                          onClose();
+                          onNavigateTo('configuracion', 'cuenta');
+                        }}
+                        className="w-full px-3 py-2 rounded-xl text-left font-medium text-slate-700 hover:bg-white flex items-center gap-2 cursor-pointer"
+                      >
+                        <IoSettingsOutline className="w-4 h-4 text-slate-500" />
+                        <span>Cuenta y tienda</span>
+                      </a>
+                    )}
+                    {perms.canAccessHelpSupport && onOpenHelp && (
                       <Button
                         type="button"
                         variant="ghost"

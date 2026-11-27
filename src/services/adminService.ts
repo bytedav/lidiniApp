@@ -1024,15 +1024,38 @@ export async function fetchSaaSPlans(): Promise<AdminPlanItem[]> {
       return data.map((p: any) => {
         const trimTotal = Number(p.trimestralTotalPricePEN) || 0;
         const anualTotal = Number(p.anualTotalPricePEN) || 0;
+        const key = String(p.planKey || '').toLowerCase();
+        const canonicalName =
+          key === 'premium'
+            ? 'PLAN PREMIUM'
+            : key === 'comercial'
+            ? 'PLAN COMERCIAL'
+            : key === 'inicial'
+            ? 'PLAN INICIAL'
+            : 'PLAN GRATUITO';
+        const canonicalBadgeBg =
+          key === 'premium'
+            ? 'bg-[#a855f7]'
+            : key === 'comercial'
+            ? 'bg-[#ff7b72]'
+            : key === 'gratuito'
+            ? 'bg-emerald-100'
+            : 'bg-[#86efac]';
+        const canonicalBadgeText =
+          key === 'premium' || key === 'comercial'
+            ? 'text-white'
+            : key === 'gratuito'
+            ? 'text-emerald-800'
+            : 'text-slate-800';
         return {
           id: p.id,
           planKey: p.planKey,
-          name: p.name,
+          name: canonicalName,
           maxProducts: p.productLimit ? `Hasta ${p.productLimit} productos.` : 'Sin límite.',
           productLimit: p.productLimit ?? null,
           storeLimit: p.storeLimit ?? null,
-          badgeBg: p.badgeBg || 'bg-[#86efac]',
-          badgeText: p.badgeText || 'text-slate-800',
+          badgeBg: canonicalBadgeBg,
+          badgeText: canonicalBadgeText,
           monthlyRatePEN: Number(p.monthlyRatePEN) || 0,
           trimestralMonthlyRatePEN: trimTotal > 0 ? Number((trimTotal / 3).toFixed(2)) : 0,
           trimestralTotalPricePEN: trimTotal,

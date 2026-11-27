@@ -25,6 +25,7 @@ import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
 import { resolveStorePermissions } from '../utils/rolePermissions';
+import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../utils/planMeta';
 
 const PedidosModule = React.lazy(() =>
   import('./orders/PedidosModule').then((m) => ({ default: m.PedidosModule }))
@@ -309,18 +310,19 @@ export const HomeView: React.FC<HomeViewProps> = ({
       subscription && isSubFree(subscription) && 'productLimit' in subscription && subscription.productLimit !== undefined
         ? subscription.productLimit
         : 25;
-    let resolvedFreeName = 'PLAN GRATUITO';
+    let resolvedFreeName = CANONICAL_PLAN_META.gratuito.name;
     const newConfig = { ...PLANS_CONFIG };
 
     publicPlansRows.forEach((p: any) => {
       const rawKey = String(p.planKey || '').toLowerCase();
       if (rawKey === 'gratuito') {
         resolvedFreeLimit = p.productLimit ?? null;
-        if (p.name) resolvedFreeName = p.name;
+        resolvedFreeName = CANONICAL_PLAN_META.gratuito.name;
         return;
       }
       const key = rawKey as 'inicial' | 'comercial' | 'premium';
       if (newConfig[key]) {
+        const canonicalMeta = getCanonicalPlanMeta(key);
         const monthlyRate =
           p.monthlyRatePEN !== undefined && p.monthlyRatePEN !== null
             ? Number(p.monthlyRatePEN)
@@ -352,7 +354,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
         newConfig[key] = {
           ...newConfig[key],
-          name: p.name,
+          name: canonicalMeta.name,
+          badgeBg: canonicalMeta.badgeBg,
+          badgeText: canonicalMeta.badgeText,
           productLimit: p.productLimit ?? null,
           maxProducts:
             p.maxProducts ||
@@ -904,12 +908,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const planBadgeClasses =
     currentPlan === 'PLAN INICIAL'
-      ? `${plansConfig.inicial.badgeBg} ${plansConfig.inicial.badgeText}`
+      ? CANONICAL_PLAN_META.inicial.badgeClass
       : currentPlan === 'PLAN COMERCIAL'
-        ? `${plansConfig.comercial.badgeBg} ${plansConfig.comercial.badgeText}`
+        ? CANONICAL_PLAN_META.comercial.badgeClass
         : currentPlan === 'PLAN PREMIUM'
-          ? `${plansConfig.premium.badgeBg} ${plansConfig.premium.badgeText}`
-          : 'bg-[#bbf7d0] text-[#164e43]';
+          ? CANONICAL_PLAN_META.premium.badgeClass
+          : CANONICAL_PLAN_META.gratuito.badgeClass;
 
   return (
     <div
@@ -1060,51 +1064,51 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   >
                     <ToggleGroupItem
                       value="inicial"
-                      className={`h-auto py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      className={`h-auto py-2 px-1 text-center rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
                         selectedMobilePlan === 'inicial'
-                          ? 'bg-[#86efac] text-[#064e3b] shadow-xs hover:bg-[#86efac] hover:text-[#064e3b]'
-                          : 'bg-white border-[1.5px] border-[#86efac] text-[#16a34a] hover:bg-emerald-50/50'
+                          ? 'bg-[#86efac] text-slate-800 shadow-xs hover:bg-[#86efac] hover:text-slate-800'
+                          : 'bg-white border-[1.5px] border-[#86efac] text-emerald-700 hover:bg-emerald-50/50'
                       }`}
                     >
-                      Inicial
+                      PLAN INICIAL
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="comercial"
-                      className={`h-auto py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      className={`h-auto py-2 px-1 text-center rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
                         selectedMobilePlan === 'comercial'
                           ? 'bg-[#ff7b72] text-white shadow-xs hover:bg-[#ff7b72] hover:text-white'
-                          : 'bg-white border-[1.5px] border-[#fca5a5] text-[#f87171] hover:bg-rose-50/50'
+                          : 'bg-white border-[1.5px] border-[#fca5a5] text-[#ff7b72] hover:bg-rose-50/50'
                       }`}
                     >
-                      Comercial
+                      PLAN COMERCIAL
                     </ToggleGroupItem>
                     <ToggleGroupItem
                       value="premium"
-                      className={`h-auto py-2 px-1 text-center rounded-full text-xs font-bold transition-all cursor-pointer ${
+                      className={`h-auto py-2 px-1 text-center rounded-full text-[10px] sm:text-xs font-bold uppercase tracking-wide transition-all cursor-pointer ${
                         selectedMobilePlan === 'premium'
                           ? 'bg-[#a855f7] text-white shadow-xs hover:bg-[#a855f7] hover:text-white'
                           : 'bg-white border-[1.5px] border-[#d8b4fe] text-[#a855f7] hover:bg-purple-50/50'
                       }`}
                     >
-                      Premium
+                      PLAN PREMIUM
                     </ToggleGroupItem>
                   </ToggleGroup>
 
                   {/* Active Plan Colored Bar */}
                   <div
-                    className={`w-full py-2 rounded-lg text-center font-bold text-sm mb-4 shadow-xs text-white transition-colors ${
+                    className={`w-full py-2 rounded-lg text-center font-bold text-sm uppercase tracking-wider mb-4 shadow-xs transition-colors ${
                       selectedMobilePlan === 'inicial'
-                        ? 'bg-[#86efac] text-[#064e3b]'
+                        ? 'bg-[#86efac] text-slate-800'
                         : selectedMobilePlan === 'comercial'
-                        ? 'bg-[#ff7b72]'
-                        : 'bg-[#a855f7]'
+                        ? 'bg-[#ff7b72] text-white'
+                        : 'bg-[#a855f7] text-white'
                     }`}
                   >
                     {selectedMobilePlan === 'inicial'
-                      ? 'Inicial'
+                      ? 'PLAN INICIAL'
                       : selectedMobilePlan === 'comercial'
-                      ? 'Comercial'
-                      : 'Premium'}
+                      ? 'PLAN COMERCIAL'
+                      : 'PLAN PREMIUM'}
                   </div>
 
                   {/* Billing Cycle Radio Bar with Horizontal Divider */}
@@ -1930,96 +1934,100 @@ export const HomeView: React.FC<HomeViewProps> = ({
           {/* Right Column: Tu plan + Feedback + Reportes Promo */}
           <div className="lg:col-span-5 space-y-3">
             {/* Tu plan Card */}
-            <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 flex-wrap min-w-0">
-                  <span className="text-[15px] font-bold text-slate-900">
-                    Tu plan:
-                  </span>
-                  <HoverCard openDelay={150}>
-                    <HoverCardTrigger asChild>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase tracking-wide cursor-default ${planBadgeClasses}`}
-                      >
-                        {currentPlan}
-                      </span>
-                    </HoverCardTrigger>
-                    <HoverCardContent align="start" className="w-64 p-3.5 space-y-2 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-bold text-slate-900">{currentPlan}</span>
-                        <Badge
-                          variant={planIsActive ? 'success' : 'secondary'}
-                          appearance="light"
-                          size="xs"
+            {perms.canAccessPlans && (
+              <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 flex-wrap min-w-0">
+                    <span className="text-[15px] font-bold text-slate-900">
+                      Tu plan:
+                    </span>
+                    <HoverCard openDelay={150}>
+                      <HoverCardTrigger asChild>
+                        <span
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-bold uppercase tracking-wider cursor-default ${planBadgeClasses}`}
                         >
-                          {planIsActive ? 'Activo' : 'Inactivo'}
-                        </Badge>
-                      </div>
-                      <p className="text-slate-600">
-                        Límite del catálogo: <strong className="text-slate-900">{planMaxProducts}</strong> productos
-                      </p>
-                      <p className="text-slate-500">
-                        {currentPlan === 'PLAN GRATUITO'
-                          ? 'Plan permanente sin costo mensual.'
-                          : planExpiryDate
-                            ? `Próximo vencimiento: ${planExpiryDate}`
-                            : 'Suscripción activa en tu tienda.'}
-                      </p>
-                    </HoverCardContent>
-                  </HoverCard>
-                </div>
+                          {currentPlan}
+                        </span>
+                      </HoverCardTrigger>
+                      <HoverCardContent align="start" className="w-64 p-3.5 space-y-2 text-xs">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider ${planBadgeClasses}`}>
+                            {currentPlan}
+                          </span>
+                          <Badge
+                            variant={planIsActive ? 'success' : 'secondary'}
+                            appearance="light"
+                            size="xs"
+                          >
+                            {planIsActive ? 'Activo' : 'Inactivo'}
+                          </Badge>
+                        </div>
+                        <p className="text-slate-600">
+                          Límite del catálogo: <strong className="text-slate-900">{planMaxProducts}</strong> productos
+                        </p>
+                        <p className="text-slate-500">
+                          {currentPlan === 'PLAN GRATUITO'
+                            ? 'Plan permanente sin costo mensual.'
+                            : planExpiryDate
+                              ? `Próximo vencimiento: ${planExpiryDate}`
+                              : 'Suscripción activa en tu tienda.'}
+                        </p>
+                      </HoverCardContent>
+                    </HoverCard>
+                  </div>
 
-                {perms.canManageBilling && (
-                  <Button
-                    asChild
-                    size="xs"
-                    className="rounded-full px-4 h-7 text-xs font-bold shrink-0"
-                  >
-                    <a
-                      href={pathFromState({ tab: 'planes' })}
-                      onClick={(e) => {
-                        if (!isPlainLeftClick(e)) return;
-                        e.preventDefault();
-                        onNavigateToTab('planes');
-                      }}
-                    >
-                      {currentPlan === 'PLAN GRATUITO' ? 'Mejorar' : 'Cambiar'}
-                    </a>
-                  </Button>
-                )}
-              </div>
-
-              <div className="mt-2.5 text-xs sm:text-[13px] text-slate-700">
-                Cantidad máxima de productos:{' '}
-                <strong className="font-bold text-slate-900">{planMaxProducts}</strong>
-              </div>
-
-              <div className="border-t border-slate-100 my-2.5" />
-
-              {currentPlan === 'PLAN GRATUITO' ? (
-                <p className="text-xs text-slate-500 leading-normal">
-                  Plan gratuito permanente. Los productos que superen este límite quedarán archivados.
-                </p>
-              ) : (
-                <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-                  <span>
-                    {planIsActive ? 'Suscripción activa' : 'Plan inactivo'}
-                    {planExpiryDate ? ` · Vence: ${planExpiryDate}` : ''}
-                  </span>
                   {perms.canManageBilling && (
                     <Button
-                      type="button"
-                      variant="link"
+                      asChild
                       size="xs"
-                      onClick={() => setShowCancelPlanModal(true)}
-                      className="h-auto p-0 text-xs text-slate-400 hover:text-rose-600 font-medium shrink-0"
+                      className="rounded-full px-4 h-7 text-xs font-bold shrink-0"
                     >
-                      Dar de baja
+                      <a
+                        href={pathFromState({ tab: 'planes' })}
+                        onClick={(e) => {
+                          if (!isPlainLeftClick(e)) return;
+                          e.preventDefault();
+                          onNavigateToTab('planes');
+                        }}
+                      >
+                        {currentPlan === 'PLAN GRATUITO' ? 'Mejorar' : 'Cambiar'}
+                      </a>
                     </Button>
                   )}
                 </div>
-              )}
-            </Card>
+
+                <div className="mt-2.5 text-xs sm:text-[13px] text-slate-700">
+                  Cantidad máxima de productos:{' '}
+                  <strong className="font-bold text-slate-900">{planMaxProducts}</strong>
+                </div>
+
+                <div className="border-t border-slate-100 my-2.5" />
+
+                {currentPlan === 'PLAN GRATUITO' ? (
+                  <p className="text-xs text-slate-500 leading-normal">
+                    Plan gratuito permanente. Los productos que superen este límite quedarán archivados.
+                  </p>
+                ) : (
+                  <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                    <span>
+                      {planIsActive ? 'Suscripción activa' : 'Plan inactivo'}
+                      {planExpiryDate ? ` · Vence: ${planExpiryDate}` : ''}
+                    </span>
+                    {perms.canManageBilling && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        onClick={() => setShowCancelPlanModal(true)}
+                        className="h-auto p-0 text-xs text-slate-400 hover:text-rose-600 font-medium shrink-0"
+                      >
+                        Dar de baja
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </Card>
+            )}
 
             {/* Feedback Card */}
             <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
@@ -2042,33 +2050,35 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </Card>
 
             {/* Reportes Promo Card */}
-            <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <Badge variant="success" size="xs" className="text-[10.5px] font-extrabold uppercase tracking-wide shrink-0">
-                  NUEVO
-                </Badge>
-                <h2 className="text-sm font-bold text-slate-900">
-                  Conocé la nueva sección de Reportes
-                </h2>
-              </div>
+            {perms.canAccessReports && (
+              <Card className="bg-white border-slate-200/90 rounded-2xl py-3.5 px-5 sm:px-6 shadow-none gap-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Badge variant="success" size="xs" className="text-[10.5px] font-extrabold uppercase tracking-wide shrink-0">
+                    NUEVO
+                  </Badge>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Conocé la nueva sección de Reportes
+                  </h2>
+                </div>
 
-              <p className="text-xs sm:text-[13px] text-slate-500 leading-normal mt-1.5">
-                Consultá las estadísticas de tu tienda en el tiempo que quieras con filtros de fecha y desglose de pedidos.
-              </p>
+                <p className="text-xs sm:text-[13px] text-slate-500 leading-normal mt-1.5">
+                  Consultá las estadísticas de tu tienda en el tiempo que quieras con filtros de fecha y desglose de pedidos.
+                </p>
 
-              <a
-                href={pathFromState({ tab: 'reportes' })}
-                onClick={(e) => {
-                  if (!isPlainLeftClick(e)) return;
-                  e.preventDefault();
-                  onNavigateToTab('reportes');
-                }}
-                className="mt-2.5 w-full flex items-center justify-between text-xs sm:text-[13px] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
-              >
-                <span>Ver estadísticas</span>
-                <IoArrowForwardOutline className="w-4 h-4" />
-              </a>
-            </Card>
+                <a
+                  href={pathFromState({ tab: 'reportes' })}
+                  onClick={(e) => {
+                    if (!isPlainLeftClick(e)) return;
+                    e.preventDefault();
+                    onNavigateToTab('reportes');
+                  }}
+                  className="mt-2.5 w-full flex items-center justify-between text-xs sm:text-[13px] font-bold text-[#164e43] hover:text-[#10b981] transition-colors cursor-pointer"
+                >
+                  <span>Ver estadísticas</span>
+                  <IoArrowForwardOutline className="w-4 h-4" />
+                </a>
+              </Card>
+            )}
           </div>
         </div>
       )}
@@ -2142,7 +2152,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
               ¿Dar de baja tu plan actual?
             </AlertDialogTitle>
             <AlertDialogDescription className="text-xs text-slate-600 leading-relaxed">
-              Al dar de baja tu plan, tu comercio volverá de forma inmediata al <strong className="text-slate-900 font-semibold">{freePlanName || 'Plan Gratuito'}</strong> con un límite máximo de <strong className="text-slate-900 font-semibold">{freePlanLimit !== null && freePlanLimit !== undefined ? `${freePlanLimit} productos` : 'productos ilimitados'}</strong>.
+              Al dar de baja tu plan, tu comercio volverá de forma inmediata al{' '}
+              <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase align-middle ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
+                {freePlanName || CANONICAL_PLAN_META.gratuito.name}
+              </span>{' '}
+              con un límite máximo de <strong className="text-slate-900 font-semibold">{freePlanLimit !== null && freePlanLimit !== undefined ? `${freePlanLimit} productos` : 'productos ilimitados'}</strong>.
             </AlertDialogDescription>
           </AlertDialogHeader>
 

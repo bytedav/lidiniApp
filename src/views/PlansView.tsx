@@ -12,6 +12,7 @@ import {
   cancelAndDowngradeToFreePlan,
 } from '../services/storeService';
 import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
+import { CANONICAL_PLAN_META, getCanonicalPlanMeta } from '../utils/planMeta';
 import { notifyAction } from '../components/ActionToast';
 import { Confetti } from '../components/motion/confetti';
 import { Badge } from '../components/ui/badge';
@@ -151,7 +152,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
   const { plansConfig, freePlanLimit, freePlanStoreLimit, freePlanName } = useMemo(() => {
     let resolvedFreeLimit: number | null = 25;
     let resolvedFreeStoreLimit: number | null = 1;
-    let resolvedFreeName = 'Plan Gratuito';
+    let resolvedFreeName = CANONICAL_PLAN_META.gratuito.name;
 
     const nextConfig: Record<PlanKey, PlanDefinition> = {
       inicial: { ...PLANS_CONFIG.inicial },
@@ -164,7 +165,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
       if (rawKey === 'gratuito') {
         resolvedFreeLimit = p.productLimit ?? null;
         resolvedFreeStoreLimit = p.storeLimit !== undefined ? (p.storeLimit ?? null) : 1;
-        if (p.name) resolvedFreeName = p.name;
+        resolvedFreeName = CANONICAL_PLAN_META.gratuito.name;
         return;
       }
       const key = rawKey as PlanKey;
@@ -199,9 +200,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
           ? Number(p.anualOriginalPricePEN)
           : nextConfig[key].pricing.anual.originalPricePEN;
 
+      const canonicalMeta = getCanonicalPlanMeta(key);
       nextConfig[key] = {
         ...nextConfig[key],
-        name: p.name || nextConfig[key].name,
+        name: canonicalMeta.name,
+        badgeBg: canonicalMeta.badgeBg,
+        badgeText: canonicalMeta.badgeText,
         productLimit: p.productLimit ?? null,
         storeLimit: p.storeLimit !== undefined ? (p.storeLimit ?? null) : null,
         maxProducts:
@@ -271,12 +275,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
   }, [isFreePlan, rawSubPlanName]);
 
   const currentPlanBadgeLabel = useMemo(() => {
-    if (isStorePlanDeactivated) return 'LIDINI Inactivo';
-    if (currentPlanKey === 'inicial') return 'LIDINI Inicial';
-    if (currentPlanKey === 'comercial') return 'LIDINI Comercial';
-    if (currentPlanKey === 'premium') return 'LIDINI Premium';
-    return `LIDINI ${freePlanName.replace(/^Plan\s+/i, '') || 'Gratuito'}`;
-  }, [isStorePlanDeactivated, currentPlanKey, freePlanName]);
+    if (isStorePlanDeactivated) return 'PLAN INACTIVO';
+    return CANONICAL_PLAN_META[currentPlanKey].name;
+  }, [isStorePlanDeactivated, currentPlanKey]);
 
   const activeProductLimit: number | null = useMemo(() => {
     if (subscription && 'productLimit' in subscription && subscription.productLimit !== undefined) {
@@ -450,7 +451,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
       });
 
       setShowCancelModal(false);
-      notifyAction('Suscripción dada de baja · Pasaste al Plan Gratuito', 'success');
+      notifyAction('Suscripción dada de baja · Pasaste al PLAN GRATUITO', 'success');
     } catch (err: any) {
       setCancelPlanError(err?.message || 'Error procesando la baja del plan.');
     } finally {
@@ -732,17 +733,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
           <div className="flex flex-wrap items-center gap-2.5 min-w-0">
             <h2 className="text-lg font-bold text-slate-900">Plan actual</h2>
             <Badge
-              variant={isStorePlanDeactivated ? 'destructive' : currentPlanKey === 'gratuito' ? 'primary' : 'secondary'}
-              appearance={isStorePlanDeactivated || currentPlanKey !== 'gratuito' ? 'solid' : 'light'}
+              variant={isStorePlanDeactivated ? 'destructive' : 'secondary'}
+              appearance="solid"
               size="sm"
-              className={`rounded-lg font-bold tracking-tight whitespace-nowrap ${
+              className={`px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase whitespace-nowrap border-transparent ${
                 isStorePlanDeactivated
                   ? 'bg-rose-600 text-white'
-                  : currentPlanKey === 'premium'
-                    ? 'bg-[#062019] text-white'
-                    : currentPlanKey === 'comercial' || currentPlanKey === 'inicial'
-                      ? 'bg-[#164e43] text-white'
-                      : 'bg-[#f0fdf4] text-[#164e43] border border-emerald-200'
+                  : CANONICAL_PLAN_META[currentPlanKey].badgeClass
               }`}
             >
               {currentPlanBadgeLabel}
@@ -845,16 +842,15 @@ export const PlansView: React.FC<PlansViewProps> = ({
           </Tabs>
         </div>
 
-        {/* 3 Plan Cards Grid (NO purple: white + emerald + dark #062019) */}
+        {/* 3 Plan Cards Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 rounded-2xl border border-slate-200/90 overflow-hidden bg-white shadow-2xs divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80">
           {/* Card 1: Inicial */}
           <div className="p-6 flex flex-col justify-between bg-white">
             <div className="space-y-5">
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#164e43] text-white text-xs font-bold">
-                  <span>LIDINI</span>
-                  <span className="text-[#86efac]">Inicial</span>
-                </div>
+                <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
+                  {CANONICAL_PLAN_META.inicial.name}
+                </span>
                 <p className="text-xs text-slate-500 mt-3 leading-relaxed">
                   Para perfiles digitales y negocios que recién empiezan.
                 </p>
@@ -884,8 +880,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 >
                   <span>
                     {currentPlanKey === 'inicial' && !isStorePlanDeactivated
-                      ? 'Seguir en Inicial'
-                      : 'Elegir Inicial'}
+                      ? 'Seguir en PLAN INICIAL'
+                      : 'Elegir PLAN INICIAL'}
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
                 </Button>
@@ -944,10 +940,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <div className="space-y-5">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#164e43] text-white text-xs font-bold">
-                    <span>LIDINI</span>
-                    <span className="text-[#86efac]">Comercial</span>
-                  </div>
+                  <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
+                    {CANONICAL_PLAN_META.comercial.name}
+                  </span>
                   <Badge variant="primary" appearance="light" size="xs" className="rounded-full">
                     Más popular
                   </Badge>
@@ -982,8 +977,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 >
                   <span>
                     {currentPlanKey === 'comercial' && !isStorePlanDeactivated
-                      ? 'Seguir en Comercial'
-                      : 'Elegir Comercial'}
+                      ? 'Seguir en PLAN COMERCIAL'
+                      : 'Elegir PLAN COMERCIAL'}
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
                 </Button>
@@ -995,7 +990,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div className="pt-3 border-t border-slate-100 space-y-3">
                 <div className="px-3 py-1.5 rounded-lg bg-[#f0fdf4] text-[#164e43] text-xs font-semibold flex items-center gap-1.5">
                   <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
-                  <span>Todo lo de Inicial, y además:</span>
+                  <span>Todo lo de PLAN INICIAL, y además:</span>
                 </div>
                 <div className="space-y-2.5">
                   {comercialFeatures.slice(0, 4).map((item, idx) =>
@@ -1037,14 +1032,13 @@ export const PlansView: React.FC<PlansViewProps> = ({
             </div>
           </div>
 
-          {/* Card 3: Premium (Dark Emerald #062019 — replacing purple) */}
+          {/* Card 3: Premium */}
           <div className="p-6 flex flex-col justify-between bg-[#062019] text-white">
             <div className="space-y-5">
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 border border-emerald-400/20 text-white text-xs font-bold">
-                  <span>LIDINI</span>
-                  <span className="text-[#34d399]">Premium</span>
-                </div>
+                <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
+                  {CANONICAL_PLAN_META.premium.name}
+                </span>
                 <p className="text-xs text-emerald-100/75 mt-3 leading-relaxed">
                   Para negocios que quieren escalar sin límites de catálogo.
                 </p>
@@ -1071,12 +1065,12 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   variant="outline"
                   disabled={!canManageBilling}
                   onClick={() => handleStartCheckout('premium')}
-                  className="w-full h-10 rounded-xl bg-white/10 hover:bg-[#10b981] text-white hover:text-[#062019] border-emerald-400/30 text-xs font-bold disabled:opacity-50"
+                  className="w-full h-10 rounded-xl bg-white/10 hover:bg-[#a855f7] text-white hover:text-white border-white/20 text-xs font-bold disabled:opacity-50"
                 >
                   <span>
                     {currentPlanKey === 'premium' && !isStorePlanDeactivated
-                      ? 'Seguir en Premium'
-                      : 'Elegir Premium'}
+                      ? 'Seguir en PLAN PREMIUM'
+                      : 'Elegir PLAN PREMIUM'}
                   </span>
                   <IoArrowForwardOutline className="w-3.5 h-3.5" />
                 </Button>
@@ -1088,7 +1082,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div className="pt-3 border-t border-white/10 space-y-3">
                 <div className="px-3 py-1.5 rounded-lg bg-white/10 text-emerald-200 text-xs font-semibold flex items-center gap-1.5">
                   <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
-                  <span>Todo lo de Comercial, y además:</span>
+                  <span>Todo lo de PLAN COMERCIAL, y además:</span>
                 </div>
                 <div className="space-y-2.5">
                   {premiumFeatures.slice(0, 4).map((item, idx) =>
@@ -1169,10 +1163,26 @@ export const PlansView: React.FC<PlansViewProps> = ({
                   <TableHeader>
                     <TableRow className="border-b border-slate-100 bg-slate-50/70 hover:bg-slate-50/70">
                       <TableHead className="py-3 px-4 font-semibold text-slate-600 normal-case tracking-normal">Característica</TableHead>
-                      <TableHead className="py-3 px-4 font-bold text-slate-700 normal-case tracking-normal">Gratuito</TableHead>
-                      <TableHead className="py-3 px-4 font-bold text-[#164e43] normal-case tracking-normal">Inicial</TableHead>
-                      <TableHead className="py-3 px-4 font-bold text-[#164e43] normal-case tracking-normal">Comercial</TableHead>
-                      <TableHead className="py-3 px-4 font-bold text-[#062019] normal-case tracking-normal">Premium</TableHead>
+                      <TableHead className="py-3 px-4 normal-case tracking-normal">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
+                          {CANONICAL_PLAN_META.gratuito.name}
+                        </span>
+                      </TableHead>
+                      <TableHead className="py-3 px-4 normal-case tracking-normal">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.inicial.badgeClass}`}>
+                          {CANONICAL_PLAN_META.inicial.name}
+                        </span>
+                      </TableHead>
+                      <TableHead className="py-3 px-4 normal-case tracking-normal">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.comercial.badgeClass}`}>
+                          {CANONICAL_PLAN_META.comercial.name}
+                        </span>
+                      </TableHead>
+                      <TableHead className="py-3 px-4 normal-case tracking-normal">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase ${CANONICAL_PLAN_META.premium.badgeClass}`}>
+                          {CANONICAL_PLAN_META.premium.name}
+                        </span>
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody className="tabular-nums">
@@ -1565,7 +1575,11 @@ export const PlansView: React.FC<PlansViewProps> = ({
             </Button>
           </div>
           <AlertDialogDescription className="text-xs text-slate-600 leading-relaxed">
-            Al dar de baja tu suscripción pasarás al <strong>{freePlanName}</strong>. Los productos que excedan el límite gratuito quedarán archivados automáticamente hasta que vuelvas a mejorar tu plan.
+            Al dar de baja tu suscripción pasarás al{' '}
+            <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase align-middle ${CANONICAL_PLAN_META.gratuito.badgeClass}`}>
+              {freePlanName}
+            </span>
+            . Los productos que excedan el límite gratuito quedarán archivados automáticamente hasta que vuelvas a mejorar tu plan.
           </AlertDialogDescription>
           {cancelPlanError && (
             <Alert variant="destructive" className="p-2.5 rounded-xl bg-rose-50 border-rose-200 text-rose-700">

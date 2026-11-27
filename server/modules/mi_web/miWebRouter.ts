@@ -195,7 +195,7 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
         return res.status(400).json({ success: false, error: 'Falta storeSlug' });
       }
 
-      const ctx = await resolveAuthAndStore(req, res, cleanSlug);
+      const ctx = await resolveAuthAndStore(req, res, cleanSlug, { requireManager: true });
       if (!ctx) return;
 
       const context = await getMiWebLiveContext(prisma, ctx.store.id);

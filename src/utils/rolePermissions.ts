@@ -24,6 +24,21 @@ export interface StorePermissions {
   canManageCrmStructure: boolean;
   canUseAdminAgent: boolean;
   canManageShippingPaymentsOAuth: boolean;
+  canAccessInicio: boolean;
+  canAccessConversaciones: boolean;
+  canAccessPedidos: boolean;
+  canAccessProductos: boolean;
+  canAccessContactos: boolean;
+  canSendFeedback: boolean;
+  canAccessSeller: boolean;
+  canAccessMiWeb: boolean;
+  canAccessPromotions: boolean;
+  canAccessReports: boolean;
+  canAccessWhatsappChannel: boolean;
+  canAccessIntegrations: boolean;
+  canAccessAccountSettings: boolean;
+  canAccessHelpSupport: boolean;
+  canAccessPlans: boolean;
 }
 
 export function resolveStoreAccessRole(
@@ -70,5 +85,21 @@ export function resolveStorePermissions(
     canManageCrmStructure: isManagerOrOwner,
     canUseAdminAgent: isManagerOrOwner,
     canManageShippingPaymentsOAuth: isManagerOrOwner,
+    canAccessInicio: true,
+    canAccessConversaciones: true,
+    canAccessPedidos: true,
+    canAccessProductos: true,
+    canAccessContactos: true,
+    canSendFeedback: true,
+    canAccessSeller: isManagerOrOwner,
+    canAccessMiWeb: isManagerOrOwner,
+    canAccessPromotions: isManagerOrOwner,
+    canAccessReports: isManagerOrOwner,
+    canAccessWhatsappChannel: isManagerOrOwner,
+    canAccessIntegrations: isManagerOrOwner,
+    canAccessAccountSettings: isManagerOrOwner,
+    canAccessHelpSupport: isManagerOrOwner,
+    canAccessPlans: isManagerOrOwner,
   };
 }
+

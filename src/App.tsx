@@ -128,6 +128,7 @@ import {
   IntegrationsCategorySlug,
   isAdminPath,
   isDashboardPath,
+  isDashboardStateAllowed,
   isTabAllowedByTeamModules,
   MiWebDrill,
   MiWebRail,
@@ -583,7 +584,11 @@ export default function App() {
     mode: 'push' | 'replace' = 'push',
     opts?: { force?: boolean; onCancel?: () => void }
   ) => {
-    const resolved = resolveAccessibleDashboardState(targetState, teamModulesRef.current);
+    const resolved = resolveAccessibleDashboardState(
+      targetState,
+      teamModulesRef.current,
+      settingsRef.current.currentUserAccessRole
+    );
     const canonicalPath = pathFromState(resolved.state);
     const currentPath =
       typeof window !== 'undefined' ? normPath(window.location.pathname) : DEFAULT_DASHBOARD_PATH;
@@ -624,11 +629,25 @@ export default function App() {
 
   useEffect(() => {
     if (screen !== 'dashboard') return;
-    if (!isTabAllowedByTeamModules(activeTab, teamModules)) {
+    if (
+      !isDashboardStateAllowed(
+        getCurrentDashboardState(),
+        teamModules,
+        settings.currentUserAccessRole
+      )
+    ) {
       navigateDashboardRoute(getFallbackDashboardState(), 'replace', { force: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, activeTab, teamModules]);
+  }, [
+    screen,
+    activeTab,
+    inicioSubTab,
+    productsSubTab,
+    chatbotSubTab,
+    settings.currentUserAccessRole,
+    teamModules,
+  ]);
 
   useEffect(() => {
     if (activeTab !== 'chatbot' && activeTab !== 'contactos') {
@@ -723,7 +742,9 @@ export default function App() {
     setVisits([]);
     setBalance(0);
     setSubscription(null);
-    setSettings({ ...initialSettings });
+    const emptySettings = { ...initialSettings };
+    settingsRef.current = emptySettings;
+    setSettings(emptySettings);
     setTeamModules({
       sellerActive: true,
       showMiWebModule: true,
@@ -769,13 +790,17 @@ export default function App() {
     // (snapshot o carga previa) se conservan hasta que lleguen las secciones frescas.
     const prevSettings = settingsRef.current;
     const keepSectionFields = isLite && prevSettings.username === targetSlug;
-    setSettings(keepSectionFields ? {
-      ...data.settings,
-      shippingZones: prevSettings.shippingZones ?? data.settings.shippingZones,
-      paymentConfig: prevSettings.paymentConfig ?? data.settings.paymentConfig,
-      promotions: prevSettings.promotions ?? data.settings.promotions,
-      categoriesFull: prevSettings.categoriesFull ?? data.settings.categoriesFull,
-    } : data.settings);
+    const nextSettings = keepSectionFields
+      ? {
+          ...data.settings,
+          shippingZones: prevSettings.shippingZones ?? data.settings.shippingZones,
+          paymentConfig: prevSettings.paymentConfig ?? data.settings.paymentConfig,
+          promotions: prevSettings.promotions ?? data.settings.promotions,
+          categoriesFull: prevSettings.categoriesFull ?? data.settings.categoriesFull,
+        }
+      : data.settings;
+    settingsRef.current = nextSettings;
+    setSettings(nextSettings);
     setSubscription(data.subscription || null);
     setBalance(data.balance || 0);
 
@@ -904,7 +929,11 @@ export default function App() {
           setFocusOrderId(orderIdParam);
         }
       }
-      const { state } = resolveAccessibleDashboardState(parsed, teamModulesRef.current);
+      const { state } = resolveAccessibleDashboardState(
+        parsed,
+        teamModulesRef.current,
+        settingsRef.current.currentUserAccessRole
+      );
       return state;
     }
 
@@ -2041,6 +2070,19 @@ export default function App() {
     if (screen !== 'dashboard' || !settingsRef.current.username) return;
 
     const getSectionsForCurrentTab = (): StoreSectionKey[] => {
+      const perms = resolveStorePermissions(settingsRef.current);
+      if (
+        perms.isRestrictedUser &&
+        (activeTab === 'reportes' ||
+          activeTab === 'configuracion' ||
+          activeTab === 'promociones' ||
+          activeTab === 'promocionar' ||
+          activeTab === 'planes' ||
+          activeTab === 'mi-web' ||
+          activeTab === 'integraciones')
+      ) {
+        return ['core'];
+      }
       switch (activeTab) {
         case 'inicio':
           return inicioSubTab === 'pedidos'
@@ -2057,7 +2099,7 @@ export default function App() {
         case 'promocionar':
           return ['core'];
         case 'planes':
-          return resolveStorePermissions(settingsRef.current).canManageBilling
+          return perms.canManageBilling
             ? ['core', 'balance', 'catalog']
             : ['core', 'catalog'];
         case 'caja':
@@ -3288,11 +3330,23 @@ export default function App() {
             onClose={() => {
               handleNavigateToTab('inicio', 'pedidos');
             }}
-            onEditPaymentMethods={() => {
-              handleNavigateToTab('configuracion', 'metodos-pago');
-            }}
-            onOpenPlans={() => handleOpenUpgradePlanFromBanner()}
-            onOpenHelp={() => setIsHelpModalOpen(true)}
+            onEditPaymentMethods={
+              resolveStorePermissions(settings).canEditStoreSettings
+                ? () => {
+                    handleNavigateToTab('configuracion', 'metodos-pago');
+                  }
+                : () => {}
+            }
+            onOpenPlans={
+              resolveStorePermissions(settings).canAccessPlans
+                ? () => handleOpenUpgradePlanFromBanner()
+                : undefined
+            }
+            onOpenHelp={
+              resolveStorePermissions(settings).canAccessHelpSupport
+                ? () => setIsHelpModalOpen(true)
+                : undefined
+            }
             onOpenMaya={() => handleNavigateToTab('chatbot', 'inbox')}
             onOpenPendingOrders={() => {
               navigateDashboardRoute(
@@ -3399,7 +3453,11 @@ export default function App() {
               activeTab === 'contactos') &&
               hideMobileBottomNav)
           }
-          onOpenPlans={handleOpenUpgradePlanFromBanner}
+          onOpenPlans={
+            resolveStorePermissions(settings).canAccessPlans
+              ? handleOpenUpgradePlanFromBanner
+              : undefined
+          }
           storeSlug={settings.username}
           storeName={settings.businessName}
           userEmail={settings.email}
@@ -3441,7 +3499,11 @@ export default function App() {
               : undefined
           }
           onLogout={handleLogout}
-          onOpenHelp={() => setIsHelpModalOpen(true)}
+          onOpenHelp={
+            resolveStorePermissions(settings).canAccessHelpSupport
+              ? () => setIsHelpModalOpen(true)
+              : undefined
+          }
           onOpenFeedback={() => setIsFeedbackModalOpen(true)}
           onSwitchBusiness={handleOpenBusinessesSelector}
           teamModules={teamModules}
@@ -3456,7 +3518,13 @@ export default function App() {
                     </span>
                     <p className="text-sm leading-snug text-slate-700">
                       Tu cuenta ha sido desactivada debido a tu plan actual.{' '}
-                      <strong className="font-semibold text-slate-900">¡Ya está disponible el nuevo Plan Inicial!</strong>{' '}
+                      <strong className="font-semibold text-slate-900">
+                        ¡Ya está disponible el nuevo{' '}
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase bg-[#86efac] text-slate-800 align-middle">
+                          PLAN INICIAL
+                        </span>
+                        !
+                      </strong>{' '}
                       Activalo en tu cuenta.
                     </p>
                   </div>
@@ -3522,7 +3590,9 @@ export default function App() {
                 onNavigateToTab={handleNavigateToTab}
                 userBalance={balance}
                 pendingRechargesCount={pendingRechargesCount}
-                autoOpenPlanModal={autoOpenPlanModal}
+                autoOpenPlanModal={
+                  resolveStorePermissions(settings).canAccessPlans ? autoOpenPlanModal : false
+                }
                 onClearAutoOpenPlanModal={() => setAutoOpenPlanModal(false)}
                 onAddTransaction={handleAddTransaction}
                 onDeductBalance={handleDeductBalance}
@@ -3735,7 +3805,11 @@ export default function App() {
                   categories={categories}
                   settings={settings}
                   onBackToProducts={() => handleNavigateToTab('productos', 'mis-productos')}
-                  onOpenMiWeb={() => handleNavigateToTab('mi-web')}
+                  onOpenMiWeb={
+                    resolveStorePermissions(settings).canAccessMiWeb
+                      ? () => handleNavigateToTab('mi-web')
+                      : () => {}
+                  }
                 />
               )}
               {activeTab === 'productos' && productsSubTab !== 'catalogo-visual' && (
@@ -3765,7 +3839,7 @@ export default function App() {
                   onSaveCatalogOrder={handleSaveCatalogOrder}
                 />
               )}
-              {activeTab === 'reportes' && (
+              {resolveStorePermissions(settings).canAccessReports && activeTab === 'reportes' && (
                 <ReportsView
                   orders={orders}
                   visits={visits}
@@ -3774,7 +3848,7 @@ export default function App() {
                   storeSlug={settings.username}
                 />
               )}
-              {activeTab === 'configuracion' && (
+              {resolveStorePermissions(settings).isManagerOrOwner && activeTab === 'configuracion' && (
                 <SettingsView
                   settings={settings}
                   currentUserEmail={userAccountEmail}
@@ -3863,7 +3937,7 @@ export default function App() {
                   }}
                 />
               )}
-              {activeTab === 'promocionar' && (
+              {resolveStorePermissions(settings).canAccessPromotions && activeTab === 'promocionar' && (
                 <PromoteView
                   settings={settings}
                   subTab={promoteSubTab}
@@ -3872,7 +3946,7 @@ export default function App() {
                   }
                 />
               )}
-              {activeTab === 'promociones' && (
+              {resolveStorePermissions(settings).canAccessPromotions && activeTab === 'promociones' && (
                 <PromotionsView
                   settings={settings}
                   products={products}
@@ -3918,9 +3992,13 @@ export default function App() {
                     setTargetChatPhone(phoneOrId);
                     handleNavigateToTab('chatbot', 'inbox');
                   }}
-                  onOpenWhatsAppChannel={() => {
-                    handleNavigateToTab('chatbot', 'canal-whatsapp');
-                  }}
+                  onOpenWhatsAppChannel={
+                    resolveStorePermissions(settings).canAccessWhatsappChannel
+                      ? () => {
+                          handleNavigateToTab('chatbot', 'canal-whatsapp');
+                        }
+                      : undefined
+                  }
                   onOpenOrderFromContact={(ord) => {
                     const stage = (ord.workflowStage || '').toLowerCase();
                     const targetTab: OrderTableTab =
@@ -3944,7 +4022,7 @@ export default function App() {
                   }}
                 />
               )}
-              {activeTab === 'planes' && (
+              {resolveStorePermissions(settings).canAccessPlans && activeTab === 'planes' && (
                 <PlansView
                   settings={settings}
                   subscription={subscription}
@@ -3979,7 +4057,11 @@ export default function App() {
                   customers={customers}
                   sellerActive={teamModules.sellerActive}
                   onCreateOrder={handleCreateOrder}
-                  viewMode={chatbotSubTab}
+                  viewMode={
+                    resolveStorePermissions(settings).canAccessWhatsappChannel
+                      ? chatbotSubTab
+                      : 'inbox'
+                  }
                   onViewModeChange={(mode) =>
                     navigateDashboardRoute({
                       tab: 'chatbot',
@@ -3992,12 +4074,16 @@ export default function App() {
                   onMobileThreadOpenChange={setHideMobileBottomNav}
                   onOrderCreated={() => void syncStoreSections(['orders', 'contacts'])}
                   onNavigateToProducts={() => handleNavigateToTab('productos')}
-                  onNavigateToAgentSection={(subTab) => handleNavigateToTab('configuracion', subTab)}
+                  onNavigateToAgentSection={
+                    resolveStorePermissions(settings).canConfigureSellerAgent
+                      ? (subTab) => handleNavigateToTab('configuracion', subTab)
+                      : undefined
+                  }
                   initialConversationPhone={targetChatPhone}
                   onConsumeInitialConversationPhone={() => setTargetChatPhone(null)}
                 />
               )}
-              {activeTab === 'integraciones' && (
+              {resolveStorePermissions(settings).canAccessIntegrations && activeTab === 'integraciones' && (
                 <IntegrationsView
                   settings={settings}
                   category={integrationsCategory}
@@ -4008,7 +4094,7 @@ export default function App() {
                   onOpenHelp={() => setIsHelpModalOpen(true)}
                 />
               )}
-              {activeTab === 'mi-web' && (
+              {resolveStorePermissions(settings).canAccessMiWeb && activeTab === 'mi-web' && (
                 <MiWebView
                   settings={settings}
                   activeRail={miWebRail}
@@ -4382,7 +4468,10 @@ export default function App() {
         </DialogContent>
       </Dialog>
 
-      {screen === 'dashboard' && !isSystemSuspended && !isImmersiveWorkspace && (
+      {screen === 'dashboard' &&
+        !isSystemSuspended &&
+        !isImmersiveWorkspace &&
+        resolveStorePermissions(settings).canAccessSeller && (
         <Suspense fallback={null}>
           <TestSellerMayaWidget
             settings={settings}

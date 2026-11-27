@@ -26,6 +26,7 @@ import {
   IoAddOutline,
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
+import { getCanonicalPlanMeta } from '../../utils/planMeta';
 import { Skeleton } from '../../components/Skeleton';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
@@ -84,20 +85,9 @@ interface AdminTiendasProps {
   onClearInitialSelectedStore?: () => void;
 }
 
-const getPlanLabel = (planName: string) => {
-  if (planName === 'PLAN_PREMIUM') return 'Premium';
-  if (planName === 'PLAN_COMERCIAL') return 'Comercial';
-  if (planName === 'PLAN_INICIAL') return 'Inicial';
-  if (planName === 'PLAN_GRATUITO') return 'Plan Gratuito';
-  return planName.replace('PLAN_', '');
-};
+const getPlanLabel = (planName: string) => getCanonicalPlanMeta(planName).name;
 
-const getPlanBadgeVariant = (planName: string): 'primary' | 'warning' | 'success' | 'secondary' => {
-  if (planName === 'PLAN_PREMIUM') return 'primary';
-  if (planName === 'PLAN_COMERCIAL') return 'warning';
-  if (planName === 'PLAN_INICIAL') return 'success';
-  return 'secondary';
-};
+const getPlanBadgeClass = (planName: string) => getCanonicalPlanMeta(planName).badgeClass;
 
 const cleanWhatsappDigits = (raw: string) => {
   const digits = (raw || '').replace(/\D/g, '');
@@ -250,7 +240,10 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
           const store = row.original;
           return (
             <div className="flex items-center gap-1.5">
-              <Badge variant={getPlanBadgeVariant(store.planName)} appearance="light" size="md">
+              <Badge
+                appearance="solid"
+                className={`px-2 py-0.5 rounded-md text-[11px] font-bold tracking-wider uppercase border-transparent ${getPlanBadgeClass(store.planName)}`}
+              >
                 {getPlanLabel(store.planName)}
               </Badge>
               {isStoreExpiringOrExpired(store) && (
@@ -632,7 +625,10 @@ export const AdminTiendas: React.FC<AdminTiendasProps> = ({
                     Plan actual
                   </span>
                   <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-                    <Badge variant={getPlanBadgeVariant(selectedStore.planName)} appearance="light" size="md">
+                    <Badge
+                      appearance="solid"
+                      className={`px-2.5 py-1 rounded-md text-xs font-bold tracking-wider uppercase border-transparent ${getPlanBadgeClass(selectedStore.planName)}`}
+                    >
                       {getPlanLabel(selectedStore.planName)}
                     </Badge>
                   </div>

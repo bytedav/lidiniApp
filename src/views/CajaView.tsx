@@ -3307,21 +3307,19 @@ export const CajaView: React.FC<CajaViewProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowMobileMoreMenu(false);
-                if (onOpenHelp) {
+            {onOpenHelp && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreMenu(false);
                   onOpenHelp();
-                } else {
-                  setShowHelpModal(true);
-                }
-              }}
-              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
-            >
-              <IoOpenOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
-              <span>Soporte</span>
-            </button>
+                }}
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              >
+                <IoOpenOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <span>Soporte</span>
+              </button>
+            )}
           </div>
         </SheetContent>
       </Sheet>

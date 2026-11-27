@@ -8,6 +8,7 @@ import type {
 } from '../types';
 import type { OrderBoardTab, OrderTableTab } from '../views/orders/orderHelpers';
 import type { BusinessConfigTabId } from '../views/settings/BusinessConfigView';
+import type { StoreAccessRole } from '../utils/rolePermissions';
 
 export const DASHBOARD_BASE = '/dashboard';
 export const ADMIN_BASE = '/admin';
@@ -841,14 +842,54 @@ export function isTabAllowedByTeamModules(
   return true;
 }
 
+export function isDashboardStateAllowedForRole(
+  state: DashboardRouteState,
+  accessRole?: StoreAccessRole | null
+): boolean {
+  if (accessRole !== 'Usuario') return true;
+  switch (state.tab) {
+    case 'inicio':
+      return !state.subtab || state.subtab === 'general' || state.subtab === 'pedidos';
+    case 'caja':
+      return true;
+    case 'productos':
+      return (
+        !state.subtab ||
+        state.subtab === 'mis-productos' ||
+        state.subtab === 'catalogo-visual'
+      );
+    case 'chatbot':
+      return !state.subtab || state.subtab === 'inbox';
+    case 'contactos':
+      return true;
+    default:
+      return false;
+  }
+}
+
+export function isDashboardStateAllowed(
+  state: DashboardRouteState,
+  teamModules: TeamModulesConfig,
+  accessRole?: StoreAccessRole | null
+): boolean {
+  if (!isTabAllowedByTeamModules(state.tab, teamModules)) {
+    return false;
+  }
+  if (!isDashboardStateAllowedForRole(state, accessRole)) {
+    return false;
+  }
+  return true;
+}
+
 export function resolveAccessibleDashboardState(
   state: DashboardRouteState | null,
-  teamModules: TeamModulesConfig
+  teamModules: TeamModulesConfig,
+  accessRole?: StoreAccessRole | null
 ): { state: DashboardRouteState; redirected: boolean } {
   if (!state) {
     return { state: getFallbackDashboardState(), redirected: true };
   }
-  if (!isTabAllowedByTeamModules(state.tab, teamModules)) {
+  if (!isDashboardStateAllowed(state, teamModules, accessRole)) {
     return { state: getFallbackDashboardState(), redirected: true };
   }
   return { state, redirected: false };
