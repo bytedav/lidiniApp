@@ -29,6 +29,7 @@ import {
   StoreSettings,
 } from '../../types';
 import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 import { Button } from '../../components/ui/button';
 import { Field, FieldLabel } from '../../components/ui/field';
 import { FileUpload } from '../../components/ui/file-upload';
@@ -185,12 +186,13 @@ const renderPaymentInstructionsPreview = (rawText: string): React.ReactNode => {
 
 interface CategoryDropdownProps {
   value: ManualPaymentCategory;
+  disabled?: boolean;
   onChange: (next: ManualPaymentCategory) => void;
 }
 
-const CategoryDropdown: React.FC<CategoryDropdownProps> = ({ value, onChange }) => (
-  <Select value={value} onValueChange={(v) => onChange(v as ManualPaymentCategory)}>
-    <SelectTrigger className="h-10 rounded-xl border-slate-200 bg-white text-[13.5px] font-normal text-slate-900">
+const CategoryDropdown: React.FC<CategoryDropdownProps> = ({ value, disabled = false, onChange }) => (
+  <Select value={value} disabled={disabled} onValueChange={(v) => onChange(v as ManualPaymentCategory)}>
+    <SelectTrigger className="h-10 rounded-xl border-slate-200 bg-white text-[13.5px] font-normal text-slate-900 disabled:opacity-65">
       <SelectValue />
     </SelectTrigger>
     <SelectContent>
@@ -233,6 +235,10 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   setConfig,
   onMercadoPagoStatusSync,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canEdit = perms.canEditStoreSettings;
+  const canManageMp = perms.canManageShippingPaymentsOAuth;
+
   const [mpCardExpanded, setMpCardExpanded] = useState(false);
   const [mpDetailsOpen, setMpDetailsOpen] = useState(false);
   const [mpConnecting, setMpConnecting] = useState(false);
@@ -404,6 +410,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   }, [settings.username]);
 
   const handleOnlineInstructionsChange = (nextVal: string) => {
+    if (!canEdit) return;
     hasEditedInstructionsRef.current = true;
     setOnlinePaymentInstructions(nextVal);
     if (settings.username) {
@@ -417,6 +424,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   };
 
   const handlePublishPaymentSection = async () => {
+    if (!canEdit) return;
     const cleanSlug = settings.username;
     if (cleanSlug) {
       const latest = loadWorkspaceConfig(cleanSlug);
@@ -430,6 +438,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   };
 
   const updateConfig = (updater: (prev: PaymentPageConfig) => PaymentPageConfig) => {
+    if (!canEdit) return;
     setConfig((prev) => updater(prev));
     markDirty();
   };
@@ -473,6 +482,10 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   };
 
   const handleStartMpConnect = async () => {
+    if (!canManageMp) {
+      notifyAction('Solo propietarios o administradores pueden conectar Mercado Pago.', 'error');
+      return;
+    }
     if (mpConnecting || !settings.username) return;
     mpStatusSyncEpochRef.current += 1;
     setMpError(null);
@@ -552,6 +565,10 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   };
 
   const handleDisconnectMp = async () => {
+    if (!canManageMp) {
+      notifyAction('Solo propietarios o administradores pueden desconectar Mercado Pago.', 'error');
+      return;
+    }
     if (mpDisconnecting || !settings.username) return;
     mpStatusSyncEpochRef.current += 1;
     setMpDisconnecting(true);
@@ -579,6 +596,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   };
 
   const handleAddManualMethod = (preset?: { name: string; category: ManualPaymentCategory }) => {
+    if (!canEdit) return;
     const newId = `pm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const newMethod: ManualPaymentMethod = {
       id: newId,
@@ -602,6 +620,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   };
 
   const updateManualMethod = (id: string, patch: Partial<ManualPaymentMethod>) => {
+    if (!canEdit) return;
     updateConfig((prev) => ({
       ...prev,
       manualMethods: prev.manualMethods.map((m) => (m.id === id ? { ...m, ...patch } : m)),
@@ -609,6 +628,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   };
 
   const removeManualMethod = (id: string) => {
+    if (!canEdit) return;
     updateConfig((prev) => ({
       ...prev,
       qrAttachmentEnabled: false,
@@ -626,6 +646,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   };
 
   const handleMethodQrFiles = async (methodId: string, fileList: FileList | File[] | null) => {
+    if (!canEdit) return;
     if (!fileList || fileList.length === 0) return;
     const targetMethod = config.manualMethods.find((m) => m.id === methodId);
     if (!targetMethod) return;
@@ -684,6 +705,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
   };
 
   const handleRemoveMethodQrImage = (methodId: string, url: string) => {
+    if (!canEdit) return;
     const usedElsewhere = config.manualMethods.some(
       (m) => m.id !== methodId && Array.isArray(m.qrImages) && m.qrImages.includes(url)
     );
@@ -875,8 +897,10 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                         type="button"
                         variant="outline"
                         size="xs"
+                        disabled={!canEdit}
                         onClick={(e) => {
                           e.stopPropagation();
+                          if (!canEdit) return;
                           updateConfig((prev) => ({
                             ...prev,
                             onlinePaymentEnabled: !prev.onlinePaymentEnabled,
@@ -887,7 +911,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                             ? 'Pausar pagos en línea'
                             : 'Activar pagos en línea'
                         }
-                        className={`h-auto px-2.5 py-0.5 rounded-lg text-[12px] font-medium ${
+                        className={`h-auto px-2.5 py-0.5 rounded-lg text-[12px] font-medium disabled:opacity-65 ${
                           config.onlinePaymentEnabled
                             ? 'bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]/70 hover:bg-[#d1fae5] hover:text-[#15803d]'
                             : 'bg-slate-100 text-slate-500 border-slate-200/80 hover:bg-slate-200/70 hover:text-slate-600'
@@ -919,10 +943,11 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                         <Textarea
                           id="mp_online_instructions"
                           rows={3}
+                          disabled={!canEdit}
                           value={onlinePaymentInstructions}
                           onChange={(e) => handleOnlineInstructionsChange(e.target.value)}
                           placeholder={DEFAULT_ONLINE_PAYMENT_INSTRUCTIONS}
-                          className="rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-800 resize-y"
+                          className="rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-800 resize-y disabled:opacity-65"
                         />
                         <p className="text-[12px] text-slate-500 leading-snug">
                           Tu vendedor reemplaza{' '}
@@ -982,18 +1007,20 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                         </CollapsibleContent>
                       </Collapsible>
 
-                      <div className="border-t border-slate-200/80 px-4 sm:px-5 py-2.5 flex items-center justify-end">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setMpManageModalOpen(true)}
-                          className="px-2.5 py-1.5 h-auto rounded-lg text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-[13px] font-medium"
-                        >
-                          <UnlinkChainIcon className="w-4 h-4 shrink-0" />
-                          <span>Desconectar</span>
-                        </Button>
-                      </div>
+                      {canManageMp && (
+                        <div className="border-t border-slate-200/80 px-4 sm:px-5 py-2.5 flex items-center justify-end">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setMpManageModalOpen(true)}
+                            className="px-2.5 py-1.5 h-auto rounded-lg text-rose-600 hover:bg-rose-50 hover:text-rose-700 text-[13px] font-medium"
+                          >
+                            <UnlinkChainIcon className="w-4 h-4 shrink-0" />
+                            <span>Desconectar</span>
+                          </Button>
+                        </div>
+                      )}
                     </>
                   )}
                 </>
@@ -1014,15 +1041,21 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                       </div>
                     </div>
 
-                    <Button
-                      type="button"
-                      disabled={mpConnecting}
-                      onClick={() => void handleStartMpConnect()}
-                      className="w-full sm:w-auto h-auto px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shrink-0 shadow-2xs"
-                    >
-                      <IoLinkOutline className="w-4 h-4 shrink-0" />
-                      <span>Conectar</span>
-                    </Button>
+                    {canManageMp ? (
+                      <Button
+                        type="button"
+                        disabled={mpConnecting}
+                        onClick={() => void handleStartMpConnect()}
+                        className="w-full sm:w-auto h-auto px-5 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shrink-0 shadow-2xs"
+                      >
+                        <IoLinkOutline className="w-4 h-4 shrink-0" />
+                        <span>Conectar</span>
+                      </Button>
+                    ) : (
+                      <Badge variant="secondary" className="rounded-full shrink-0">
+                        Solo Admin / Propietario
+                      </Badge>
+                    )}
                   </div>
 
                   <Collapsible
@@ -1126,7 +1159,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                   )}
 
                   <div className="flex items-center gap-2.5 shrink-0">
-                    {!isEditingName && (
+                    {canEdit && !isEditingName && (
                       <Button
                         type="button"
                         variant="ghost"
@@ -1147,12 +1180,14 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                       type="button"
                       variant="outline"
                       size="xs"
+                      disabled={!canEdit}
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (!canEdit) return;
                         updateManualMethod(method.id, { isActive: !method.isActive });
                       }}
                       title={method.isActive ? 'Pausar forma de pago' : 'Activar forma de pago'}
-                      className={`h-auto px-2.5 py-0.5 rounded-lg text-[12px] font-medium ${
+                      className={`h-auto px-2.5 py-0.5 rounded-lg text-[12px] font-medium disabled:opacity-65 ${
                         method.isActive
                           ? 'bg-[#ecfdf5] text-[#15803d] border-[#bbf7d0]/70 hover:bg-[#d1fae5] hover:text-[#15803d]'
                           : 'bg-slate-100 text-slate-500 border-slate-200/80 hover:bg-slate-200/70 hover:text-slate-600'
@@ -1183,10 +1218,11 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                       </p>
                       <Textarea
                         value={method.instructions}
+                        disabled={!canEdit}
                         onChange={(e) => updateManualMethod(method.id, { instructions: e.target.value })}
                         placeholder="Ej: Yape al número 987-654-321 a nombre de Mi Tienda."
                         rows={3}
-                        className="mt-1 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-800 resize-y"
+                        className="mt-1 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-800 resize-y disabled:opacity-65"
                       />
                     </Field>
 
@@ -1196,6 +1232,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                       </FieldLabel>
                       <CategoryDropdown
                         value={method.category}
+                        disabled={!canEdit}
                         onChange={(nextCat) => updateManualMethod(method.id, { category: nextCat })}
                       />
                     </Field>
@@ -1212,6 +1249,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                           <div className="flex items-center gap-3">
                             <GreenSwitch
                               checked={methodQrEnabled}
+                              disabled={!canEdit}
                               onChange={(next) =>
                                 updateConfig((prev) => ({
                                   ...prev,
@@ -1252,22 +1290,24 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                                         alt={`QR o referencia ${methodDisplayName || 'pago'} ${idx + 1}`}
                                         className="w-full h-full object-cover"
                                       />
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        onClick={() => handleRemoveMethodQrImage(method.id, imgUrl)}
-                                        aria-label="Eliminar imagen"
-                                        className="absolute top-1.5 right-1.5 size-6 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 hover:text-white opacity-95"
-                                      >
-                                        <IoCloseOutline className="w-3.5 h-3.5" />
-                                      </Button>
+                                      {canEdit && (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon-sm"
+                                          onClick={() => handleRemoveMethodQrImage(method.id, imgUrl)}
+                                          aria-label="Eliminar imagen"
+                                          className="absolute top-1.5 right-1.5 size-6 rounded-full bg-slate-900/75 text-white hover:bg-rose-600 hover:text-white opacity-95"
+                                        >
+                                          <IoCloseOutline className="w-3.5 h-3.5" />
+                                        </Button>
+                                      )}
                                     </div>
                                   ))}
                                 </div>
                               )}
 
-                              {methodQrImages.length < 5 && (
+                              {canEdit && methodQrImages.length < 5 && (
                                 <FileUpload
                                   accept="image/png,image/jpeg,image/webp"
                                   multiple
@@ -1295,38 +1335,40 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
                       );
                     })()}
 
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-4">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => updateManualMethod(method.id, { isActive: !method.isActive })}
-                        className="h-auto px-2 py-1 text-[13px] font-medium text-slate-500 hover:text-slate-800"
-                      >
-                        {method.isActive ? (
-                          <>
-                            <PauseBarsIcon className="w-4 h-4" />
-                            <span>Pausar</span>
-                          </>
-                        ) : (
-                          <>
-                            <PlayResumeIcon className="w-4 h-4 text-[#164e43]" />
-                            <span className="text-[#164e43]">Activar</span>
-                          </>
-                        )}
-                      </Button>
+                    {canEdit && (
+                      <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-4">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => updateManualMethod(method.id, { isActive: !method.isActive })}
+                          className="h-auto px-2 py-1 text-[13px] font-medium text-slate-500 hover:text-slate-800"
+                        >
+                          {method.isActive ? (
+                            <>
+                              <PauseBarsIcon className="w-4 h-4" />
+                              <span>Pausar</span>
+                            </>
+                          ) : (
+                            <>
+                              <PlayResumeIcon className="w-4 h-4 text-[#164e43]" />
+                              <span className="text-[#164e43]">Activar</span>
+                            </>
+                          )}
+                        </Button>
 
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => removeManualMethod(method.id)}
-                        aria-label={`Eliminar ${method.name || 'forma de pago'}`}
-                        className="size-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      >
-                        <IoTrashOutline className="w-4 h-4" />
-                      </Button>
-                    </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => removeManualMethod(method.id)}
+                          aria-label={`Eliminar ${method.name || 'forma de pago'}`}
+                          className="size-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        >
+                          <IoTrashOutline className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1335,29 +1377,31 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
         </div>
 
         {/* Fila Agregar forma de pago + Presets rápidos */}
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => handleAddManualMethod()}
-            className="h-auto px-3.5 py-2 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
-          >
-            <PlusCircleIcon className="w-4 h-4 text-slate-600 shrink-0" />
-            <span>Agregar forma de pago</span>
-          </Button>
-
-          {availablePresets.map((preset) => (
+        {canEdit && (
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             <Button
-              key={preset.name}
               type="button"
               variant="outline"
-              onClick={() => handleAddManualMethod(preset)}
-              className="h-auto px-3.5 py-2 rounded-xl border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-[#bbf7d0] hover:text-[#164e43] text-[13px] font-medium text-slate-800"
+              onClick={() => handleAddManualMethod()}
+              className="h-auto px-3.5 py-2 rounded-xl border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-800"
             >
-              {preset.name}
+              <PlusCircleIcon className="w-4 h-4 text-slate-600 shrink-0" />
+              <span>Agregar forma de pago</span>
             </Button>
-          ))}
-        </div>
+
+            {availablePresets.map((preset) => (
+              <Button
+                key={preset.name}
+                type="button"
+                variant="outline"
+                onClick={() => handleAddManualMethod(preset)}
+                className="h-auto px-3.5 py-2 rounded-xl border-slate-200 bg-white hover:bg-[#f0fdf4] hover:border-[#bbf7d0] hover:text-[#164e43] text-[13px] font-medium text-slate-800"
+              >
+                {preset.name}
+              </Button>
+            ))}
+          </div>
+        )}
 
         {/* Card Validación de comprobantes */}
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 space-y-4">
@@ -1381,6 +1425,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
             </div>
             <GreenSwitch
               checked={config.notifyNewReceipts}
+              disabled={!canEdit}
               onChange={(next) =>
                 updateConfig((prev) => ({ ...prev, notifyNewReceipts: next }))
               }
@@ -1401,6 +1446,7 @@ export const MetodosDePagoView: React.FC<MetodosDePagoViewProps> = ({
             </div>
             <GreenSwitch
               checked={config.notifyBuyerRejection}
+              disabled={!canEdit}
               onChange={(next) =>
                 updateConfig((prev) => ({ ...prev, notifyBuyerRejection: next }))
               }

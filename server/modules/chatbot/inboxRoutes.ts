@@ -110,7 +110,7 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
 
   router.patch('/tags/:tagId', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const parsed = updateTagRequestSchema.safeParse(req.body || {});
@@ -145,7 +145,7 @@ export function registerChatbotInboxRoutes(router: express.Router, runtime: Chat
 
   router.delete('/tags/:tagId', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
 

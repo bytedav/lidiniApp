@@ -60,6 +60,19 @@ const OWNER_PERMISSIONS: ModulePermission[] = [
   'auth:read',
 ];
 
+const STAFF_READONLY_PERMISSIONS: ModulePermission[] = [
+  'store:read',
+  'catalog:read',
+  'promotions:read',
+  'orders:read',
+  'shipping:read',
+  'chatbot:read',
+  'crm:read',
+  'mi_web:read',
+  'reports:read',
+  'auth:read',
+];
+
 export interface AgentRouterDeps {
   prisma: PrismaClient;
   getVerifiedAuth: (
@@ -70,14 +83,27 @@ export interface AgentRouterDeps {
     user: { id?: string; email?: string; role?: string } | null;
     dbUser?: { id: string; email: string; role: string; isActive: boolean } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
   isStoreOwnerOrAdmin: (
     auth: {
       isAdmin?: boolean;
       user?: { id?: string } | null;
       dbUser?: { id?: string } | null;
+      memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
     },
-    ownerUserId?: string | null
+    ownerUserId?: string | null,
+    storeId?: string | null
+  ) => boolean;
+  isStoreManagerOrAdmin?: (
+    auth: {
+      isAdmin?: boolean;
+      user?: { id?: string } | null;
+      dbUser?: { id?: string } | null;
+      memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
+    },
+    ownerUserId?: string | null,
+    storeId?: string | null
   ) => boolean;
   isStoreAdminSuspended: (store: {
     isDisabled?: boolean | null;
@@ -88,11 +114,13 @@ export interface AgentRouterDeps {
 
 export function createAgentRouter(deps: AgentRouterDeps) {
   const router = express.Router();
+  const requireAgentManager = deps.isStoreManagerOrAdmin || deps.isStoreOwnerOrAdmin;
 
   async function resolveOwnerStore(
     req: express.Request,
     res: express.Response,
-    requestedStoreId?: string
+    requestedStoreId?: string,
+    options: { requireManager?: boolean } = {}
   ) {
     const cleanRequestedId = String(
       requestedStoreId || req.query.storeId || req.body?.storeId || ''
@@ -124,10 +152,12 @@ export function createAgentRouter(deps: AgentRouterDeps) {
       return null;
     }
 
+    const memberStoreIds = Object.keys(auth.memberStoreRoles || {}).filter(Boolean);
     const store = cleanRequestedId
       ? prefetchedStore
-      : await deps.prisma.store.findFirst({
+      : (await deps.prisma.store.findFirst({
           where: {
+            deletedAt: null,
             OR: [
               { userId },
               ...(userEmail ? [{ email: { equals: userEmail, mode: 'insensitive' as const } }] : []),
@@ -143,16 +173,42 @@ export function createAgentRouter(deps: AgentRouterDeps) {
             disabledReason: true,
             suspensionReason: true,
           },
-        });
+        })) ||
+        (memberStoreIds.length > 0
+          ? await deps.prisma.store.findFirst({
+              where: {
+                deletedAt: null,
+                id: { in: memberStoreIds },
+              },
+              select: {
+                id: true,
+                userId: true,
+                email: true,
+                username: true,
+                businessName: true,
+                isDisabled: true,
+                disabledReason: true,
+                suspensionReason: true,
+              },
+            })
+          : null);
 
     if (!store) {
       res.status(404).json({ ok: false, error: 'Tienda no encontrada.' });
       return null;
     }
 
-    const allowed = deps.isStoreOwnerOrAdmin(auth, store.userId);
+    const canManageStore = requireAgentManager(auth, store.userId, store.id);
+    const allowed = options.requireManager
+      ? canManageStore
+      : deps.isStoreOwnerOrAdmin(auth, store.userId, store.id);
     if (!allowed) {
-      res.status(403).json({ ok: false, error: 'No autorizado para operar el agente de esta tienda.' });
+      res.status(403).json({
+        ok: false,
+        error: options.requireManager
+          ? 'Acceso denegado: Solo propietarios o administradores pueden ejecutar acciones administrativas del agente.'
+          : 'No autorizado para operar el agente de esta tienda.',
+      });
       return null;
     }
 
@@ -162,14 +218,18 @@ export function createAgentRouter(deps: AgentRouterDeps) {
     }
 
     const isSuperAdmin = Boolean(auth.isAdmin);
+    const isRestrictedUser = !canManageStore;
 
     return {
       auth: { userId, email: userEmail },
       store,
       isSuperAdmin,
+      isRestrictedUser,
       grantedPermissions: isSuperAdmin
         ? ([...OWNER_PERMISSIONS, 'admin:all'] as ModulePermission[])
-        : OWNER_PERMISSIONS,
+        : canManageStore
+          ? OWNER_PERMISSIONS
+          : STAFF_READONLY_PERMISSIONS,
     };
   }
 
@@ -230,6 +290,13 @@ export function createAgentRouter(deps: AgentRouterDeps) {
       const ctx = await resolveOwnerStore(req, res, parsed.data.storeId);
       if (!ctx) return;
 
+      if (parsed.data.mode === 'administracion' && ctx.isRestrictedUser) {
+        return res.status(403).json({
+          ok: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden usar el agente en modo administración.',
+        });
+      }
+
       const result = await runPlatformAgentTurn({
         prisma: deps.prisma,
         storeId: ctx.store.id,
@@ -260,7 +327,7 @@ export function createAgentRouter(deps: AgentRouterDeps) {
     }
 
     try {
-      const ctx = await resolveOwnerStore(req, res, parsed.data.storeId);
+      const ctx = await resolveOwnerStore(req, res, parsed.data.storeId, { requireManager: true });
       if (!ctx) return;
 
       const outcome = await confirmAndExecutePendingAction({
@@ -283,7 +350,7 @@ export function createAgentRouter(deps: AgentRouterDeps) {
   // Revierte una acción ejecutada y registrada en ai_action_logs
   router.post('/rollback/:logId', async (req, res) => {
     try {
-      const ctx = await resolveOwnerStore(req, res);
+      const ctx = await resolveOwnerStore(req, res, undefined, { requireManager: true });
       if (!ctx) return;
 
       const logId = String(req.params.logId || '').trim();
@@ -311,7 +378,7 @@ export function createAgentRouter(deps: AgentRouterDeps) {
   // Lista historial reciente de acciones ejecutadas por el agente IA en la tienda
   router.get('/logs', async (req, res) => {
     try {
-      const ctx = await resolveOwnerStore(req, res);
+      const ctx = await resolveOwnerStore(req, res, undefined, { requireManager: true });
       if (!ctx) return;
 
       const limit = Number(req.query.limit) || 40;

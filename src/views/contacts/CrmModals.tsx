@@ -80,6 +80,7 @@ interface FilterSegmentModalProps {
   initialSegmentName?: string;
   hasActiveFilter?: boolean;
   saving?: boolean;
+  canManageCrmStructure?: boolean;
   onClose: () => void;
   onSwitchToSegmentMode: (groups: ContactFilterGroup[], groupOperator: ContactLogicOp) => void;
   onApplyFilter: (groups: ContactFilterGroup[], groupOperator: ContactLogicOp) => void;
@@ -102,6 +103,7 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
   initialSegmentName = '',
   hasActiveFilter = false,
   saving = false,
+  canManageCrmStructure = true,
   onClose,
   onSwitchToSegmentMode,
   onApplyFilter,
@@ -499,16 +501,18 @@ export const AdvancedFilterModal: React.FC<FilterSegmentModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2.5 ml-auto">
-            {mode === 'filter' ? (
+            {mode === 'filter' || !canManageCrmStructure ? (
               <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onSwitchToSegmentMode(groups, groupOperator)}
-                  className="rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap"
-                >
-                  Crear segmento
-                </Button>
+                {canManageCrmStructure && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => onSwitchToSegmentMode(groups, groupOperator)}
+                    className="rounded-xl border-slate-200 text-[13px] font-semibold text-slate-800 whitespace-nowrap"
+                  >
+                    Crear segmento
+                  </Button>
+                )}
                 <Button
                   type="button"
                   disabled={incomplete}
@@ -868,6 +872,7 @@ export const ImportCsvModal: React.FC<ImportCsvModalProps> = ({ open, onClose, o
 interface ColumnsManagerModalProps {
   open: boolean;
   focusNewColumn?: boolean;
+  canManageCrmStructure?: boolean;
   visibility: TableColumnVisibility;
   customFields: ContactCustomFieldDTO[];
   onClose: () => void;
@@ -880,6 +885,7 @@ interface ColumnsManagerModalProps {
 export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
   open,
   focusNewColumn = false,
+  canManageCrmStructure = true,
   visibility,
   customFields,
   onClose,
@@ -910,7 +916,7 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!label.trim() || creating) return;
+    if (!canManageCrmStructure || !label.trim() || creating) return;
     setCreating(true);
     const ok = await onCreateColumn(label.trim(), fieldType);
     setCreating(false);
@@ -974,70 +980,86 @@ export const ColumnsManagerModal: React.FC<ColumnsManagerModalProps> = ({
                     key={cf.id}
                     className="px-4 py-2.5 flex items-center justify-between gap-2 bg-white"
                   >
-                    <label className="flex items-center gap-2.5 flex-1 text-left cursor-pointer min-w-0">
+                    <label
+                      className={`flex items-center gap-2.5 flex-1 text-left min-w-0 ${
+                        canManageCrmStructure ? 'cursor-pointer' : 'cursor-default'
+                      }`}
+                    >
                       <Checkbox
                         checked={cf.isVisible}
-                        onCheckedChange={() => void onToggleCustomVisibility(cf.id, !cf.isVisible)}
+                        disabled={!canManageCrmStructure}
+                        onCheckedChange={() => {
+                          if (!canManageCrmStructure) return;
+                          void onToggleCustomVisibility(cf.id, !cf.isVisible);
+                        }}
                       />
                       <span className="text-[13.5px] font-medium text-slate-800 truncate">
                         {cf.label}
                       </span>
                     </label>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => void onDeleteColumn(cf.id)}
-                      aria-label={`Eliminar columna ${cf.label}`}
-                      className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
-                    >
-                      <IoTrashOutline className="w-4 h-4" />
-                    </Button>
+                    {canManageCrmStructure && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => void onDeleteColumn(cf.id)}
+                        aria-label={`Eliminar columna ${cf.label}`}
+                        className="h-7 w-7 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                      >
+                        <IoTrashOutline className="w-4 h-4" />
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
             ) : (
               <p className="text-xs text-slate-400 px-1">
-                Aún no has creado columnas personalizadas (ej. Cumpleaños, RUC, Distrito).
+                Aún no hay columnas personalizadas (ej. Cumpleaños, RUC, Distrito).
               </p>
             )}
           </div>
 
-          <form onSubmit={handleAdd} className="space-y-2.5 pt-2 border-t border-slate-100">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Nueva columna
-            </span>
-            <div className="flex gap-2">
-              <Input
-                type="text"
-                autoFocus={focusNewColumn}
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="Ej. Ciudad, RUC, Tipo cliente"
-                className="flex-1 h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
-              />
-              <Select
-                value={fieldType}
-                onValueChange={(val) => setFieldType(val as 'text' | 'number' | 'date')}
+          {canManageCrmStructure ? (
+            <form onSubmit={handleAdd} className="space-y-2.5 pt-2 border-t border-slate-100">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Nueva columna
+              </span>
+              <div className="flex gap-2">
+                <Input
+                  type="text"
+                  autoFocus={focusNewColumn}
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder="Ej. Ciudad, RUC, Tipo cliente"
+                  className="flex-1 h-9 rounded-xl border-slate-200 focus-visible:border-[#164e43]"
+                />
+                <Select
+                  value={fieldType}
+                  onValueChange={(val) => setFieldType(val as 'text' | 'number' | 'date')}
+                >
+                  <SelectTrigger className="w-[120px] h-9 rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-700">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="z-[160]">
+                    <SelectItem value="text">Texto</SelectItem>
+                    <SelectItem value="number">Número</SelectItem>
+                    <SelectItem value="date">Fecha</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                type="submit"
+                disabled={!label.trim() || creating}
+                className="w-full h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-xs font-semibold text-white"
               >
-                <SelectTrigger className="w-[120px] h-9 rounded-xl border-slate-200 bg-white text-xs font-medium text-slate-700">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="z-[160]">
-                  <SelectItem value="text">Texto</SelectItem>
-                  <SelectItem value="number">Número</SelectItem>
-                  <SelectItem value="date">Fecha</SelectItem>
-                </SelectContent>
-              </Select>
+                {creating ? 'Agregando...' : 'Agregar columna'}
+              </Button>
+            </form>
+          ) : (
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs text-slate-500">
+              Solo un Propietario o Admin puede crear, ocultar o eliminar campos personalizados del negocio.
             </div>
-            <Button
-              type="submit"
-              disabled={!label.trim() || creating}
-              className="w-full h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-xs font-semibold text-white"
-            >
-              {creating ? 'Agregando...' : 'Agregar columna'}
-            </Button>
-          </form>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -10,7 +10,7 @@ export function createCrmCustomFieldsRoutes(shared: CrmRouteSharedContext) {
   // POST /api/contacts/columns
   router.post('/columns', async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const parsed = createCustomFieldRequestSchema.safeParse(req.body || {});
       const bodyData = parsed.success ? parsed.data : req.body || {};
@@ -29,7 +29,7 @@ export function createCrmCustomFieldsRoutes(shared: CrmRouteSharedContext) {
   // PATCH /api/contacts/columns/:colId
   router.patch('/columns/:colId', async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const parsed = patchCustomFieldRequestSchema.safeParse(req.body || {});
       const bodyData = parsed.success ? parsed.data : req.body || {};
@@ -50,7 +50,7 @@ export function createCrmCustomFieldsRoutes(shared: CrmRouteSharedContext) {
   // DELETE /api/contacts/columns/:colId
   router.delete('/columns/:colId', async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
 
       const result = await deleteCrmCustomField(prisma, ctx.store.id, req.params.colId);

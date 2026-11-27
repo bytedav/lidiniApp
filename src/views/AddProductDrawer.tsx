@@ -93,6 +93,7 @@ interface AddProductDrawerProps {
   effectiveLimit?: number | null;
   moduleMayoristas?: boolean;
   currency?: string;
+  readOnly?: boolean;
 }
 
 type MoreOptionsPage = 'menu' | 'minOrder' | 'variants' | 'dimensions' | 'codes';
@@ -108,6 +109,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   effectiveLimit,
   moduleMayoristas = false,
   currency = 'PEN',
+  readOnly = false,
 }) => {
   const isCreatingNew = !initialProduct || isDuplicating;
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -206,8 +208,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   useUnsavedGuard({
-    isDirty,
+    isDirty: !readOnly && isDirty,
     save: async () => {
+      if (readOnly) return false;
       const form = formRef.current;
       if (!form) return false;
       if (!form.reportValidity()) return false;
@@ -425,6 +428,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   const handleRequestClose = () => requestLeave(onClose);
 
   const handleToggleBadge = (badgeLabel: string) => {
+    if (readOnly) return;
     setIsDirty(true);
     if (selectedBadges.includes(badgeLabel)) {
       setSelectedBadges(selectedBadges.filter((b) => b !== badgeLabel));
@@ -434,10 +438,12 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleAddImage = () => {
+    if (readOnly) return;
     fileInputRef.current?.click();
   };
 
   const uploadProductImageFile = async (readyFile: File) => {
+    if (readOnly) return;
     setIsDirty(true);
     setIsUploadingImage(true);
     try {
@@ -472,6 +478,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
+    if (readOnly) {
+      input.value = '';
+      return;
+    }
     const files = Array.from(input.files || []);
     if (files.length === 0) return;
     try {
@@ -491,6 +501,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingPhoto(false);
+    if (readOnly) return;
     const files = Array.from(e.dataTransfer.files || []).filter((f) => f.type.startsWith('image/'));
     for (const file of files) {
       if (file.size > 25 * 1024 * 1024) {
@@ -502,6 +513,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleRemoveImage = (index: number) => {
+    if (readOnly) return;
     setIsDirty(true);
     const targetImage = images[index];
     setImages((prev) => {
@@ -520,6 +532,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleSetAsCoverImage = () => {
+    if (readOnly) return;
     if (activePreviewIdx <= 0 || activePreviewIdx >= images.length) return;
     setIsDirty(true);
     setImages((prev) => {
@@ -533,12 +546,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleTriggerVariantOptionUpload = (vIdx: number, oIdx: number) => {
+    if (readOnly) return;
     setActiveVariantPhotoTarget({ vIdx, oIdx });
     variantPhotoInputRef.current?.click();
   };
 
   const handleVariantPhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
+    if (readOnly) {
+      input.value = '';
+      return;
+    }
     const file = input.files?.[0];
     const target = activeVariantPhotoTarget;
     input.value = '';
@@ -592,6 +610,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     oIdx: number,
     imgUrl: string
   ) => {
+    if (readOnly) return;
     setVariants((prev) => {
       const next = [...prev];
       if (!next[vIdx]?.options[oIdx]) return prev;
@@ -606,6 +625,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleClearVariantOptionPhoto = (vIdx: number, oIdx: number) => {
+    if (readOnly) return;
     setVariants((prev) => {
       const next = [...prev];
       const opt = next[vIdx]?.options[oIdx];
@@ -636,7 +656,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
     parsedDraftTierPrice >= 0;
 
   const handleConfirmDraftTier = () => {
-    if (!isDraftTierValid) return;
+    if (readOnly || !isDraftTierValid) return;
     const newTier: ProductWholesaleTier = {
       id: `wt-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
       minQuantity: parsedDraftTierQty,
@@ -655,6 +675,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleRemoveWholesaleTier = (tierId: string) => {
+    if (readOnly) return;
     setWholesaleTiers((prev) =>
       prev.filter((t) => t.id !== tierId).map((t, idx) => ({ ...t, sortOrder: idx }))
     );
@@ -662,6 +683,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleAddOption = (variantIndex: number) => {
+    if (readOnly) return;
     setIsDirty(true);
     const updated = [...variants];
     updated[variantIndex].options.push({
@@ -677,6 +699,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleRemoveOption = (variantIndex: number, optionIndex: number) => {
+    if (readOnly) return;
     setIsDirty(true);
     const updated = [...variants];
     updated[variantIndex].options.splice(optionIndex, 1);
@@ -691,6 +714,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleAddVariant = () => {
+    if (readOnly) return;
     setIsDirty(true);
     const newVariantId = `v-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
     setVariants((prev) => [
@@ -720,6 +744,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const handleToggleVariantsSwitch = (nextChecked: boolean) => {
+    if (readOnly) return;
     setVariantsEnabled(nextChecked);
     setIsDirty(true);
     if (nextChecked && variants.length === 0) {
@@ -729,13 +754,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
   const parsedQty = stockQuantity === '' ? 0 : Math.max(0, parseInt(stockQuantity, 10) || 0);
   const handleStepStock = (delta: number) => {
+    if (readOnly) return;
     const next = Math.max(0, parsedQty + delta);
     setStockQuantity(String(next));
     setIsDirty(true);
   };
 
   const performSave = async (): Promise<boolean> => {
-    if (isSaving) return false;
+    if (readOnly || isSaving) return false;
     setSaveError(null);
     if (isCreatingNew && isLimitReached) {
       setSaveError(
@@ -892,11 +918,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
   };
 
   const hideStockSection = isAvailable === 'A consultar:' || isAvailable === 'Sin stock:';
-  const viewTitle = isDuplicating
-    ? 'Duplicar producto'
-    : initialProduct
-      ? 'Editar producto'
-      : 'Nuevo producto';
+  const viewTitle = readOnly
+    ? 'Detalle del producto'
+    : isDuplicating
+      ? 'Duplicar producto'
+      : initialProduct
+        ? 'Editar producto'
+        : 'Nuevo producto';
 
   const dimensionsSummary =
     weight || depth || height || width
@@ -952,20 +980,33 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
               <h2 className="text-base font-bold text-slate-900 truncate">{viewTitle}</h2>
             </div>
 
-            <Button
-              type="submit"
-              variant="ghost"
-              size="sm"
-              disabled={isSaving || (isCreatingNew && isLimitReached)}
-              className="text-sm font-semibold text-[#1b4d3e] hover:text-[#153e32] hover:bg-[#ecfdf5]"
-            >
-              {isSaving ? 'Guardando...' : 'Guardar'}
-            </Button>
+            {readOnly ? (
+              <Badge variant="secondary" appearance="light" size="xs" className="shrink-0">
+                Solo lectura
+              </Badge>
+            ) : (
+              <Button
+                type="submit"
+                variant="ghost"
+                size="sm"
+                disabled={isSaving || (isCreatingNew && isLimitReached)}
+                className="text-sm font-semibold text-[#1b4d3e] hover:text-[#153e32] hover:bg-[#ecfdf5]"
+              >
+                {isSaving ? 'Guardando...' : 'Guardar'}
+              </Button>
+            )}
           </div>
 
           {/* Desktop Header */}
           <div className="hidden md:flex items-center justify-between h-[72px] px-8">
-            <h2 className="text-xl font-bold tracking-tight text-slate-900">{viewTitle}</h2>
+            <div className="flex items-center gap-3">
+              <h2 className="text-xl font-bold tracking-tight text-slate-900">{viewTitle}</h2>
+              {readOnly && (
+                <Badge variant="secondary" appearance="light" size="sm">
+                  Solo lectura · Rol Usuario
+                </Badge>
+              )}
+            </div>
             <div className="flex items-center gap-2.5 shrink-0">
               <Button
                 type="button"
@@ -973,22 +1014,24 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 onClick={handleRequestClose}
                 className="rounded-xl font-medium"
               >
-                Cancelar
+                {readOnly ? 'Cerrar' : 'Cancelar'}
               </Button>
-              <Button
-                type="submit"
-                disabled={isSaving || (isCreatingNew && isLimitReached)}
-                className="rounded-xl px-5"
-              >
-                {isSaving ? (
-                  <>
-                    <Spinner />
-                    <span>Guardando...</span>
-                  </>
-                ) : (
-                  'Guardar'
-                )}
-              </Button>
+              {!readOnly && (
+                <Button
+                  type="submit"
+                  disabled={isSaving || (isCreatingNew && isLimitReached)}
+                  className="rounded-xl px-5"
+                >
+                  {isSaving ? (
+                    <>
+                      <Spinner />
+                      <span>Guardando...</span>
+                    </>
+                  ) : (
+                    'Guardar'
+                  )}
+                </Button>
+              )}
             </div>
           </div>
         </header>
@@ -997,7 +1040,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-5 pb-12 sm:px-8 sm:py-8">
           <div className="max-w-5xl mx-auto space-y-5">
             {/* Limit Reached Warning */}
-            {!initialProduct && isLimitReached && (
+            {!readOnly && !initialProduct && isLimitReached && (
               <Alert className="p-4 bg-amber-50 border-amber-200 rounded-2xl text-amber-900">
                 <IoAlertCircleOutline className="w-5 h-5 text-amber-600" />
                 <AlertTitle className="font-bold text-xs sm:text-sm text-amber-900">
@@ -1049,45 +1092,54 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 </div>
 
                 {images.length === 0 ? (
-                  <button
-                    type="button"
-                    onClick={handleAddImage}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setIsDraggingPhoto(true);
-                    }}
-                    onDragLeave={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setIsDraggingPhoto(false);
-                    }}
-                    onDrop={handlePhotoDrop}
-                    disabled={isUploadingImage}
-                    className={`w-full h-52 md:aspect-square md:h-auto rounded-2xl flex flex-col items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60 border ${
-                      isDraggingPhoto
-                        ? 'bg-[#ecfdf5] border-[#1b4d3e] border-dashed'
-                        : 'bg-[#f4f4f5] hover:bg-[#ececee] border-transparent hover:border-slate-200'
-                    }`}
-                  >
-                    {isUploadingImage ? (
-                      <Spinner className="size-7 text-[#1b4d3e]" />
-                    ) : (
-                      <CameraPlusIcon className="w-7 h-7 text-slate-800" />
-                    )}
-                    <span className="text-sm font-bold text-slate-900">
-                      {isUploadingImage ? 'Subiendo foto...' : 'Agregar fotos'}
-                    </span>
-                  </button>
-                ) : (
-                  <div className="space-y-3">
-                    <div
+                  readOnly ? (
+                    <div className="w-full h-52 md:aspect-square md:h-auto rounded-2xl flex flex-col items-center justify-center gap-2 bg-[#f4f4f5] border border-slate-200/70 text-slate-500">
+                      <CameraPlusIcon className="w-7 h-7 text-slate-400" />
+                      <span className="text-sm font-medium text-slate-500">Sin fotos</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleAddImage}
                       onDragOver={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
                         setIsDraggingPhoto(true);
                       }}
                       onDragLeave={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsDraggingPhoto(false);
+                      }}
+                      onDrop={handlePhotoDrop}
+                      disabled={isUploadingImage}
+                      className={`w-full h-52 md:aspect-square md:h-auto rounded-2xl flex flex-col items-center justify-center gap-2.5 transition-colors cursor-pointer disabled:opacity-60 border ${
+                        isDraggingPhoto
+                          ? 'bg-[#ecfdf5] border-[#1b4d3e] border-dashed'
+                          : 'bg-[#f4f4f5] hover:bg-[#ececee] border-transparent hover:border-slate-200'
+                      }`}
+                    >
+                      {isUploadingImage ? (
+                        <Spinner className="size-7 text-[#1b4d3e]" />
+                      ) : (
+                        <CameraPlusIcon className="w-7 h-7 text-slate-800" />
+                      )}
+                      <span className="text-sm font-bold text-slate-900">
+                        {isUploadingImage ? 'Subiendo foto...' : 'Agregar fotos'}
+                      </span>
+                    </button>
+                  )
+                ) : (
+                  <div className="space-y-3">
+                    <div
+                      onDragOver={(e) => {
+                        if (readOnly) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setIsDraggingPhoto(true);
+                      }}
+                      onDragLeave={(e) => {
+                        if (readOnly) return;
                         e.preventDefault();
                         e.stopPropagation();
                         setIsDraggingPhoto(false);
@@ -1112,47 +1164,51 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           Portada
                         </span>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveImage(activePreviewIdx)}
-                        className="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
-                        title="Eliminar foto"
-                        aria-label="Eliminar foto"
-                      >
-                        <IoCloseOutline className="w-4 h-4" />
-                      </button>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(activePreviewIdx)}
+                          className="absolute top-3 right-3 w-7 h-7 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center shadow-xs cursor-pointer transition-colors"
+                          title="Eliminar foto"
+                          aria-label="Eliminar foto"
+                        >
+                          <IoCloseOutline className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
 
                     {/* Multi-image Thumbnail Strip: + Agregar fotos first, then thumbnails */}
                     <div className="flex items-center gap-2.5 flex-wrap">
-                      <button
-                        type="button"
-                        onClick={handleAddImage}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setIsDraggingPhoto(true);
-                        }}
-                        onDragLeave={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          setIsDraggingPhoto(false);
-                        }}
-                        onDrop={handlePhotoDrop}
-                        disabled={isUploadingImage}
-                        className="w-20 h-20 rounded-xl bg-[#f4f4f5] hover:bg-[#ececee] border border-slate-200/70 flex flex-col items-center justify-center gap-1 px-1.5 text-center cursor-pointer transition-colors disabled:opacity-60 shrink-0"
-                        title="Agregar más fotos"
-                        aria-label="Agregar más fotos"
-                      >
-                        {isUploadingImage ? (
-                          <Spinner className="size-5 text-[#1b4d3e]" />
-                        ) : (
-                          <CameraPlusIcon className="w-5 h-5 text-slate-800" />
-                        )}
-                        <span className="text-[11px] font-semibold text-slate-800 leading-tight">
-                          {isUploadingImage ? 'Subiendo...' : 'Agregar fotos'}
-                        </span>
-                      </button>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={handleAddImage}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setIsDraggingPhoto(true);
+                          }}
+                          onDragLeave={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setIsDraggingPhoto(false);
+                          }}
+                          onDrop={handlePhotoDrop}
+                          disabled={isUploadingImage}
+                          className="w-20 h-20 rounded-xl bg-[#f4f4f5] hover:bg-[#ececee] border border-slate-200/70 flex flex-col items-center justify-center gap-1 px-1.5 text-center cursor-pointer transition-colors disabled:opacity-60 shrink-0"
+                          title="Agregar más fotos"
+                          aria-label="Agregar más fotos"
+                        >
+                          {isUploadingImage ? (
+                            <Spinner className="size-5 text-[#1b4d3e]" />
+                          ) : (
+                            <CameraPlusIcon className="w-5 h-5 text-slate-800" />
+                          )}
+                          <span className="text-[11px] font-semibold text-slate-800 leading-tight">
+                            {isUploadingImage ? 'Subiendo...' : 'Agregar fotos'}
+                          </span>
+                        </button>
+                      )}
 
                       {images.map((imgUrl, idx) => (
                         <div
@@ -1170,36 +1226,44 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             referrerPolicy="no-referrer"
                             className="w-full h-full object-cover"
                           />
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleRemoveImage(idx);
-                            }}
-                            className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center cursor-pointer transition-colors"
-                            title="Quitar imagen"
-                            aria-label="Quitar imagen"
-                          >
-                            <IoCloseOutline className="w-3.5 h-3.5" />
-                          </button>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleRemoveImage(idx);
+                              }}
+                              className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center cursor-pointer transition-colors"
+                              title="Quitar imagen"
+                              aria-label="Quitar imagen"
+                            >
+                              <IoCloseOutline className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
                       ))}
                     </div>
 
                     {/* Usar de portada + < > pagination arrows */}
                     <div className="flex items-center justify-between pt-0.5">
-                      <button
-                        type="button"
-                        onClick={handleSetAsCoverImage}
-                        disabled={activePreviewIdx === 0 || images.length <= 1}
-                        className={`text-sm font-semibold transition-colors ${
-                          activePreviewIdx === 0 || images.length <= 1
-                            ? 'text-slate-400 cursor-default'
-                            : 'text-[#1b4d3e] hover:text-[#153e32] cursor-pointer'
-                        }`}
-                      >
-                        Usar de portada
-                      </button>
+                      {!readOnly ? (
+                        <button
+                          type="button"
+                          onClick={handleSetAsCoverImage}
+                          disabled={activePreviewIdx === 0 || images.length <= 1}
+                          className={`text-sm font-semibold transition-colors ${
+                            activePreviewIdx === 0 || images.length <= 1
+                              ? 'text-slate-400 cursor-default'
+                              : 'text-[#1b4d3e] hover:text-[#153e32] cursor-pointer'
+                          }`}
+                        >
+                          Usar de portada
+                        </button>
+                      ) : (
+                        <span className="text-xs text-slate-400">
+                          Foto {activePreviewIdx + 1} de {images.length}
+                        </span>
+                      )}
 
                       <div className="flex items-center gap-1">
                         <button
@@ -1239,6 +1303,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   <Input
                     type="text"
                     value={name}
+                    disabled={readOnly}
                     onChange={(e) => {
                       setName(e.target.value);
                       setIsDirty(true);
@@ -1253,6 +1318,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                 <div>
                   <Textarea
                     value={description}
+                    disabled={readOnly}
                     onChange={(e) => {
                       setDescription(e.target.value);
                       setIsDirty(true);
@@ -1275,7 +1341,9 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   >
                     <Select
                       value={isAvailable}
+                      disabled={readOnly}
                       onValueChange={(val) => {
+                        if (readOnly) return;
                         setIsAvailable(val);
                         setIsDirty(true);
                       }}
@@ -1311,6 +1379,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           step="any"
                           min="0"
                           value={price}
+                          disabled={readOnly}
                           onChange={(e) => {
                             setPrice(e.target.value);
                             setIsDirty(true);
@@ -1336,6 +1405,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           step="any"
                           min="0"
                           value={price}
+                          disabled={readOnly}
                           onChange={(e) => {
                             setPrice(e.target.value);
                             setIsDirty(true);
@@ -1357,6 +1427,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           step="any"
                           min="0"
                           value={previousPrice}
+                          disabled={readOnly}
                           onChange={(e) => {
                             setPreviousPrice(e.target.value);
                             setIsDirty(true);
@@ -1389,12 +1460,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       ref={categoryInputRef}
                       type="text"
                       value={category}
+                      disabled={readOnly}
                       onFocus={() => {
+                        if (readOnly) return;
                         setCategorySearchQuery('');
                         setIsCategoryMenuOpen(true);
                       }}
-                      onClick={() => setIsCategoryMenuOpen(true)}
+                      onClick={() => {
+                        if (!readOnly) setIsCategoryMenuOpen(true);
+                      }}
                       onChange={(e) => {
+                        if (readOnly) return;
                         setCategory(e.target.value);
                         setCategorySearchQuery(e.target.value);
                         setIsCategoryMenuOpen(true);
@@ -1413,13 +1489,13 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       className="w-full min-w-0 h-auto border-0 shadow-none bg-transparent px-0 py-0 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:ring-0"
                     />
 
-                    {trimmedCategory && !hasExactSavedCategory && (
+                    {trimmedCategory && !hasExactSavedCategory && !readOnly && (
                       <Badge variant="primary" appearance="light" size="xs" className="shrink-0">
                         Nueva
                       </Badge>
                     )}
 
-                    {category !== '' && (
+                    {category !== '' && !readOnly && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1437,25 +1513,27 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCategorySearchQuery('');
-                        setIsCategoryMenuOpen((prev) => !prev);
-                      }}
-                      className="p-1 -mr-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
-                      title="Ver categorías"
-                      aria-label="Ver categorías"
-                    >
-                      <IoChevronDownOutline
-                        className={`w-4 h-4 transition-transform ${
-                          isCategoryMenuOpen ? 'rotate-180 text-[#1b4d3e]' : ''
-                        }`}
-                      />
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCategorySearchQuery('');
+                          setIsCategoryMenuOpen((prev) => !prev);
+                        }}
+                        className="p-1 -mr-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer shrink-0 transition-colors"
+                        title="Ver categorías"
+                        aria-label="Ver categorías"
+                      >
+                        <IoChevronDownOutline
+                          className={`w-4 h-4 transition-transform ${
+                            isCategoryMenuOpen ? 'rotate-180 text-[#1b4d3e]' : ''
+                          }`}
+                        />
+                      </button>
+                    )}
                   </div>
 
-                  {isCategoryMenuOpen && (
+                  {isCategoryMenuOpen && !readOnly && (
                     <div className="absolute left-0 right-0 top-full mt-1.5 z-30 bg-white rounded-xl border border-slate-200 shadow-lg overflow-hidden animate-fade-in">
                       {trimmedCategory && !hasExactSavedCategory && (
                         <button
@@ -1601,21 +1679,23 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                   maximumFractionDigits: 2,
                                 })}
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveWholesaleTier(tier.id)}
-                                aria-label={`Eliminar tramo desde ${tier.minQuantity} unidades`}
-                                title="Eliminar tramo"
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
-                              >
-                                <IoTrashOutline className="w-4 h-4" />
-                              </button>
+                              {!readOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveWholesaleTier(tier.id)}
+                                  aria-label={`Eliminar tramo desde ${tier.minQuantity} unidades`}
+                                  title="Eliminar tramo"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                                >
+                                  <IoTrashOutline className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           </div>
                         ))}
 
                         {/* Inline Draft Tier Row */}
-                        {isAddingTierRow && (
+                        {!readOnly && isAddingTierRow && (
                           <div className="rounded-2xl border border-slate-200/90 bg-white p-2 flex items-center gap-2 animate-fade-in">
                             <Input
                               type="number"
@@ -1691,23 +1771,27 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
 
                         {/* + Agregar tramo dashed button */}
                         <div className="flex items-center justify-between gap-3 flex-wrap pt-0.5">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsAddingTierRow(true);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-dashed border-slate-300 hover:border-[#1b4d3e] hover:bg-[#ecfdf5]/50 text-xs font-semibold text-[#1b4d3e] cursor-pointer transition-colors"
-                          >
-                            <IoAddOutline className="w-4 h-4" />
-                            <span>Agregar tramo</span>
-                          </button>
+                          {!readOnly && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsAddingTierRow(true);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-dashed border-slate-300 hover:border-[#1b4d3e] hover:bg-[#ecfdf5]/50 text-xs font-semibold text-[#1b4d3e] cursor-pointer transition-colors"
+                            >
+                              <IoAddOutline className="w-4 h-4" />
+                              <span>Agregar tramo</span>
+                            </button>
+                          )}
 
                           {variantsEnabled && (
                             <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
                               <Switch
                                 checked={wholesaleSumVariants}
+                                disabled={readOnly}
                                 aria-label="Sumar cantidades de las variantes"
                                 onCheckedChange={(checked) => {
+                                  if (readOnly) return;
                                   setWholesaleSumVariants(checked);
                                   setIsDirty(true);
                                 }}
@@ -1734,6 +1818,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     </div>
                     <Switch
                       checked={variantsEnabled}
+                      disabled={readOnly}
                       aria-label="Activar variantes"
                       onCheckedChange={handleToggleVariantsSwitch}
                     />
@@ -1765,8 +1850,14 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           }}
                           className="rounded-full px-3.5 h-8 text-xs font-semibold shrink-0"
                         >
-                          <IoPencilOutline className="w-3.5 h-3.5" />
-                          <span>Editar</span>
+                          {readOnly ? (
+                            <span>Ver</span>
+                          ) : (
+                            <>
+                              <IoPencilOutline className="w-3.5 h-3.5" />
+                              <span>Editar</span>
+                            </>
+                          )}
                         </Button>
                       </div>
                     </div>
@@ -1783,8 +1874,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </div>
                   <Switch
                     checked={isFeatured}
+                    disabled={readOnly}
                     aria-label="Destacar producto"
                     onCheckedChange={(checked) => {
+                      if (readOnly) return;
                       setIsFeatured(checked);
                       setIsDirty(true);
                     }}
@@ -1806,6 +1899,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         <Button
                           key={badge.id}
                           type="button"
+                          disabled={readOnly}
                           variant={isSelected ? 'default' : 'outline'}
                           size="xs"
                           onClick={() => handleToggleBadge(badge.label)}
@@ -1830,8 +1924,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     <div className="grid grid-cols-2 gap-3">
                       <Button
                         type="button"
+                        disabled={readOnly}
                         variant={!hasStock ? 'soft' : 'outline'}
                         onClick={() => {
+                          if (readOnly) return;
                           setHasStock(false);
                           setIsDirty(true);
                         }}
@@ -1843,8 +1939,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       </Button>
                       <Button
                         type="button"
+                        disabled={readOnly}
                         variant={hasStock ? 'soft' : 'outline'}
                         onClick={() => {
+                          if (readOnly) return;
                           setHasStock(true);
                           if (stockQuantity === '') setStockQuantity('0');
                           setIsDirty(true);
@@ -1867,22 +1965,26 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            onClick={() => handleStepStock(-1)}
-                            disabled={parsedQty <= 0}
-                            aria-label="Disminuir stock"
-                            className="w-10 h-10 rounded-xl"
-                          >
-                            <IoRemoveOutline className="w-4 h-4" />
-                          </Button>
+                          {!readOnly && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              onClick={() => handleStepStock(-1)}
+                              disabled={parsedQty <= 0}
+                              aria-label="Disminuir stock"
+                              className="w-10 h-10 rounded-xl"
+                            >
+                              <IoRemoveOutline className="w-4 h-4" />
+                            </Button>
+                          )}
                           <Input
                             type="number"
                             min="0"
+                            disabled={readOnly}
                             value={stockQuantity === '' ? '0' : stockQuantity}
                             onChange={(e) => {
+                              if (readOnly) return;
                               const raw = e.target.value;
                               if (raw === '') {
                                 setStockQuantity('');
@@ -1893,16 +1995,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                             }}
                             className="w-14 h-10 text-center text-sm font-semibold tabular-nums border-transparent bg-transparent shadow-none focus-visible:border-slate-300 rounded-xl px-1"
                           />
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            onClick={() => handleStepStock(1)}
-                            aria-label="Aumentar stock"
-                            className="w-10 h-10 rounded-xl"
-                          >
-                            <IoAddOutline className="w-4 h-4" />
-                          </Button>
+                          {!readOnly && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              onClick={() => handleStepStock(1)}
+                              aria-label="Aumentar stock"
+                              className="w-10 h-10 rounded-xl"
+                            >
+                              <IoAddOutline className="w-4 h-4" />
+                            </Button>
+                          )}
                         </div>
                       </div>
                     )}
@@ -2078,26 +2182,30 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-xs"
-                      onClick={() => {
-                        setWholesaleMinQuantity((q) => Math.max(1, q - 1));
-                        setIsDirty(true);
-                      }}
-                      disabled={wholesaleMinQuantity <= 1}
-                      aria-label="Disminuir pedido mínimo"
-                      className="w-8 h-8 rounded-lg bg-white"
-                    >
-                      <IoRemoveOutline className="w-3.5 h-3.5" />
-                    </Button>
+                    {!readOnly && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-xs"
+                        onClick={() => {
+                          setWholesaleMinQuantity((q) => Math.max(1, q - 1));
+                          setIsDirty(true);
+                        }}
+                        disabled={wholesaleMinQuantity <= 1}
+                        aria-label="Disminuir pedido mínimo"
+                        className="w-8 h-8 rounded-lg bg-white"
+                      >
+                        <IoRemoveOutline className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
                     <Input
                       type="number"
                       min="1"
                       max="100000"
+                      disabled={readOnly}
                       value={wholesaleMinQuantity}
                       onChange={(e) => {
+                        if (readOnly) return;
                         const val = Math.max(
                           1,
                           Math.min(100000, parseInt(e.target.value, 10) || 1)
@@ -2107,19 +2215,21 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       }}
                       className="w-16 h-8 text-center text-sm font-semibold tabular-nums rounded-lg bg-white"
                     />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon-xs"
-                      onClick={() => {
-                        setWholesaleMinQuantity((q) => Math.min(100000, q + 1));
-                        setIsDirty(true);
-                      }}
-                      aria-label="Aumentar pedido mínimo"
-                      className="w-8 h-8 rounded-lg bg-white"
-                    >
-                      <IoAddOutline className="w-3.5 h-3.5" />
-                    </Button>
+                    {!readOnly && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-xs"
+                        onClick={() => {
+                          setWholesaleMinQuantity((q) => Math.min(100000, q + 1));
+                          setIsDirty(true);
+                        }}
+                        aria-label="Aumentar pedido mínimo"
+                        className="w-8 h-8 rounded-lg bg-white"
+                      >
+                        <IoAddOutline className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
                   </div>
                 </div>
 
@@ -2130,9 +2240,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </Label>
                   <Input
                     type="text"
+                    disabled={readOnly}
                     value={wholesaleMinMessage}
                     maxLength={300}
                     onChange={(e) => {
+                      if (readOnly) return;
                       setWholesaleMinMessage(e.target.value);
                       setIsDirty(true);
                     }}
@@ -2156,6 +2268,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                   </div>
                   <Switch
                     checked={variantsEnabled}
+                    disabled={readOnly}
                     aria-label="Activar variantes"
                     onCheckedChange={handleToggleVariantsSwitch}
                   />
@@ -2174,8 +2287,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       </div>
                       <Switch
                         checked={priceByVariant}
+                        disabled={readOnly}
                         aria-label="Precio por variante en modal"
                         onCheckedChange={(checked) => {
+                          if (readOnly) return;
                           setPriceByVariant(checked);
                           setIsDirty(true);
                         }}
@@ -2191,9 +2306,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                           <div className="flex items-center justify-between gap-2">
                             <Input
                               type="text"
+                              disabled={readOnly}
                               value={v.title}
                               placeholder="Ej.: Talla, Color, Sabor"
                               onChange={(e) => {
+                                if (readOnly) return;
                                 const updated = [...variants];
                                 updated[vIdx].title = e.target.value;
                                 setVariants(updated);
@@ -2201,21 +2318,23 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                               }}
                               className="font-semibold text-sm rounded-xl flex-1 min-w-0 placeholder:font-normal"
                             />
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() => {
-                                const updated = variants.filter((_, idx) => idx !== vIdx);
-                                setVariants(updated);
-                                if (updated.length === 0) setVariantsEnabled(false);
-                                setIsDirty(true);
-                              }}
-                              className="text-slate-400 hover:text-rose-600 hover:bg-slate-200/60 shrink-0"
-                              title="Eliminar variante"
-                            >
-                              <IoCloseOutline className="w-4 h-4" />
-                            </Button>
+                            {!readOnly && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-xs"
+                                onClick={() => {
+                                  const updated = variants.filter((_, idx) => idx !== vIdx);
+                                  setVariants(updated);
+                                  if (updated.length === 0) setVariantsEnabled(false);
+                                  setIsDirty(true);
+                                }}
+                                className="text-slate-400 hover:text-rose-600 hover:bg-slate-200/60 shrink-0"
+                                title="Eliminar variante"
+                              >
+                                <IoCloseOutline className="w-4 h-4" />
+                              </Button>
+                            )}
                           </div>
 
                           {isCollapsed ? (
@@ -2242,7 +2361,7 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                 <span className="capitalize">Elección: {v.selectionType}</span>
                               </div>
                               <span className="text-[#1b4d3e] font-semibold flex items-center gap-0.5 shrink-0">
-                                <span>Editar</span>
+                                <span>{readOnly ? 'Ver' : 'Editar'}</span>
                                 <IoChevronDownOutline className="w-3.5 h-3.5" />
                               </span>
                             </div>
@@ -2252,8 +2371,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                 <div className="flex items-center gap-2.5">
                                   <Switch
                                     checked={v.isRequired}
+                                    disabled={readOnly}
                                     aria-label="Variante obligatoria"
                                     onCheckedChange={(checked) => {
+                                      if (readOnly) return;
                                       const updated = [...variants];
                                       updated[vIdx].isRequired = checked;
                                       setVariants(updated);
@@ -2287,9 +2408,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                     <Button
                                       key={opt}
                                       type="button"
+                                      disabled={readOnly}
                                       variant={v.selectionType === opt ? 'soft' : 'outline'}
                                       size="xs"
                                       onClick={() => {
+                                        if (readOnly) return;
                                         const updated = [...variants];
                                         updated[vIdx].selectionType = opt;
                                         setVariants(updated);
@@ -2315,8 +2438,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                       <Input
                                         type="number"
                                         min="1"
+                                        disabled={readOnly}
                                         value={v.minSelections ?? 1}
                                         onChange={(e) => {
+                                          if (readOnly) return;
                                           const updated = [...variants];
                                           updated[vIdx].minSelections =
                                             parseInt(e.target.value, 10) || 1;
@@ -2333,8 +2458,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                       <Input
                                         type="number"
                                         min="1"
+                                        disabled={readOnly}
                                         value={v.maxSelections ?? 3}
                                         onChange={(e) => {
+                                          if (readOnly) return;
                                           const updated = [...variants];
                                           updated[vIdx].maxSelections =
                                             parseInt(e.target.value, 10) || 1;
@@ -2362,111 +2489,124 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                     className="bg-white p-2.5 rounded-xl border border-slate-200 space-y-2"
                                   >
                                     <div className="flex items-center gap-1.5">
-                                      <Popover
-                                        open={variantPhotoPopoverKey === modalPopKey}
-                                        onOpenChange={(open) =>
-                                          setVariantPhotoPopoverKey(open ? modalPopKey : null)
-                                        }
-                                      >
-                                        <PopoverTrigger asChild>
-                                          <button
-                                            type="button"
-                                            title={
-                                              opt.imageUrl
-                                                ? 'Cambiar o quitar foto opcional'
-                                                : 'Agregar foto opcional'
-                                            }
-                                            className="w-8 h-8 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-colors"
-                                          >
-                                            {isUploadingOpt ? (
-                                              <Spinner className="size-3.5 text-[#1b4d3e]" />
-                                            ) : opt.imageUrl ? (
-                                              <img
-                                                src={opt.imageUrl}
-                                                alt={opt.name || 'Opción'}
-                                                referrerPolicy="no-referrer"
-                                                className="w-full h-full object-cover"
-                                              />
-                                            ) : (
-                                              <CameraPlusIcon className="w-4 h-4 text-slate-400" />
-                                            )}
-                                          </button>
-                                        </PopoverTrigger>
-                                        <PopoverContent
-                                          align="start"
-                                          className="w-60 p-2.5 rounded-2xl space-y-2 z-[160]"
+                                      {!readOnly ? (
+                                        <Popover
+                                          open={variantPhotoPopoverKey === modalPopKey}
+                                          onOpenChange={(open) =>
+                                            setVariantPhotoPopoverKey(open ? modalPopKey : null)
+                                          }
                                         >
-                                          <div className="text-xs font-semibold text-slate-800 px-1">
-                                            Foto opcional · {opt.name?.trim() || 'Opción'}
-                                          </div>
-                                          <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="xs"
-                                            onClick={() =>
-                                              handleTriggerVariantOptionUpload(vIdx, oIdx)
-                                            }
-                                            className="w-full justify-start rounded-xl h-8 text-xs"
+                                          <PopoverTrigger asChild>
+                                            <button
+                                              type="button"
+                                              title={
+                                                opt.imageUrl
+                                                  ? 'Cambiar o quitar foto opcional'
+                                                  : 'Agregar foto opcional'
+                                              }
+                                              className="w-8 h-8 rounded-lg border border-dashed border-slate-300 hover:border-[#1b4d3e] bg-slate-50 overflow-hidden flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                                            >
+                                              {isUploadingOpt ? (
+                                                <Spinner className="size-3.5 text-[#1b4d3e]" />
+                                              ) : opt.imageUrl ? (
+                                                <img
+                                                  src={opt.imageUrl}
+                                                  alt={opt.name || 'Opción'}
+                                                  referrerPolicy="no-referrer"
+                                                  className="w-full h-full object-cover"
+                                                />
+                                              ) : (
+                                                <CameraPlusIcon className="w-4 h-4 text-slate-400" />
+                                              )}
+                                            </button>
+                                          </PopoverTrigger>
+                                          <PopoverContent
+                                            align="start"
+                                            className="w-60 p-2.5 rounded-2xl space-y-2 z-[160]"
                                           >
-                                            <CameraPlusIcon className="w-4 h-4 text-[#1b4d3e]" />
-                                            <span>Subir foto</span>
-                                          </Button>
-                                          {images.length > 0 && (
-                                            <div className="space-y-1 pt-1 border-t border-slate-100">
-                                              <span className="text-[11px] text-slate-500 px-1 block">
-                                                Elegir de fotos del producto:
-                                              </span>
-                                              <div className="flex items-center gap-1.5 flex-wrap px-1">
-                                                {images.map((gImg, gIdx) => (
-                                                  <button
-                                                    key={`${gImg}-${gIdx}`}
-                                                    type="button"
-                                                    onClick={() =>
-                                                      handleAssignExistingProductImageToOption(
-                                                        vIdx,
-                                                        oIdx,
-                                                        gImg
-                                                      )
-                                                    }
-                                                    className={`w-9 h-9 rounded-lg overflow-hidden border cursor-pointer ${
-                                                      opt.imageUrl === gImg
-                                                        ? 'border-2 border-[#1b4d3e]'
-                                                        : 'border-slate-200 hover:border-slate-400'
-                                                    }`}
-                                                  >
-                                                    <img
-                                                      src={gImg}
-                                                      alt={`Foto ${gIdx + 1}`}
-                                                      referrerPolicy="no-referrer"
-                                                      className="w-full h-full object-cover"
-                                                    />
-                                                  </button>
-                                                ))}
-                                              </div>
+                                            <div className="text-xs font-semibold text-slate-800 px-1">
+                                              Foto opcional · {opt.name?.trim() || 'Opción'}
                                             </div>
-                                          )}
-                                          {opt.imageUrl && (
                                             <Button
                                               type="button"
-                                              variant="ghost"
+                                              variant="outline"
                                               size="xs"
                                               onClick={() =>
-                                                handleClearVariantOptionPhoto(vIdx, oIdx)
+                                                handleTriggerVariantOptionUpload(vIdx, oIdx)
                                               }
-                                              className="w-full justify-start rounded-xl h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                              className="w-full justify-start rounded-xl h-8 text-xs"
                                             >
-                                              <IoTrashOutline className="w-3.5 h-3.5" />
-                                              <span>Quitar foto</span>
+                                              <CameraPlusIcon className="w-4 h-4 text-[#1b4d3e]" />
+                                              <span>Subir foto</span>
                                             </Button>
-                                          )}
-                                        </PopoverContent>
-                                      </Popover>
+                                            {images.length > 0 && (
+                                              <div className="space-y-1 pt-1 border-t border-slate-100">
+                                                <span className="text-[11px] text-slate-500 px-1 block">
+                                                  Elegir de fotos del producto:
+                                                </span>
+                                                <div className="flex items-center gap-1.5 flex-wrap px-1">
+                                                  {images.map((gImg, gIdx) => (
+                                                    <button
+                                                      key={`${gImg}-${gIdx}`}
+                                                      type="button"
+                                                      onClick={() =>
+                                                        handleAssignExistingProductImageToOption(
+                                                          vIdx,
+                                                          oIdx,
+                                                          gImg
+                                                        )
+                                                      }
+                                                      className={`w-9 h-9 rounded-lg overflow-hidden border cursor-pointer ${
+                                                        opt.imageUrl === gImg
+                                                          ? 'border-2 border-[#1b4d3e]'
+                                                          : 'border-slate-200 hover:border-slate-400'
+                                                      }`}
+                                                    >
+                                                      <img
+                                                        src={gImg}
+                                                        alt={`Foto ${gIdx + 1}`}
+                                                        referrerPolicy="no-referrer"
+                                                        className="w-full h-full object-cover"
+                                                      />
+                                                    </button>
+                                                  ))}
+                                                </div>
+                                              </div>
+                                            )}
+                                            {opt.imageUrl && (
+                                              <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="xs"
+                                                onClick={() =>
+                                                  handleClearVariantOptionPhoto(vIdx, oIdx)
+                                                }
+                                                className="w-full justify-start rounded-xl h-8 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50"
+                                              >
+                                                <IoTrashOutline className="w-3.5 h-3.5" />
+                                                <span>Quitar foto</span>
+                                              </Button>
+                                            )}
+                                          </PopoverContent>
+                                        </Popover>
+                                      ) : opt.imageUrl ? (
+                                        <div className="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
+                                          <img
+                                            src={opt.imageUrl}
+                                            alt={opt.name || 'Opción'}
+                                            referrerPolicy="no-referrer"
+                                            className="w-full h-full object-cover"
+                                          />
+                                        </div>
+                                      ) : null}
 
                                       <Input
                                         type="text"
+                                        disabled={readOnly}
                                         value={opt.name}
                                         placeholder="Ej.: M, Rojo, 250ml"
                                         onChange={(e) => {
+                                          if (readOnly) return;
                                           const updated = [...variants];
                                           updated[vIdx].options[oIdx].name = e.target.value;
                                           setVariants(updated);
@@ -2484,9 +2624,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                           <InputGroupInput
                                             type="number"
                                             step="any"
+                                            disabled={readOnly}
                                             value={opt.price === 0 ? '' : opt.price}
                                             placeholder="0"
                                             onChange={(e) => {
+                                              if (readOnly) return;
                                               const updated = [...variants];
                                               const val = e.target.value;
                                               updated[vIdx].options[oIdx].price =
@@ -2500,9 +2642,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                       )}
                                       <Button
                                         type="button"
+                                        disabled={readOnly}
                                         variant="ghost"
                                         size="icon-xs"
                                         onClick={() => {
+                                          if (readOnly) return;
                                           const updated = [...variants];
                                           updated[vIdx].options[oIdx].visible = !opt.visible;
                                           setVariants(updated);
@@ -2517,24 +2661,28 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                           <IoEyeOffOutline className="w-4 h-4 text-slate-400" />
                                         )}
                                       </Button>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-xs"
-                                        onClick={() => handleRemoveOption(vIdx, oIdx)}
-                                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
-                                        title="Eliminar opción"
-                                      >
-                                        <IoCloseOutline className="w-4 h-4" />
-                                      </Button>
+                                      {!readOnly && (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon-xs"
+                                          onClick={() => handleRemoveOption(vIdx, oIdx)}
+                                          className="text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0"
+                                          title="Eliminar opción"
+                                        >
+                                          <IoCloseOutline className="w-4 h-4" />
+                                        </Button>
+                                      )}
                                     </div>
 
                                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
                                       <div className="flex items-center gap-2">
                                         <Switch
                                           checked={Boolean(opt.manageStock)}
+                                          disabled={readOnly}
                                           aria-label="Stock por opción"
                                           onCheckedChange={(checked) => {
+                                            if (readOnly) return;
                                             const updated = [...variants];
                                             const targetOpt = updated[vIdx].options[oIdx];
                                             targetOpt.manageStock = checked;
@@ -2556,9 +2704,11 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                         <Input
                                           type="number"
                                           min="0"
+                                          disabled={readOnly}
                                           value={opt.stockQuantity ?? ''}
                                           placeholder="Ilimitado"
                                           onChange={(e) => {
+                                            if (readOnly) return;
                                             const updated = [...variants];
                                             const raw = e.target.value.trim();
                                             const parsed =
@@ -2579,16 +2729,18 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                                   );
                                 })}
 
-                                <Button
-                                  type="button"
-                                  variant="link"
-                                  size="xs"
-                                  onClick={() => handleAddOption(vIdx)}
-                                  className="h-auto p-0 pt-1 font-bold"
-                                >
-                                  <IoAddOutline className="w-4 h-4" />
-                                  <span>Agregar opción</span>
-                                </Button>
+                                {!readOnly && (
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    size="xs"
+                                    onClick={() => handleAddOption(vIdx)}
+                                    className="h-auto p-0 pt-1 font-bold"
+                                  >
+                                    <IoAddOutline className="w-4 h-4" />
+                                    <span>Agregar opción</span>
+                                  </Button>
+                                )}
                               </div>
                             </div>
                           )}
@@ -2596,15 +2748,17 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       );
                     })}
 
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={handleAddVariant}
-                      className="w-full rounded-xl border-[#1b4d3e] text-[#1b4d3e] hover:bg-[#ecfdf5]"
-                    >
-                      <IoAddOutline className="w-4 h-4" />
-                      <span>Agregar otro grupo de variantes</span>
-                    </Button>
+                    {!readOnly && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={handleAddVariant}
+                        className="w-full rounded-xl border-[#1b4d3e] text-[#1b4d3e] hover:bg-[#ecfdf5]"
+                      >
+                        <IoAddOutline className="w-4 h-4" />
+                        <span>Agregar otro grupo de variantes</span>
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -2622,8 +2776,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     <InputGroup className="h-auto rounded-xl overflow-hidden border-slate-300 bg-white has-[[data-slot=input-group-control]:focus-visible]:border-[#1b4d3e] has-[[data-slot=input-group-control]:focus-visible]:ring-0 shadow-none">
                       <InputGroupInput
                         type="text"
+                        disabled={readOnly}
                         value={weight}
                         onChange={(e) => {
+                          if (readOnly) return;
                           setWeight(e.target.value);
                           setIsDirty(true);
                         }}
@@ -2679,8 +2835,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     <InputGroup className="h-auto rounded-xl overflow-hidden border-slate-300 bg-white shadow-none">
                       <InputGroupInput
                         type="text"
+                        disabled={readOnly}
                         value={depth}
                         onChange={(e) => {
+                          if (readOnly) return;
                           setDepth(e.target.value);
                           setIsDirty(true);
                         }}
@@ -2700,8 +2858,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     <InputGroup className="h-auto rounded-xl overflow-hidden border-slate-300 bg-white shadow-none">
                       <InputGroupInput
                         type="text"
+                        disabled={readOnly}
                         value={height}
                         onChange={(e) => {
+                          if (readOnly) return;
                           setHeight(e.target.value);
                           setIsDirty(true);
                         }}
@@ -2721,8 +2881,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     <InputGroup className="h-auto rounded-xl overflow-hidden border-slate-300 bg-white shadow-none">
                       <InputGroupInput
                         type="text"
+                        disabled={readOnly}
                         value={width}
                         onChange={(e) => {
+                          if (readOnly) return;
                           setWidth(e.target.value);
                           setIsDirty(true);
                         }}
@@ -2749,24 +2911,28 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                       <Label className="block text-xs font-semibold text-slate-700">
                         Código de barras
                       </Label>
-                      <Button
-                        type="button"
-                        variant="link"
-                        size="xs"
-                        onClick={() => {
-                          setBarcode(generateAutoBarcode());
-                          setIsDirty(true);
-                        }}
-                        className="h-auto p-0 text-xs"
-                      >
-                        <IoRefreshOutline className="w-3.5 h-3.5" />
-                        <span>Regenerar</span>
-                      </Button>
+                      {!readOnly && (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs"
+                          onClick={() => {
+                            setBarcode(generateAutoBarcode());
+                            setIsDirty(true);
+                          }}
+                          className="h-auto p-0 text-xs"
+                        >
+                          <IoRefreshOutline className="w-3.5 h-3.5" />
+                          <span>Regenerar</span>
+                        </Button>
+                      )}
                     </div>
                     <Input
                       type="text"
+                      disabled={readOnly}
                       value={barcode}
                       onChange={(e) => {
+                        if (readOnly) return;
                         setBarcode(e.target.value);
                         setIsDirty(true);
                       }}
@@ -2780,8 +2946,10 @@ export const AddProductDrawer: React.FC<AddProductDrawerProps> = ({
                     </Label>
                     <Input
                       type="text"
+                      disabled={readOnly}
                       value={sku}
                       onChange={(e) => {
+                        if (readOnly) return;
                         setSku(e.target.value);
                         setIsDirty(true);
                       }}

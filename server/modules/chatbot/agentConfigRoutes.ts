@@ -95,7 +95,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
   router.put('/agent-config', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store, auth } = authCtx;
       const body = req.body || {};
@@ -396,7 +396,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
   router.post('/flows/copilot', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const body = req.body || {};
@@ -607,7 +607,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
   router.get('/flows/copilot/sessions', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const sessions = await listCopilotSessionsForStore(prisma, authCtx.store.id);
       return sendWithConditionalEtag(
@@ -629,7 +629,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
   router.post('/flows/copilot/sessions', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const title = typeof req.body?.title === 'string' && req.body.title.trim()
         ? req.body.title.trim().slice(0, 80)
@@ -646,7 +646,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
   router.patch('/flows/copilot/sessions/:sessionId/messages/:messageId/applied', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const appliedSummary = String(req.body?.appliedSummary || 'Aplicado al flujo').slice(0, 200);
       const updated = await markCopilotMessageAppliedForStore(
@@ -670,7 +670,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
   router.patch('/flows/copilot/auth', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const enabled = Boolean(req.body?.enabled);
       const result = await updateCopilotAuthorizationForStore(
@@ -690,7 +690,7 @@ export function registerChatbotAgentConfigRoutes(router: express.Router, runtime
 
   router.post('/reminders/generate-message', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
       const parsed = generateReminderRequestSchema.safeParse(req.body || {});

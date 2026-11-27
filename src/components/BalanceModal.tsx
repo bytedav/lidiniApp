@@ -32,6 +32,7 @@ import { FileUpload } from './ui/file-upload';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { useInvalidatePlatformQueries, useSaasConfigQuery } from '../hooks/usePlatformQueries';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 interface BalanceModalProps {
   isOpen: boolean;
@@ -81,6 +82,8 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
   transactions,
   onAddTransaction,
 }) => {
+  const perms = resolveStorePermissions();
+  const canManageBilling = perms.canManageBilling;
   const [activeTab, setActiveTab] = useState<'resumen' | 'recargar'>('resumen');
   const [rechargeMethod, setRechargeMethod] = useState<'yape' | 'transferencia'>('yape');
   const { data: queriedSaasConfig, isLoading: isQueryLoadingConfig } = useSaasConfigQuery(isOpen);
@@ -261,6 +264,10 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
   const handleSubmitRecharge = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageBilling) {
+      setErrorMessage('Solo administradores o propietarios pueden registrar recargas.');
+      return;
+    }
     setErrorMessage(null);
 
     if (!yapeEnabled && !transferEnabled) {
@@ -349,21 +356,23 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
           </div>
 
           {/* Radix Tab switch */}
-          <div className="px-5 pt-3.5 pb-2 shrink-0 bg-white">
-            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'resumen' | 'recargar')}>
-              <TabsList className="w-full grid grid-cols-2 h-auto p-1">
-                <TabsTrigger value="resumen" className="py-2 text-xs font-bold">
-                  Mi Saldo
-                </TabsTrigger>
-                <TabsTrigger
-                  value="recargar"
-                  className="py-2 text-xs font-bold data-[state=active]:bg-[#1b4d3e] data-[state=active]:text-white"
-                >
-                  + Recargar
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-          </div>
+          {canManageBilling && (
+            <div className="px-5 pt-3.5 pb-2 shrink-0 bg-white">
+              <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'resumen' | 'recargar')}>
+                <TabsList className="w-full grid grid-cols-2 h-auto p-1">
+                  <TabsTrigger value="resumen" className="py-2 text-xs font-bold">
+                    Mi Saldo
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="recargar"
+                    className="py-2 text-xs font-bold data-[state=active]:bg-[#1b4d3e] data-[state=active]:text-white"
+                  >
+                    + Recargar
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+          )}
 
         {/* Success Alert */}
         {successMessage && (
@@ -397,7 +406,16 @@ export const BalanceModal: React.FC<BalanceModalProps> = ({
 
         {/* Body content scrollable */}
         <div className="flex-1 overflow-y-auto px-5 py-3 space-y-4">
-          {activeTab === 'resumen' ? (
+          {!canManageBilling ? (
+            <div className="p-5 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-2 mt-4">
+              <div className="text-sm font-bold text-slate-900">
+                Acceso restringido · Rol Usuario
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Solo el propietario o un administrador del negocio puede consultar el saldo, historial de pagos o realizar recargas.
+              </p>
+            </div>
+          ) : activeTab === 'resumen' ? (
             <>
               {/* Balance Card */}
               <Card className="p-4 sm:p-5 rounded-2xl border-0 bg-gradient-to-br from-[#1b4d3e] via-[#164134] to-[#0f2e25] text-white space-y-3 shadow-lg relative overflow-hidden">

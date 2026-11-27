@@ -613,6 +613,58 @@ export function isStoreManagerOrAdmin(
   return false;
 }
 
+export function isStoreOwnerOnly(
+  auth: {
+    isAdmin?: boolean;
+    user?: { id?: string } | null;
+    dbUser?: { id?: string } | null;
+  },
+  ownerUserId?: string | null
+): boolean {
+  if (auth.isAdmin) return true;
+  if (ownerUserId && (ownerUserId === auth.user?.id || ownerUserId === auth.dbUser?.id)) {
+    return true;
+  }
+  return false;
+}
+
+export function redactStorePayloadForAccessRole<T extends Record<string, any>>(
+  storePayload: T,
+  accessRole?: 'Propietario' | 'Admin' | 'Usuario' | null
+): T {
+  if (!storePayload || accessRole !== 'Usuario') {
+    return storePayload;
+  }
+
+  const redacted: Record<string, any> = { ...storePayload };
+  if ('apiKeys' in redacted) redacted.apiKeys = [];
+  if ('billingCards' in redacted) redacted.billingCards = [];
+  if ('mayaNumbers' in redacted) redacted.mayaNumbers = [];
+  if ('transactions' in redacted) redacted.transactions = [];
+  if ('notifyRecipientEmails' in redacted) redacted.notifyRecipientEmails = [];
+  if ('webBuilderDraft' in redacted) redacted.webBuilderDraft = null;
+  if ('balance' in redacted) redacted.balance = 0;
+
+  if (Array.isArray(redacted.members)) {
+    redacted.members = redacted.members
+      .filter((m: any) => m && String(m.status || 'active').toLowerCase() !== 'pending')
+      .map((m: any) => {
+        if (!m || typeof m !== 'object') return m;
+        const { inviteToken: _omitInviteToken, ...safeMember } = m;
+        return safeMember;
+      });
+  }
+
+  if (redacted.paymentConfig && typeof redacted.paymentConfig === 'object') {
+    redacted.paymentConfig = {
+      ...redacted.paymentConfig,
+      mercadoPagoAccountLabel: '',
+    };
+  }
+
+  return redacted as T;
+}
+
 export const SELF_PAUSE_REASON = 'Tienda pausada temporalmente';
 
 export function isStoreAdminSuspended(
@@ -1771,9 +1823,12 @@ export async function loginUserAndLoadStore(params: {
       : memberStoreRoles[store.id] || (isAdmin ? 'Admin' : 'Propietario')
     : 'Propietario';
 
-  if (fullStore) {
-    (fullStore as any).currentUserAccessRole = currentUserAccessRole;
-  }
+  const responseFullStore = fullStore
+    ? redactStorePayloadForAccessRole(
+        { ...fullStore, currentUserAccessRole },
+        currentUserAccessRole
+      )
+    : undefined;
 
   const onboardingFlags = buildUserOnboardingFlags(dbUser, user);
 
@@ -1786,7 +1841,7 @@ export async function loginUserAndLoadStore(params: {
       stores,
       storeCreationQuota,
       currentUserAccessRole,
-      fullStore: fullStore || undefined,
+      fullStore: responseFullStore,
       slug,
       isAdmin,
       noStore: !slug && !isAdmin && stores.length === 0,
@@ -1824,24 +1879,27 @@ function buildLiteBootstrapStorePayload(
       }
     : null;
 
-  return {
-    ...rawStore,
-    balance: rawStore.balance != null ? Number(rawStore.balance) : 15,
-    minOrderGeneral: rawStore.minOrderGeneral != null ? Number(rawStore.minOrderGeneral) : 0,
-    minOrderPickup: rawStore.minOrderPickup != null ? Number(rawStore.minOrderPickup) : null,
-    minOrderDelivery: rawStore.minOrderDelivery != null ? Number(rawStore.minOrderDelivery) : null,
-    lastPublishedAt:
-      rawStore.lastPublishedAt instanceof Date
-        ? rawStore.lastPublishedAt.toISOString()
-        : rawStore.lastPublishedAt || '',
-    lastSeenNewsAt:
-      rawStore.lastSeenNewsAt instanceof Date
-        ? rawStore.lastSeenNewsAt.toISOString()
-        : rawStore.lastSeenNewsAt || null,
-    subscription: normalizedSub,
-    currentUserAccessRole,
-    isLiteBootstrap: true,
-  };
+  return redactStorePayloadForAccessRole(
+    {
+      ...rawStore,
+      balance: rawStore.balance != null ? Number(rawStore.balance) : 15,
+      minOrderGeneral: rawStore.minOrderGeneral != null ? Number(rawStore.minOrderGeneral) : 0,
+      minOrderPickup: rawStore.minOrderPickup != null ? Number(rawStore.minOrderPickup) : null,
+      minOrderDelivery: rawStore.minOrderDelivery != null ? Number(rawStore.minOrderDelivery) : null,
+      lastPublishedAt:
+        rawStore.lastPublishedAt instanceof Date
+          ? rawStore.lastPublishedAt.toISOString()
+          : rawStore.lastPublishedAt || '',
+      lastSeenNewsAt:
+        rawStore.lastSeenNewsAt instanceof Date
+          ? rawStore.lastSeenNewsAt.toISOString()
+          : rawStore.lastSeenNewsAt || null,
+      subscription: normalizedSub,
+      currentUserAccessRole,
+      isLiteBootstrap: true,
+    },
+    currentUserAccessRole
+  );
 }
 
 export async function getCurrentAuthSession(params: {

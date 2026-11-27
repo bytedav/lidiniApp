@@ -40,7 +40,8 @@ export interface ChatbotRouterDeps {
   prisma: PrismaClient;
   getVerifiedAuth: (req: express.Request, res: express.Response) => Promise<any>;
   getVerifiedAdminUser: (req: express.Request, res: express.Response) => Promise<any>;
-  isStoreOwnerOrAdmin: (auth: any, ownerUserId?: string | null) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, ownerUserId?: string | null, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, ownerUserId?: string | null, storeId?: string) => boolean;
   fetchFullStoreBySlug: (slugOrId: string) => Promise<any>;
   fetchFullStoreByOwner: (userId: string, cleanEmail: string, extraUserId?: string) => Promise<any>;
   uploadMediaBuffer?: (
@@ -597,9 +598,11 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     prisma,
     getVerifiedAuth,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     fetchFullStoreBySlug,
     fetchFullStoreByOwner,
   } = deps;
+  const requireChatbotManager = isStoreManagerOrAdmin || isStoreOwnerOrAdmin;
 
   const liteStoreCache = new Map<string, { data: LiteStoreRecord; expiresAt: number }>();
   const LITE_CACHE_TTL_MS = 30_000;
@@ -1358,7 +1361,8 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
 
   async function resolveAuthorizedStoreLite(
     req: express.Request,
-    res: express.Response
+    res: express.Response,
+    options: { requireManager?: boolean } = {}
   ): Promise<{ auth: any; store: LiteStoreRecord } | null> {
     const auth = await getVerifiedAuth(req, res);
     if (!auth.authenticated || !auth.user) {
@@ -1371,9 +1375,15 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
     ).trim();
 
     let store = slugOrId ? await getStoreLiteBySlugOrId(slugOrId) : null;
-    if (!store) {
+    if (!store && !slugOrId) {
       const cleanEmail = String(auth.user.email || '').toLowerCase().trim();
       store = await getStoreLiteByOwner(auth.user.id, cleanEmail, auth.dbUser?.id);
+      if (!store && auth.memberStoreRoles) {
+        const firstMemberStoreId = Object.keys(auth.memberStoreRoles).find(Boolean);
+        if (firstMemberStoreId) {
+          store = await getStoreLiteBySlugOrId(firstMemberStoreId);
+        }
+      }
     }
 
     if (!store) {
@@ -1381,8 +1391,14 @@ export function createChatbotRuntime(deps: ChatbotRouterDeps) {
       return null;
     }
 
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-      res.status(403).json({ success: false, error: 'Acceso denegado' });
+    const checkFn = options.requireManager ? requireChatbotManager : isStoreOwnerOrAdmin;
+    if (!checkFn(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: options.requireManager
+          ? 'Acceso denegado: Solo propietarios o administradores pueden modificar esta configuración'
+          : 'Acceso denegado',
+      });
       return null;
     }
 

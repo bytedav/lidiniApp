@@ -34,6 +34,7 @@ export interface MobileTopHeaderProps {
   mobileMenuTriggerRef: React.RefObject<HTMLButtonElement | null>;
   totalNotifCount: number;
   hasStoreSpecificUnread: boolean;
+  canViewPlans?: boolean;
 }
 
 export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
@@ -50,6 +51,7 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
   mobileMenuTriggerRef,
   totalNotifCount,
   hasStoreSpecificUnread,
+  canViewPlans = true,
 }) => {
   const plansHref = pathFromState({ tab: 'planes' });
 
@@ -90,15 +92,17 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
 
         {/* Center: Primary "Planes y precios" dark green bold pill */}
         <div className="flex items-center justify-center">
-          <Button
-            asChild
-            size="sm"
-            className="px-4 py-2 min-h-[36px] h-auto rounded-full bg-[#164e43] hover:bg-[#123e35] active:bg-[#0f332c] text-white text-[13px] font-bold leading-none whitespace-nowrap shadow-xs focus-visible:ring-[#164e43] focus-visible:ring-offset-2"
-          >
-            <a href={plansHref} onClick={handlePlansClick}>
-              Planes y precios
-            </a>
-          </Button>
+          {canViewPlans && (
+            <Button
+              asChild
+              size="sm"
+              className="px-4 py-2 min-h-[36px] h-auto rounded-full bg-[#164e43] hover:bg-[#123e35] active:bg-[#0f332c] text-white text-[13px] font-bold leading-none whitespace-nowrap shadow-xs focus-visible:ring-[#164e43] focus-visible:ring-offset-2"
+            >
+              <a href={plansHref} onClick={handlePlansClick}>
+                Planes y precios
+              </a>
+            </Button>
+          )}
         </div>
 
         {/* Right: Notifications Bell Button with optional red unread badge (min 44x44 touch target) */}
@@ -167,15 +171,17 @@ export const MobileTopHeader: React.FC<MobileTopHeaderProps> = ({
             <PWAInstallButton variant="header" />
           </div>
 
-          <Button
-            asChild
-            size="xs"
-            className="px-3.5 py-1.5 h-auto rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-bold whitespace-nowrap shrink-0 shadow-2xs focus-visible:ring-[#164e43] focus-visible:ring-offset-2"
-          >
-            <a href={plansHref} onClick={handlePlansClick}>
-              Planes y precios
-            </a>
-          </Button>
+          {canViewPlans && (
+            <Button
+              asChild
+              size="xs"
+              className="px-3.5 py-1.5 h-auto rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12px] font-bold whitespace-nowrap shrink-0 shadow-2xs focus-visible:ring-[#164e43] focus-visible:ring-offset-2"
+            >
+              <a href={plansHref} onClick={handlePlansClick}>
+                Planes y precios
+              </a>
+            </Button>
+          )}
         </div>
       </div>
     </header>

@@ -120,6 +120,7 @@ import {
 } from './contacts/CrmModals';
 import { ContactDetailView } from './contacts/ContactDetailView';
 import { createSessionSwrStore } from '../lib/swrStorage';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 interface ContactsViewProps {
   settings: StoreSettings;
@@ -172,6 +173,8 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   onMobileDetailOpenChange,
 }) => {
   const storeSlug = settings.username || '';
+  const perms = resolveStorePermissions(settings);
+  const { canManageCrmStructure, canManageWhatsappChannel } = perms;
   const cachedContactsData = storeSlug ? contactsSwrCache.get(storeSlug) : undefined;
 
   const [loading, setLoading] = useState(() => !cachedContactsData);
@@ -455,6 +458,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   };
 
   const handleImportCsv = async (rows: Array<{ phone: string; name: string; email: string; country: string; language: string; tags: string }>) => {
+    if (!canManageCrmStructure) {
+      notifyAction('Solo un Propietario o Admin puede importar contactos.', 'error');
+      return;
+    }
     const res = await importContactsCsvApi(storeSlug, rows);
     if (res.success) {
       notifyAction(
@@ -547,6 +554,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
   };
 
   const handleDeleteContact = async (customerId: string) => {
+    if (!canManageCrmStructure) {
+      notifyAction('Solo un Propietario o Admin puede eliminar contactos.', 'error');
+      return;
+    }
     const res = await deleteContactApi(storeSlug, customerId);
     if (res.success) {
       setContacts((prev) => prev.filter((c) => c.id !== customerId));
@@ -569,6 +580,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     groups: ContactFilterGroup[],
     groupOperator: ContactLogicOp
   ) => {
+    if (!canManageCrmStructure) {
+      notifyAction('Solo un Propietario o Admin puede crear segmentos.', 'error');
+      return;
+    }
     setSavingSegment(true);
     const res = await createSegmentApi(storeSlug, { name, groupOperator, groups });
     setSavingSegment(false);
@@ -586,6 +601,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
 
   const handleDeleteSegment = async (segId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (!canManageCrmStructure) return;
     const res = await deleteSegmentApi(storeSlug, segId);
     if (res.success) {
       setSegments((prev) => prev.filter((s) => s.id !== segId));
@@ -600,6 +616,10 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
     action: 'delete' | 'grant_optin' | 'unsubscribe' | 'add_tag',
     tagName?: string
   ) => {
+    if ((action === 'delete' || action === 'unsubscribe') && !canManageCrmStructure) {
+      notifyAction('Solo un Propietario o Admin puede realizar esta acción.', 'error');
+      return;
+    }
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
     const res = await bulkContactsActionApi(storeSlug, {
@@ -835,23 +855,25 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       });
     }
 
-    cols.push({
-      id: 'addColumn',
-      enableSorting: false,
-      header: () => (
-        <button
-          type="button"
-          onClick={() => setColumnsModalState({ open: true, focusNew: true })}
-          className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-slate-500 hover:text-[#164e43] transition-colors cursor-pointer"
-        >
-          <span>+ Columna</span>
-        </button>
-      ),
-      cell: () => null,
-    });
+    if (canManageCrmStructure) {
+      cols.push({
+        id: 'addColumn',
+        enableSorting: false,
+        header: () => (
+          <button
+            type="button"
+            onClick={() => setColumnsModalState({ open: true, focusNew: true })}
+            className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-slate-500 hover:text-[#164e43] transition-colors cursor-pointer"
+          >
+            <span>+ Columna</span>
+          </button>
+        ),
+        cell: () => null,
+      });
+    }
 
     return cols;
-  }, [colVisibility, visibleCustomFields, filteredContacts.length, selectedIds, toggleSelectAll, toggleSelectIdOnly]);
+  }, [colVisibility, visibleCustomFields, filteredContacts.length, selectedIds, toggleSelectAll, toggleSelectIdOnly, canManageCrmStructure]);
 
   const contactsTable = useTable({
     features: lidiniSortableTableFeatures,
@@ -939,6 +961,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         onDeleteContact={handleDeleteContact}
         onGoToConversation={handleGoToConversation}
         onSelectOrder={onOpenOrderFromContact}
+        canManageCrmStructure={canManageCrmStructure}
         onJumpToSegment={(segId) => {
           closeContactDetail();
           handleSelectSegment(segId);
@@ -1124,14 +1147,16 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                               <Badge variant="secondary" appearance="light" size="sm" className="tabular-nums">
                                 {segmentCounts[seg.id] || 0}
                               </Badge>
-                              <button
-                                type="button"
-                                onClick={(e) => void handleDeleteSegment(seg.id, e)}
-                                aria-label={`Eliminar segmento ${seg.name}`}
-                                className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 transition-opacity cursor-pointer"
-                              >
-                                <IoTrashOutline className="w-3.5 h-3.5" />
-                              </button>
+                              {canManageCrmStructure && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => void handleDeleteSegment(seg.id, e)}
+                                  aria-label={`Eliminar segmento ${seg.name}`}
+                                  className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-slate-400 hover:text-rose-600 transition-opacity cursor-pointer"
+                                >
+                                  <IoTrashOutline className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </span>
                           </div>
                         );
@@ -1176,13 +1201,15 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-48 rounded-2xl p-1.5 text-[13px]">
-                  <DropdownMenuItem
-                    onClick={() => setImportCsvOpen(true)}
-                    className="gap-2 rounded-xl font-medium cursor-pointer"
-                  >
-                    <IoCloudUploadOutline className="w-4 h-4" />
-                    <span>Importar CSV</span>
-                  </DropdownMenuItem>
+                  {canManageCrmStructure && (
+                    <DropdownMenuItem
+                      onClick={() => setImportCsvOpen(true)}
+                      className="gap-2 rounded-xl font-medium cursor-pointer"
+                    >
+                      <IoCloudUploadOutline className="w-4 h-4" />
+                      <span>Importar CSV</span>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem
                     onClick={() => exportContactsCsv(filteredContacts, customFields)}
                     className="gap-2 rounded-xl font-medium cursor-pointer"
@@ -1279,15 +1306,17 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
               >
                 Exportar CSV
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                onClick={() => void handleBulkAction('delete')}
-                className="rounded-xl bg-white border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 font-semibold"
-              >
-                Eliminar
-              </Button>
+              {canManageCrmStructure && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => void handleBulkAction('delete')}
+                  className="rounded-xl bg-white border-rose-200 text-rose-600 hover:bg-rose-50 hover:text-rose-700 font-semibold"
+                >
+                  Eliminar
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -1313,7 +1342,9 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                 </EmptyTitle>
                 <EmptyDescription className="text-xs text-slate-500">
                   {contacts.length === 0
-                    ? 'Crea un contacto manualmente o importa una lista en CSV.'
+                    ? canManageCrmStructure
+                      ? 'Crea un contacto manualmente o importa una lista en CSV.'
+                      : 'Crea un contacto manualmente para comenzar.'
                     : 'Prueba ajustando el segmento o los filtros avanzados.'}
                 </EmptyDescription>
               </EmptyHeader>
@@ -1328,15 +1359,17 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                     >
                       Crear contacto
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setImportCsvOpen(true)}
-                      className="rounded-xl border-slate-200 text-slate-700 text-xs font-semibold"
-                    >
-                      Importar CSV
-                    </Button>
+                    {canManageCrmStructure && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setImportCsvOpen(true)}
+                        className="rounded-xl border-slate-200 text-slate-700 text-xs font-semibold"
+                      >
+                        Importar CSV
+                      </Button>
+                    )}
                   </>
                 ) : (
                   <Button
@@ -1495,15 +1528,17 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                         WhatsApp conectado {whatsappStatus.connectedPhone ? `(${whatsappStatus.connectedPhone})` : ''}
                       </p>
                     </div>
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="xs"
-                      onClick={() => onOpenWhatsAppChannel?.()}
-                      className="h-auto p-0 text-xs font-semibold text-[#164e43] shrink-0"
-                    >
-                      Ver canal
-                    </Button>
+                    {canManageWhatsappChannel && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        onClick={() => onOpenWhatsAppChannel?.()}
+                        className="h-auto p-0 text-xs font-semibold text-[#164e43] shrink-0"
+                      >
+                        Ver canal
+                      </Button>
+                    )}
                   </>
                 ) : (
                   <>
@@ -1513,30 +1548,44 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
                         Tu número de WhatsApp se desconectó
                       </p>
                     </div>
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="xs"
-                      onClick={() => onOpenWhatsAppChannel?.()}
-                      className="h-auto p-0 text-xs font-bold text-[#164e43] whitespace-nowrap shrink-0"
-                    >
-                      Reconectar WhatsApp
-                    </Button>
+                    {canManageWhatsappChannel && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        onClick={() => onOpenWhatsAppChannel?.()}
+                        className="h-auto p-0 text-xs font-bold text-[#164e43] whitespace-nowrap shrink-0"
+                      >
+                        Reconectar WhatsApp
+                      </Button>
+                    )}
                   </>
                 )}
               </div>
             </Card>
 
             {/* Primary Action Button */}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setImportCsvOpen(true)}
-              className="w-full h-auto gap-2 px-3 py-3 rounded-2xl border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900"
-            >
-              <IoCloudUploadOutline className="w-4 h-4 text-slate-600 shrink-0" />
-              <span>Importar contactos</span>
-            </Button>
+            {canManageCrmStructure ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setImportCsvOpen(true)}
+                className="w-full h-auto gap-2 px-3 py-3 rounded-2xl border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900"
+              >
+                <IoCloudUploadOutline className="w-4 h-4 text-slate-600 shrink-0" />
+                <span>Importar contactos</span>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCreateContactOpen(true)}
+                className="w-full h-auto gap-2 px-3 py-3 rounded-2xl border-slate-200/90 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-900"
+              >
+                <IoPersonAddOutline className="w-4 h-4 text-slate-600 shrink-0" />
+                <span>Crear contacto</span>
+              </Button>
+            )}
 
             {/* CONTACTOS Grouped Segment List */}
             <div className="space-y-2 pt-1">
@@ -1957,16 +2006,18 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           >
             Crear contacto
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMobileAddSheetOpen(false);
-              setImportCsvOpen(true);
-            }}
-            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
-          >
-            Importar CSV
-          </button>
+          {canManageCrmStructure && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileAddSheetOpen(false);
+                setImportCsvOpen(true);
+              }}
+              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+            >
+              Importar CSV
+            </button>
+          )}
         </SheetContent>
       </Sheet>
 
@@ -2055,7 +2106,7 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
       {/* Modals */}
       <AdvancedFilterModal
         open={filterModalState.open}
-        mode={filterModalState.mode}
+        mode={canManageCrmStructure ? filterModalState.mode : 'filter'}
         contacts={contacts}
         tags={tags}
         customFields={customFields}
@@ -2063,15 +2114,17 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         initialGroupOperator={filterModalState.draftGroupOp}
         hasActiveFilter={hasAdvancedFilter}
         saving={savingSegment}
+        canManageCrmStructure={canManageCrmStructure}
         onClose={() => setFilterModalState((s) => ({ ...s, open: false }))}
-        onSwitchToSegmentMode={(groups, groupOp) =>
+        onSwitchToSegmentMode={(groups, groupOp) => {
+          if (!canManageCrmStructure) return;
           setFilterModalState({
             open: true,
             mode: 'segment',
             draftGroups: groups,
             draftGroupOp: groupOp,
-          })
-        }
+          });
+        }}
         onApplyFilter={(groups, groupOp) => {
           setActiveFilterGroups(groups);
           setActiveFilterGroupOp(groupOp);
@@ -2089,20 +2142,24 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
         onCreate={handleCreateContact}
       />
 
-      <ImportCsvModal
-        open={importCsvOpen}
-        onClose={() => setImportCsvOpen(false)}
-        onImport={handleImportCsv}
-      />
+      {canManageCrmStructure && (
+        <ImportCsvModal
+          open={importCsvOpen}
+          onClose={() => setImportCsvOpen(false)}
+          onImport={handleImportCsv}
+        />
+      )}
 
       <ColumnsManagerModal
         open={columnsModalState.open}
-        focusNewColumn={columnsModalState.focusNew}
+        focusNewColumn={canManageCrmStructure && columnsModalState.focusNew}
+        canManageCrmStructure={canManageCrmStructure}
         visibility={colVisibility}
         customFields={customFields}
         onClose={() => setColumnsModalState({ open: false })}
         onChangeVisibility={handleChangeColVisibility}
         onCreateColumn={async (label, fieldType) => {
+          if (!canManageCrmStructure) return false;
           const res = await createCustomColumnApi(storeSlug, label, fieldType);
           if (res.success && res.column) {
             setCustomFields((prev) => [...prev, res.column!]);
@@ -2113,12 +2170,14 @@ export const ContactsView: React.FC<ContactsViewProps> = ({
           return false;
         }}
         onToggleCustomVisibility={async (colId, isVisible) => {
+          if (!canManageCrmStructure) return;
           setCustomFields((prev) =>
             prev.map((cf) => (cf.id === colId ? { ...cf, isVisible } : cf))
           );
           await updateCustomColumnApi(storeSlug, colId, { isVisible });
         }}
         onDeleteColumn={async (colId) => {
+          if (!canManageCrmStructure) return;
           const res = await deleteCustomColumnApi(storeSlug, colId);
           if (res.success) {
             setCustomFields((prev) => prev.filter((cf) => cf.id !== colId));

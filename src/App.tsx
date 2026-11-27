@@ -82,6 +82,7 @@ import { usePlatformRealtimeInvalidator } from './hooks/usePlatformQueries';
 import { supabase } from './utils/supabase';
 import { isDraftOnlyField } from './utils/dirtyIgnore';
 import { CLIENT_TAB_ID } from './utils/clientTabId';
+import { resolveStorePermissions } from './utils/rolePermissions';
 import { DashboardLayout } from './components/Header';
 import { ActionToastHost, notifyAction } from './components/ActionToast';
 import {
@@ -825,6 +826,10 @@ export default function App() {
   };
 
   const handleUpdateTeamModules = async (patch: Partial<TeamModulesConfig>) => {
+    if (!resolveStorePermissions(settingsRef.current).canEditStoreSettings) {
+      notifyAction('Tu rol Usuario no puede modificar la configuración del equipo.', 'error');
+      return;
+    }
     const targetSlug = settings.username || getActiveSession()?.slug || '';
     const prevModules = teamModules;
     const nextModules = { ...teamModules, ...patch };
@@ -1452,6 +1457,7 @@ export default function App() {
   const lastLocalTxAtRef = useRef(0);
 
   const syncBalance = async () => {
+    if (!resolveStorePermissions(settingsRef.current).canManageBilling) return;
     const slug = settingsRef.current.username;
     if (!slug || isSyncingBalanceRef.current) return;
     // Evita pisar el estado optimista justo después de crear una recarga local
@@ -2051,7 +2057,9 @@ export default function App() {
         case 'promocionar':
           return ['core'];
         case 'planes':
-          return ['core', 'balance', 'catalog'];
+          return resolveStorePermissions(settingsRef.current).canManageBilling
+            ? ['core', 'balance', 'catalog']
+            : ['core', 'catalog'];
         case 'caja':
           return ['catalog', 'orders', 'shipping', 'payment', 'promotions'];
         case 'chatbot':
@@ -2600,6 +2608,10 @@ export default function App() {
   };
 
   const handleAddTransaction = (tx: BalanceTransaction, opts?: { localOnly?: boolean }) => {
+    if (!resolveStorePermissions(settingsRef.current).canManageBilling) {
+      notifyAction('Tu rol Usuario no puede gestionar saldo ni recargas.', 'error');
+      return;
+    }
     setTransactions((prev) => [tx, ...prev]);
     lastLocalTxAtRef.current = Date.now();
     if (opts?.localOnly) return;
@@ -2704,6 +2716,10 @@ export default function App() {
   };
 
   const handleAddProduct = async (newProd: Product) => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede agregar productos al catálogo.', 'error');
+      return { success: false, error: 'Permisos insuficientes' } as any;
+    }
     const cleanCat = (newProd.category || 'General').trim() || 'General';
     const nextSortOrder =
       typeof newProd.sortOrder === 'number' && Number.isFinite(newProd.sortOrder)
@@ -2751,6 +2767,10 @@ export default function App() {
   };
 
   const handleUpdateProduct = async (updatedProd: Product) => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede editar productos del catálogo.', 'error');
+      return { success: false, error: 'Permisos insuficientes' } as any;
+    }
     const prevProducts = products;
     const prevCategories = categories;
     const nextProducts = products.map((p) => (p.id === updatedProd.id ? updatedProd : p));
@@ -2767,6 +2787,10 @@ export default function App() {
   };
 
   const handleUpdateProducts = async (updatedProducts: Product[]) => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede editar productos del catálogo.', 'error');
+      return { success: false, error: 'Permisos insuficientes' } as any;
+    }
     const prevProducts = products;
     const prevCategories = categories;
     setProducts(updatedProducts);
@@ -2788,11 +2812,19 @@ export default function App() {
   };
 
   const handleRenameCategory = (oldName: string, newName: string) => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede renombrar categorías.', 'error');
+      return;
+    }
     setCategories((prev) => prev.map((c) => (c === oldName ? newName : c)));
     void trackWrite(() => syncCategoryRenameToSupabase(oldName, newName, settings.username), ['catalog']);
   };
 
   const handleAddCategory = (catName: string) => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede crear categorías.', 'error');
+      return;
+    }
     const clean = catName.trim();
     if (!clean || categories.includes(clean)) return;
     setCategories((prev) => [...prev, clean]);
@@ -2800,6 +2832,10 @@ export default function App() {
   };
 
   const handleSaveCatalogOrder = async (orderedCategories: string[], orderedProducts: Product[]) => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede reordenar el catálogo.', 'error');
+      return;
+    }
     const activeLower = new Set(
       orderedProducts.map((p) => (p.category || 'General').trim().toLowerCase()).filter(Boolean)
     );
@@ -2811,6 +2847,10 @@ export default function App() {
   };
 
   const handleDeleteProduct = async (id: string) => {
+    if (!resolveStorePermissions(settingsRef.current).canManageCatalog) {
+      notifyAction('Tu rol Usuario no puede eliminar productos del catálogo.', 'error');
+      return;
+    }
     const prodToDelete = products.find((p) => p.id === id);
     const nextProducts = products.filter((p) => p.id !== id);
     setProducts(nextProducts);
@@ -3289,6 +3329,10 @@ export default function App() {
             );
           }}
           onSaveFieldsConfig={async (nextFields: CajaOrderFieldsConfig) => {
+            if (!resolveStorePermissions(settingsRef.current).canEditStoreSettings) {
+              notifyAction('Tu rol Usuario no puede modificar la configuración de Caja.', 'error');
+              return { success: false, error: 'Permisos insuficientes' };
+            }
             const targetSlug = settings.username || getActiveSession()?.slug || '';
             const prevFields = {
               cajaAskName: settings.cajaAskName,
@@ -3360,6 +3404,7 @@ export default function App() {
           storeName={settings.businessName}
           userEmail={settings.email}
           accountId={settings.id}
+          accessRole={settings.currentUserAccessRole}
           lastSeenNewsAt={settings.lastSeenNewsAt}
           onNewsSeen={(seenAt) =>
             setSettings((prev) => ({ ...prev, lastSeenNewsAt: seenAt }))
@@ -3380,7 +3425,11 @@ export default function App() {
               'push'
             );
           }}
-          onOpenBalance={() => setIsBalanceModalOpen(true)}
+          onOpenBalance={() => {
+            if (resolveStorePermissions(settingsRef.current).canManageBilling) {
+              setIsBalanceModalOpen(true);
+            }
+          }}
           onNavigateToAdmin={
             isUserAdmin
               ? () => {
@@ -3411,13 +3460,15 @@ export default function App() {
                       Activalo en tu cuenta.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleOpenUpgradePlanFromBanner}
-                    className="px-4 py-2 bg-[#e55663] hover:bg-[#d64552] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    Mejorar Plan
-                  </button>
+                  {resolveStorePermissions(settings).canManageBilling && (
+                    <button
+                      type="button"
+                      onClick={handleOpenUpgradePlanFromBanner}
+                      className="px-4 py-2 bg-[#e55663] hover:bg-[#d64552] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Mejorar Plan
+                    </button>
+                  )}
                 </div>
               </div>
             ) : hasExceededProductLimit ? (
@@ -3432,13 +3483,15 @@ export default function App() {
                       Seguirás visualizándolos en el administrador, pero no en tu tienda.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleOpenUpgradePlanFromBanner}
-                    className="px-4 py-2 bg-[#e55663] hover:bg-[#d64552] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    Mejorar mi plan
-                  </button>
+                  {resolveStorePermissions(settings).canManageBilling && (
+                    <button
+                      type="button"
+                      onClick={handleOpenUpgradePlanFromBanner}
+                      className="px-4 py-2 bg-[#e55663] hover:bg-[#d64552] text-white font-semibold text-xs sm:text-sm rounded-xl shadow-2xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Mejorar mi plan
+                    </button>
+                  )}
                 </div>
               </div>
             ) : null
@@ -3473,7 +3526,11 @@ export default function App() {
                 onClearAutoOpenPlanModal={() => setAutoOpenPlanModal(false)}
                 onAddTransaction={handleAddTransaction}
                 onDeductBalance={handleDeductBalance}
-                onOpenBalanceModal={() => setIsBalanceModalOpen(true)}
+                onOpenBalanceModal={() => {
+                  if (resolveStorePermissions(settingsRef.current).canManageBilling) {
+                    setIsBalanceModalOpen(true);
+                  }
+                }}
                 orders={orders}
                 ordersReady={ordersReady}
                 visits={visits}
@@ -3602,6 +3659,10 @@ export default function App() {
                 }}
                 onRefreshStore={() => void syncCatalog()}
                 onDeleteOrder={async (orderId) => {
+                  if (!resolveStorePermissions(settingsRef.current).canDeleteOrders) {
+                    notifyAction('Tu rol Usuario no puede eliminar pedidos.', 'error');
+                    return { success: false, error: 'Tu rol Usuario no puede eliminar pedidos.' };
+                  }
                   const prevOrder = orders.find((o) => o.id === orderId);
                   if (prevOrder && getEffectiveWorkflowStage(prevOrder) === 'finalizado') {
                     notifyAction('Un pedido finalizado es de solo vista y no se puede eliminar.', 'error');
@@ -3625,7 +3686,10 @@ export default function App() {
                 onUpdateSubscription={(newSub) => {
                   setSubscription(newSub);
                   if (settings.username) {
-                    void fetchStoreSections(settings.username, ['core', 'balance', 'catalog'])
+                    const sections: StoreSectionKey[] = resolveStorePermissions(settingsRef.current).canManageBilling
+                      ? ['core', 'balance', 'catalog']
+                      : ['core', 'catalog'];
+                    void fetchStoreSections(settings.username, sections)
                       .then((partial) => {
                         if (!partial) return;
                         applyPartialSectionsPayload(partial);
@@ -3681,12 +3745,17 @@ export default function App() {
                   categories={categories}
                   subscription={subscription}
                   storeSlug={settings.username || getActiveSession()?.slug || ''}
+                  accessRole={settings.currentUserAccessRole}
                   moduleMayoristas={Boolean(settings.moduleMayoristas)}
                   currency={settings.currency || 'PEN'}
-                  onOpenPlanModal={() => {
-                    setAutoOpenPlanModal(true);
-                    handleNavigateToTab('inicio', 'general');
-                  }}
+                  onOpenPlanModal={
+                    resolveStorePermissions(settings).canManageBilling
+                      ? () => {
+                          setAutoOpenPlanModal(true);
+                          handleNavigateToTab('inicio', 'general');
+                        }
+                      : undefined
+                  }
                   onAddProduct={handleAddProduct}
                   onUpdateProduct={handleUpdateProduct}
                   onDeleteProduct={handleDeleteProduct}

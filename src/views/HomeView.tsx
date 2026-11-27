@@ -24,6 +24,7 @@ import { OrdersSplitSkeleton } from '../components/Skeleton';
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
 import { uploadImageToR2, deleteImageFromR2 } from '../services/r2Service';
 import { usePublicPlansQuery } from '../hooks/usePlatformQueries';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 const PedidosModule = React.lazy(() =>
   import('./orders/PedidosModule').then((m) => ({ default: m.PedidosModule }))
@@ -191,6 +192,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onClearFocusOrder,
   onOnlinePaymentGenerated,
 }) => {
+  const perms = resolveStorePermissions(settings);
   const [internalSubTab, setInternalSubTab] = useState<InicioSubTab>(controlledSubTab ?? 'general');
   const subTab = controlledSubTab ?? internalSubTab;
   const setSubTab = (tab: InicioSubTab) => {
@@ -247,6 +249,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [cancelPlanError, setCancelPlanError] = useState('');
 
   const handleConfirmCancelPlan = async () => {
+    if (!perms.canManageBilling) {
+      setCancelPlanError('Tu rol Usuario no puede modificar el plan.');
+      return;
+    }
     setIsCancellingPlan(true);
     setCancelPlanError('');
     try {
@@ -485,11 +491,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
       if (onClearAutoOpenPlanModal) {
         onClearAutoOpenPlanModal();
       }
-      onNavigateToTab('planes');
+      if (perms.canManageBilling) {
+        onNavigateToTab('planes');
+      }
     }
-  }, [autoOpenPlanModal]);
+  }, [autoOpenPlanModal, perms.canManageBilling]);
 
   const handleStartCheckout = (planId: 'inicial' | 'comercial' | 'premium') => {
+    if (!perms.canManageBilling) {
+      notifyAction('Tu rol Usuario no puede modificar el plan.', 'error');
+      return;
+    }
     const plan = plansConfig[planId];
     const pricing = plan.pricing[planBillingCycle];
 
@@ -557,7 +569,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const handleConfirmPayment = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!checkoutPlan) return;
+    if (!checkoutPlan || !perms.canManageBilling) return;
 
     // Precio fijo en soles (PEN) sin conversiones
     const totalPEN = checkoutPlan.totalPrice;
@@ -735,6 +747,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   const handleDeleteOrder = async (orderId: string) => {
+    if (!perms.canDeleteOrders) {
+      notifyAction('Tu rol Usuario no puede eliminar pedidos.', 'error');
+      return;
+    }
     const prevOrder = orders.find((o) => o.id === orderId);
     if (prevOrder && getEffectiveWorkflowStage(prevOrder) === 'finalizado') {
       notifyAction('Un pedido finalizado es de solo vista y no se puede eliminar.', 'error');
@@ -1953,22 +1969,24 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   </HoverCard>
                 </div>
 
-                <Button
-                  asChild
-                  size="xs"
-                  className="rounded-full px-4 h-7 text-xs font-bold shrink-0"
-                >
-                  <a
-                    href={pathFromState({ tab: 'planes' })}
-                    onClick={(e) => {
-                      if (!isPlainLeftClick(e)) return;
-                      e.preventDefault();
-                      onNavigateToTab('planes');
-                    }}
+                {perms.canManageBilling && (
+                  <Button
+                    asChild
+                    size="xs"
+                    className="rounded-full px-4 h-7 text-xs font-bold shrink-0"
                   >
-                    {currentPlan === 'PLAN GRATUITO' ? 'Mejorar' : 'Cambiar'}
-                  </a>
-                </Button>
+                    <a
+                      href={pathFromState({ tab: 'planes' })}
+                      onClick={(e) => {
+                        if (!isPlainLeftClick(e)) return;
+                        e.preventDefault();
+                        onNavigateToTab('planes');
+                      }}
+                    >
+                      {currentPlan === 'PLAN GRATUITO' ? 'Mejorar' : 'Cambiar'}
+                    </a>
+                  </Button>
+                )}
               </div>
 
               <div className="mt-2.5 text-xs sm:text-[13px] text-slate-700">
@@ -1988,15 +2006,17 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     {planIsActive ? 'Suscripción activa' : 'Plan inactivo'}
                     {planExpiryDate ? ` · Vence: ${planExpiryDate}` : ''}
                   </span>
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    onClick={() => setShowCancelPlanModal(true)}
-                    className="h-auto p-0 text-xs text-slate-400 hover:text-rose-600 font-medium shrink-0"
-                  >
-                    Dar de baja
-                  </Button>
+                  {perms.canManageBilling && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      onClick={() => setShowCancelPlanModal(true)}
+                      className="h-auto p-0 text-xs text-slate-400 hover:text-rose-600 font-medium shrink-0"
+                    >
+                      Dar de baja
+                    </Button>
+                  )}
                 </div>
               )}
             </Card>
@@ -2087,6 +2107,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
               return { success: false };
             }}
             onRequestDeleteOrder={(ord) => {
+              if (!perms.canDeleteOrders) {
+                notifyAction('Tu rol Usuario no puede eliminar pedidos.', 'error');
+                return;
+              }
               if (getEffectiveWorkflowStage(ord) === 'finalizado') {
                 notifyAction('Un pedido finalizado es de solo vista y no se puede eliminar.', 'error');
                 return;

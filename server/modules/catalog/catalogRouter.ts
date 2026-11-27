@@ -40,6 +40,7 @@ export interface CatalogRouterDeps {
     authenticated: boolean;
     user: { id: string; email?: string; role?: string } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
   getCachedStoreSummary: (slugOrId: string) => Promise<{
     id: string;
@@ -48,7 +49,8 @@ export interface CatalogRouterDeps {
     isDisabled: boolean;
     disabledReason: string | null;
   } | null>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   invalidateStoreLookupCache: (keyOrId?: string) => void;
   deleteUnreferencedMediaUrls: (candidateUrls: Array<string | null | undefined>) => Promise<number>;
@@ -73,10 +75,12 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     deleteUnreferencedMediaUrls,
   } = deps;
+  const requireCatalogManager = isStoreManagerOrAdmin || isStoreOwnerOrAdmin;
 
   const serviceDeps = {
     prisma,
@@ -104,7 +108,7 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 
@@ -185,27 +189,23 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         });
       }
 
-      if (!auth.isAdmin && prod?.store) {
-        if (!isStoreOwnerOrAdmin(auth, prod.store.userId)) {
-          return res.status(403).json({
+      if (!auth.isAdmin) {
+        const authStore = prod?.store
+          ? { id: prod.storeId, ...prod.store }
+          : targetStore;
+        if (!authStore) {
+          return res.status(404).json({
             success: false,
-            error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda',
+            error: 'Producto o tienda no encontrado',
           });
         }
-        if (isStoreAdminSuspended(prod.store)) {
+        if (!requireCatalogManager(auth, authStore.userId, authStore.id)) {
           return res.status(403).json({
             success: false,
-            error: 'Cuenta suspendida por el administrador.',
+            error: 'Acceso denegado: Solo propietarios o administradores pueden eliminar productos',
           });
         }
-      } else if (!auth.isAdmin && !prod && targetStore) {
-        if (!isStoreOwnerOrAdmin(auth, targetStore.userId)) {
-          return res.status(403).json({
-            success: false,
-            error: 'Acceso denegado: No tienes permisos para eliminar productos de esta tienda',
-          });
-        }
-        if (isStoreAdminSuspended(targetStore)) {
+        if (isStoreAdminSuspended(authStore)) {
           return res.status(403).json({
             success: false,
             error: 'Cuenta suspendida por el administrador.',
@@ -272,10 +272,10 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
         });
       }
 
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
         return res.status(403).json({
           success: false,
-          error: 'Acceso denegado: No tienes permisos para modificar esta tienda',
+          error: 'Acceso denegado: Solo propietarios o administradores pueden modificar el catálogo',
         });
       }
 
@@ -327,10 +327,10 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
         return res.status(403).json({
           success: false,
-          error: 'Acceso denegado: No tienes permisos para modificar esta tienda',
+          error: 'Acceso denegado: Solo propietarios o administradores pueden modificar el catálogo',
         });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(store)) {
@@ -378,10 +378,10 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       if (!auth.authenticated || !auth.user) {
         return res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
         return res.status(403).json({
           success: false,
-          error: 'Acceso denegado: No tienes permisos para modificar esta tienda',
+          error: 'Acceso denegado: Solo propietarios o administradores pueden modificar el catálogo',
         });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(store)) {
@@ -425,8 +425,11 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       const cleanName = parsed.data.name;
 
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden crear categorías',
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(store)) {
         return res
@@ -465,8 +468,11 @@ export function createCatalogRouter(deps: CatalogRouterDeps): express.Router {
       const cleanNew = parsed.data.newName;
 
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!requireCatalogManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden renombrar categorías',
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(store)) {
         return res

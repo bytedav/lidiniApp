@@ -24,6 +24,8 @@ import {
   updateTeamModulesState,
 } from './storeSettingsService';
 
+import { redactStorePayloadForAccessRole } from '../auth';
+
 export interface StoreSettingsRouterDeps {
   prisma: PrismaClient;
   getVerifiedAuth: (
@@ -38,6 +40,7 @@ export interface StoreSettingsRouterDeps {
   }>;
   isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreOwnerOnly?: (auth: any, storeUserId: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   selfPauseReason: string;
   deleteUnreferencedMediaUrls: (urls: string[]) => Promise<any>;
@@ -76,6 +79,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
     getVerifiedAuth,
     isStoreOwnerOrAdmin,
     isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
     isStoreAdminSuspended,
     selfPauseReason,
     deleteUnreferencedMediaUrls,
@@ -153,20 +157,44 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
           if (!partialStore) {
             return res.status(404).json({ error: 'Tienda no encontrada' });
           }
-          return sendWithConditionalEtag(req, res, {
-            success: true,
-            store: { ...partialStore, currentUserAccessRole },
-            sections: requestedSections,
-          });
+          const safePartialStore = redactStorePayloadForAccessRole(
+            { ...partialStore, currentUserAccessRole },
+            currentUserAccessRole
+          );
+          return sendWithConditionalEtag(
+            req,
+            res,
+            {
+              success: true,
+              store: safePartialStore,
+              sections: requestedSections,
+            },
+            {
+              cacheControl: 'private, no-cache',
+              vary: 'Authorization, Cookie, Accept-Encoding',
+            }
+          );
         }
         const fullStore = await fetchFullStoreBySlug(prisma, cleanSlug);
         if (!fullStore) {
           return res.status(404).json({ error: 'Tienda no encontrada' });
         }
-        return sendWithConditionalEtag(req, res, {
-          success: true,
-          store: { ...fullStore, currentUserAccessRole },
-        });
+        const safeFullStore = redactStorePayloadForAccessRole(
+          { ...fullStore, currentUserAccessRole },
+          currentUserAccessRole
+        );
+        return sendWithConditionalEtag(
+          req,
+          res,
+          {
+            success: true,
+            store: safeFullStore,
+          },
+          {
+            cacheControl: 'private, no-cache',
+            vary: 'Authorization, Cookie, Accept-Encoding',
+          }
+        );
       }
 
       const publicStore = await fetchPublicStorefrontBySlug(prisma, cleanSlug);
@@ -212,6 +240,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         originClientId,
         isStoreOwnerOrAdmin,
         isStoreManagerOrAdmin,
+        isStoreOwnerOnly,
         isStoreAdminSuspended,
         selfPauseReason,
         deleteUnreferencedMediaUrls,
@@ -290,7 +319,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         auth,
         email: parsed.data.email,
         role: parsed.data.role,
-        isStoreOwnerOrAdmin,
+        isStoreOwnerOrAdmin: isStoreManagerOrAdmin || isStoreOwnerOrAdmin,
         isStoreAdminSuspended,
         invalidateMemberUserCaches,
       });
@@ -325,7 +354,7 @@ export function createStoreSettingsRouter(deps: StoreSettingsRouterDeps) {
         store,
         auth,
         memberId,
-        isStoreOwnerOrAdmin,
+        isStoreOwnerOrAdmin: isStoreManagerOrAdmin || isStoreOwnerOrAdmin,
         isStoreAdminSuspended,
         invalidateMemberUserCaches,
       });

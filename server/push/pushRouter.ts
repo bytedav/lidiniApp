@@ -16,7 +16,7 @@ export interface PushRouterDeps {
     username: string;
     userId: string;
   } | null>;
-  isStoreOwnerOrAdmin: (auth: any, ownerUserId?: string | null) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, ownerUserId?: string | null, storeId?: string) => boolean;
 }
 
 const subscribeBodySchema = z.object({
@@ -69,10 +69,27 @@ async function resolveTargetStore(
   const authUserId = auth?.dbUser?.id || auth?.user?.id;
   if (!authUserId) return null;
 
-  return prisma.store.findFirst({
+  const ownedStore = await prisma.store.findFirst({
     where: {
       deletedAt: null,
       userId: authUserId,
+    },
+    select: {
+      id: true,
+      userId: true,
+      username: true,
+      businessName: true,
+    },
+  });
+  if (ownedStore) return ownedStore;
+
+  const memberStoreIds = Object.keys(auth?.memberStoreRoles || {}).filter(Boolean);
+  if (memberStoreIds.length === 0) return null;
+
+  return prisma.store.findFirst({
+    where: {
+      deletedAt: null,
+      id: { in: memberStoreIds },
     },
     select: {
       id: true,
@@ -131,7 +148,7 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 
@@ -197,7 +214,7 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 
@@ -257,7 +274,7 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 
@@ -300,7 +317,7 @@ export function createPushRouter(deps: PushRouterDeps): express.Router {
       if (!store) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 

@@ -39,6 +39,7 @@ import {
 } from '../../types';
 import { notifyAction } from '../../components/ActionToast';
 import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 import { Button } from '../../components/ui/button';
 import {
   Collapsible,
@@ -141,16 +142,18 @@ const formatAutoPickupPromise = (
 
 interface ZoneStatusDropdownProps {
   isActive: boolean;
+  disabled?: boolean;
   onChange: (active: boolean) => void;
 }
 
-const ZoneStatusDropdown: React.FC<ZoneStatusDropdownProps> = ({ isActive, onChange }) => (
+const ZoneStatusDropdown: React.FC<ZoneStatusDropdownProps> = ({ isActive, disabled = false, onChange }) => (
   <DropdownMenu>
     <DropdownMenuTrigger asChild>
       <Button
         type="button"
         variant="outline"
         size="xs"
+        disabled={disabled}
         onClick={(e) => e.stopPropagation()}
         className={`h-auto px-3 py-1.5 rounded-full text-[12.5px] font-semibold border-transparent ${
           isActive
@@ -189,6 +192,7 @@ interface DeliveryTypeCardProps {
   item: ShippingDeliveryType;
   /** true: el tipo de envío se muestra resumido y se despliega con "Editar". */
   startCollapsed?: boolean;
+  canEdit?: boolean;
   onChange: (updated: ShippingDeliveryType) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -198,6 +202,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
   index,
   item,
   startCollapsed = false,
+  canEdit = true,
   onChange,
   onDuplicate,
   onDelete,
@@ -220,14 +225,21 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
     [item.pickupHours]
   );
 
+  const safeChange = (updated: ShippingDeliveryType) => {
+    if (!canEdit) return;
+    onChange(updated);
+  };
+
   const updateField = <K extends keyof ShippingDeliveryType>(key: K, value: ShippingDeliveryType[K]) => {
-    onChange({ ...item, [key]: value });
+    if (!canEdit) return;
+    safeChange({ ...item, [key]: value });
   };
 
   const handleTemplateChange = (nextTpl: ShippingDeliveryTemplate) => {
+    if (!canEdit) return;
     const templateDefaults = createDefaultDeliveryType(nextTpl);
     const keepPayment = Boolean(item.paymentAhead || item.paymentOnDelivery);
-    onChange({
+    safeChange({
       ...templateDefaults,
       id: item.id,
       isReady: item.isReady,
@@ -248,6 +260,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
   };
 
   const copyMondayToOpenDays = () => {
+    if (!canEdit) return;
     const monday = pickupHours.find((d) => d.day === 'Lun');
     if (!monday) return;
     const next = pickupHours.map((d) => {
@@ -333,7 +346,9 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
             size="xs"
             onClick={() => {
               const nextReady = !bodyCollapsed;
-              updateField('isReady', nextReady);
+              if (canEdit) {
+                updateField('isReady', nextReady);
+              }
               setBodyCollapsed(nextReady);
             }}
             className={`h-auto px-3 py-1.5 rounded-xl text-[12.5px] font-semibold ${
@@ -343,37 +358,41 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
             }`}
           >
             <IoCheckmarkOutline className="w-3.5 h-3.5" />
-            <span>{bodyCollapsed ? 'Editar' : 'Listo'}</span>
+            <span>{bodyCollapsed ? (canEdit ? 'Editar' : 'Ver') : (canEdit ? 'Listo' : 'Ocultar')}</span>
           </Button>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={onDuplicate}
-            title="Duplicar tipo de envío"
-            aria-label="Duplicar tipo de envío"
-            className="text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-          >
-            <IoCopyOutline className="w-4 h-4" />
-          </Button>
+          {canEdit && (
+            <>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={onDuplicate}
+                title="Duplicar tipo de envío"
+                aria-label="Duplicar tipo de envío"
+                className="text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <IoCopyOutline className="w-4 h-4" />
+              </Button>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            onClick={onDelete}
-            title="Eliminar tipo de envío"
-            aria-label="Eliminar tipo de envío"
-            className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-          >
-            <IoTrashOutline className="w-4 h-4" />
-          </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                onClick={onDelete}
+                title="Eliminar tipo de envío"
+                aria-label="Eliminar tipo de envío"
+                className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+              >
+                <IoTrashOutline className="w-4 h-4" />
+              </Button>
+            </>
+          )}
         </div>
       </div>
 
       {!bodyCollapsed && (
-        <div className="p-4 space-y-4">
+        <div className={`p-4 space-y-4 ${!canEdit ? 'pointer-events-none opacity-85' : ''}`}>
           {/* Template Dropdown */}
           <div className="space-y-2">
             <Select
@@ -1425,6 +1444,7 @@ const DeliveryTypeCard: React.FC<DeliveryTypeCardProps> = ({
 
 interface ZoneEditorContentProps {
   zone: ShippingZone;
+  canEdit?: boolean;
   onUpdateZone: (next: ShippingZone) => void;
   onDuplicateZone: () => void;
   onDeleteZone: () => void;
@@ -1433,6 +1453,7 @@ interface ZoneEditorContentProps {
 
 const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   zone,
+  canEdit = true,
   onUpdateZone,
   onDuplicateZone,
   onDeleteZone,
@@ -1450,6 +1471,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   const nameMissing = !zone.name.trim();
 
   const toggleGroupRegions = (groupItems: string[]) => {
+    if (!canEdit) return;
     const allPresent = groupItems.every((r) => zone.regions.includes(r));
     const nextRegions = allPresent
       ? zone.regions.filter((r) => !groupItems.includes(r))
@@ -1458,6 +1480,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   };
 
   const addCustomRegions = (raw: string) => {
+    if (!canEdit) return;
     const parts = raw
       .split(',')
       .map((s) => s.trim())
@@ -1469,6 +1492,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   };
 
   const removeRegion = (region: string) => {
+    if (!canEdit) return;
     onUpdateZone({ ...zone, regions: zone.regions.filter((r) => r !== region) });
   };
 
@@ -1480,6 +1504,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
   );
 
   const handleAddDeliveryTemplate = (tpl: ShippingDeliveryTemplate) => {
+    if (!canEdit) return;
     const created = createDefaultDeliveryType(tpl);
     setFreshDeliveryIds((prev) => [...prev, created.id]);
     onUpdateZone({
@@ -1497,10 +1522,14 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
           <Input
             type="text"
             value={zone.name}
+            disabled={!canEdit}
             onBlur={() => setNameTouched(true)}
-            onChange={(e) => onUpdateZone({ ...zone, name: e.target.value })}
+            onChange={(e) => {
+              if (!canEdit) return;
+              onUpdateZone({ ...zone, name: e.target.value });
+            }}
             placeholder="Sin nombre"
-            className={`w-full h-auto rounded-xl bg-white px-3 py-1.5 text-[15px] font-bold text-slate-900 placeholder:italic placeholder:font-semibold placeholder:text-slate-400 shadow-none transition-all ${
+            className={`w-full h-auto rounded-xl bg-white px-3 py-1.5 text-[15px] font-bold text-slate-900 placeholder:italic placeholder:font-semibold placeholder:text-slate-400 shadow-none transition-all disabled:opacity-75 ${
               nameMissing && nameTouched
                 ? 'border-rose-600 focus-visible:border-rose-600 focus-visible:ring-2 focus-visible:ring-rose-500/15'
                 : 'border-transparent hover:border-slate-200 focus-visible:border-[#164e43]'
@@ -1514,18 +1543,24 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
         </div>
 
         <div className="flex items-center justify-end gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onDuplicateZone}
-            title="Duplicar zona"
-            className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <IoCopyOutline className="w-4 h-4" />
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={onDuplicateZone}
+              title="Duplicar zona"
+              className="w-8 h-8 rounded-xl flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <IoCopyOutline className="w-4 h-4" />
+            </button>
+          )}
 
           <ZoneStatusDropdown
             isActive={zone.isActive}
-            onChange={(active) => onUpdateZone({ ...zone, isActive: active })}
+            disabled={!canEdit}
+            onChange={(active) => {
+              if (!canEdit) return;
+              onUpdateZone({ ...zone, isActive: active });
+            }}
           />
 
           <button
@@ -1566,14 +1601,16 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0] text-[12.5px] font-medium"
                   >
                     <span>{region}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeRegion(region)}
-                      aria-label={`Quitar ${region}`}
-                      className="text-[#164e43]/70 hover:text-[#164e43] cursor-pointer"
-                    >
-                      <IoCloseOutline className="w-3.5 h-3.5" />
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => removeRegion(region)}
+                        aria-label={`Quitar ${region}`}
+                        className="text-[#164e43]/70 hover:text-[#164e43] cursor-pointer"
+                      >
+                        <IoCloseOutline className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </span>
                 ))}
               </div>
@@ -1581,6 +1618,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
             <Input
               type="text"
               value={regionInput}
+              disabled={!canEdit}
               data-dirty-ignore
               onChange={(e) => setRegionInput(e.target.value)}
               onKeyDown={(e) => {
@@ -1589,8 +1627,8 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                   addCustomRegions(regionInput);
                 }
               }}
-              placeholder="Ej: Miraflores"
-              className="w-full h-auto border-0 shadow-none px-0 py-0 text-[13.5px] text-slate-900 placeholder:text-slate-400 bg-transparent focus-visible:ring-0"
+              placeholder={canEdit ? 'Ej: Miraflores' : 'Solo lectura'}
+              className="w-full h-auto border-0 shadow-none px-0 py-0 text-[13.5px] text-slate-900 placeholder:text-slate-400 bg-transparent focus-visible:ring-0 disabled:opacity-60"
             />
           </div>
 
@@ -1599,6 +1637,7 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
           )}
 
           {/* Quick Region Pills */}
+          {canEdit && (
           <div className="flex flex-wrap items-center gap-2">
             {(
               [
@@ -1721,24 +1760,27 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
               </PopoverContent>
             </Popover>
           </div>
+          )}
         </div>
 
         {/* Tipos de entrega */}
         <div className="pt-4 border-t border-slate-100 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-[14px] font-bold text-slate-900">Tipos de entrega</h3>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setShowTemplateBar((v) => !v)}
-              className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
-            >
-              <IoAddOutline className="w-4 h-4" />
-              <span>Agregar</span>
-            </Button>
+            {canEdit && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setShowTemplateBar((v) => !v)}
+                className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
+              >
+                <IoAddOutline className="w-4 h-4" />
+                <span>Agregar</span>
+              </Button>
+            )}
           </div>
 
-          {showTemplateBar && (
+          {canEdit && showTemplateBar && (
             <div className="flex flex-wrap items-center gap-2 py-1">
               <span className="text-[12.5px] text-slate-400 mr-1">Plantillas:</span>
               {(
@@ -1782,16 +1824,19 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                   key={dt.id}
                   index={idx}
                   item={dt}
+                  canEdit={canEdit}
                   startCollapsed={!freshDeliveryIds.includes(dt.id)}
-                  onChange={(updatedDt) =>
+                  onChange={(updatedDt) => {
+                    if (!canEdit) return;
                     onUpdateZone({
                       ...zone,
                       deliveryTypes: zone.deliveryTypes.map((d) =>
                         d.id === dt.id ? updatedDt : d
                       ),
-                    })
-                  }
+                    });
+                  }}
                   onDuplicate={() => {
+                    if (!canEdit) return;
                     const cloned: ShippingDeliveryType = {
                       ...JSON.parse(JSON.stringify(dt)),
                       id: `dt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1802,12 +1847,13 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
                       deliveryTypes: [...zone.deliveryTypes, cloned],
                     });
                   }}
-                  onDelete={() =>
+                  onDelete={() => {
+                    if (!canEdit) return;
                     onUpdateZone({
                       ...zone,
                       deliveryTypes: zone.deliveryTypes.filter((d) => d.id !== dt.id),
-                    })
-                  }
+                    });
+                  }}
                 />
               ))}
             </div>
@@ -1823,34 +1869,36 @@ const ZoneEditorContent: React.FC<ZoneEditorContentProps> = ({
           {zone.deliveryTypes.length === 1 ? 'tipo de entrega' : 'tipos de entrega'}
         </span>
 
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => onUpdateZone({ ...zone, isActive: !zone.isActive })}
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
-          >
-            {zone.isActive ? (
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-                <line x1="9" y1="5" x2="9" y2="19" />
-                <line x1="15" y1="5" x2="15" y2="19" />
-              </svg>
-            ) : (
-              <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M8 5v14l11-7z" />
-              </svg>
-            )}
-            <span>{zone.isActive ? 'Pausar' : 'Reanudar'}</span>
-          </button>
+        {canEdit && (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onUpdateZone({ ...zone, isActive: !zone.isActive })}
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            >
+              {zone.isActive ? (
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <line x1="9" y1="5" x2="9" y2="19" />
+                  <line x1="15" y1="5" x2="15" y2="19" />
+                </svg>
+              ) : (
+                <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M8 5v14l11-7z" />
+                </svg>
+              )}
+              <span>{zone.isActive ? 'Pausar' : 'Reanudar'}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={onDeleteZone}
-            aria-label="Eliminar zona"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-          >
-            <IoTrashOutline className="w-4 h-4" />
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={onDeleteZone}
+              aria-label="Eliminar zona"
+              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+            >
+              <IoTrashOutline className="w-4 h-4" />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1869,6 +1917,9 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
   onNavigateSubTab,
   markDirty,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canEdit = perms.canEditStoreSettings;
+
   const [expandedZoneId, setExpandedZoneId] = useState<string | null>(null);
   const [mobileModalZoneId, setMobileModalZoneId] = useState<string | null>(null);
 
@@ -1884,6 +1935,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
   };
 
   const handleAddZone = () => {
+    if (!canEdit) return;
     const newZone: ShippingZone = {
       id: `zone-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name: '',
@@ -1901,11 +1953,13 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
   };
 
   const handleUpdateZone = (zoneId: string, nextZone: ShippingZone) => {
+    if (!canEdit) return;
     setZones((prev) => prev.map((z) => (z.id === zoneId ? nextZone : z)));
     markDirty();
   };
 
   const handleDuplicateZone = (zone: ShippingZone) => {
+    if (!canEdit) return;
     const copy: ShippingZone = {
       ...JSON.parse(JSON.stringify(zone)),
       id: `zone-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1916,6 +1970,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
   };
 
   const handleDeleteZone = (zoneId: string) => {
+    if (!canEdit) return;
     setZones((prev) => prev.filter((z) => z.id !== zoneId));
     if (expandedZoneId === zoneId) setExpandedZoneId(null);
     if (mobileModalZoneId === zoneId) setMobileModalZoneId(null);
@@ -1941,6 +1996,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
           {
             label: 'Restaurar zonas predeterminadas',
             onClick: () => {
+              if (!canEdit) return;
               setZones(createDefaultShippingZones());
               setExpandedZoneId(null);
               markDirty();
@@ -1971,6 +2027,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                   <div key={zone.id} className="hidden md:block">
                     <ZoneEditorContent
                       zone={zone}
+                      canEdit={canEdit}
                       onUpdateZone={(next) => handleUpdateZone(zone.id, next)}
                       onDuplicateZone={() => handleDuplicateZone(zone)}
                       onDeleteZone={() => handleDeleteZone(zone.id)}
@@ -2013,20 +2070,23 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                     className="flex items-center gap-1.5 sm:gap-2 shrink-0"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => handleDuplicateZone(zone)}
-                      title="Duplicar zona"
-                      aria-label="Duplicar zona"
-                      className="rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                    >
-                      <IoCopyOutline className="w-4 h-4" />
-                    </Button>
+                    {canEdit && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleDuplicateZone(zone)}
+                        title="Duplicar zona"
+                        aria-label="Duplicar zona"
+                        className="rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                      >
+                        <IoCopyOutline className="w-4 h-4" />
+                      </Button>
+                    )}
 
                     <ZoneStatusDropdown
                       isActive={zone.isActive}
+                      disabled={!canEdit}
                       onChange={(active) => handleUpdateZone(zone.id, { ...zone, isActive: active })}
                     />
 
@@ -2045,17 +2105,19 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
               );
             })}
 
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleAddZone}
-              className="w-full h-auto rounded-2xl border-slate-200/85 bg-white hover:bg-slate-50 px-4 py-3 text-[13.5px] font-semibold text-slate-800 shadow-none"
-            >
-              <span className="w-4 h-4 rounded-full border border-slate-400 flex items-center justify-center">
-                <IoAddOutline className="w-3 h-3 text-slate-700" />
-              </span>
-              <span>Agregar zona de envío</span>
-            </Button>
+            {canEdit && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleAddZone}
+                className="w-full h-auto rounded-2xl border-slate-200/85 bg-white hover:bg-slate-50 px-4 py-3 text-[13.5px] font-semibold text-slate-800 shadow-none"
+              >
+                <span className="w-4 h-4 rounded-full border border-slate-400 flex items-center justify-center">
+                  <IoAddOutline className="w-3 h-3 text-slate-700" />
+                </span>
+                <span>Agregar zona de envío</span>
+              </Button>
+            )}
           </div>
         </section>
 
@@ -2083,8 +2145,10 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                   type="number"
                   min={0}
                   step="1"
+                  disabled={!canEdit}
                   value={minOrder.general ?? 0}
                   onChange={(e) => {
+                    if (!canEdit) return;
                     onChangeMinOrder({
                       ...minOrder,
                       general: e.target.value === '' ? 0 : Math.max(0, Number(e.target.value)),
@@ -2092,7 +2156,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                     markDirty();
                   }}
                   placeholder="0 = sin mínimo"
-                  className="h-full pr-3 text-sm text-slate-900 tabular-nums"
+                  className="h-full pr-3 text-sm text-slate-900 tabular-nums disabled:opacity-65"
                 />
               </InputGroup>
               <FieldDescription className="text-[11.5px] text-slate-400">
@@ -2114,8 +2178,10 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                   type="number"
                   min={0}
                   step="1"
+                  disabled={!canEdit}
                   value={minOrder.delivery ?? ''}
                   onChange={(e) => {
+                    if (!canEdit) return;
                     onChangeMinOrder({
                       ...minOrder,
                       delivery: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
@@ -2123,7 +2189,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                     markDirty();
                   }}
                   placeholder="Sin mínimo de envío"
-                  className="h-full pr-3 text-sm text-slate-900 tabular-nums"
+                  className="h-full pr-3 text-sm text-slate-900 tabular-nums disabled:opacity-65"
                 />
               </InputGroup>
               <FieldDescription className="text-[11.5px] text-slate-400">
@@ -2145,8 +2211,10 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                   type="number"
                   min={0}
                   step="1"
+                  disabled={!canEdit}
                   value={minOrder.pickup ?? ''}
                   onChange={(e) => {
+                    if (!canEdit) return;
                     onChangeMinOrder({
                       ...minOrder,
                       pickup: e.target.value === '' ? undefined : Math.max(0, Number(e.target.value)),
@@ -2154,7 +2222,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
                     markDirty();
                   }}
                   placeholder="Sin mínimo de retiro"
-                  className="h-full pr-3 text-sm text-slate-900 tabular-nums"
+                  className="h-full pr-3 text-sm text-slate-900 tabular-nums disabled:opacity-65"
                 />
               </InputGroup>
               <FieldDescription className="text-[11.5px] text-slate-400">
@@ -2194,6 +2262,7 @@ export const EnviosYPlazosView: React.FC<EnviosYPlazosViewProps> = ({
             <div className="flex-1 overflow-y-auto px-3.5 pb-8">
               <ZoneEditorContent
                 zone={mobileEditingZone}
+                canEdit={canEdit}
                 onUpdateZone={(next) => handleUpdateZone(mobileEditingZone.id, next)}
                 onDuplicateZone={() => handleDuplicateZone(mobileEditingZone)}
                 onDeleteZone={() => handleDeleteZone(mobileEditingZone.id)}

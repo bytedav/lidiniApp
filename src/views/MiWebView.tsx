@@ -57,6 +57,7 @@ import {
   SelectValue,
 } from '../components/ui/select';
 import { Switch } from '../components/ui/switch';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 type RailTab = MiWebRail;
 
@@ -126,6 +127,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   drill: controlledDrill,
   onRouteChange,
 }) => {
+  const { canEditMiWeb, canEditStoreIdentity } = resolveStorePermissions(settings);
   const [draft, setDraft] = useState<MiWebConfig>(() => createDefaultMiWebConfig(settings));
   const [draftSlug, setDraftSlug] = useState<string>(settings.username || '');
   const [draftBusinessName, setDraftBusinessName] = useState<string>(settings.businessName || '');
@@ -377,6 +379,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
     oldUrl: string | undefined,
     applyUrl: (url: string) => void
   ) => {
+    if (!canEditMiWeb) {
+      notifyAction('Solo los administradores pueden modificar imágenes de la tienda.', 'error');
+      return;
+    }
     setUploadingKey(uploadId);
     try {
       const res = await uploadImageToR2(file, 'design', oldUrl);
@@ -394,6 +400,10 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   };
 
   const handlePublish = async () => {
+    if (!canEditMiWeb) {
+      notifyAction('Solo los administradores pueden publicar cambios en Mi Web.', 'error');
+      return;
+    }
     const targetSlug = settings.username;
     if (!targetSlug) return;
     setIsPublishing(true);
@@ -402,7 +412,9 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         storeSlug: targetSlug,
         config: draft,
         storePatch: {
-          username: draftSlug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, ''),
+          username: canEditStoreIdentity
+            ? draftSlug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '')
+            : settings.username,
           businessName: draftBusinessName.trim() || settings.businessName,
           whatsappNumber: draftWhatsapp.trim(),
           country: draftCountry,
@@ -434,8 +446,12 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
           minOrderDelivery: draft.checkout.minShippingOrderEnabled
             ? draft.checkout.minShippingAmount ?? 0
             : null,
-          isDisabled: draftIsDisabled,
-          disabledReason: draftIsDisabled ? 'Tienda pausada temporalmente' : '',
+          isDisabled: canEditStoreIdentity ? draftIsDisabled : Boolean(settings.isDisabled),
+          disabledReason: canEditStoreIdentity
+            ? draftIsDisabled
+              ? 'Tienda pausada temporalmente'
+              : ''
+            : settings.disabledReason || '',
         },
       });
 
@@ -552,6 +568,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   }, [draft.channels, draftFacebook, draftInstagram, draftTwitter, draftTiktok]);
 
   const applyBrandColorHex = (hex: string) => {
+    if (!canEditMiWeb) return;
     const clean = hex.trim().startsWith('#') ? hex.trim() : `#${hex.trim()}`;
     if (!/^#[0-9a-fA-F]{6}$/.test(clean)) return;
     setDraft((prev) => ({
@@ -564,6 +581,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   };
 
   const setGroupingMode = (nextMode: 'fluida' | 'colapsada') => {
+    if (!canEditMiWeb) return;
     if (currentGroupingMode === nextMode) return;
     setDraft((prev) => ({
       ...prev,
@@ -576,6 +594,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
   };
 
   const setLayoutBlock = (nextBlock: 'vertical' | 'horizontal') => {
+    if (!canEditMiWeb) return;
     const nextCardSize = nextBlock === 'vertical' ? 'grande' : 'estandar';
     if (currentLayoutBlock === nextBlock && draft.display.cardSize === nextCardSize) return;
     const nextDesktopCols = nextBlock === 'vertical' ? 4 : 2;
@@ -1016,6 +1035,11 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
         <div>
           {renderBackHeader('Enlace de tu tienda')}
           <div className="p-5 space-y-4">
+            {!canEditStoreIdentity && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[12px] text-amber-800">
+                Solo el propietario del negocio puede cambiar el enlace público de la tienda.
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label className="block text-[13px] font-bold text-slate-900">
                 Enlace de tu tienda
@@ -1025,6 +1049,7 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 <Input
                   type="text"
                   value={slugInput}
+                  disabled={!canEditStoreIdentity}
                   onChange={(e) =>
                     setSlugInput(e.target.value.toLowerCase().replace(/[^a-z0-9_-]/g, ''))
                   }
@@ -1036,22 +1061,24 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
                 Quien ya tiene el enlace actual dejará de abrir la tienda con él.
               </p>
             </div>
-            <Button
-              type="button"
-              onClick={() => {
-                const clean = slugInput.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
-                if (!clean) {
-                  notifyAction('Escribe un enlace válido', 'error');
-                  return;
-                }
-                setDraftSlug(clean);
-                setDrill(null);
-                notifyAction('Enlace actualizado. Pulsa Publicar para aplicarlo.');
-              }}
-              className="w-full py-3 h-auto rounded-full text-[13.5px]"
-            >
-              Cambiar el enlace
-            </Button>
+            {canEditStoreIdentity && (
+              <Button
+                type="button"
+                onClick={() => {
+                  const clean = slugInput.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+                  if (!clean) {
+                    notifyAction('Escribe un enlace válido', 'error');
+                    return;
+                  }
+                  setDraftSlug(clean);
+                  setDrill(null);
+                  notifyAction('Enlace actualizado. Pulsa Publicar para aplicarlo.');
+                }}
+                className="w-full py-3 h-auto rounded-full text-[13.5px]"
+              >
+                Cambiar el enlace
+              </Button>
+            )}
           </div>
         </div>
       );
@@ -1821,15 +1848,17 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               </div>
               <EmeraldSwitch
                 checked={draft.design.colorMode === 'oscuro'}
-                onChange={(checked) =>
+                disabled={!canEditMiWeb}
+                onChange={(checked) => {
+                  if (!canEditMiWeb) return;
                   setDraft((prev) => ({
                     ...prev,
                     design: {
                       ...prev.design,
                       colorMode: checked ? 'oscuro' : 'claro',
                     },
-                  }))
-                }
+                  }));
+                }}
                 label="Modo oscuro"
               />
             </div>
@@ -1964,12 +1993,14 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </div>
             <EmeraldSwitch
               checked={draft.design.hideDecimals}
-              onChange={(v) =>
+              disabled={!canEditMiWeb}
+              onChange={(v) => {
+                if (!canEditMiWeb) return;
                 setDraft((prev) => ({
                   ...prev,
                   design: { ...prev.design, hideDecimals: v },
-                }))
-              }
+                }));
+              }}
               label="Ocultar decimales"
             />
           </div>
@@ -1978,12 +2009,18 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             <div className="min-w-0">
               <p className="text-[15px] font-semibold text-slate-900">Pausar tienda web</p>
               <p className="text-[13px] text-slate-500 mt-0.5 leading-snug">
-                Oculta temporalmente el catálogo público.
+                {canEditStoreIdentity
+                  ? 'Oculta temporalmente el catálogo público.'
+                  : 'Solo el propietario puede pausar o reactivar la tienda.'}
               </p>
             </div>
             <EmeraldSwitch
               checked={draftIsDisabled}
-              onChange={(v) => setDraftIsDisabled(v)}
+              disabled={!canEditMiWeb || !canEditStoreIdentity}
+              onChange={(v) => {
+                if (!canEditMiWeb || !canEditStoreIdentity) return;
+                setDraftIsDisabled(v);
+              }}
               label="Pausar tienda web"
             />
           </div>
@@ -2143,15 +2180,21 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             </a>
           </Button>
 
-          <Button
-            type="button"
-            size="sm"
-            onClick={handlePublish}
-            disabled={isPublishing}
-            className="rounded-full px-4 text-[13px]"
-          >
-            {isPublishing ? 'Publicando...' : 'Publicar'}
-          </Button>
+          {canEditMiWeb ? (
+            <Button
+              type="button"
+              size="sm"
+              onClick={handlePublish}
+              disabled={isPublishing}
+              className="rounded-full px-4 text-[13px]"
+            >
+              {isPublishing ? 'Publicando...' : 'Publicar'}
+            </Button>
+          ) : (
+            <span className="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 text-[12px] font-medium shrink-0">
+              Solo lectura
+            </span>
+          )}
         </div>
       </header>
 
@@ -2224,7 +2267,29 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
 
         {/* Right Inspector Panel */}
         <aside className="w-[360px] lg:w-[390px] bg-white border-l border-slate-200/80 overflow-y-auto shrink-0">
-          {renderInspectorContent(activeRail)}
+          {!canEditMiWeb && (
+            <div className="mx-4 mt-4 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[12px] text-slate-600">
+              <span className="font-semibold text-slate-800">Solo lectura · Rol Usuario.</span>{' '}
+              Puedes revisar la configuración de Mi Web, pero solo administradores pueden editar o publicar.
+            </div>
+          )}
+          <div className={!canEditMiWeb && drill ? 'pointer-events-none opacity-80' : undefined}>
+            {renderInspectorContent(activeRail)}
+          </div>
+          {!canEditMiWeb && drill && (
+            <div className="px-5 pb-5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDrill(null)}
+                className="w-full rounded-full"
+              >
+                <IoChevronBackOutline className="w-4 h-4" />
+                <span>Volver</span>
+              </Button>
+            </div>
+          )}
         </aside>
       </div>
 
@@ -2284,7 +2349,29 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto">
-              {renderInspectorContent(activeRail)}
+              {!canEditMiWeb && (
+                <div className="mx-4 mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-[12px] text-slate-600">
+                  <span className="font-semibold text-slate-800">Solo lectura · Rol Usuario.</span>{' '}
+                  Solo administradores pueden editar o publicar Mi Web.
+                </div>
+              )}
+              <div className={!canEditMiWeb && drill ? 'pointer-events-none opacity-80' : undefined}>
+                {renderInspectorContent(activeRail)}
+              </div>
+              {!canEditMiWeb && drill && (
+                <div className="px-5 pb-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setDrill(null)}
+                    className="w-full rounded-full"
+                  >
+                    <IoChevronBackOutline className="w-4 h-4" />
+                    <span>Volver</span>
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -2317,14 +2404,16 @@ export const MiWebView: React.FC<MiWebViewProps> = ({
             );
           })}
 
-          <Button
-            type="button"
-            onClick={handlePublish}
-            disabled={isPublishing}
-            className="px-4 py-2.5 h-auto rounded-full text-[12.5px] shrink-0"
-          >
-            <span>{isPublishing ? '...' : 'Publicar'}</span>
-          </Button>
+          {canEditMiWeb && (
+            <Button
+              type="button"
+              onClick={handlePublish}
+              disabled={isPublishing}
+              className="px-4 py-2.5 h-auto rounded-full text-[12.5px] shrink-0"
+            >
+              <span>{isPublishing ? '...' : 'Publicar'}</span>
+            </Button>
+          )}
         </nav>
       </div>
     </div>

@@ -39,6 +39,7 @@ import {
 import { SellerPageHeader, SaveSyncStatus } from './SellerPageHeader';
 import { notifyAction } from '../../components/ActionToast';
 import { deleteImageFromR2, uploadImageToR2 } from '../../services/r2Service';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 import {
   IoAddOutline,
   IoChevronForwardOutline,
@@ -82,6 +83,8 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   settings,
   onNavigateSubTab,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canEdit = perms.canConfigureSellerAgent;
   const [config, setConfig] = useState<SellerRemindersConfig>(
     () =>
       loadWorkspaceConfig(settings.username, {
@@ -205,6 +208,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   };
 
   const handleRequestAiTemplateSuggestions = async (stepKey: 'first' | 'second') => {
+    if (!canEdit) return;
     if (templatesPickerTarget === stepKey && aiTemplateSuggestions.length > 0) {
       setTemplatesPickerTarget(null);
       return;
@@ -259,6 +263,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   const currentSteps = config.steps[activeTemp];
 
   const updateStep = (stepKey: 'first' | 'second', patch: Partial<ReminderStepConfig>) => {
+    if (!canEdit) return;
     if (stepKey === 'second' && activeTemp !== 'caliente') {
       return;
     }
@@ -285,6 +290,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
   };
 
   const handlePublish = async () => {
+    if (!canEdit) return;
     setSaveStatus('saving');
     const stamp = new Date().toISOString();
     {
@@ -337,15 +343,17 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                   : step.delayLabel}
             </span>
             <Switch
-              disabled={isSecondLockedForTemp}
+              disabled={!canEdit || isSecondLockedForTemp}
               title={
-                isSecondLockedForTemp
-                  ? 'El segundo recordatorio solo está disponible en la opción Caliente'
-                  : `Activar ${title}`
+                !canEdit
+                  ? 'Solo lectura'
+                  : isSecondLockedForTemp
+                    ? 'El segundo recordatorio solo está disponible en la opción Caliente'
+                    : `Activar ${title}`
               }
               checked={isStepEnabled}
               onCheckedChange={() => {
-                if (isSecondLockedForTemp) return;
+                if (!canEdit || isSecondLockedForTemp) return;
                 updateStep(stepKey, { enabled: !step.enabled });
               }}
               aria-label={`Activar ${title}`}
@@ -370,6 +378,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
 
               <Switch
                 aria-label="El vendedor escribe"
+                disabled={!canEdit}
                 checked={step.sellerWrites}
                 onCheckedChange={(checked) => updateStep(stepKey, { sellerWrites: checked })}
                 className="data-[state=checked]:bg-[#164e43]"
@@ -382,16 +391,18 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 <div className="p-5 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[12.5px] font-medium text-slate-600">Cómo escribe</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingStyleTarget(stepKey);
-                        setStyleDraft(step.writingStyle);
-                      }}
-                      className="text-[13px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-                    >
-                      Editar
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingStyleTarget(stepKey);
+                          setStyleDraft(step.writingStyle);
+                        }}
+                        className="text-[13px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                      >
+                        Editar
+                      </button>
+                    )}
                   </div>
 
                   {editingStyleTarget === stepKey ? (
@@ -484,16 +495,18 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                 </div>
 
                 {/* Footer action */}
-                <div className="px-5 py-3 text-[12px] text-slate-500 flex flex-wrap items-center gap-1.5 bg-slate-50/40">
-                  <span>Se aplica cuando publiques tu vendedor ·</span>
-                  <button
-                    type="button"
-                    onClick={handlePublish}
-                    className="font-semibold text-[#164e43] hover:underline cursor-pointer"
-                  >
-                    Publicar
-                  </button>
-                </div>
+                {canEdit && (
+                  <div className="px-5 py-3 text-[12px] text-slate-500 flex flex-wrap items-center gap-1.5 bg-slate-50/40">
+                    <span>Se aplica cuando publiques tu vendedor ·</span>
+                    <button
+                      type="button"
+                      onClick={handlePublish}
+                      className="font-semibold text-[#164e43] hover:underline cursor-pointer"
+                    >
+                      Publicar
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               /* Fixed message editor */
@@ -502,37 +515,39 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                   <Textarea
                     rows={3}
                     maxLength={500}
+                    disabled={!canEdit}
                     value={step.fixedMessage}
                     onChange={(e) => updateStep(stepKey, { fixedMessage: e.target.value })}
                     placeholder="Escribe el mensaje fijo que enviará tu tienda..."
-                    className="border-0 shadow-none bg-transparent px-0 py-0 text-[13.5px] text-slate-900 resize-none focus-visible:ring-0"
+                    className="border-0 shadow-none bg-transparent px-0 py-0 text-[13.5px] text-slate-900 resize-none focus-visible:ring-0 disabled:opacity-75"
                   />
-                  <div className="flex flex-wrap items-center justify-between gap-2 relative">
-                    <div className="flex items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => void handleRequestAiTemplateSuggestions(stepKey)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[12px] font-semibold cursor-pointer"
-                      >
-                        <IoSparklesOutline className="w-3.5 h-3.5" />
-                        <span>Sugerir con IA</span>
-                      </button>
+                  {canEdit && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 relative">
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleRequestAiTemplateSuggestions(stepKey)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[12px] font-semibold cursor-pointer"
+                        >
+                          <IoSparklesOutline className="w-3.5 h-3.5" />
+                          <span>Sugerir con IA</span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEmojiPickerTarget((prev) => (prev === stepKey ? null : stepKey))
-                        }
-                        className="text-slate-500 hover:text-slate-800 cursor-pointer"
-                        title="Insertar emoji"
-                      >
-                        <IoHappyOutline className="w-4 h-4" />
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEmojiPickerTarget((prev) => (prev === stepKey ? null : stepKey))
+                          }
+                          className="text-slate-500 hover:text-slate-800 cursor-pointer"
+                          title="Insertar emoji"
+                        >
+                          <IoHappyOutline className="w-4 h-4" />
+                        </button>
 
-                      <span className="hidden sm:inline text-[12px] text-slate-400">
-                        Genera borradores con la personalidad de {sellerName}
-                      </span>
-                    </div>
+                        <span className="hidden sm:inline text-[12px] text-slate-400">
+                          Genera borradores con la personalidad de {sellerName}
+                        </span>
+                      </div>
 
                     <span className="text-[12px] text-slate-400 tabular-nums">
                       {step.fixedMessage.length}/500
@@ -595,54 +610,62 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                         )}
                       </div>
                     )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
             {/* Attachment Footer */}
-            <label className="px-5 py-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#164e43] hover:bg-slate-50/70 cursor-pointer">
-              <span className="inline-flex items-center gap-2">
-                <IoImageOutline className="w-4 h-4" />
-                <span>
-                  {step.attachmentName
-                    ? `Archivo adjunto: ${step.attachmentName}`
-                    : 'Adjuntar imagen, video o PDF (opcional)'}
+            {canEdit ? (
+              <label className="px-5 py-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[12.5px] font-semibold text-[#164e43] hover:bg-slate-50/70 cursor-pointer">
+                <span className="inline-flex items-center gap-2">
+                  <IoImageOutline className="w-4 h-4" />
+                  <span>
+                    {step.attachmentName
+                      ? `Archivo adjunto: ${step.attachmentName}`
+                      : 'Adjuntar imagen, video o PDF (opcional)'}
+                  </span>
                 </span>
-              </span>
-              <input
-                type="file"
-                accept="image/*,video/*,application/pdf"
-                className="sr-only"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  e.currentTarget.value = '';
-                  if (!file) return;
-                  const res = await uploadImageToR2(file, 'faq-media', step.attachmentUrl);
-                  if (!res.success || !res.url) {
-                    notifyAction(res.error || 'No se pudo subir el archivo adjunto.', 'error');
-                    return;
-                  }
-                  updateStep(stepKey, { attachmentName: file.name, attachmentUrl: res.url });
-                  notifyAction(`Adjunto "${file.name}" cargado`, 'success');
-                }}
-              />
-              {step.attachmentName && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (step.attachmentUrl && step.attachmentUrl.startsWith('http')) {
-                      void deleteImageFromR2(step.attachmentUrl);
+                <input
+                  type="file"
+                  accept="image/*,video/*,application/pdf"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.currentTarget.value = '';
+                    if (!file) return;
+                    const res = await uploadImageToR2(file, 'faq-media', step.attachmentUrl);
+                    if (!res.success || !res.url) {
+                      notifyAction(res.error || 'No se pudo subir el archivo adjunto.', 'error');
+                      return;
                     }
-                    updateStep(stepKey, { attachmentName: undefined, attachmentUrl: undefined });
+                    updateStep(stepKey, { attachmentName: file.name, attachmentUrl: res.url });
+                    notifyAction(`Adjunto "${file.name}" cargado`, 'success');
                   }}
-                  className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                >
-                  <IoTrashOutline className="w-4 h-4" />
-                </button>
-              )}
-            </label>
+                />
+                {step.attachmentName && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      if (step.attachmentUrl && step.attachmentUrl.startsWith('http')) {
+                        void deleteImageFromR2(step.attachmentUrl);
+                      }
+                      updateStep(stepKey, { attachmentName: undefined, attachmentUrl: undefined });
+                    }}
+                    className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    <IoTrashOutline className="w-4 h-4" />
+                  </button>
+                )}
+              </label>
+            ) : step.attachmentName ? (
+              <div className="px-5 py-3 border-t border-slate-100 flex items-center gap-2 text-[12.5px] text-slate-600">
+                <IoImageOutline className="w-4 h-4 text-slate-400" />
+                <span>Archivo adjunto: {step.attachmentName}</span>
+              </div>
+            ) : null}
           </>
         )}
       </div>
@@ -682,7 +705,9 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
           const next = { ...configRef.current, activeTemp: id };
           configRef.current = next;
           setConfig(next);
-          saveWorkspaceConfigSection(settings.username, 'reminders', next);
+          if (canEdit) {
+            saveWorkspaceConfigSection(settings.username, 'reminders', next);
+          }
         }}
         className="w-full"
       >
@@ -899,6 +924,7 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                   </div>
                   <Switch
                     aria-label={label}
+                    disabled={!canEdit}
                     checked={checked}
                     onCheckedChange={(val) =>
                       updateStep(modalStepKey, {
@@ -914,21 +940,23 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
             <div className="p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[14px] font-bold text-slate-900">Tus reglas</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={modalStep.customRules.length >= 3}
-                  onClick={() => {
-                    setRuleWhen('');
-                    setRuleWhat('');
-                    setNewRuleModalOpen(true);
-                  }}
-                  className="rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-slate-800"
-                >
-                  <IoAddOutline className="w-4 h-4" />
-                  <span>Regla</span>
-                </Button>
+                {canEdit && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={modalStep.customRules.length >= 3}
+                    onClick={() => {
+                      setRuleWhen('');
+                      setRuleWhat('');
+                      setNewRuleModalOpen(true);
+                    }}
+                    className="rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-slate-800"
+                  >
+                    <IoAddOutline className="w-4 h-4" />
+                    <span>Regla</span>
+                  </Button>
+                )}
               </div>
 
               {modalStep.customRules.length === 0 ? (
@@ -944,17 +972,19 @@ export const SellerRecordatoriosView: React.FC<SellerRecordatoriosViewProps> = (
                         <p className="font-semibold text-slate-900">{r.when}</p>
                         <p className="text-slate-600">{r.whatToDo}</p>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          updateStep(modalStepKey, {
-                            customRules: modalStep.customRules.filter((x) => x.id !== r.id),
-                          })
-                        }
-                        className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                      >
-                        <IoTrashOutline className="w-4 h-4" />
-                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateStep(modalStepKey, {
+                              customRules: modalStep.customRules.filter((x) => x.id !== r.id),
+                            })
+                          }
+                          className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                        >
+                          <IoTrashOutline className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   ))}
                 </div>

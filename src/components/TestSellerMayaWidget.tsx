@@ -43,6 +43,7 @@ import { Input } from './ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import { AudioPlayerBox, VideoPlayerBox } from './MediaPlayers';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 interface TestSellerMayaWidgetProps {
   settings: StoreSettings;
@@ -84,9 +85,13 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
   onNavigate,
   hideMobileLauncher = false,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canUseMaya = perms.canUseAdminAgent;
+  const canConfigureSeller = perms.canConfigureSellerAgent;
   const slug = settings.username;
   const [isOpen, setIsOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'test' | 'maya'>('test');
+  const effectiveTab = canUseMaya ? activeTab : 'test';
   const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(slug));
   const [testInput, setTestInput] = useState('');
   const [mayaInput, setMayaInput] = useState('');
@@ -143,14 +148,14 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
       top: testScrollRef.current.scrollHeight,
       behavior: 'smooth',
     });
-  }, [activeTestSession.messages.length, isTestTyping, isOpen, activeTab]);
+  }, [activeTestSession.messages.length, isTestTyping, isOpen, effectiveTab]);
 
   useEffect(() => {
     mayaScrollRef.current?.scrollTo({
       top: mayaScrollRef.current.scrollHeight,
       behavior: 'smooth',
     });
-  }, [activeMayaSession.messages.length, isMayaTyping, isOpen, activeTab]);
+  }, [activeMayaSession.messages.length, isMayaTyping, isOpen, effectiveTab]);
 
   const updateSimulator = (nextSim: typeof simulator) => {
     setWsBundle((prev) => ({ ...prev, simulator: nextSim }));
@@ -380,6 +385,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
 
   const sendMayaMessage = async (e?: React.FormEvent) => {
     e?.preventDefault();
+    if (!canUseMaya) return;
     const text = mayaInput.trim();
     if (!text || isMayaTyping) return;
 
@@ -446,6 +452,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
     confirmationId: string,
     approve: boolean
   ) => {
+    if (!canUseMaya) return;
     setIsMayaTyping(true);
     const res = await confirmPlatformAgentApi({
       confirmationId,
@@ -505,6 +512,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
   const hasDraftPending = wsBundle.sellerOverview.hasUnpublishedDraft;
 
   const handlePublishFromDrawer = async () => {
+    if (!canConfigureSeller) return;
     const ts = new Date().toISOString();
     const ok = await publishAgentSnapshot(slug, ts, settings.id);
     await Promise.resolve(onPublishSettings?.());
@@ -596,20 +604,22 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
           </button>
 
           {/* Desktop right action: Maya AI Copilot */}
-          <button
-            type="button"
-            title="Abrir asistente Maya"
-            onClick={(e) => {
-              e.stopPropagation();
-              if (dragStateRef.current.moved) return;
-              setActiveTab('maya');
-              setIsOpen(true);
-            }}
-            className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#10b981] to-[#059669] hover:from-[#34d399] hover:to-[#10b981] active:scale-[0.97] text-[#052e24] text-[12px] font-bold tracking-tight shadow-sm shadow-black/25 cursor-pointer transition-all"
-          >
-            <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
-            <span>Maya</span>
-          </button>
+          {canUseMaya && (
+            <button
+              type="button"
+              title="Abrir asistente Maya"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (dragStateRef.current.moved) return;
+                setActiveTab('maya');
+                setIsOpen(true);
+              }}
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#10b981] to-[#059669] hover:from-[#34d399] hover:to-[#10b981] active:scale-[0.97] text-[#052e24] text-[12px] font-bold tracking-tight shadow-sm shadow-black/25 cursor-pointer transition-all"
+            >
+              <IoSparklesOutline className="w-3.5 h-3.5 shrink-0" />
+              <span>Maya</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -618,7 +628,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
         <div className="fixed inset-0 md:inset-auto md:right-5 md:bottom-5 z-[95] w-full h-[100dvh] md:w-[372px] md:max-w-[calc(100vw-40px)] md:h-[650px] md:max-h-[calc(100dvh-28px)] rounded-none md:rounded-[30px] border-0 md:border-[4px] md:border-slate-900 bg-white md:shadow-2xl flex flex-col overflow-hidden overscroll-contain animate-scale-in">
           {/* Top Switcher Bar */}
           <div className="px-3 pt-[max(0.625rem,env(safe-area-inset-top))] pb-2.5 md:py-2.5 bg-white border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
-            {activeTab === 'maya' ? (
+            {effectiveTab === 'maya' ? (
               <Button
                 type="button"
                 variant="outline"
@@ -634,8 +644,11 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
             )}
 
             <Tabs
-              value={activeTab}
-              onValueChange={(v) => setActiveTab(v as 'test' | 'maya')}
+              value={effectiveTab}
+              onValueChange={(v) => {
+                if (v === 'maya' && !canUseMaya) return;
+                setActiveTab(v as 'test' | 'maya');
+              }}
             >
               <TabsList className="inline-flex h-auto items-center p-1 rounded-full bg-slate-100 border border-slate-200/70">
                 <TabsTrigger
@@ -644,17 +657,19 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                 >
                   Prueba tu vendedor
                 </TabsTrigger>
-                <TabsTrigger
-                  value="maya"
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12.5px] font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
-                >
-                  <MayaAvatarBadge size="sm" />
-                  <span>Maya</span>
-                </TabsTrigger>
+                {canUseMaya && (
+                  <TabsTrigger
+                    value="maya"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12.5px] font-semibold data-[state=active]:bg-white data-[state=active]:text-slate-900"
+                  >
+                    <MayaAvatarBadge size="sm" />
+                    <span>Maya</span>
+                  </TabsTrigger>
+                )}
               </TabsList>
             </Tabs>
 
-            {activeTab === 'maya' ? (
+            {effectiveTab === 'maya' ? (
               <div className="flex items-center gap-1 relative">
                 <Popover open={showMayaMenu} onOpenChange={setShowMayaMenu}>
                   <PopoverTrigger asChild>
@@ -764,7 +779,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
           {/* ==============================================================
               TAB 1: PRUEBA TU VENDEDOR (WhatsApp Live Store Simulator)
              ============================================================== */}
-          {activeTab === 'test' && (
+          {effectiveTab === 'test' && (
             <>
               {/* Emerald WhatsApp Header */}
               <div className="bg-[#164e43] text-white px-3.5 py-2.5 space-y-2 shrink-0 relative">
@@ -897,7 +912,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
                   <span className="text-[11.5px] font-semibold text-amber-900 truncate">
                     Vendedor IA pausado · No responde en vivo
                   </span>
-                  {onToggleSellerActive && (
+                  {canConfigureSeller && onToggleSellerActive && (
                     <Button
                       type="button"
                       size="xs"
@@ -1112,7 +1127,7 @@ export const TestSellerMayaWidget: React.FC<TestSellerMayaWidgetProps> = ({
           {/* ==============================================================
               TAB 2: MAYA COPILOT ASSISTANT
              ============================================================== */}
-          {activeTab === 'maya' && (
+          {effectiveTab === 'maya' && canUseMaya && (
             <>
               {/* Action Subbar */}
               <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2 text-[12px] font-medium text-slate-600 shrink-0">

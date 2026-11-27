@@ -23,6 +23,7 @@ export interface PromotionsRouterDeps {
     authenticated: boolean;
     user: { id: string; email?: string; role?: string } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
   getCachedStoreSummary: (slugOrId: string) => Promise<{
     id: string;
@@ -31,7 +32,8 @@ export interface PromotionsRouterDeps {
     isDisabled: boolean;
     disabledReason: string | null;
   } | null>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   invalidateStoreLookupCache: (keyOrId?: string) => void;
 }
@@ -43,9 +45,11 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
   } = deps;
+  const requirePromoManager = isStoreManagerOrAdmin || isStoreOwnerOrAdmin;
 
   const serviceDeps = {
     prisma,
@@ -66,7 +70,7 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
         return res.status(400).json({ success: false, error: 'Falta storeSlug' });
       }
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, store.userId, store.id)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 
@@ -94,8 +98,11 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
       }
       const { promotion, historySummary, action } = parsed.data;
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!requirePromoManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden gestionar promociones',
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(store)) {
         return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
@@ -130,8 +137,11 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
       }
       const { historyId } = parsed.data;
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!requirePromoManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden deshacer cambios en promociones',
+        });
       }
 
       const result = await undoPromotionHistoryEntry(serviceDeps, {
@@ -169,8 +179,11 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
       }
       const { isActive, historySummary } = parsed.data;
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!requirePromoManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden actualizar promociones',
+        });
       }
 
       const result = await togglePromotionActiveStatus(serviceDeps, {
@@ -211,8 +224,11 @@ export function createPromotionsRouter(deps: PromotionsRouterDeps): express.Rout
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!requirePromoManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden eliminar promociones',
+        });
       }
 
       const result = await deletePromotionRecord(serviceDeps, {

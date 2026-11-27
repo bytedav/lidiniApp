@@ -77,6 +77,7 @@ import { authRedirectUrl } from '../services/authRedirect';
 import { IoCloseOutline } from '../components/Icons';
 import { isDraftOnlyField } from '../utils/dirtyIgnore';
 import { publishAgentSnapshot } from '../services/workspaceConfigService';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 interface SettingsViewProps {
   settings: StoreSettings;
@@ -156,6 +157,7 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   onSyncModulesState,
   onNavigateToProducts,
 }) => {
+  const perms = resolveStorePermissions(settings);
   const [activeSubTab, setActiveSubTab] = useState<ConfiguracionSubTab>(
     normalizeSettingsSubTab(defaultSubTab)
   );
@@ -429,6 +431,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   // pedir el cambio -> esperar confirmación por correo. El correo solo cambia (en auth.users,
   // public.users y stores) cuando el usuario confirma el enlace: lo sincroniza un trigger en la BD.
   const handleChangeAccountEmail = async () => {
+    if (!perms.canEditStoreIdentity) {
+      setEmailChangeError('Solo el propietario del negocio puede cambiar el correo de acceso.');
+      return;
+    }
     setEmailChangeError(null);
     const newEmail = emailChangeNew.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
@@ -494,6 +500,12 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
     buttonId: string = 'unsaved-modal',
     options?: { silent?: boolean; publishTimestamp?: string }
   ): Promise<boolean> => {
+    if (!perms.canEditStoreSettings) {
+      if (!options?.silent) {
+        notifyAction('Tu rol Usuario no puede modificar la configuración del negocio.', 'error');
+      }
+      return false;
+    }
     if (buttonId !== 'auto-save' && autoSaveTimerRef.current !== null) {
       window.clearTimeout(autoSaveTimerRef.current);
       autoSaveTimerRef.current = null;
@@ -644,6 +656,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
   // solo al pulsar "Publicar" (o al elegir "Guardar" en el aviso de cambios sin guardar).
 
   const publishSellerSectionWithResult = async (): Promise<boolean> => {
+    if (!perms.canEditStoreSettings) {
+      notifyAction('Tu rol Usuario no puede publicar cambios de configuración.', 'error');
+      return false;
+    }
     if (activeSubTab === 'envios-plazos') {
       const invalidZone = shippingZones.find((z) => !z.name.trim());
       if (invalidZone) {
@@ -839,6 +855,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
           email={email}
           isAccountDisabled={isAccountDisabled}
           onOpenEmailModal={() => {
+            if (!perms.canEditStoreIdentity) {
+              notifyAction('Solo el propietario puede modificar el correo principal.', 'error');
+              return;
+            }
             setEmailChangeNew('');
             setEmailChangePassword('');
             setEmailChangeError(null);
@@ -846,6 +866,10 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
             setShowEmailModal(true);
           }}
           onToggleDisableModal={() => {
+            if (!perms.canEditStoreIdentity) {
+              notifyAction('Solo el propietario puede pausar o habilitar la tienda.', 'error');
+              return;
+            }
             if (isAccountDisabled) {
               setShowEnableAccountModal(true);
             } else {
@@ -1171,7 +1195,8 @@ const SettingsViewInner: React.FC<SettingsViewInnerProps> = ({
         </Suspense>
       )}
 
-      {['informacion-general', 'envios-plazos', 'metodos-pago', 'cuenta'].includes(activeSubTab) && (
+      {perms.canEditStoreSettings &&
+        ['informacion-general', 'envios-plazos', 'metodos-pago', 'cuenta'].includes(activeSubTab) && (
         <SaveBar
           dirty={hasUnsavedFieldChanges}
           warnOnLeave={false}

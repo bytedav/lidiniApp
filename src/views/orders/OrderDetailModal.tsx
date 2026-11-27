@@ -64,6 +64,7 @@ import {
 } from '../../components/Icons';
 import { notifyAction } from '../../components/ActionToast';
 import { MercadoPagoPaymentLinkPanel } from '../../components/MercadoPagoPaymentLinkPanel';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 import {
   Sheet,
   SheetContent,
@@ -140,6 +141,7 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
   onRequestDelete,
   onOnlinePaymentGenerated,
 }) => {
+  const canDeleteOrders = resolveStorePermissions(settings).canDeleteOrders;
   const [statusMenuOpen, setStatusMenuOpen] = useState(false);
   const [printMenuOpen, setPrintMenuOpen] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
@@ -659,24 +661,26 @@ export const OrderDetailModal: React.FC<OrderDetailModalProps> = ({
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              disabled={isReadOnly}
-              onClick={() => {
-                if (!isReadOnly) onRequestDelete(order);
-              }}
-              aria-label="Eliminar pedido"
-              title={isReadOnly ? readOnlyLabel : 'Eliminar pedido'}
-              className={
-                isReadOnly
-                  ? 'text-slate-300 opacity-50'
-                  : 'hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600'
-              }
-            >
-              <IoTrashOutline className="w-4 h-4" />
-            </Button>
+            {canDeleteOrders && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                disabled={isReadOnly}
+                onClick={() => {
+                  if (!isReadOnly) onRequestDelete(order);
+                }}
+                aria-label="Eliminar pedido"
+                title={isReadOnly ? readOnlyLabel : 'Eliminar pedido'}
+                className={
+                  isReadOnly
+                    ? 'text-slate-300 opacity-50'
+                    : 'hover:bg-rose-50 hover:border-rose-200 text-slate-500 hover:text-rose-600'
+                }
+              >
+                <IoTrashOutline className="w-4 h-4" />
+              </Button>
+            )}
           </div>
         </div>
 

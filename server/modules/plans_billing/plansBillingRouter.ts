@@ -134,8 +134,11 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
 
-      if (!isStoreOwnerOrAdmin(auth, row.userId, row.storeId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!(isStoreManagerOrAdmin || isStoreOwnerOrAdmin)(auth, row.userId, row.storeId)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden consultar el saldo',
+        });
       }
 
       return sendWithConditionalEtag(
@@ -300,7 +303,9 @@ export function createPlansBillingRouter(deps: PlansBillingRouterDeps) {
       if (!parsed.success) {
         return res.status(400).json({ success: false, error: 'Datos inválidos' });
       }
-      const ctx = await resolveStoreAndAuth(req, res, parsed.data.storeSlug);
+      const ctx = await resolveStoreAndAuth(req, res, parsed.data.storeSlug, {
+        requireManager: true,
+      });
       if (!ctx) return;
 
       const syncResult = await syncStoreProductLimits(prisma, ctx.store.id);

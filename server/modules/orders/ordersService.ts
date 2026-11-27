@@ -2217,13 +2217,28 @@ export async function deleteAuthorizedOrder(
   prisma: PrismaClient,
   params: {
     orderId: string;
-    auth: { isAdmin: boolean; user: { id: string }; dbUser?: { id: string } | null };
+    auth: {
+      isAdmin: boolean;
+      user: { id: string; email?: string | null };
+      dbUser?: { id: string; email?: string | null } | null;
+      memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
+    };
     selfPauseReason: string;
-    isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+    isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+    isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
     isStoreAdminSuspended: (store: any) => boolean;
   }
 ): Promise<{ ok: false; httpStatus: number; error: string } | { ok: true }> {
-  const { orderId, auth, selfPauseReason, isStoreOwnerOrAdmin, isStoreAdminSuspended } = params;
+  const {
+    orderId,
+    auth,
+    selfPauseReason,
+    isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
+    isStoreAdminSuspended,
+  } = params;
+  const managerCheck = isStoreManagerOrAdmin || isStoreOwnerOrAdmin;
+  const authEmail = String(auth.dbUser?.email || auth.user.email || '').trim().toLowerCase();
 
   if (process.env.DATABASE_URL) {
     const r = await deleteOrderAtomicSqlInRepo(prisma, {
@@ -2232,12 +2247,17 @@ export async function deleteAuthorizedOrder(
       authUserId: auth.user.id,
       selfPauseReasonLower: selfPauseReason.toLowerCase(),
       resolvedDbUserId: auth.dbUser?.id || auth.user.id,
+      authUserEmail: authEmail,
     });
     if (!r || !r.found) {
       return { ok: false, httpStatus: 404, error: 'Pedido no encontrado' };
     }
-    if (!isStoreOwnerOrAdmin(auth, r.userId)) {
-      return { ok: false, httpStatus: 403, error: 'Acceso denegado' };
+    if (!managerCheck(auth, r.userId, r.storeId)) {
+      return {
+        ok: false,
+        httpStatus: 403,
+        error: 'Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos.',
+      };
     }
     if (
       !auth.isAdmin &&
@@ -2267,8 +2287,12 @@ export async function deleteAuthorizedOrder(
   if (!order) {
     return { ok: false, httpStatus: 404, error: 'Pedido no encontrado' };
   }
-  if (!isStoreOwnerOrAdmin(auth, order.store.userId)) {
-    return { ok: false, httpStatus: 403, error: 'Acceso denegado' };
+  if (!managerCheck(auth, order.store.userId, order.storeId)) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      error: 'Acceso denegado: Solo propietarios o administradores pueden eliminar pedidos.',
+    };
   }
   if (order.workflowStage === 'finalizado') {
     return {

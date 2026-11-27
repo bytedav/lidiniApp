@@ -121,6 +121,7 @@ import {
 } from '../../components/ui/table';
 
 import { isPlainLeftClick, pathFromState } from '../../routing/dashboardRoutes';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 
 interface PedidosModuleProps {
   settings: StoreSettings;
@@ -3525,6 +3526,10 @@ export const PedidosModule: React.FC<PedidosModuleProps> = ({
         onPatchOrder={onPatchOrder}
         onRequestReject={(ord) => setRejectModalState({ open: true, orders: [ord] })}
         onRequestDelete={(ord) => {
+          if (!resolveStorePermissions(settings).canDeleteOrders) {
+            notifyAction('Tu rol Usuario no puede eliminar pedidos.', 'error');
+            return;
+          }
           setSelectedOrderId(null);
           onRequestDeleteOrder(ord);
         }}

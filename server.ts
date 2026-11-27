@@ -32,6 +32,8 @@ import {
   invalidateUserCache,
   invalidateUserCacheForUsersOrEmails,
   isStoreAdminSuspended,
+  isStoreManagerOrAdmin,
+  isStoreOwnerOnly,
   isStoreOwnerOrAdmin,
 } from './server/modules/auth';
 import {
@@ -216,6 +218,7 @@ const chatbotModule = createChatbotModule({
   getVerifiedAuth,
   getVerifiedAdminUser,
   isStoreOwnerOrAdmin,
+  isStoreManagerOrAdmin,
   fetchFullStoreBySlug,
   fetchFullStoreByOwner,
   uploadMediaBuffer: (buffer, originalName, mimeType) =>
@@ -445,6 +448,7 @@ app.use(
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     isValidPrivateMediaUrl,
   })
@@ -456,9 +460,12 @@ app.use(
     prisma,
     getVerifiedAuth,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
+    isStoreOwnerOnly,
     isStoreAdminSuspended,
     selfPauseReason: SELF_PAUSE_REASON,
     deleteUnreferencedMediaUrls: (urls) => deleteUnreferencedMediaUrls(prisma, urls),
+    invalidateMemberUserCaches: (targets) => invalidateUserCacheForUsersOrEmails(prisma, targets),
   })
 );
 
@@ -469,6 +476,7 @@ app.use(
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
   })
@@ -481,6 +489,7 @@ app.use(
     prisma,
     getVerifiedAuth,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     selfPauseReason: SELF_PAUSE_REASON,
     enforceIpRateLimit,
@@ -515,6 +524,7 @@ app.use(
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     deleteUnreferencedMediaUrls: (urls) => deleteUnreferencedMediaUrls(prisma, urls),
@@ -528,6 +538,7 @@ app.use(
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
   })
@@ -542,6 +553,7 @@ app.use(
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     fetchFullStoreBySlug,
@@ -592,6 +604,7 @@ app.use(
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     publishStoreEvent,
   })
@@ -602,6 +615,7 @@ app.use(
     prisma,
     getVerifiedAuth,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
   })
 );
@@ -619,6 +633,7 @@ app.use(
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
   })

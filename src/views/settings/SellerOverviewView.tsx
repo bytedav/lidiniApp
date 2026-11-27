@@ -23,6 +23,7 @@ import { formatPublishedLabel } from './SellerPageHeader';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 
 interface SellerOverviewViewProps {
   settings: StoreSettings;
@@ -40,6 +41,8 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
   onNavigateSubTab,
   onPublishAll,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canConfigure = perms.canConfigureSellerAgent;
   const slug = settings.username;
   const [bundle, setBundle] = useState<WorkspaceConfigBundle>(() =>
     loadWorkspaceConfig(slug, {
@@ -70,6 +73,7 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
   }, [slug, settings.businessName, settings.email, settings.personalPhone, settings.country]);
 
   const handlePublishSeller = async () => {
+    if (!canConfigure) return;
     const ts = new Date().toISOString();
     const ok = await publishAgentSnapshot(slug, ts, settings.id);
     if (!ok) {
@@ -145,6 +149,11 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
                 Vendedor pausado
               </Badge>
             )}
+            {!canConfigure && (
+              <Badge variant="outline" className="px-2.5 py-0.5 rounded-full bg-slate-100 border-slate-200 text-slate-600 text-[12px] font-semibold">
+                Solo lectura · Rol Usuario
+              </Badge>
+            )}
           </div>
           <p className="text-[12.5px] text-slate-400">
             Última publicación: {lastPublished}
@@ -156,30 +165,32 @@ export const SellerOverviewView: React.FC<SellerOverviewViewProps> = ({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
-          {onToggleSellerActive && (
+        {canConfigure && (
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+            {onToggleSellerActive && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => onToggleSellerActive(!sellerActive)}
+                className={`h-auto px-3.5 py-2 rounded-xl text-[13px] font-semibold shrink-0 ${
+                  sellerActive
+                    ? 'border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-200 text-slate-700 hover:text-amber-800'
+                    : 'border-emerald-200 bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43]'
+                }`}
+              >
+                {sellerActive ? 'Pausar vendedor' : 'Activar vendedor'}
+              </Button>
+            )}
             <Button
               type="button"
-              variant="outline"
-              onClick={() => onToggleSellerActive(!sellerActive)}
-              className={`h-auto px-3.5 py-2 rounded-xl text-[13px] font-semibold shrink-0 ${
-                sellerActive
-                  ? 'border-slate-200 bg-white hover:bg-amber-50 hover:border-amber-200 text-slate-700 hover:text-amber-800'
-                  : 'border-emerald-200 bg-[#ecfdf5] hover:bg-[#d1fae5] text-[#164e43]'
-              }`}
+              onClick={() => void handlePublishSeller()}
+              className="h-auto gap-2 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs shrink-0"
             >
-              {sellerActive ? 'Pausar vendedor' : 'Activar vendedor'}
+              <IoCloudUploadOutline className="w-4 h-4" />
+              <span>Publicar</span>
             </Button>
-          )}
-          <Button
-            type="button"
-            onClick={() => void handlePublishSeller()}
-            className="h-auto gap-2 px-4 py-2 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold shadow-2xs shrink-0"
-          >
-            <IoCloudUploadOutline className="w-4 h-4" />
-            <span>Publicar</span>
-          </Button>
-        </div>
+          </div>
+        )}
       </Card>
 
       {/* Shortcuts Grid: TU NEGOCIO + AGENTE AI + LO QUE SABE */}

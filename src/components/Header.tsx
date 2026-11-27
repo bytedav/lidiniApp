@@ -75,6 +75,7 @@ import {
   pathFromState,
 } from '../routing/dashboardRoutes';
 import { loadWorkspaceConfig, saveWorkspaceConfigSection } from '../services/workspaceConfigService';
+import { resolveStorePermissions, StoreAccessRole } from '../utils/rolePermissions';
 import { useStoreAnnouncements } from '../hooks/useStoreAnnouncements';
 import { NEWS_BADGE_CONFIG } from '../services/saasPublicService';
 import {
@@ -130,6 +131,7 @@ export interface HeaderProps {
   onNavigateToCatalog?: () => void;
   tabs?: MainTabItem[];
   className?: string;
+  accessRole?: StoreAccessRole;
 }
 
 export interface DashboardLayoutProps extends HeaderProps {
@@ -426,7 +428,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   adminRole,
   onNavigateToCatalog,
   tabs,
+  accessRole,
 }) => {
+  const perms = resolveStorePermissions(
+    accessRole ? { currentUserAccessRole: accessRole } : null
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem('lidini_sidebar_collapsed') === 'true';
@@ -548,6 +554,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     key: keyof TeamModulesConfig,
     nextVal: boolean
   ) => {
+    if (!perms.canEditStoreSettings) return;
     onUpdateTeamModules?.({ [key]: nextVal });
     if (key === 'showMiWebModule' && !nextVal && activeTab === 'mi-web') {
       navigateTo('inicio', 'general');
@@ -559,6 +566,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     nextVal: boolean,
     label?: string
   ) => {
+    if (!perms.canEditStoreSettings) return;
     if (!nextVal && key === 'showMiWebModule') {
       setPendingRemoveModule({ key, label: label || 'Mi web' });
       return;
@@ -1493,21 +1501,25 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           setIsSearchOpen(false);
         },
       },
-      {
-        id: 'search-api-keys',
-        label: 'Claves API',
-        href: pathFromState({
-          tab: 'configuracion',
-          subtab: 'cuenta-api-keys',
-          businessConfigTab: 'api_keys',
-        }),
-        group: 'Más',
-        icon: <IoKeyOutline className="w-[18px] h-[18px]" />,
-        onSelect: () => {
-          navigateTo('configuracion', 'cuenta-api-keys');
-          setIsSearchOpen(false);
-        },
-      },
+      ...(perms.canManageApiKeys
+        ? [
+            {
+              id: 'search-api-keys',
+              label: 'Claves API',
+              href: pathFromState({
+                tab: 'configuracion',
+                subtab: 'cuenta-api-keys',
+                businessConfigTab: 'api_keys',
+              }),
+              group: 'Más',
+              icon: <IoKeyOutline className="w-[18px] h-[18px]" />,
+              onSelect: () => {
+                navigateTo('configuracion', 'cuenta-api-keys');
+                setIsSearchOpen(false);
+              },
+            },
+          ]
+        : []),
       ...(onOpenHelp
         ? [
             {
@@ -1536,20 +1548,24 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             },
           ]
         : []),
-      {
-        id: 'search-planes',
-        label: 'Planes y precios',
-        href: pathFromState({ tab: 'planes' }),
-        icon: <MenuPromocionesIcon className="w-[18px] h-[18px]" />,
-        onSelect: () => {
-          setIsSearchOpen(false);
-          if (onOpenPlans) {
-            onOpenPlans();
-          } else {
-            navigateTo('planes');
-          }
-        },
-      },
+      ...(perms.canManageBilling
+        ? [
+            {
+              id: 'search-planes',
+              label: 'Planes y precios',
+              href: pathFromState({ tab: 'planes' }),
+              icon: <MenuPromocionesIcon className="w-[18px] h-[18px]" />,
+              onSelect: () => {
+                setIsSearchOpen(false);
+                if (onOpenPlans) {
+                  onOpenPlans();
+                } else {
+                  navigateTo('planes');
+                }
+              },
+            },
+          ]
+        : []),
     ];
     searchableItems.push(...extraNavItems);
     topCommandNavItems.push(...extraNavItems);
@@ -1563,19 +1579,20 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       )
     : [];
 
-  const quickActionsAll: SearchMenuResult[] = isDefaultStoreNav
-    ? [
-        {
-          id: 'quick-importar-csv',
-          label: 'Importar CSV',
-          href: pathFromState({ tab: 'contactos' }),
-          onSelect: () => {
-            navigateTo('contactos');
-            setIsSearchOpen(false);
+  const quickActionsAll: SearchMenuResult[] =
+    isDefaultStoreNav && perms.canManageCrmStructure
+      ? [
+          {
+            id: 'quick-importar-csv',
+            label: 'Importar CSV',
+            href: pathFromState({ tab: 'contactos' }),
+            onSelect: () => {
+              navigateTo('contactos');
+              setIsSearchOpen(false);
+            },
           },
-        },
-      ]
-    : [];
+        ]
+      : [];
 
   const commandQuickActions = normalizedQuery
     ? quickActionsAll.filter((item) => item.label.toLowerCase().includes(normalizedQuery))
@@ -1584,8 +1601,9 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const commandNavItems = normalizedQuery ? filteredSearchResults : topCommandNavItems;
 
   const effectiveValidationNotifCount = notifyNewReceiptsEnabled ? pendingValidationCount : 0;
+  const effectivePendingRechargeCount = perms.canManageBilling ? pendingCount : 0;
   const totalNotifCount =
-    pendingOrdersCount + effectiveValidationNotifCount + pendingCount + unreadAnnouncementsCount;
+    pendingOrdersCount + effectiveValidationNotifCount + effectivePendingRechargeCount + unreadAnnouncementsCount;
 
   const showCollapsedTooltip = (label: string, el: HTMLElement) => {
     if (!sidebarCollapsed) return;
@@ -2217,6 +2235,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                       MI EQUIPO
                     </span>
+                    {perms.canEditStoreSettings && (
                     <Popover open={isTeamPopoverOpen} onOpenChange={setIsTeamPopoverOpen}>
                       <PopoverTrigger asChild>
                         <button
@@ -2326,6 +2345,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                         </div>
                       </PopoverContent>
                     </Popover>
+                    )}
                   </div>
                 )}
                 {storeMenuGroups.equipo.map(renderSidebarEntry)}
@@ -2378,7 +2398,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
         {/* Bottom Footer */}
         <div className={`mt-auto shrink-0 border-t border-slate-200/80 space-y-1 ${sidebarCollapsed ? 'p-1.5' : 'px-2.5 py-2'}`}>
-          {!isAdminMode && (
+          {!isAdminMode && perms.canManageBilling && (
             <a
               href={pathFromState({ tab: 'planes' })}
               onMouseEnter={(e) => showCollapsedTooltip('Planes y precios', e.currentTarget)}
@@ -2436,7 +2456,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       className="relative w-8 h-8 rounded-full bg-white border border-slate-200 hover:border-slate-300 text-slate-800 text-xs font-extrabold flex items-center justify-center cursor-pointer transition-colors shadow-2xs uppercase"
                     >
                       {(storeSlug?.[0] || (isAdminMode ? 'A' : 'L')).toUpperCase()}
-                      {!isAdminMode && (
+                      {!isAdminMode && perms.canManageBilling && (
                         <span
                           className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white ${
                             pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
@@ -2466,28 +2486,34 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     </button>
 
                     {!isAdminMode ? (
-                      <button
-                        type="button"
-                        onClick={onOpenBalance}
-                        title={
-                          pendingCount > 0
-                            ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
-                            : 'Ver saldo y realizar recargas'
-                        }
-                        className="pl-2.5 pr-1 py-1 border-l border-slate-200/90 text-left hover:bg-white/85 rounded-r-xl transition-colors cursor-pointer shrink-0"
-                      >
-                        <span className="block text-[10px] font-medium text-slate-400 leading-tight">
-                          Saldo
+                      perms.canManageBilling ? (
+                        <button
+                          type="button"
+                          onClick={onOpenBalance}
+                          title={
+                            pendingCount > 0
+                              ? `Tienes ${pendingCount} recarga(s) en proceso de evaluación`
+                              : 'Ver saldo y realizar recargas'
+                          }
+                          className="pl-2.5 pr-1 py-1 border-l border-slate-200/90 text-left hover:bg-white/85 rounded-r-xl transition-colors cursor-pointer shrink-0"
+                        >
+                          <span className="block text-[10px] font-medium text-slate-400 leading-tight">
+                            Saldo
+                          </span>
+                          <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 tabular-nums leading-tight mt-0.5">
+                            <span>S/ {balance.toFixed(2)}</span>
+                            <span
+                              className={`w-2 h-2 rounded-full shrink-0 ${
+                                pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
+                              }`}
+                            />
+                          </span>
+                        </button>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10.5px] font-semibold shrink-0">
+                          Usuario
                         </span>
-                        <span className="flex items-center gap-1.5 text-xs font-bold text-slate-800 tabular-nums leading-tight mt-0.5">
-                          <span>S/ {balance.toFixed(2)}</span>
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              pendingCount > 0 ? 'bg-amber-500 animate-pulse' : 'bg-[#10b981]'
-                            }`}
-                          />
-                        </span>
-                      </button>
+                      )
                     ) : (
                       <button
                         type="button"
@@ -2620,7 +2646,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                       </div>
 
                       {/* Collapsed balance shortcut when sidebar is collapsed */}
-                      {sidebarCollapsed && !isAdminMode && onOpenBalance && (
+                      {sidebarCollapsed && !isAdminMode && perms.canManageBilling && onOpenBalance && (
                         <div className="py-1.5 px-2 border-b border-slate-100">
                           <button
                             type="button"
@@ -2732,7 +2758,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           <div className="p-3 min-h-[120px] max-h-[380px] overflow-y-auto flex-1 flex flex-col">
             {pendingOrdersCount > 0 ||
             effectiveValidationNotifCount > 0 ||
-            pendingCount > 0 ||
+            effectivePendingRechargeCount > 0 ||
             announcements.length > 0 ? (
               <div className="space-y-2.5">
                 {pendingOrdersCount > 0 && (
@@ -2778,7 +2804,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     <IoChevronForwardOutline className="w-4 h-4 text-sky-600 shrink-0" />
                   </a>
                 )}
-                {pendingCount > 0 && (
+                {effectivePendingRechargeCount > 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -2788,7 +2814,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                     className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200/70 text-left cursor-pointer transition-colors"
                   >
                     <span className="text-[13px] font-medium text-slate-800">
-                      {pendingCount} recarga{pendingCount === 1 ? '' : 's'} en evaluación
+                      {effectivePendingRechargeCount} recarga{effectivePendingRechargeCount === 1 ? '' : 's'} en evaluación
                     </span>
                     <IoChevronForwardOutline className="w-4 h-4 text-[#164e43] shrink-0" />
                   </button>
@@ -3205,41 +3231,45 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               <IoSettingsOutline className="w-4 h-4 text-slate-500 shrink-0" />
               <span>Configuración</span>
             </a>
-            <a
-              href={pathFromState({
-                tab: 'configuracion',
-                subtab: 'cuenta-api-keys',
-                businessConfigTab: 'api_keys',
-              })}
-              onClick={(e) => {
-                if (!isPlainLeftClick(e)) return;
-                e.preventDefault();
-                navigateTo('configuracion', 'cuenta-api-keys');
-              }}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <IoKeyOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                <span>Claves API</span>
-              </span>
-            </a>
-            <button
-              type="button"
-              onClick={() => {
-                setMorePopover(null);
-                if (onOpenBalance) {
-                  onOpenBalance();
-                } else {
-                  triggerComingSoon('Saldo y Recargas');
-                }
-              }}
-              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
-            >
-              <span className="flex items-center gap-2.5">
-                <IoWalletOutline className="w-4 h-4 text-slate-500 shrink-0" />
-                <span>Saldo y Recargas</span>
-              </span>
-            </button>
+            {perms.canManageApiKeys && (
+              <a
+                href={pathFromState({
+                  tab: 'configuracion',
+                  subtab: 'cuenta-api-keys',
+                  businessConfigTab: 'api_keys',
+                })}
+                onClick={(e) => {
+                  if (!isPlainLeftClick(e)) return;
+                  e.preventDefault();
+                  navigateTo('configuracion', 'cuenta-api-keys');
+                }}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+              >
+                <span className="flex items-center gap-2.5">
+                  <IoKeyOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span>Claves API</span>
+                </span>
+              </a>
+            )}
+            {perms.canManageBilling && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMorePopover(null);
+                  if (onOpenBalance) {
+                    onOpenBalance();
+                  } else {
+                    triggerComingSoon('Saldo y Recargas');
+                  }
+                }}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13.5px] font-medium text-slate-700 hover:text-slate-950 hover:bg-slate-50 cursor-pointer text-left transition-colors"
+              >
+                <span className="flex items-center gap-2.5">
+                  <IoWalletOutline className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span>Saldo y Recargas</span>
+                </span>
+              </button>
+            )}
           </div>
 
           <div className="my-2 border-t border-slate-100" />
@@ -3404,6 +3434,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             mobileMenuTriggerRef={mobileMenuTriggerRef}
             totalNotifCount={totalNotifCount}
             hasStoreSpecificUnread={hasStoreSpecificUnread}
+            canViewPlans={perms.canManageBilling}
           />
         )}
 
@@ -3546,6 +3577,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           isInstallable={isInstallable}
           isIOS={isIOS}
           onInstallApp={install}
+          accessRole={accessRole}
         />
       )}
 

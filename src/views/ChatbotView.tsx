@@ -129,6 +129,7 @@ import {
   Window24hInfoModal,
 } from './chatbot/ThreadActionMenus';
 import { WhatsAppChannelView } from './chatbot/WhatsAppChannelView';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 interface ChatbotViewProps {
   settings: StoreSettings;
@@ -605,6 +606,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   initialConversationPhone,
   onConsumeInitialConversationPhone,
 }) => {
+  const {
+    canManageWhatsappChannel,
+    canConfigureSellerAgent,
+    canManageGlobalTags,
+    canManageCatalog,
+  } = resolveStorePermissions(settings);
   const storeSlug = settings.username?.trim() || '';
   const storeId = settings.id || '';
   const chatbotCacheKey = storeId || storeSlug || 'default';
@@ -1633,6 +1640,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleConnectWhatsapp = async () => {
+    if (!canManageWhatsappChannel) return;
     setConnectingNow(true);
     const res = await connectChatbotWhatsapp(storeSlug, storeId);
     setConnectingNow(false);
@@ -1653,6 +1661,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleRequestLinkWhatsapp = () => {
+    if (!canManageWhatsappChannel) return;
     if (!hasAcceptedTermsInBrowser()) {
       setTermsReadOnly(false);
       setTermsCheckbox(false);
@@ -1663,7 +1672,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleAcceptTermsAndConnect = () => {
-    if (!termsCheckbox) return;
+    if (!canManageWhatsappChannel || !termsCheckbox) return;
     try {
       window.localStorage.setItem(termsStorageKey, 'accepted');
     } catch {
@@ -1674,6 +1683,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleDisconnectWhatsapp = async (): Promise<boolean> => {
+    if (!canManageWhatsappChannel) return false;
     try {
       const res = await disconnectChatbotWhatsapp(storeSlug, storeId);
       if (res.success && res.config) {
@@ -1709,6 +1719,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
 
   const handleCancelQrFlow = () => {
     if (config?.connectionStatus === 'connected') {
+      setShowConnectionFlow(false);
+      return;
+    }
+    if (!canManageWhatsappChannel) {
       setShowConnectionFlow(false);
       return;
     }
@@ -2250,6 +2264,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   );
 
   const persistExcludedPhones = async (nextList: string[], successMsg: string) => {
+    if (!canConfigureSellerAgent) return;
     const prevList = config?.excludedPhones || [];
     setSavingExcludedPhones(true);
     setConfig((prev) => (prev ? { ...prev, excludedPhones: nextList } : prev));
@@ -2280,6 +2295,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleAddExcludedPhone = async (rawValue?: string) => {
+    if (!canConfigureSellerAgent) return;
     const isFromInput = rawValue === undefined;
     const cleanDigits = normalizeExcludedPhoneInput(isFromInput ? excludedPhoneInput : rawValue);
     if (!cleanDigits) {
@@ -2299,6 +2315,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleRemoveExcludedPhone = async (phoneDigits: string) => {
+    if (!canConfigureSellerAgent) return;
     const nextList = excludedPhones.filter((p) => p !== phoneDigits);
     await persistExcludedPhones(nextList, 'Número eliminado de excluidos');
   };
@@ -2343,6 +2360,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   const handleUpdateSellerConfig = (
     updater: (prev: SellerConfigState) => SellerConfigState
   ) => {
+    if (!canConfigureSellerAgent) return;
     const prevState = sellerConfigRef.current;
     const nextState = updater(prevState);
     sellerConfigRef.current = nextState;
@@ -2427,6 +2445,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleCreateTag = async (label: string, color = '#e0e7ff') => {
+    if (!canManageGlobalTags) return;
     const clean = label.trim();
     if (!clean) return;
     const exists = storeTags.some((t) => t.name.toLowerCase() === clean.toLowerCase());
@@ -2456,6 +2475,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleUpdateTag = async (tagId: string, label: string, color: string) => {
+    if (!canManageGlobalTags) return;
     const clean = label.trim();
     if (!clean) return;
     const duplicate = storeTags.some(
@@ -2489,6 +2509,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleDeleteTag = async (tagId: string) => {
+    if (!canManageGlobalTags) return;
     const prevTags = storeTags;
     const prevConversations = conversations;
     setStoreTags((prev) => prev.filter((t) => t.id !== tagId));
@@ -2597,6 +2618,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
   };
 
   const handleReactivatePausedConversations = async () => {
+    if (!canConfigureSellerAgent) return;
     const prevConfig = config;
     const pausedIds = pausedConversations.map((c) => c.id);
     setReactivatingPausedAll(true);
@@ -2750,6 +2772,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       await handleToggleConversationTag(convId, existing.id);
       return;
     }
+    if (!canManageGlobalTags) return;
     const res = await createChatbotTagApi(clean, '#d1fae5', storeSlug, storeId);
     if (res.success) {
       const nextTags = res.tags || (res.tag ? [...storeTags, res.tag] : storeTags);
@@ -2795,6 +2818,8 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             setTermsReadOnly(true);
             setIsTermsOpen(true);
           }}
+          canManageWhatsappChannel={canManageWhatsappChannel}
+          canConfigureSellerAgent={canConfigureSellerAgent}
         />
       ) : (
       /* =================================================================
@@ -2835,6 +2860,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
             onResetAllFilters={handleResetAllFilters}
             onOpenSellerConfig={() => setIsSellerConfigOpen(true)}
             onToggleListCompact={() => setSelectedConvId(null)}
+            canManageGlobalTags={canManageGlobalTags}
           />
 
           {(localInboxFilter === 'unattended' || localInboxFilter === 'sales') && (
@@ -2866,20 +2892,22 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                   No enviará respuestas automáticas hasta reactivarlo.
                 </p>
               </div>
-              <Button
-                type="button"
-                size="xs"
-                onClick={() =>
-                  void handleUpdateSellerConfig((prev) =>
-                    !prev.sellerActive
-                      ? { ...prev, sellerActive: true }
-                      : { ...prev, channels: { ...prev.channels, whatsapp: true } }
-                  )
-                }
-                className="shrink-0"
-              >
-                Activar
-              </Button>
+              {canConfigureSellerAgent && (
+                <Button
+                  type="button"
+                  size="xs"
+                  onClick={() =>
+                    void handleUpdateSellerConfig((prev) =>
+                      !prev.sellerActive
+                        ? { ...prev, sellerActive: true }
+                        : { ...prev, channels: { ...prev.channels, whatsapp: true } }
+                    )
+                  }
+                  className="shrink-0"
+                >
+                  Activar
+                </Button>
+              )}
             </div>
           )}
 
@@ -2907,15 +2935,19 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                     Aún no conectaste WhatsApp
                   </h3>
                   <p className="text-xs text-slate-500 mt-1 max-w-[230px] leading-relaxed">
-                    Conéctalo para recibir y responder aquí los mensajes de tus clientes.
+                    {canManageWhatsappChannel
+                      ? 'Conéctalo para recibir y responder aquí los mensajes de tus clientes.'
+                      : 'Solo el propietario o un administrador pueden vincular el número de WhatsApp.'}
                   </p>
-                  <Button
-                    type="button"
-                    onClick={() => setShowConnectionFlow(true)}
-                    className="w-full max-w-[250px] mt-4 rounded-xl text-xs sm:text-[13px]"
-                  >
-                    Conectar WhatsApp
-                  </Button>
+                  {canManageWhatsappChannel && (
+                    <Button
+                      type="button"
+                      onClick={() => setShowConnectionFlow(true)}
+                      className="w-full max-w-[250px] mt-4 rounded-xl text-xs sm:text-[13px]"
+                    >
+                      Conectar WhatsApp
+                    </Button>
+                  )}
                 </div>
               )
             ) : displayedConversations.length === 0 ? (
@@ -3506,6 +3538,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                               void handleComplete(selectedConversation);
                             }
                           }}
+                          canConfigureSellerAgent={canConfigureSellerAgent}
                         />
                       </div>
                     </div>
@@ -4054,27 +4087,31 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 <span>Los mensajes del chat aparecerán aquí</span>
               </div>
 
-              {conversations.length === 0 && (
+              {conversations.length === 0 && (canManageCatalog || canConfigureSellerAgent) && (
                 <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 mt-7">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => onNavigateToProducts?.()}
-                    className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
-                  >
-                    <IoCubeOutline className="w-4 h-4 text-slate-700" />
-                    <span>Añadir productos</span>
-                  </Button>
+                  {canManageCatalog && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => onNavigateToProducts?.()}
+                      className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
+                    >
+                      <IoCubeOutline className="w-4 h-4 text-slate-700" />
+                      <span>Añadir productos</span>
+                    </Button>
+                  )}
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setIsSellerConfigOpen(true)}
-                    className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
-                  >
-                    <IoSettingsOutline className="w-4 h-4 text-slate-700" />
-                    <span>Configurar vendedor</span>
-                  </Button>
+                  {canConfigureSellerAgent && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setIsSellerConfigOpen(true)}
+                      className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
+                    >
+                      <IoSettingsOutline className="w-4 h-4 text-slate-700" />
+                      <span>Configurar vendedor</span>
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -4090,31 +4127,39 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
                 En este apartado verás las conversaciones que tienes con tus clientes
               </p>
 
-              <p className="text-xs font-medium text-slate-400 mt-7 mb-3">
-                Termina de configurar tu vendedor
-              </p>
+              {(canManageCatalog || canConfigureSellerAgent) && (
+                <>
+                  <p className="text-xs font-medium text-slate-400 mt-7 mb-3">
+                    Termina de configurar tu vendedor
+                  </p>
 
-              <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onNavigateToProducts?.()}
-                  className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
-                >
-                  <IoCubeOutline className="w-4 h-4 text-slate-700" />
-                  <span>Añadir productos</span>
-                </Button>
+                  <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+                    {canManageCatalog && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => onNavigateToProducts?.()}
+                        className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
+                      >
+                        <IoCubeOutline className="w-4 h-4 text-slate-700" />
+                        <span>Añadir productos</span>
+                      </Button>
+                    )}
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsSellerConfigOpen(true)}
-                  className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
-                >
-                  <IoSettingsOutline className="w-4 h-4 text-slate-700" />
-                  <span>Configurar vendedor</span>
-                </Button>
-              </div>
+                    {canConfigureSellerAgent && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setIsSellerConfigOpen(true)}
+                        className="rounded-xl text-xs sm:text-[13px] hover:bg-[#f0fdf4] hover:border-emerald-200"
+                      >
+                        <IoSettingsOutline className="w-4 h-4 text-slate-700" />
+                        <span>Configurar vendedor</span>
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </section>
@@ -4133,9 +4178,12 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
         reactivatingAll={reactivatingPausedAll}
         onReactivatePausedConversations={() => void handleReactivatePausedConversations()}
         excludedPhones={excludedPhones}
-        onOpenExcludedModal={() => setIsExcludedModalOpen(true)}
+        onOpenExcludedModal={() => {
+          if (canConfigureSellerAgent) setIsExcludedModalOpen(true);
+        }}
         onRemoveExcludedPhone={(phone) => void handleRemoveExcludedPhone(phone)}
         onNavigateToAgentSection={onNavigateToAgentSection}
+        canConfigureSellerAgent={canConfigureSellerAgent}
       />
 
       {/* =================================================================
@@ -4332,7 +4380,10 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
       {/* =================================================================
           PANEL LATERAL NÚMEROS EXCLUIDOS DEL BOT
          ================================================================= */}
-      <Sheet open={isExcludedModalOpen} onOpenChange={setIsExcludedModalOpen}>
+      <Sheet
+        open={canConfigureSellerAgent && isExcludedModalOpen}
+        onOpenChange={setIsExcludedModalOpen}
+      >
         <SheetContent side="right" className="z-[125] w-full sm:max-w-xl p-0 gap-0 overflow-y-auto overflow-x-hidden text-slate-700">
           <SheetHeader className="p-4 sm:p-6 pr-12 border-b border-slate-200 sticky top-0 bg-white z-20 shrink-0">
             <SheetTitle className="text-lg md:text-xl font-bold text-slate-900">
@@ -4525,6 +4576,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
         onToggleTag={(convId, tagId) => handleToggleConversationTag(convId, tagId)}
         onCreateAndAttachTag={(convId, label) => handleCreateAndAttachTag(convId, label)}
         onSaveContactFields={handleSaveContactFields}
+        canManageGlobalTags={canManageGlobalTags}
       />
 
       <ConversationOrderDrawer
@@ -4582,6 +4634,7 @@ export const ChatbotView: React.FC<ChatbotViewProps> = ({
               if (selectedConversation.completed) void handleReopen(selectedConversation);
               else void handleComplete(selectedConversation);
             }}
+            canConfigureSellerAgent={canConfigureSellerAgent}
           />
 
           <PauseStatusSheet

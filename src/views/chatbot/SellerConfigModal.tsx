@@ -75,6 +75,7 @@ interface SellerConfigModalProps {
   onOpenExcludedModal: () => void;
   onRemoveExcludedPhone: (phone: string) => void;
   onNavigateToAgentSection?: (subTab: 'agente-personalidad' | 'agente-mensajes' | 'agente-flujos' | 'vendedor-faq') => void;
+  canConfigureSellerAgent?: boolean;
 }
 
 const WHEN_OCCURS_OPTIONS = [
@@ -114,16 +115,19 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
   onOpenExcludedModal,
   onRemoveExcludedPhone,
   onNavigateToAgentSection,
+  canConfigureSellerAgent = true,
 }) => {
   const [activeTab, setActiveTab] = useState<'general' | 'pausas'>('general');
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [showContactsInfo, setShowContactsInfo] = useState(false);
 
   const toggleSellerActive = () => {
+    if (!canConfigureSellerAgent) return;
     onUpdateConfigState((prev) => ({ ...prev, sellerActive: !prev.sellerActive }));
   };
 
   const toggleChannel = (channel: keyof SellerChannelsEnabledState) => {
+    if (!canConfigureSellerAgent) return;
     onUpdateConfigState((prev) => ({
       ...prev,
       channels: {
@@ -152,9 +156,16 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
       <DialogContent className="w-full max-w-none sm:max-w-[600px] h-[100dvh] sm:h-auto sm:max-h-[88dvh] rounded-none sm:rounded-2xl p-0 gap-0 flex flex-col overflow-hidden border-0 sm:border sm:border-slate-200">
         {/* Cabecera */}
         <DialogHeader className="px-5 sm:px-6 pt-[max(1.25rem,env(safe-area-inset-top))] sm:pt-5 pb-3 pr-12 shrink-0">
-          <DialogTitle className="text-lg sm:text-[19px]">
-            Configuración del vendedor
-          </DialogTitle>
+          <div className="flex items-center gap-2 flex-wrap">
+            <DialogTitle className="text-lg sm:text-[19px]">
+              Configuración del vendedor
+            </DialogTitle>
+            {!canConfigureSellerAgent && (
+              <Badge variant="secondary" appearance="light" size="xs">
+                Solo lectura · Rol Usuario
+              </Badge>
+            )}
+          </div>
           <DialogDescription className="text-xs sm:text-[13px]">
             Elige dónde puede responder tu vendedor y cuándo se pausa en una conversación.
           </DialogDescription>
@@ -206,31 +217,35 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     : 'Tu vendedor está pausado globalmente y no enviará respuestas automáticas hasta que lo actives.'}
                 </p>
 
-                <Button
-                  type="button"
-                  size="lg"
-                  onClick={toggleSellerActive}
-                  className="w-full"
-                >
-                  {configState.sellerActive ? 'Pausar vendedor' : 'Activar vendedor'}
-                </Button>
+                {canConfigureSellerAgent && (
+                  <>
+                    <Button
+                      type="button"
+                      size="lg"
+                      onClick={toggleSellerActive}
+                      className="w-full"
+                    >
+                      {configState.sellerActive ? 'Pausar vendedor' : 'Activar vendedor'}
+                    </Button>
 
-                <div className="text-center pt-0.5">
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    disabled={reactivatingAll}
-                    onClick={onReactivatePausedConversations}
-                    className="text-[#164e43] hover:text-[#123e35]"
-                  >
-                    {reactivatingAll
-                      ? 'Reactivando conversaciones...'
-                      : `Reactivar también las conversaciones pausadas${
-                          pausedConversationsCount > 0 ? ` (${pausedConversationsCount})` : ''
-                        }`}
-                  </Button>
-                </div>
+                    <div className="text-center pt-0.5">
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        disabled={reactivatingAll}
+                        onClick={onReactivatePausedConversations}
+                        className="text-[#164e43] hover:text-[#123e35]"
+                      >
+                        {reactivatingAll
+                          ? 'Reactivando conversaciones...'
+                          : `Reactivar también las conversaciones pausadas${
+                              pausedConversationsCount > 0 ? ` (${pausedConversationsCount})` : ''
+                            }`}
+                      </Button>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="border-t border-slate-100" />
@@ -258,6 +273,7 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
 
                         <Switch
                           checked={enabled}
+                          disabled={!canConfigureSellerAgent}
                           aria-label={`Activar vendedor en ${ch.name}`}
                           onCheckedChange={() => toggleChannel(ch.key)}
                         />
@@ -315,18 +331,20 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Cuando pausas al vendedor desde una conversación.
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditingRuleId((id) => (id === 'manual' ? null : 'manual'))}
-                    className="shrink-0"
-                  >
-                    {editingRuleId === 'manual' ? 'Listo' : 'Cambiar'}
-                  </Button>
+                  {canConfigureSellerAgent && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditingRuleId((id) => (id === 'manual' ? null : 'manual'))}
+                      className="shrink-0"
+                    >
+                      {editingRuleId === 'manual' ? 'Listo' : 'Cambiar'}
+                    </Button>
+                  )}
                 </div>
 
-                {editingRuleId === 'manual' && (
+                {canConfigureSellerAgent && editingRuleId === 'manual' && (
                   <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 space-y-2">
                     <Label className="block text-[11px] font-semibold text-[#164e43]">
                       Volverá a responder
@@ -373,18 +391,20 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Tu vendedor deja que una persona de tu equipo atienda la consulta.
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditingRuleId((id) => (id === 'handoff' ? null : 'handoff'))}
-                    className="shrink-0"
-                  >
-                    {editingRuleId === 'handoff' ? 'Listo' : 'Cambiar'}
-                  </Button>
+                  {canConfigureSellerAgent && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditingRuleId((id) => (id === 'handoff' ? null : 'handoff'))}
+                      className="shrink-0"
+                    >
+                      {editingRuleId === 'handoff' ? 'Listo' : 'Cambiar'}
+                    </Button>
+                  )}
                 </div>
 
-                {editingRuleId === 'handoff' && (
+                {canConfigureSellerAgent && editingRuleId === 'handoff' && (
                   <div
                     className={`rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 ${
                       configState.rules.handoffWhenOccurs !== 'No se pausa por este motivo'
@@ -476,18 +496,20 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Tu vendedor deja que tu equipo continúe la atención después de la venta.
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditingRuleId((id) => (id === 'sale' ? null : 'sale'))}
-                    className="shrink-0"
-                  >
-                    {editingRuleId === 'sale' ? 'Listo' : 'Cambiar'}
-                  </Button>
+                  {canConfigureSellerAgent && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditingRuleId((id) => (id === 'sale' ? null : 'sale'))}
+                      className="shrink-0"
+                    >
+                      {editingRuleId === 'sale' ? 'Listo' : 'Cambiar'}
+                    </Button>
+                  )}
                 </div>
 
-                {editingRuleId === 'sale' && (
+                {canConfigureSellerAgent && editingRuleId === 'sale' && (
                   <div className="rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 space-y-2">
                     <Label className="block text-[11px] font-semibold text-[#164e43]">
                       Cuando esto ocurre
@@ -534,18 +556,20 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Tu vendedor deja que tu equipo responda desde WhatsApp Business.
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditingRuleId((id) => (id === 'cell' ? null : 'cell'))}
-                    className="shrink-0"
-                  >
-                    {editingRuleId === 'cell' ? 'Listo' : 'Cambiar'}
-                  </Button>
+                  {canConfigureSellerAgent && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditingRuleId((id) => (id === 'cell' ? null : 'cell'))}
+                      className="shrink-0"
+                    >
+                      {editingRuleId === 'cell' ? 'Listo' : 'Cambiar'}
+                    </Button>
+                  )}
                 </div>
 
-                {editingRuleId === 'cell' && (
+                {canConfigureSellerAgent && editingRuleId === 'cell' && (
                   <div
                     className={`rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 ${
                       configState.rules.cellReplyWhenOccurs !== 'No se pausa por este motivo'
@@ -637,18 +661,20 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                       Clientes de tus chats anteriores que aún no tenían conversación en LIDINI.
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setEditingRuleId((id) => (id === 'history' ? null : 'history'))}
-                    className="shrink-0"
-                  >
-                    {editingRuleId === 'history' ? 'Listo' : 'Cambiar'}
-                  </Button>
+                  {canConfigureSellerAgent && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditingRuleId((id) => (id === 'history' ? null : 'history'))}
+                      className="shrink-0"
+                    >
+                      {editingRuleId === 'history' ? 'Listo' : 'Cambiar'}
+                    </Button>
+                  )}
                 </div>
 
-                {editingRuleId === 'history' && (
+                {canConfigureSellerAgent && editingRuleId === 'history' && (
                   <div
                     className={`rounded-lg bg-[#f0fdf4] border border-emerald-200 p-3 grid grid-cols-1 ${
                       configState.rules.historyWhenOccurs !== 'No se pausa por este motivo'
@@ -747,19 +773,21 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                     >
                       <IoInformationCircleOutline className="w-4 h-4" />
                     </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        onClose();
-                        onOpenExcludedModal();
-                      }}
-                      className="text-[#164e43] hover:bg-[#f0fdf4] hover:border-emerald-300"
-                    >
-                      <IoAddOutline className="w-3.5 h-3.5" />
-                      <span>Agregar</span>
-                    </Button>
+                    {canConfigureSellerAgent && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          onClose();
+                          onOpenExcludedModal();
+                        }}
+                        className="text-[#164e43] hover:bg-[#f0fdf4] hover:border-emerald-300"
+                      >
+                        <IoAddOutline className="w-3.5 h-3.5" />
+                        <span>Agregar</span>
+                      </Button>
+                    )}
                   </div>
                 </div>
 
@@ -783,14 +811,16 @@ export const SellerConfigModal: React.FC<SellerConfigModalProps> = ({
                           className="rounded-lg gap-1.5 tabular-nums"
                         >
                           <span>+{phone}</span>
-                          <button
-                            type="button"
-                            onClick={() => onRemoveExcludedPhone(phone)}
-                            aria-label={`Quitar +${phone}`}
-                            className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                          >
-                            <IoTrashOutline className="w-3.5 h-3.5" />
-                          </button>
+                          {canConfigureSellerAgent && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveExcludedPhone(phone)}
+                              aria-label={`Quitar +${phone}`}
+                              className="text-slate-400 hover:text-rose-600 cursor-pointer"
+                            >
+                              <IoTrashOutline className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </Badge>
                       ))}
                     </div>

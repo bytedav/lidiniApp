@@ -12,6 +12,7 @@ export interface CajaRouterDeps {
     authenticated: boolean;
     user: { id: string; email?: string; role?: string } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
   getCachedStoreSummary: (slugOrId: string) => Promise<{
     id: string;
@@ -20,7 +21,8 @@ export interface CajaRouterDeps {
     isDisabled: boolean;
     disabledReason: string | null;
   } | null>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   invalidateStoreLookupCache?: (keyOrId?: string) => void;
 }
@@ -32,9 +34,11 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
   } = deps;
+  const requireCajaManager = isStoreManagerOrAdmin || isStoreOwnerOrAdmin;
 
   async function resolveStoreAndAuth(
     req: express.Request,
@@ -59,8 +63,11 @@ export function createCajaRouter(deps: CajaRouterDeps): express.Router {
       res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       return null;
     }
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-      res.status(403).json({ success: false, error: 'Acceso denegado' });
+    if (!requireCajaManager(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: 'Acceso denegado: Solo propietarios o administradores pueden modificar la configuración de Caja',
+      });
       return null;
     }
     if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended(store)) {

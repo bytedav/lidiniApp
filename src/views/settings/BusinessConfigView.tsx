@@ -30,6 +30,7 @@ import {
 } from '../../services/storeService';
 import { supabase } from '../../utils/supabase';
 import { playNotificationSound } from '../../utils/notificationSound';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 import {
   PUSH_STATE_CHANGED_EVENT,
   disableStorePushNotifications,
@@ -285,9 +286,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
     }
   };
 
-  const isReadOnlyMember = settings.currentUserAccessRole === 'Usuario';
+  const perms = resolveStorePermissions(settings);
+  const isReadOnlyMember = perms.isRestrictedUser;
+  const canEditIdentity = perms.canEditStoreIdentity;
   const totalTeamCount = biz.members.length + biz.pendingInvites.length;
-  const canInviteMore = totalTeamCount < 15 && !isReadOnlyMember;
+  const canInviteMore = totalTeamCount < 15 && perms.canManageTeam;
 
   const handleCopyInviteLink = async (invite: BusinessPendingInvite) => {
     if (!invite.inviteToken) {
@@ -421,6 +424,10 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   };
 
   const handleAddMayaNumber = () => {
+    if (!perms.canEditStoreSettings) {
+      notifyAction('Solo propietarios o administradores pueden configurar números de Maya.', 'error');
+      return;
+    }
     const cleanPhone = newMayaPhone.trim();
     if (!cleanPhone) {
       notifyAction('Ingresa el número de WhatsApp.', 'error');
@@ -445,6 +452,10 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   };
 
   const handleAddCard = () => {
+    if (!perms.canManageBilling) {
+      notifyAction('Solo propietarios o administradores pueden gestionar métodos de pago.', 'error');
+      return;
+    }
     const digits = cardNumber.replace(/\D/g, '');
     if (digits.length < 12 || !cardExpiry.trim() || !cardHolder.trim()) {
       notifyAction('Completa los datos de la tarjeta.', 'error');
@@ -472,6 +483,10 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
   };
 
   const handleCreateApiKey = () => {
+    if (!perms.canManageApiKeys) {
+      notifyAction('Solo propietarios o administradores pueden crear claves API.', 'error');
+      return;
+    }
     const name = newKeyName.trim() || 'Integración principal';
     const rand = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
     const full = `ldn_live_${rand}`;
@@ -551,8 +566,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               <Input
                 type="text"
                 value={businessName}
+                disabled={!perms.canEditStoreSettings}
                 onChange={(e) => setBusinessName(e.target.value)}
-                className="h-10 rounded-xl bg-slate-50 border-slate-200 focus:bg-white text-[13.5px] text-slate-900"
+                className="h-10 rounded-xl bg-slate-50 border-slate-200 focus:bg-white text-[13.5px] text-slate-900 disabled:opacity-65"
               />
               <FieldDescription className="text-[11.5px] text-slate-400">
                 Este nombre aparece en tus comprobantes de pedido y etiquetas de envío. El nombre que ven tus clientes en WhatsApp se gestiona con Meta.
@@ -562,8 +578,12 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">País</Label>
-                <Select value={country || COUNTRY_OPTIONS[0]} onValueChange={setCountry}>
-                  <SelectTrigger className="h-10 rounded-xl border-slate-200 text-[13px] font-normal text-slate-800">
+                <Select
+                  value={country || COUNTRY_OPTIONS[0]}
+                  disabled={!perms.canEditStoreSettings}
+                  onValueChange={setCountry}
+                >
+                  <SelectTrigger className="h-10 rounded-xl border-slate-200 text-[13px] font-normal text-slate-800 disabled:opacity-65">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -584,13 +604,15 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                       opt.startsWith(String(currency || 'PEN').toUpperCase())
                     ) || biz.currency || CURRENCY_OPTIONS[0]
                   }
+                  disabled={!perms.canEditStoreSettings}
                   onValueChange={(selected) => {
+                    if (!perms.canEditStoreSettings) return;
                     const code = selected.split(' - ')[0].trim().toUpperCase();
                     if (code) setCurrency(code);
                     updateBusiness({ currency: selected });
                   }}
                 >
-                  <SelectTrigger className="h-10 rounded-xl border-slate-200 text-[13px] font-normal text-slate-800">
+                  <SelectTrigger className="h-10 rounded-xl border-slate-200 text-[13px] font-normal text-slate-800 disabled:opacity-65">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -607,7 +629,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             <div className="pt-1 border-t border-slate-100 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
               <div className="flex-1">
                 <Label className="block text-[12.5px] font-semibold text-slate-800 mb-1.5">
-                  Correo electrónico de acceso
+                  Correo electrónico de acceso del propietario
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -619,9 +641,10 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={isReadOnlyMember}
+                    disabled={!canEditIdentity}
                     onClick={onOpenEmailModal}
-                    className="rounded-xl text-[12.5px] font-semibold"
+                    title={!canEditIdentity ? 'Solo el propietario del negocio puede cambiar el correo principal' : undefined}
+                    className="rounded-xl text-[12.5px] font-semibold disabled:opacity-50"
                   >
                     Modificar
                   </Button>
@@ -630,7 +653,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
 
               <Button
                 type="button"
-                disabled={isReadOnlyMember}
+                disabled={!perms.canEditStoreSettings}
                 onClick={() => void onSaveBusinessBasics()}
                 className="h-10 px-5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold disabled:opacity-50"
               >
@@ -640,6 +663,11 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             {isReadOnlyMember && (
               <p className="text-[12px] text-amber-700 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2">
                 Tu cuenta tiene rol <strong>Usuario</strong>. Solo propietarios o administradores pueden modificar estos datos del negocio.
+              </p>
+            )}
+            {!isReadOnlyMember && !canEditIdentity && (
+              <p className="text-[12px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
+                Tienes rol <strong>Admin</strong>. Puedes editar la configuración general, pero solo el <strong>Propietario</strong> puede cambiar el correo de acceso o pausar/eliminar el negocio.
               </p>
             )}
           </div>
@@ -669,21 +697,26 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
               <Button
                 type="button"
                 variant="outline"
-                disabled={isReadOnlyMember}
+                disabled={!canEditIdentity}
                 onClick={onToggleDisableModal}
-                className="rounded-xl text-[12.5px] font-semibold text-slate-700"
+                className="rounded-xl text-[12.5px] font-semibold text-slate-700 disabled:opacity-50"
               >
                 {isAccountDisabled ? 'Habilitar tienda web' : 'Pausar tienda web'}
               </Button>
               <Button
                 type="button"
                 variant="destructive"
-                disabled={isReadOnlyMember}
+                disabled={!canEditIdentity}
                 onClick={() => setDeleteBusinessModalOpen(true)}
-                className="rounded-xl bg-rose-700 hover:bg-rose-800 text-[12.5px] font-semibold"
+                className="rounded-xl bg-rose-700 hover:bg-rose-800 text-[12.5px] font-semibold disabled:opacity-50"
               >
                 Eliminar negocio
               </Button>
+              {!canEditIdentity && (
+                <span className="text-[11.5px] text-slate-500">
+                  Solo el propietario puede pausar o eliminar este negocio.
+                </span>
+              )}
             </CollapsibleContent>
           </Collapsible>
 
@@ -978,6 +1011,12 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             </p>
           </div>
 
+          {isReadOnlyMember && (
+            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 text-[12.5px] text-amber-900">
+              Tienes rol <strong>Usuario</strong>. Solo propietarios o administradores pueden activar o desactivar módulos.
+            </div>
+          )}
+
           <div className="bg-white rounded-2xl border border-slate-200/85 divide-y divide-slate-100">
             <div className="p-5 sm:p-6 space-y-4">
               <div className="flex items-start justify-between gap-4">
@@ -1010,7 +1049,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   </span>
                   <Switch
                     checked={biz.modules.mayoristas}
+                    disabled={!perms.canEditStoreSettings}
                     onCheckedChange={(checked) => {
+                      if (!perms.canEditStoreSettings) return;
                       updateBusiness({
                         modules: { ...biz.modules, mayoristas: checked },
                       });
@@ -1026,7 +1067,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                   <p className="text-[12px] text-slate-500">
                     Configura los precios y cantidades de tus productos.
                   </p>
-                  {onNavigateToProducts && (
+                  {onNavigateToProducts && perms.canManageCatalog && (
                     <Button
                       type="button"
                       variant="link"
@@ -1066,7 +1107,9 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 </span>
                 <Switch
                   checked={biz.modules.asesores}
+                  disabled={!perms.canEditStoreSettings}
                   onCheckedChange={(checked) => {
+                    if (!perms.canEditStoreSettings) return;
                     updateBusiness({
                       modules: { ...biz.modules, asesores: checked },
                     });
@@ -1094,16 +1137,24 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 Desde estos números de WhatsApp se puede configurar y administrar tu negocio a través de Maya.
               </p>
             </div>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setAddMayaModalOpen(true)}
-              className="rounded-full bg-slate-900 hover:bg-[#164e43] text-white"
-            >
-              <IoAddOutline className="w-4 h-4" />
-              <span>Añadir número</span>
-            </Button>
+            {perms.canEditStoreSettings && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => setAddMayaModalOpen(true)}
+                className="rounded-full bg-slate-900 hover:bg-[#164e43] text-white"
+              >
+                <IoAddOutline className="w-4 h-4" />
+                <span>Añadir número</span>
+              </Button>
+            )}
           </div>
+
+          {isReadOnlyMember && (
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[12px] text-amber-900">
+              Tienes rol <strong>Usuario</strong>. Solo propietarios o administradores pueden gestionar los números autorizados de Maya.
+            </div>
+          )}
 
           <div className="space-y-2.5">
             {biz.mayaNumbers.length === 0 ? (
@@ -1137,21 +1188,23 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                       </p>
                     </div>
                   </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Eliminar número"
-                    onClick={() => {
-                      updateBusiness({
-                        mayaNumbers: biz.mayaNumbers.filter((n) => n.id !== num.id),
-                      });
-                      notifyAction('Número eliminado', 'info');
-                    }}
-                    className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                  >
-                    <IoTrashOutline className="w-4 h-4" />
-                  </Button>
+                  {perms.canEditStoreSettings && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Eliminar número"
+                      onClick={() => {
+                        updateBusiness({
+                          mayaNumbers: biz.mayaNumbers.filter((n) => n.id !== num.id),
+                        });
+                        notifyAction('Número eliminado', 'info');
+                      }}
+                      className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                    >
+                      <IoTrashOutline className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               ))
             )}
@@ -1284,6 +1337,12 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200/85 p-5 sm:p-6 space-y-4">
             <h2 className="text-[16px] font-bold text-slate-900">Notificaciones por correo</h2>
 
+            {isReadOnlyMember && (
+              <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[12px] text-amber-900">
+                Tienes rol <strong>Usuario</strong>. Solo propietarios o administradores pueden cambiar las notificaciones por correo y destinatarios.
+              </div>
+            )}
+
             {[
               {
                 key: 'emailNewOrder' as const,
@@ -1308,14 +1367,16 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 </div>
                 <Switch
                   checked={biz.notifications[row.key]}
-                  onCheckedChange={(checked) =>
+                  disabled={!perms.canEditStoreSettings}
+                  onCheckedChange={(checked) => {
+                    if (!perms.canEditStoreSettings) return;
                     updateBusiness({
                       notifications: {
                         ...biz.notifications,
                         [row.key]: checked,
                       },
-                    })
-                  }
+                    });
+                  }}
                   className="shrink-0"
                 />
               </div>
@@ -1329,13 +1390,16 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                 <Input
                   type="email"
                   value={newRecipientInput}
+                  disabled={!perms.canEditStoreSettings}
                   onChange={(e) => setNewRecipientInput(e.target.value)}
                   placeholder="alertas@tudominio.com"
-                  className="flex-1 h-9 rounded-xl border-slate-200 text-[13px]"
+                  className="flex-1 h-9 rounded-xl border-slate-200 text-[13px] disabled:opacity-60"
                 />
                 <Button
                   type="button"
+                  disabled={!perms.canEditStoreSettings}
                   onClick={() => {
+                    if (!perms.canEditStoreSettings) return;
                     const clean = newRecipientInput.trim().toLowerCase();
                     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
                       notifyAction('Correo inválido', 'error');
@@ -1351,7 +1415,7 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     }
                     setNewRecipientInput('');
                   }}
-                  className="h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold"
+                  className="h-9 px-4 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold disabled:opacity-50"
                 >
                   Agregar
                 </Button>
@@ -1362,26 +1426,28 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
                     key={rec}
                     variant="success"
                     size="md"
-                    className="gap-1.5 pl-3 pr-1.5 py-1 rounded-full bg-[#ecfdf5] text-[#164e43] border-0"
+                    className={`gap-1.5 py-1 rounded-full bg-[#ecfdf5] text-[#164e43] border-0 ${perms.canEditStoreSettings ? 'pl-3 pr-1.5' : 'px-3'}`}
                   >
                     <span>{rec}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={`Quitar ${rec}`}
-                      onClick={() =>
-                        updateBusiness({
-                          notifications: {
-                            ...biz.notifications,
-                            recipientEmails: biz.notifications.recipientEmails.filter((r) => r !== rec),
-                          },
-                        })
-                      }
-                      className="size-4 p-0 text-[#164e43] hover:text-rose-600 hover:bg-transparent"
-                    >
-                      <IoCloseOutline className="w-3.5 h-3.5" />
-                    </Button>
+                    {perms.canEditStoreSettings && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Quitar ${rec}`}
+                        onClick={() =>
+                          updateBusiness({
+                            notifications: {
+                              ...biz.notifications,
+                              recipientEmails: biz.notifications.recipientEmails.filter((r) => r !== rec),
+                            },
+                          })
+                        }
+                        className="size-4 p-0 text-[#164e43] hover:text-rose-600 hover:bg-transparent"
+                      >
+                        <IoCloseOutline className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
                   </Badge>
                 ))}
               </div>
@@ -1400,215 +1466,231 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
             </p>
           </div>
 
-          {biz.billingCards.length === 0 ? (
-            <Empty className="bg-white rounded-2xl border border-dashed border-slate-300 py-6">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <IoCardOutline className="size-5 text-slate-400" />
-                </EmptyMedia>
-                <EmptyTitle className="text-[13.5px] font-bold text-slate-900">
-                  No tienes ninguna tarjeta guardada
-                </EmptyTitle>
-                <EmptyDescription className="text-[12.5px] text-slate-500">
-                  Agrega una para pagar tu plan y recargar saldo sin salir de aquí.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <div className="space-y-2.5">
-              {biz.billingCards.map((c) => (
-                <div
-                  key={c.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center">
-                      <IoCardOutline className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-[13.5px] font-bold text-slate-900">
-                        {c.brand} •••• {c.last4}
-                      </p>
-                      <p className="text-[11.5px] text-slate-500">
-                        {c.holderName} · Vence {c.expiry}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {c.isDefault && (
-                      <Badge variant="success" size="xs" className="rounded-full bg-[#ecfdf5] text-[#164e43]">
-                        Principal
-                      </Badge>
-                    )}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Eliminar tarjeta"
-                      onClick={() =>
-                        updateBusiness({
-                          billingCards: biz.billingCards.filter((x) => x.id !== c.id),
-                        })
-                      }
-                      className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                    >
-                      <IoTrashOutline className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
+          {!perms.canManageBilling ? (
+            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-4 text-[13px] text-amber-900">
+              Tienes rol <strong>Usuario</strong>. Por seguridad, solo propietarios o administradores pueden ver o administrar tarjetas y métodos de facturación del negocio.
             </div>
-          )}
+          ) : (
+            <>
+              {biz.billingCards.length === 0 ? (
+                <Empty className="bg-white rounded-2xl border border-dashed border-slate-300 py-6">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <IoCardOutline className="size-5 text-slate-400" />
+                    </EmptyMedia>
+                    <EmptyTitle className="text-[13.5px] font-bold text-slate-900">
+                      No tienes ninguna tarjeta guardada
+                    </EmptyTitle>
+                    <EmptyDescription className="text-[12.5px] text-slate-500">
+                      Agrega una para pagar tu plan y recargar saldo sin salir de aquí.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <div className="space-y-2.5">
+                  {biz.billingCards.map((c) => (
+                    <div
+                      key={c.id}
+                      className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-[#ecfdf5] text-[#164e43] flex items-center justify-center">
+                          <IoCardOutline className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <p className="text-[13.5px] font-bold text-slate-900">
+                            {c.brand} •••• {c.last4}
+                          </p>
+                          <p className="text-[11.5px] text-slate-500">
+                            {c.holderName} · Vence {c.expiry}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {c.isDefault && (
+                          <Badge variant="success" size="xs" className="rounded-full bg-[#ecfdf5] text-[#164e43]">
+                            Principal
+                          </Badge>
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label="Eliminar tarjeta"
+                          onClick={() =>
+                            updateBusiness({
+                              billingCards: biz.billingCards.filter((x) => x.id !== c.id),
+                            })
+                          }
+                          className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        >
+                          <IoTrashOutline className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Button
-              type="button"
-              onClick={() => setAddCardModalOpen(true)}
-              className="rounded-full px-5 bg-[#164e43] hover:bg-[#123e35] text-white"
-            >
-              <IoAddOutline className="w-4 h-4" />
-              <span>Agregar tarjeta</span>
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => notifyAction('Historial de facturas disponible en Planes y precios', 'info')}
-              className="text-[13px] font-semibold text-slate-700 hover:text-[#164e43]"
-            >
-              Ver historial de facturación
-            </Button>
-          </div>
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
+                  type="button"
+                  onClick={() => setAddCardModalOpen(true)}
+                  className="rounded-full px-5 bg-[#164e43] hover:bg-[#123e35] text-white"
+                >
+                  <IoAddOutline className="w-4 h-4" />
+                  <span>Agregar tarjeta</span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => notifyAction('Historial de facturas disponible en Planes y precios', 'info')}
+                  className="text-[13px] font-semibold text-slate-700 hover:text-[#164e43]"
+                >
+                  Ver historial de facturación
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
       {/* TAB 7: Claves API */}
       {activeTab === 'api_keys' && (
         <div className="space-y-3 animate-fade-in">
-          <div className="flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="icon-sm"
-              onClick={() => notifyAction('Lista de claves actualizada', 'info')}
-              className="rounded-full"
-              aria-label="Actualizar"
-            >
-              <IoRefreshOutline className="w-4 h-4" />
-            </Button>
-            <Button
-              type="button"
-              onClick={() => setCreateKeyModalOpen(true)}
-              className="rounded-full px-5 bg-[#164e43] hover:bg-[#123e35] text-white"
-            >
-              <IoAddOutline className="w-4 h-4" />
-              <span>Crear API Key</span>
-            </Button>
-          </div>
-
-          {biz.apiKeys.length === 0 ? (
-            <Empty className="bg-white rounded-2xl border border-slate-200/85 py-6">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <IoKeyOutline className="size-5 text-slate-400" />
-                </EmptyMedia>
-                <EmptyTitle className="text-sm font-semibold text-slate-700">
-                  Sin API Keys configuradas
-                </EmptyTitle>
-                <EmptyDescription className="text-xs text-slate-500">
-                  Aún no tienes API Keys. Crea una para comenzar a integrar tu tienda.
-                </EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : (
-            <div className="bg-white rounded-2xl border border-slate-200/85 divide-y divide-slate-100">
-              {biz.apiKeys.map((k) => {
-                const revealed = Boolean(revealedKeyIds[k.id]);
-                return (
-                  <div key={k.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <IoKeyOutline className="w-4 h-4 text-[#164e43]" />
-                        <span className="text-[14px] font-bold text-slate-900">{k.name}</span>
-                        <Badge variant="success" size="xs" className="rounded-full bg-[#ecfdf5] text-[#164e43]">
-                          {k.scope}
-                        </Badge>
-                      </div>
-                      <p className="text-[12px] font-mono text-slate-600 break-all">
-                        {revealed
-                          ? sessionPlaintextKeys[k.id] || k.secretPreview
-                          : `${k.prefix}••••••••••••••••`}
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        Creada: {k.createdAt} · Último uso: {k.lastUsedAt}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon-sm"
-                        onClick={() =>
-                          setRevealedKeyIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
-                        }
-                        title={revealed ? 'Ocultar' : 'Mostrar'}
-                      >
-                        {revealed ? <IoEyeOffOutline className="w-4 h-4" /> : <IoEyeOutline className="w-4 h-4" />}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon-sm"
-                        onClick={() => {
-                          const toCopy = sessionPlaintextKeys[k.id] || k.secretPreview;
-                          navigator.clipboard?.writeText(toCopy);
-                          notifyAction(
-                            sessionPlaintextKeys[k.id] ? 'API Key copiada' : 'Vista previa copiada',
-                            'success'
-                          );
-                        }}
-                        title="Copiar"
-                      >
-                        <IoCopyOutline className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="icon-sm"
-                        onClick={() => {
-                          updateBusiness({ apiKeys: biz.apiKeys.filter((x) => x.id !== k.id) });
-                          notifyAction('API Key revocada', 'info');
-                        }}
-                        className="text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200"
-                        title="Revocar"
-                      >
-                        <IoTrashOutline className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
+          {!perms.canManageApiKeys ? (
+            <div className="rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-4 text-[13px] text-amber-900">
+              Tienes rol <strong>Usuario</strong>. Por seguridad, las claves API solo están disponibles para propietarios y administradores.
             </div>
-          )}
+          ) : (
+            <>
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-sm"
+                  onClick={() => notifyAction('Lista de claves actualizada', 'info')}
+                  className="rounded-full"
+                  aria-label="Actualizar"
+                >
+                  <IoRefreshOutline className="w-4 h-4" />
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => setCreateKeyModalOpen(true)}
+                  className="rounded-full px-5 bg-[#164e43] hover:bg-[#123e35] text-white"
+                >
+                  <IoAddOutline className="w-4 h-4" />
+                  <span>Crear API Key</span>
+                </Button>
+              </div>
 
-          {/* Documentación de la API */}
-          <div className="rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] p-5 space-y-2">
-            <h3 className="text-[14.5px] font-bold text-[#164e43]">Documentación de la API</h3>
-            <p className="text-[12.5px] text-[#164e43]/90">
-              Consulta la documentación completa para integrar la API de LIDINI.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setApiDocsModalOpen(true)}
-              className="rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
-            >
-              <span>Ver documentación</span>
-              <IoOpenOutline className="w-3.5 h-3.5" />
-            </Button>
-          </div>
+              {biz.apiKeys.length === 0 ? (
+                <Empty className="bg-white rounded-2xl border border-slate-200/85 py-6">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <IoKeyOutline className="size-5 text-slate-400" />
+                    </EmptyMedia>
+                    <EmptyTitle className="text-sm font-semibold text-slate-700">
+                      Sin API Keys configuradas
+                    </EmptyTitle>
+                    <EmptyDescription className="text-xs text-slate-500">
+                      Aún no tienes API Keys. Crea una para comenzar a integrar tu tienda.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : (
+                <div className="bg-white rounded-2xl border border-slate-200/85 divide-y divide-slate-100">
+                  {biz.apiKeys.map((k) => {
+                    const revealed = Boolean(revealedKeyIds[k.id]);
+                    return (
+                      <div key={k.id} className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2">
+                            <IoKeyOutline className="w-4 h-4 text-[#164e43]" />
+                            <span className="text-[14px] font-bold text-slate-900">{k.name}</span>
+                            <Badge variant="success" size="xs" className="rounded-full bg-[#ecfdf5] text-[#164e43]">
+                              {k.scope}
+                            </Badge>
+                          </div>
+                          <p className="text-[12px] font-mono text-slate-600 break-all">
+                            {revealed
+                              ? sessionPlaintextKeys[k.id] || k.secretPreview
+                              : `${k.prefix}••••••••••••••••`}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            Creada: {k.createdAt} · Último uso: {k.lastUsedAt}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            onClick={() =>
+                              setRevealedKeyIds((prev) => ({ ...prev, [k.id]: !prev[k.id] }))
+                            }
+                            title={revealed ? 'Ocultar' : 'Mostrar'}
+                          >
+                            {revealed ? <IoEyeOffOutline className="w-4 h-4" /> : <IoEyeOutline className="w-4 h-4" />}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            onClick={() => {
+                              const toCopy = sessionPlaintextKeys[k.id] || k.secretPreview;
+                              navigator.clipboard?.writeText(toCopy);
+                              notifyAction(
+                                sessionPlaintextKeys[k.id] ? 'API Key copiada' : 'Vista previa copiada',
+                                'success'
+                              );
+                            }}
+                            title="Copiar"
+                          >
+                            <IoCopyOutline className="w-4 h-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            onClick={() => {
+                              updateBusiness({ apiKeys: biz.apiKeys.filter((x) => x.id !== k.id) });
+                              notifyAction('API Key revocada', 'info');
+                            }}
+                            className="text-slate-500 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200"
+                            title="Revocar"
+                          >
+                            <IoTrashOutline className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {/* Documentación de la API */}
+              <div className="rounded-2xl bg-[#ecfdf5] border border-[#bbf7d0] p-5 space-y-2">
+                <h3 className="text-[14.5px] font-bold text-[#164e43]">Documentación de la API</h3>
+                <p className="text-[12.5px] text-[#164e43]/90">
+                  Consulta la documentación completa para integrar la API de LIDINI.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setApiDocsModalOpen(true)}
+                  className="rounded-full bg-white border-[#bbf7d0] text-[#164e43] hover:bg-emerald-50"
+                >
+                  <span>Ver documentación</span>
+                  <IoOpenOutline className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1692,15 +1774,21 @@ export const BusinessConfigView: React.FC<BusinessConfigViewProps> = ({
           </DialogHeader>
           <div className="space-y-3 text-[12.5px] text-slate-600">
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+              <p className="font-bold text-slate-900">Propietario</p>
+              <p className="mt-0.5">
+                Control total del negocio, incluyendo correo de acceso principal, enlace público y pausar o eliminar la tienda.
+              </p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
               <p className="font-bold text-slate-900">Admin</p>
               <p className="mt-0.5">
-                Acceso completo a productos, pedidos, métricas, vendedor IA, miembros y facturación.
+                Acceso completo a productos, promociones, vendedor IA, WhatsApp, CRM, pedidos, miembros, claves API y facturación, sin alterar la identidad o baja del negocio.
               </p>
             </div>
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
               <p className="font-bold text-slate-900">Usuario</p>
               <p className="mt-0.5">
-                Puede atender conversaciones en vivo, validar pagos y gestionar pedidos asignados sin cambiar ajustes sensibles.
+                Puede atender conversaciones en vivo, generar enlaces de pago, crear y actualizar pedidos y contactos operativos, sin editar ni eliminar configuración sensible, catálogo o facturación.
               </p>
             </div>
           </div>

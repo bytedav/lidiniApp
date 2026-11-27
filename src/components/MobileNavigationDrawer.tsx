@@ -26,6 +26,7 @@ import {
 } from './Icons';
 import { TeamModulesConfig } from '../types';
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
+import { resolveStorePermissions, StoreAccessRole } from '../utils/rolePermissions';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
 import { Card } from './ui/card';
@@ -101,6 +102,7 @@ export interface MobileNavigationDrawerProps {
   isInstallable: boolean;
   isIOS: boolean;
   onInstallApp: () => Promise<boolean | void>;
+  accessRole?: StoreAccessRole;
 }
 
 const renderProntoBadge = (text = 'Pronto') => (
@@ -138,7 +140,11 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
   isInstallable,
   isIOS,
   onInstallApp,
+  accessRole,
 }) => {
+  const perms = resolveStorePermissions(
+    accessRole ? { currentUserAccessRole: accessRole } : null
+  );
   const [shouldRender, setShouldRender] = useState(open);
   const [isVisible, setIsVisible] = useState(false);
 
@@ -602,47 +608,51 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                   <span>Configuración</span>
                 </a>
 
-                <a
-                  href={pathFromState({
-                    tab: 'configuracion',
-                    subtab: 'cuenta-api-keys',
-                    businessConfigTab: 'api_keys',
-                  })}
-                  onClick={(e) => {
-                    if (!isPlainLeftClick(e)) return;
-                    e.preventDefault();
-                    onClose();
-                    onNavigateTo('configuracion', 'cuenta-api-keys');
-                  }}
-                  className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
-                >
-                  <span className="flex items-center gap-3">
-                    <IoKeyOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                    <span>Claves API</span>
-                  </span>
-                </a>
+                {perms.canManageApiKeys && (
+                  <a
+                    href={pathFromState({
+                      tab: 'configuracion',
+                      subtab: 'cuenta-api-keys',
+                      businessConfigTab: 'api_keys',
+                    })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
+                      onClose();
+                      onNavigateTo('configuracion', 'cuenta-api-keys');
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 cursor-pointer text-left"
+                  >
+                    <span className="flex items-center gap-3">
+                      <IoKeyOutline className="w-5 h-5 text-slate-500 shrink-0" />
+                      <span>Claves API</span>
+                    </span>
+                  </a>
+                )}
 
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    onClose();
-                    if (onOpenBalance) {
-                      onOpenBalance();
-                    } else {
-                      onComingSoon('Saldo y Recargas');
-                    }
-                  }}
-                  className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 text-left"
-                >
-                  <span className="flex items-center gap-3">
-                    <IoWalletOutline className="w-5 h-5 text-slate-500 shrink-0" />
-                    <span>Saldo y Recargas</span>
-                  </span>
-                  <span className="text-xs font-bold text-[#164e43] tabular-nums">
-                    S/ {balance.toFixed(2)}
-                  </span>
-                </Button>
+                {perms.canManageBilling && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      onClose();
+                      if (onOpenBalance) {
+                        onOpenBalance();
+                      } else {
+                        onComingSoon('Saldo y Recargas');
+                      }
+                    }}
+                    className="w-full h-auto justify-between gap-2 px-3 py-2.5 min-h-[44px] rounded-xl text-[14px] font-medium text-slate-800 hover:bg-slate-50 text-left"
+                  >
+                    <span className="flex items-center gap-3">
+                      <IoWalletOutline className="w-5 h-5 text-slate-500 shrink-0" />
+                      <span>Saldo y Recargas</span>
+                    </span>
+                    <span className="text-xs font-bold text-[#164e43] tabular-nums">
+                      S/ {balance.toFixed(2)}
+                    </span>
+                  </Button>
+                )}
               </div>
 
               <div className="my-2 border-t border-slate-100" />
@@ -969,23 +979,25 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                         MI EQUIPO
                       </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={() => setTeamModalOpen((v) => !v)}
-                        aria-label="Gestionar tu equipo"
-                        className={`size-6 rounded-lg ${
-                          teamModalOpen
-                            ? 'bg-[#164e43] text-white hover:bg-[#164e43] hover:text-white'
-                            : 'bg-[#ecfdf5] text-[#164e43] hover:bg-[#d1fae5] hover:text-[#164e43]'
-                        }`}
-                      >
-                        <IoAddOutline className="w-4 h-4" />
-                      </Button>
+                      {perms.canEditStoreSettings && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => setTeamModalOpen((v) => !v)}
+                          aria-label="Gestionar tu equipo"
+                          className={`size-6 rounded-lg ${
+                            teamModalOpen
+                              ? 'bg-[#164e43] text-white hover:bg-[#164e43] hover:text-white'
+                              : 'bg-[#ecfdf5] text-[#164e43] hover:bg-[#d1fae5] hover:text-[#164e43]'
+                          }`}
+                        >
+                          <IoAddOutline className="w-4 h-4" />
+                        </Button>
+                      )}
                     </div>
 
-                    {teamModalOpen && (
+                    {perms.canEditStoreSettings && teamModalOpen && (
                       <Card className="mx-1.5 mb-2 p-3 rounded-2xl bg-slate-50/90 border-slate-200/90 space-y-3 animate-scale-in shadow-none">
                         <div className="flex items-center justify-between">
                           <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
@@ -1142,25 +1154,27 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
 
             {/* Bottom Sticky Footer */}
             <div className="border-t border-slate-100 bg-white px-4 py-2.5 space-y-2 shrink-0">
-              <div className="flex items-center justify-between gap-2">
-                <a
-                  href={pathFromState({ tab: 'planes' })}
-                  onClick={(e) => {
-                    if (!isPlainLeftClick(e)) return;
-                    e.preventDefault();
-                    onClose();
-                    if (onOpenPlans) {
-                      onOpenPlans();
-                    } else {
-                      onNavigateTo('planes');
-                    }
-                  }}
-                  className="flex items-center gap-2.5 py-1.5 text-sm font-medium text-slate-800 cursor-pointer"
-                >
-                  <MenuPromocionesIcon className="w-[20px] h-[20px] text-slate-500 shrink-0" />
-                  <span>Planes y precios</span>
-                </a>
-              </div>
+              {perms.canManageBilling && (
+                <div className="flex items-center justify-between gap-2">
+                  <a
+                    href={pathFromState({ tab: 'planes' })}
+                    onClick={(e) => {
+                      if (!isPlainLeftClick(e)) return;
+                      e.preventDefault();
+                      onClose();
+                      if (onOpenPlans) {
+                        onOpenPlans();
+                      } else {
+                        onNavigateTo('planes');
+                      }
+                    }}
+                    className="flex items-center gap-2.5 py-1.5 text-sm font-medium text-slate-800 cursor-pointer"
+                  >
+                    <MenuPromocionesIcon className="w-[20px] h-[20px] text-slate-500 shrink-0" />
+                    <span>Planes y precios</span>
+                  </a>
+                </div>
+              )}
 
               <Collapsible open={accountExpanded} onOpenChange={setAccountExpanded}>
                 <CollapsibleContent>
@@ -1236,25 +1250,33 @@ export const MobileNavigationDrawer: React.FC<MobileNavigationDrawerProps> = ({
                   />
                 </Button>
 
-                <div className="h-7 w-px bg-slate-200 shrink-0" />
+                {perms.canManageBilling ? (
+                  <>
+                    <div className="h-7 w-px bg-slate-200 shrink-0" />
 
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    onClose();
-                    onOpenBalance?.();
-                  }}
-                  className="h-auto pl-2 pr-1 py-1 text-right shrink-0 flex-col items-end gap-0 hover:bg-transparent"
-                >
-                  <div className="text-[11px] font-medium text-slate-400 leading-tight">
-                    Saldo
-                  </div>
-                  <div className="flex items-center justify-end gap-1.5 text-xs font-extrabold text-slate-900 tabular-nums">
-                    <span>S/ {balance.toFixed(2)}</span>
-                    <span className="w-2 h-2 rounded-full bg-[#10b981]" />
-                  </div>
-                </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => {
+                        onClose();
+                        onOpenBalance?.();
+                      }}
+                      className="h-auto pl-2 pr-1 py-1 text-right shrink-0 flex-col items-end gap-0 hover:bg-transparent"
+                    >
+                      <div className="text-[11px] font-medium text-slate-400 leading-tight">
+                        Saldo
+                      </div>
+                      <div className="flex items-center justify-end gap-1.5 text-xs font-extrabold text-slate-900 tabular-nums">
+                        <span>S/ {balance.toFixed(2)}</span>
+                        <span className="w-2 h-2 rounded-full bg-[#10b981]" />
+                      </div>
+                    </Button>
+                  </>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold shrink-0">
+                    Usuario
+                  </span>
+                )}
               </div>
             </div>
           </>

@@ -80,6 +80,7 @@ import {
   PromotionsStatusTab,
 } from '../routing/dashboardRoutes';
 import { createSessionSwrStore } from '../lib/swrStorage';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 export interface PromotionsViewProps {
   settings: StoreSettings;
@@ -221,6 +222,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   onRouteActionChange,
 }) => {
   const storeSlug = settings.username || '';
+  const { canManagePromotions } = resolveStorePermissions(settings);
   const storeInitials = (settings.businessName || settings.username || 'LD')
     .trim()
     .slice(0, 2)
@@ -449,6 +451,10 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const openTemplate = (templateKey: 'first_10' | 'two_for_one' | 'gift_150') => {
+    if (!canManagePromotions) {
+      notifyAction('Solo los administradores pueden crear promociones.', 'error');
+      return;
+    }
     if (templateKey === 'first_10') {
       resetFormState(
         {
@@ -489,6 +495,10 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const openEditPromotion = (promo: Promotion, opts?: { skipRouteSync?: boolean }) => {
+    if (!canManagePromotions) {
+      notifyAction('Solo los administradores pueden editar promociones.', 'error');
+      return;
+    }
     resetFormState(
       {
         id: promo.id,
@@ -523,6 +533,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   useEffect(() => {
+    if ((routeAction === 'new' || routeAction === 'edit') && !canManagePromotions) {
+      closeToList({ skipRouteSync: true });
+      onRouteActionChange?.(null, null);
+      return;
+    }
     if (routeAction === 'new') {
       if (step === 'list' || editingPromoId !== null) {
         resetFormState(createEmptyDraft('descuento'), 'step1', null, { skipRouteSync: true });
@@ -545,7 +560,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
       closeToList({ skipRouteSync: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeAction, routePromoId, isLoading, promotions]);
+  }, [routeAction, routePromoId, isLoading, promotions, canManagePromotions]);
 
   const validateStep2 = (): boolean => {
     if (draft.type === 'descuento') {
@@ -590,6 +605,10 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const handleConfirmSave = async () => {
+    if (!canManagePromotions) {
+      notifyAction('Solo los administradores pueden guardar promociones.', 'error');
+      return;
+    }
     if (isSaving) return;
     setIsSaving(true);
     const nowIso = new Date().toISOString();
@@ -652,6 +671,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const handleToggleActive = async (promo: Promotion, nextActive: boolean) => {
+    if (!canManagePromotions) return;
     const prevPromotions = promotions;
     setPromotions((prev) =>
       prev.map((item) => (item.id === promo.id ? { ...item, isActive: nextActive } : item))
@@ -669,6 +689,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const handleDuplicate = async (promo: Promotion) => {
+    if (!canManagePromotions) return;
     const nowIso = new Date().toISOString();
     const duplicated: Promotion = {
       ...promo,
@@ -693,6 +714,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const handleDelete = async (promo: Promotion) => {
+    if (!canManagePromotions) return;
     const res = await deletePromotion(storeSlug, promo.id, `Eliminada: ${promo.name}`);
     if (!res.success) {
       notifyAction(res.error || 'No se pudo eliminar la promoción.', 'error');
@@ -704,6 +726,7 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
   };
 
   const handleUndoHistory = async (entry: PromotionHistoryEntry) => {
+    if (!canManagePromotions) return;
     const res = await undoPromotionChange(storeSlug, entry.id);
     if (!res.success) {
       notifyAction(res.error || 'No se pudo deshacer el cambio.', 'error');
@@ -1837,6 +1860,11 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0">
+          {!canManagePromotions && (
+            <Badge variant="outline" className="rounded-full bg-slate-50 text-slate-600 px-3 py-1 text-xs">
+              Solo lectura · Rol Usuario
+            </Badge>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -1846,13 +1874,15 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             <MenuPreguntasIcon className="w-4 h-4 text-slate-500" />
             <span>Ver guía</span>
           </Button>
-          <Button
-            type="button"
-            onClick={() => resetFormState(createEmptyDraft('descuento'), 'step1')}
-            className="text-xs sm:text-sm"
-          >
-            <span>Nueva promoción</span>
-          </Button>
+          {canManagePromotions && (
+            <Button
+              type="button"
+              onClick={() => resetFormState(createEmptyDraft('descuento'), 'step1')}
+              className="text-xs sm:text-sm"
+            >
+              <span>Nueva promoción</span>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1864,61 +1894,67 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
         /* Empty state matching screenshot */
         <Card className="rounded-2xl border-dashed border-slate-300 px-5 sm:px-8 py-12 text-center shadow-none">
           <h2 className="text-base sm:text-lg font-semibold text-slate-900">
-            Empieza con una que ya funciona
+            {canManagePromotions ? 'Empieza con una que ya funciona' : 'No hay promociones activas'}
           </h2>
           <p className="text-sm text-slate-500 mt-1">
-            Elige una plantilla y ajústala, o crea la tuya desde cero.
+            {canManagePromotions
+              ? 'Elige una plantilla y ajústala, o crea la tuya desde cero.'
+              : 'Solo un administrador o propietario puede crear o modificar promociones.'}
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 max-w-5xl mx-auto mt-7 text-left">
-            <button
-              type="button"
-              onClick={() => openTemplate('first_10')}
-              className="rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-4 transition-all cursor-pointer"
-            >
-              <div className="font-bold text-sm text-slate-900 leading-snug">
-                10% de descuento una vez por cliente
-              </div>
-              <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-                Un descuento que cada cliente usa una sola vez.
-              </p>
-            </button>
+          {canManagePromotions && (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 max-w-5xl mx-auto mt-7 text-left">
+                <button
+                  type="button"
+                  onClick={() => openTemplate('first_10')}
+                  className="rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-4 transition-all cursor-pointer"
+                >
+                  <div className="font-bold text-sm text-slate-900 leading-snug">
+                    10% de descuento una vez por cliente
+                  </div>
+                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                    Un descuento que cada cliente usa una sola vez.
+                  </p>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => openTemplate('two_for_one')}
-              className="rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-4 transition-all cursor-pointer"
-            >
-              <div className="font-bold text-sm text-slate-900 leading-snug">
-                2x1 en un producto
-              </div>
-              <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-                Lleva dos, paga uno. Eliges a qué productos aplica.
-              </p>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => openTemplate('two_for_one')}
+                  className="rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-4 transition-all cursor-pointer"
+                >
+                  <div className="font-bold text-sm text-slate-900 leading-snug">
+                    2x1 en un producto
+                  </div>
+                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                    Lleva dos, paga uno. Eliges a qué productos aplica.
+                  </p>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => openTemplate('gift_150')}
-              className="rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-4 transition-all cursor-pointer"
-            >
-              <div className="font-bold text-sm text-slate-900 leading-snug">
-                Regalo en pedidos desde S/ 150
+                <button
+                  type="button"
+                  onClick={() => openTemplate('gift_150')}
+                  className="rounded-2xl border border-slate-200 bg-slate-50/70 hover:bg-[#f0fdf4]/65 hover:border-[#10b981]/60 p-4 transition-all cursor-pointer"
+                >
+                  <div className="font-bold text-sm text-slate-900 leading-snug">
+                    Regalo en pedidos desde S/ 150
+                  </div>
+                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                    Suma un regalo en pedidos desde ese monto.
+                  </p>
+                </button>
               </div>
-              <p className="text-xs text-slate-500 mt-2 leading-relaxed">
-                Suma un regalo en pedidos desde ese monto.
-              </p>
-            </button>
-          </div>
 
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => resetFormState(createEmptyDraft('descuento'), 'step1')}
-            className="mt-7 text-sm font-semibold text-slate-900 hover:text-[#164e43]"
-          >
-            Crear desde cero
-          </Button>
+              <Button
+                type="button"
+                variant="link"
+                onClick={() => resetFormState(createEmptyDraft('descuento'), 'step1')}
+                className="mt-7 text-sm font-semibold text-slate-900 hover:text-[#164e43]"
+              >
+                Crear desde cero
+              </Button>
+            </>
+          )}
         </Card>
       ) : (
         /* Populated Management View matching screenshots */
@@ -2086,30 +2122,53 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                     key={promo.id}
                     className="rounded-2xl border-slate-200 px-4 py-3.5 flex flex-row flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:border-slate-300 transition-colors shadow-none"
                   >
-                    <button
-                      type="button"
-                      onClick={() => openEditPromotion(promo)}
-                      className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer"
-                    >
-                      <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
-                        {renderTypeIcon(promo.type, 'w-5 h-5')}
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-semibold text-slate-900 truncate">
-                            {promo.name}
-                          </span>
-                          {promo.code && (
-                            <Badge variant="secondary" className="rounded-md text-[11px]">
-                              {promo.code}
-                            </Badge>
-                          )}
+                    {canManagePromotions ? (
+                      <button
+                        type="button"
+                        onClick={() => openEditPromotion(promo)}
+                        className="flex items-center gap-3.5 min-w-0 flex-1 text-left cursor-pointer"
+                      >
+                        <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                          {renderTypeIcon(promo.type, 'w-5 h-5')}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-semibold text-slate-900 truncate">
+                              {promo.name}
+                            </span>
+                            {promo.code && (
+                              <Badge variant="secondary" className="rounded-md text-[11px]">
+                                {promo.code}
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-400 mt-0.5 truncate">
+                            {getRowScopeLabel(promo)}
+                          </div>
                         </div>
-                        <div className="text-xs text-slate-400 mt-0.5 truncate">
-                          {getRowScopeLabel(promo)}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-3.5 min-w-0 flex-1 text-left">
+                        <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center shrink-0">
+                          {renderTypeIcon(promo.type, 'w-5 h-5')}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-sm font-semibold text-slate-900 truncate">
+                              {promo.name}
+                            </span>
+                            {promo.code && (
+                              <Badge variant="secondary" className="rounded-md text-[11px]">
+                                {promo.code}
+                              </Badge>
+                            )}
+                          </div>
+                          <div className="text-xs text-slate-400 mt-0.5 truncate">
+                            {getRowScopeLabel(promo)}
+                          </div>
                         </div>
                       </div>
-                    </button>
+                    )}
 
                     <div className="flex items-center gap-4 sm:gap-6 shrink-0 ml-auto">
                       <span className="text-xs text-slate-400 hidden sm:inline">
@@ -2120,42 +2179,46 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                         {statusBadge.label}
                       </Badge>
 
-                      <Switch
-                        checked={promo.isActive}
-                        onCheckedChange={(next) => handleToggleActive(promo, next)}
-                        aria-label={`Activar o pausar ${promo.name}`}
-                      />
+                      {canManagePromotions && (
+                        <>
+                          <Switch
+                            checked={promo.isActive}
+                            onCheckedChange={(next) => handleToggleActive(promo, next)}
+                            aria-label={`Activar o pausar ${promo.name}`}
+                          />
 
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label="Más acciones"
-                            className="text-slate-400 hover:text-slate-700"
-                          >
-                            <VerticalDotsIcon className="w-4 h-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40">
-                          <DropdownMenuItem onSelect={() => openEditPromotion(promo)}>
-                            <IoPencilOutline className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Editar</span>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => handleDuplicate(promo)}>
-                            <IoCopyOutline className="w-3.5 h-3.5 text-slate-500" />
-                            <span>Duplicar</span>
-                          </DropdownMenuItem>
-                          <DropdownMenuItem
-                            className="text-rose-600 focus:text-rose-600 focus:bg-rose-50"
-                            onSelect={() => handleDelete(promo)}
-                          >
-                            <IoTrashOutline className="w-3.5 h-3.5" />
-                            <span>Eliminar</span>
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Más acciones"
+                                className="text-slate-400 hover:text-slate-700"
+                              >
+                                <VerticalDotsIcon className="w-4 h-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-40">
+                              <DropdownMenuItem onSelect={() => openEditPromotion(promo)}>
+                                <IoPencilOutline className="w-3.5 h-3.5 text-slate-500" />
+                                <span>Editar</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onSelect={() => handleDuplicate(promo)}>
+                                <IoCopyOutline className="w-3.5 h-3.5 text-slate-500" />
+                                <span>Duplicar</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="text-rose-600 focus:text-rose-600 focus:bg-rose-50"
+                                onSelect={() => handleDelete(promo)}
+                              >
+                                <IoTrashOutline className="w-3.5 h-3.5" />
+                                <span>Eliminar</span>
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </>
+                      )}
                     </div>
                   </Card>
                 );
@@ -2190,15 +2253,17 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
                       </div>
                     </div>
 
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleUndoHistory(entry)}
-                      className="shrink-0"
-                    >
-                      Deshacer
-                    </Button>
+                    {canManagePromotions && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleUndoHistory(entry)}
+                        className="shrink-0"
+                      >
+                        Deshacer
+                      </Button>
+                    )}
                   </Card>
                 ))}
               </CollapsibleContent>
@@ -2256,16 +2321,18 @@ export const PromotionsView: React.FC<PromotionsViewProps> = ({
             >
               Cerrar
             </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => {
-                setIsGuideOpen(false);
-                resetFormState(createEmptyDraft('descuento'), 'step1');
-              }}
-            >
-              Crear promoción
-            </Button>
+            {canManagePromotions && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setIsGuideOpen(false);
+                  resetFormState(createEmptyDraft('descuento'), 'step1');
+                }}
+              >
+                Crear promoción
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

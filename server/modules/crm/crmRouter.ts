@@ -16,6 +16,7 @@ export interface CrmRouterDeps {
     authenticated: boolean;
     user: { id: string; email?: string; role?: string } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
   getCachedStoreSummary: (slug: string) => Promise<{
     id: string;
@@ -26,7 +27,8 @@ export interface CrmRouterDeps {
     disabledReason?: string | null;
     balance?: any;
   } | null>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   publishStoreEvent?: (event: any) => void;
 }
@@ -37,16 +39,18 @@ export function createCrmRouter(deps: CrmRouterDeps) {
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     publishStoreEvent,
   } = deps;
+  const requireCrmManager = isStoreManagerOrAdmin || isStoreOwnerOrAdmin;
 
   const router = express.Router();
 
   async function resolveStoreAndAuth(
     req: Request,
     res: Response,
-    options: { checkSuspension?: boolean } = {}
+    options: { checkSuspension?: boolean; requireManager?: boolean } = {}
   ) {
     const rawSlug = String(req.query.storeSlug || req.body?.storeSlug || '').trim();
     if (!rawSlug) {
@@ -66,8 +70,14 @@ export function createCrmRouter(deps: CrmRouterDeps) {
       res.status(401).json({ success: false, error: 'No autenticado o sesión expirada' });
       return null;
     }
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-      res.status(403).json({ success: false, error: 'Acceso denegado' });
+    const checkFn = options.requireManager ? requireCrmManager : isStoreOwnerOrAdmin;
+    if (!checkFn(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: options.requireManager
+          ? 'Acceso denegado: Solo propietarios o administradores pueden realizar esta acción en contactos'
+          : 'Acceso denegado',
+      });
       return null;
     }
     if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended(store)) {

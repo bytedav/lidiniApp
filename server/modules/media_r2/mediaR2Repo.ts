@@ -257,7 +257,7 @@ export async function checkUserAccessPrivateMediaInDb(
   const pattern = `%${key}%`;
   const encodedPattern = `%${encodeURIComponent(key)}%`;
   const cleanEmail = String(userEmail || '').trim().toLowerCase();
-  const authorizedPredicate = `(
+  const staffAuthorizedPredicate = `(
     s."userId" = $1 OR s."userId" = $2
     OR EXISTS (
       SELECT 1 FROM "store_members" sm
@@ -270,17 +270,31 @@ export async function checkUserAccessPrivateMediaInDb(
         )
     )
   )`;
+  const managerAuthorizedPredicate = `(
+    s."userId" = $1 OR s."userId" = $2
+    OR EXISTS (
+      SELECT 1 FROM "store_members" sm
+      WHERE sm."storeId" = s.id
+        AND LOWER(COALESCE(sm.status, 'active')) = 'active'
+        AND LOWER(COALESCE(sm.role, '')) = 'admin'
+        AND (
+          sm."userId" = $1
+          OR sm."userId" = $2
+          OR ($5 <> '' AND LOWER(sm.email) = $5)
+        )
+    )
+  )`;
   const rows = await prisma
     .$queryRawUnsafe<Array<{ found: number }>>(
       `SELECT 1 AS found FROM chatbot_messages cm
        JOIN chatbot_conversations cc ON cc.id = cm."conversationId"
        JOIN stores s ON s.id = cc."storeId"
-       WHERE ${authorizedPredicate}
+       WHERE ${staffAuthorizedPredicate}
          AND (cm."mediaUrl" LIKE $3 OR cm."mediaUrl" LIKE $4)
        UNION ALL
        SELECT 1 AS found FROM balance_transactions bt
        JOIN stores s ON s.id = bt."storeId"
-       WHERE ${authorizedPredicate}
+       WHERE ${managerAuthorizedPredicate}
          AND (bt."receiptUrl" LIKE $3 OR bt."receiptUrl" LIKE $4)
        LIMIT 1`,
       uid1,

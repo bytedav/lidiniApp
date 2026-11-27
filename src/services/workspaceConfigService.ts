@@ -3,7 +3,7 @@
 
 import { notifyAction } from '../components/ActionToast';
 import { AgentDbSummaryDTO, saveAgentConfigApi } from './chatbotService';
-import { saveWorkspaceSettingsToBackend } from './storeService';
+import { getActiveSession, saveWorkspaceSettingsToBackend } from './storeService';
 import type { StoreSettings } from '../types';
 
 export type VoiceTonePreset = 'amigable' | 'profesional' | 'sofisticado' | 'directo';
@@ -1451,8 +1451,14 @@ function enqueueAgentWrite<T>(cleanSlug: string, task: () => Promise<T>): Promis
   return nextPromise;
 }
 
+function isRestrictedSessionMember(): boolean {
+  const session = getActiveSession();
+  return Boolean(session && !session.isAdmin && session.currentUserAccessRole === 'Usuario');
+}
+
 function executeAgentBackendSync(cleanSlug: string): void {
   if (!cleanSlug || cleanSlug === 'default') return;
+  if (isRestrictedSessionMember()) return;
   void enqueueAgentWrite(cleanSlug, async () => {
     const latest = loadWorkspaceConfig(cleanSlug);
     const res = await saveAgentConfigApi(
@@ -1468,6 +1474,7 @@ function executeAgentBackendSync(cleanSlug: string): void {
 
 function executeWorkspaceBackendSync(cleanSlug: string): void {
   if (!cleanSlug || cleanSlug === 'default') return;
+  if (isRestrictedSessionMember()) return;
   const latest = loadWorkspaceConfig(cleanSlug);
   const rawKeyIdsUsed: string[] = [];
   const apiKeysPayload = (latest.business.apiKeys || []).map((ak) => {
@@ -2531,24 +2538,26 @@ export function saveWorkspaceConfigSection<K extends keyof WorkspaceConfigBundle
     window.dispatchEvent(new CustomEvent('lidini:workspace-cfg-changed', { detail: { section } }));
 
     const cleanSlug = (slug || '').toLowerCase().trim();
-    if (cleanSlug && cleanSlug !== 'default' && BACKEND_SYNC_SECTIONS.has(section)) {
-      const existingTimer = syncTimersBySlug.get(cleanSlug);
-      if (existingTimer) window.clearTimeout(existingTimer);
-      const timerId = window.setTimeout(() => {
-        syncTimersBySlug.delete(cleanSlug);
-        executeAgentBackendSync(cleanSlug);
-      }, 550);
-      syncTimersBySlug.set(cleanSlug, timerId);
-    }
+    if (!isRestrictedSessionMember()) {
+      if (cleanSlug && cleanSlug !== 'default' && BACKEND_SYNC_SECTIONS.has(section)) {
+        const existingTimer = syncTimersBySlug.get(cleanSlug);
+        if (existingTimer) window.clearTimeout(existingTimer);
+        const timerId = window.setTimeout(() => {
+          syncTimersBySlug.delete(cleanSlug);
+          executeAgentBackendSync(cleanSlug);
+        }, 550);
+        syncTimersBySlug.set(cleanSlug, timerId);
+      }
 
-    if (cleanSlug && cleanSlug !== 'default' && WORKSPACE_SETTINGS_SYNC_SECTIONS.has(section)) {
-      const existingWsTimer = workspaceSyncTimersBySlug.get(cleanSlug);
-      if (existingWsTimer) window.clearTimeout(existingWsTimer);
-      const timerId = window.setTimeout(() => {
-        workspaceSyncTimersBySlug.delete(cleanSlug);
-        executeWorkspaceBackendSync(cleanSlug);
-      }, 450);
-      workspaceSyncTimersBySlug.set(cleanSlug, timerId);
+      if (cleanSlug && cleanSlug !== 'default' && WORKSPACE_SETTINGS_SYNC_SECTIONS.has(section)) {
+        const existingWsTimer = workspaceSyncTimersBySlug.get(cleanSlug);
+        if (existingWsTimer) window.clearTimeout(existingWsTimer);
+        const timerId = window.setTimeout(() => {
+          workspaceSyncTimersBySlug.delete(cleanSlug);
+          executeWorkspaceBackendSync(cleanSlug);
+        }, 450);
+        workspaceSyncTimersBySlug.set(cleanSlug, timerId);
+      }
     }
   } catch {
     // ignore quota errors
@@ -2626,6 +2635,9 @@ export function publishAgentSnapshot(
     window.dispatchEvent(new CustomEvent('lidini:workspace-cfg-changed', { detail: { section: 'publishedAgent' } }));
 
     if (cleanSlug && cleanSlug !== 'default') {
+      if (isRestrictedSessionMember()) {
+        return Promise.resolve(false);
+      }
       return enqueueAgentWrite(cleanSlug, async () => {
         const res = await saveAgentConfigApi(
           {

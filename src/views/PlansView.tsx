@@ -62,6 +62,7 @@ import {
 } from '../components/Icons';
 
 import { isPlainLeftClick, pathFromState } from '../routing/dashboardRoutes';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 export interface PlansViewProps {
   settings: StoreSettings;
@@ -101,6 +102,8 @@ export const PlansView: React.FC<PlansViewProps> = ({
   showComparison: controlledShowComparison,
   onShowComparisonChange,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canManageBilling = perms.canManageBilling;
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('trimestral');
   const [internalShowComparison, setInternalShowComparison] = useState<boolean>(
     Boolean(controlledShowComparison)
@@ -327,6 +330,10 @@ export const PlansView: React.FC<PlansViewProps> = ({
   };
 
   const handleStartCheckout = (planId: PlanKey) => {
+    if (!canManageBilling) {
+      notifyAction('Solo el propietario o un administrador puede cambiar de plan.', 'info');
+      return;
+    }
     const plan = plansConfig[planId];
     const pricing = plan.pricing[billingCycle];
 
@@ -349,6 +356,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
   };
 
   const handleConfirmPayment = async () => {
+    if (!canManageBilling) return;
     if (!checkoutPlan || isProcessingPayment) return;
 
     const totalPEN = checkoutPlan.totalPrice;
@@ -412,6 +420,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
   };
 
   const handleConfirmCancelPlan = async () => {
+    if (!canManageBilling) return;
     if (isCancellingPlan) return;
     setIsCancellingPlan(true);
     setCancelPlanError('');
@@ -708,6 +717,15 @@ export const PlansView: React.FC<PlansViewProps> = ({
         </Button>
       </div>
 
+      {!canManageBilling && (
+        <Alert className="bg-amber-50/90 border-amber-200 text-amber-900 rounded-2xl">
+          <IoInformationCircleOutline className="w-4 h-4 text-amber-700" />
+          <AlertDescription className="text-xs font-medium text-amber-900">
+            Solo lectura · Rol Usuario. Únicamente el propietario o un administrador puede activar, cambiar o dar de baja planes de suscripción.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Section 1: Plan actual */}
       <Card className="rounded-2xl border-slate-200/90 py-4 px-5 sm:px-6 shadow-2xs space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -732,7 +750,7 @@ export const PlansView: React.FC<PlansViewProps> = ({
             <span className="text-xs text-slate-500">{formattedExpirySentence}</span>
           </div>
 
-          {currentPlanKey !== 'gratuito' && !isStorePlanDeactivated && (
+          {canManageBilling && currentPlanKey !== 'gratuito' && !isStorePlanDeactivated && (
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -860,8 +878,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
               <div>
                 <Button
                   type="button"
+                  disabled={!canManageBilling}
                   onClick={() => handleStartCheckout('inicial')}
-                  className="w-full h-10 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-bold"
+                  className="w-full h-10 rounded-xl bg-[#164e43] hover:bg-[#123f36] text-white text-xs font-bold disabled:opacity-50"
                 >
                   <span>
                     {currentPlanKey === 'inicial' && !isStorePlanDeactivated
@@ -957,8 +976,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <Button
                   type="button"
                   variant="secondary"
+                  disabled={!canManageBilling}
                   onClick={() => handleStartCheckout('comercial')}
-                  className="w-full h-10 rounded-xl bg-slate-100 hover:bg-[#164e43] text-slate-900 hover:text-white text-xs font-bold"
+                  className="w-full h-10 rounded-xl bg-slate-100 hover:bg-[#164e43] text-slate-900 hover:text-white text-xs font-bold disabled:opacity-50"
                 >
                   <span>
                     {currentPlanKey === 'comercial' && !isStorePlanDeactivated
@@ -1049,8 +1069,9 @@ export const PlansView: React.FC<PlansViewProps> = ({
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={!canManageBilling}
                   onClick={() => handleStartCheckout('premium')}
-                  className="w-full h-10 rounded-xl bg-white/10 hover:bg-[#10b981] text-white hover:text-[#062019] border-emerald-400/30 text-xs font-bold"
+                  className="w-full h-10 rounded-xl bg-white/10 hover:bg-[#10b981] text-white hover:text-[#062019] border-emerald-400/30 text-xs font-bold disabled:opacity-50"
                 >
                   <span>
                     {currentPlanKey === 'premium' && !isStorePlanDeactivated

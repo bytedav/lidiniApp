@@ -40,10 +40,12 @@ export interface OrdersRouterDeps {
   ) => Promise<{
     authenticated: boolean;
     user: { id: string; email?: string; role?: string } | null;
-    dbUser?: { id: string } | null;
+    dbUser?: { id: string; email?: string } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   selfPauseReason: string;
   enforceIpRateLimit: (
@@ -119,6 +121,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
     prisma,
     getVerifiedAuth,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     selfPauseReason,
     enforceIpRateLimit,
@@ -155,7 +158,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       if (!targetStore) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, targetStore.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, targetStore.userId, targetStore.id)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 
@@ -249,7 +252,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       if (!existing) {
         return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
       }
-      if (!isStoreOwnerOrAdmin(auth, existing.store.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, existing.store.userId, existing.storeId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(existing.store)) {
@@ -313,7 +316,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         return res.status(404).json({ success: false, error: 'Pedidos no encontrados' });
       }
       for (const o of targetOrders) {
-        if (!isStoreOwnerOrAdmin(auth, o.store.userId)) {
+        if (!isStoreOwnerOrAdmin(auth, o.store.userId, o.storeId)) {
           return res
             .status(403)
             .json({ success: false, error: 'Acceso denegado a uno o más pedidos' });
@@ -372,7 +375,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       if (!existing) {
         return res.status(404).json({ success: false, error: 'Pedido no encontrado' });
       }
-      if (!isStoreOwnerOrAdmin(auth, existing.store.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, existing.store.userId, existing.storeId)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(existing.store)) {
@@ -425,11 +428,13 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
         orderId,
         auth: {
           isAdmin: auth.isAdmin,
-          user: { id: auth.user.id },
+          user: { id: auth.user.id, email: auth.user.email },
           dbUser: auth.dbUser,
+          memberStoreRoles: auth.memberStoreRoles,
         },
         selfPauseReason,
         isStoreOwnerOrAdmin,
+        isStoreManagerOrAdmin,
         isStoreAdminSuspended,
       });
       if (!result.ok) {
@@ -545,7 +550,7 @@ export function createOrdersRouter(deps: OrdersRouterDeps): express.Router {
       }
       const isAdminCaller = Boolean(auth && auth.authenticated && auth.isAdmin);
       const isOwnerOrAdminCaller = Boolean(
-        auth && auth.authenticated && isStoreOwnerOrAdmin(auth, targetStore.userId)
+        auth && auth.authenticated && isStoreOwnerOrAdmin(auth, targetStore.userId, targetStore.id)
       );
 
       if (!isAdminCaller && isStoreAdminSuspended(targetStore)) {

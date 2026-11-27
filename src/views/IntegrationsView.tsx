@@ -37,6 +37,7 @@ import {
   isPlainLeftClick,
   pathFromState,
 } from '../routing/dashboardRoutes';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 type IntegrationCategory =
   | 'Todas'
@@ -133,6 +134,10 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   category: controlledCategory,
   onCategoryChange,
 }) => {
+  const {
+    canEditStoreSettings,
+    canManageShippingPaymentsOAuth,
+  } = resolveStorePermissions(settings);
   const [wsBundle, setWsBundle] = useState(() => loadWorkspaceConfig(settings.username));
   const [heroSlide, setHeroSlide] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -193,6 +198,10 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
   };
 
   const toggleConnection = (id: string, connect: boolean, externalLabel?: string) => {
+    if (!canEditStoreSettings) {
+      notifyAction('Solo el propietario o administrador puede modificar integraciones', 'error');
+      return;
+    }
     const nextIds = connect
       ? Array.from(new Set([...wsBundle.integrations.connectedIds, id]))
       : wsBundle.integrations.connectedIds.filter((x) => x !== id);
@@ -230,9 +239,19 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
     });
   }, [searchQuery, activeCat]);
 
+  const canModifyItem = (item: IntegrationCatalogItem) => {
+    if (item.id === 'mercadopago') return canManageShippingPaymentsOAuth;
+    if (item.id === 'whatsapp') return true; // WhatsApp route has read-only channel view + conversations link
+    return canEditStoreSettings;
+  };
+
   const handleActionClick = (item: IntegrationCatalogItem) => {
     if (item.comingSoon) {
       notifyAction(`"${item.name}" estará disponible pronto`, 'pronto');
+      return;
+    }
+    if (!canModifyItem(item)) {
+      notifyAction('Solo el propietario o administrador puede configurar esta integración', 'error');
       return;
     }
     if (item.routeTarget) {
@@ -249,9 +268,16 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
       <Card className="rounded-2xl bg-white border-slate-200/90 p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5 shadow-none">
         <div className="space-y-3.5 max-w-lg">
           <div className="space-y-1">
-            <h1 className="text-[22px] sm:text-[25px] font-bold tracking-tight text-slate-900">
-              {HERO_SLIDES[heroSlide].title}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-[22px] sm:text-[25px] font-bold tracking-tight text-slate-900">
+                {HERO_SLIDES[heroSlide].title}
+              </h1>
+              {!canEditStoreSettings && (
+                <Badge variant="secondary" appearance="light" size="sm">
+                  Solo lectura · Rol Usuario
+                </Badge>
+              )}
+            </div>
             <p className="text-[13.5px] text-slate-500 leading-relaxed">
               {HERO_SLIDES[heroSlide].subtitle}
             </p>
@@ -419,19 +445,25 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 >
                   Detalles
                 </Button>
-                <Button
-                  type="button"
-                  variant={item.comingSoon ? 'outline' : 'default'}
-                  size="sm"
-                  onClick={() => handleActionClick(item)}
-                  className={
-                    item.comingSoon
-                      ? 'px-5 rounded-full border-dashed border-slate-200 bg-slate-50 text-slate-500 text-[13px] font-semibold min-w-[118px]'
-                      : 'px-5 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-[13px] font-semibold min-w-[118px]'
-                  }
-                >
-                  {connected && item.actionLabel === 'Conectar' ? 'Administrar' : item.actionLabel}
-                </Button>
+                {canModifyItem(item) ? (
+                  <Button
+                    type="button"
+                    variant={item.comingSoon ? 'outline' : 'default'}
+                    size="sm"
+                    onClick={() => handleActionClick(item)}
+                    className={
+                      item.comingSoon
+                        ? 'px-5 rounded-full border-dashed border-slate-200 bg-slate-50 text-slate-500 text-[13px] font-semibold min-w-[118px]'
+                        : 'px-5 rounded-full bg-slate-900 hover:bg-[#164e43] text-white text-[13px] font-semibold min-w-[118px]'
+                    }
+                  >
+                    {connected && item.actionLabel === 'Conectar' ? 'Administrar' : item.actionLabel}
+                  </Button>
+                ) : (
+                  <Badge variant="secondary" appearance="light" size="sm" className="rounded-full">
+                    Solo Admin
+                  </Badge>
+                )}
               </div>
             </Card>
           );
@@ -490,18 +522,20 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 >
                   Cerrar
                 </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    const target = detailItem;
-                    setDetailItem(null);
-                    handleActionClick(target);
-                  }}
-                  className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px]"
-                >
-                  {detailItem.actionLabel}
-                </Button>
+                {canModifyItem(detailItem) && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      const target = detailItem;
+                      setDetailItem(null);
+                      handleActionClick(target);
+                    }}
+                    className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px]"
+                  >
+                    {detailItem.actionLabel}
+                  </Button>
+                )}
               </DialogFooter>
             </>
           )}
@@ -532,44 +566,47 @@ export const IntegrationsView: React.FC<IntegrationsViewProps> = ({
                 <Input
                   type="text"
                   value={connectFieldValue}
+                  disabled={!canEditStoreSettings}
                   onChange={(e) => setConnectFieldValue(e.target.value)}
                   placeholder={`Ej: mi-tienda.${connectModalItem.id}.com`}
                   className="rounded-xl text-[13px]"
                 />
-                <DialogFooter className="gap-2 pt-2">
-                  {isConnected(connectModalItem.id) && (
+                {canEditStoreSettings && (
+                  <DialogFooter className="gap-2 pt-2">
+                    {isConnected(connectModalItem.id) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          toggleConnection(connectModalItem.id, false);
+                          setConnectModalItem(null);
+                          notifyAction(`${connectModalItem.name} desconectado`, 'info');
+                        }}
+                        className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 text-[12.5px]"
+                      >
+                        Desconectar
+                      </Button>
+                    )}
                     <Button
                       type="button"
-                      variant="outline"
                       size="sm"
                       onClick={() => {
-                        toggleConnection(connectModalItem.id, false);
+                        const cleanVal = connectFieldValue.trim();
+                        if (!cleanVal) {
+                          notifyAction(`Ingresa el dominio o identificador de ${connectModalItem.name}`, 'error');
+                          return;
+                        }
+                        toggleConnection(connectModalItem.id, true, cleanVal);
                         setConnectModalItem(null);
-                        notifyAction(`${connectModalItem.name} desconectado`, 'info');
+                        notifyAction(`${connectModalItem.name} conectado correctamente`, 'success');
                       }}
-                      className="rounded-xl border-rose-200 text-rose-700 hover:bg-rose-50 text-[12.5px]"
+                      className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px]"
                     >
-                      Desconectar
+                      Guardar conexión
                     </Button>
-                  )}
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => {
-                      const cleanVal = connectFieldValue.trim();
-                      if (!cleanVal) {
-                        notifyAction(`Ingresa el dominio o identificador de ${connectModalItem.name}`, 'error');
-                        return;
-                      }
-                      toggleConnection(connectModalItem.id, true, cleanVal);
-                      setConnectModalItem(null);
-                      notifyAction(`${connectModalItem.name} conectado correctamente`, 'success');
-                    }}
-                    className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px]"
-                  >
-                    Guardar conexión
-                  </Button>
-                </DialogFooter>
+                  </DialogFooter>
+                )}
               </div>
             </>
           )}

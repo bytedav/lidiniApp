@@ -67,6 +67,7 @@ interface ContactDetailViewProps {
   onGoToConversation: (contact: CrmContact) => void;
   onSelectOrder?: (order: ContactRecentOrderDTO) => void;
   onJumpToSegment?: (segmentId: string) => void;
+  canManageCrmStructure?: boolean;
 }
 
 function getOrderBadgeStyle(order: ContactRecentOrderDTO): { label: string; className: string } {
@@ -107,6 +108,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
   onGoToConversation,
   onSelectOrder,
   onJumpToSegment,
+  canManageCrmStructure = true,
 }) => {
   const [name, setName] = useState(contact.name || '');
   const [email, setEmail] = useState(contact.email || '');
@@ -199,6 +201,7 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
 
   const handleDelete = async () => {
     setActionsMenuOpen(false);
+    if (!canManageCrmStructure) return;
     await onDeleteContact(contact.id);
   };
 
@@ -280,13 +283,17 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
                     Dar de baja
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => void handleDelete()}
-                  className="rounded-xl text-[13px] font-semibold text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
-                >
-                  Eliminar contacto
-                </DropdownMenuItem>
+                {canManageCrmStructure && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => void handleDelete()}
+                      className="rounded-xl text-[13px] font-semibold text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
+                    >
+                      Eliminar contacto
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -1020,13 +1027,15 @@ export const ContactDetailView: React.FC<ContactDetailViewProps> = ({
               Dar de baja
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => void handleDelete()}
-            className="w-full px-4 py-3 rounded-2xl text-left text-sm font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
-          >
-            Eliminar contacto
-          </button>
+          {canManageCrmStructure && (
+            <button
+              type="button"
+              onClick={() => void handleDelete()}
+              className="w-full px-4 py-3 rounded-2xl text-left text-sm font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+            >
+              Eliminar contacto
+            </button>
+          )}
         </SheetContent>
       </Sheet>
 

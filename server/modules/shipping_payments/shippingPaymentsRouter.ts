@@ -27,6 +27,7 @@ export interface ShippingPaymentsRouterDeps {
     user: { id: string; email?: string; role?: string } | null;
     dbUser?: { id: string; email?: string; role?: string } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
   getCachedStoreSummary: (slug: string) => Promise<{
     id: string;
@@ -37,7 +38,8 @@ export interface ShippingPaymentsRouterDeps {
     disabledReason?: string | null;
     suspensionReason?: string | null;
   } | null>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   invalidateStoreLookupCache?: (
     keyOrId?: string,
@@ -50,7 +52,8 @@ async function authorizeStorePaymentOwner(
   deps: ShippingPaymentsRouterDeps,
   req: Request,
   res: Response,
-  rawStoreSlug: string
+  rawStoreSlug: string,
+  options: { requireManager?: boolean } = {}
 ) {
   const cleanSlug = String(rawStoreSlug || '').toLowerCase().trim();
   const [auth, store] = await Promise.all([
@@ -67,10 +70,15 @@ async function authorizeStorePaymentOwner(
     return null;
   }
 
-  if (!deps.isStoreOwnerOrAdmin(auth, store.userId)) {
+  const checkFn = options.requireManager
+    ? deps.isStoreManagerOrAdmin || deps.isStoreOwnerOrAdmin
+    : deps.isStoreOwnerOrAdmin;
+  if (!checkFn(auth, store.userId, store.id)) {
     res.status(403).json({
       success: false,
-      error: 'Acceso denegado: no tienes permisos para gestionar pagos de esta tienda.',
+      error: options.requireManager
+        ? 'Acceso denegado: solo propietarios o administradores pueden configurar Mercado Pago.'
+        : 'Acceso denegado: no tienes permisos para gestionar pagos de esta tienda.',
     });
     return null;
   }
@@ -132,7 +140,9 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
         return res.status(400).json({ success: false, error: 'storeSlug es requerido.' });
       }
 
-      const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug);
+      const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug, {
+        requireManager: true,
+      });
       if (!access) return;
 
       const actorUserId = String(access.auth.dbUser?.id || access.auth.user?.id || '');
@@ -204,7 +214,9 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
         return res.status(400).json({ success: false, error: 'storeSlug es requerido.' });
       }
 
-      const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug);
+      const access = await authorizeStorePaymentOwner(deps, req, res, parsed.data.storeSlug, {
+        requireManager: true,
+      });
       if (!access) return;
 
       const rawClientId = req.headers['x-lidini-client-id'];
@@ -251,7 +263,7 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
         if (!storeSummary) {
           return res.status(404).json({ success: false, error: 'Tienda no encontrada.' });
         }
-        if (!deps.isStoreOwnerOrAdmin(auth, storeSummary.userId)) {
+        if (!deps.isStoreOwnerOrAdmin(auth, storeSummary.userId, storeSummary.id)) {
           return res.status(403).json({
             success: false,
             error: 'Acceso denegado: no tienes permisos para gestionar pagos de esta tienda.',
@@ -277,7 +289,7 @@ export function createShippingPaymentsRouter(deps: ShippingPaymentsRouterDeps) {
         });
       }
 
-      if (!deps.isStoreOwnerOrAdmin(auth, order.store.userId)) {
+      if (!deps.isStoreOwnerOrAdmin(auth, order.store.userId, order.storeId)) {
         return res.status(403).json({
           success: false,
           error: 'Acceso denegado: no tienes permisos para cobrar este pedido.',

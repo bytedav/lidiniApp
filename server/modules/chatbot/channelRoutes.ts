@@ -257,7 +257,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
 
   router.post('/connect', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
 
@@ -334,7 +334,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
 
   router.get('/qr', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
 
@@ -476,7 +476,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
 
   router.post('/disconnect', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
 
@@ -493,7 +493,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
 
   router.put('/excluded-phones', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store } = authCtx;
 
@@ -538,7 +538,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
 
   router.put('/seller-config', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store, auth } = authCtx;
 
@@ -681,7 +681,7 @@ export function registerChatbotChannelRoutes(router: express.Router, runtime: Ch
 
   router.post('/seller-config/reactivate-paused', async (req, res) => {
     try {
-      const authCtx = await resolveAuthorizedStoreLite(req, res);
+      const authCtx = await resolveAuthorizedStoreLite(req, res, { requireManager: true });
       if (!authCtx) return;
       const { store, auth } = authCtx;
 

@@ -17,6 +17,7 @@ export interface MiWebRouterDeps {
     authenticated: boolean;
     user: { id: string; email?: string; role?: string } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
   getCachedStoreSummary: (slug: string) => Promise<{
     id: string;
@@ -27,7 +28,8 @@ export interface MiWebRouterDeps {
     disabledReason?: string | null;
     suspensionReason?: string | null;
   } | null>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   invalidateStoreLookupCache: (keyOrId?: string) => void;
   fetchFullStoreBySlug: (cleanSlug: string) => Promise<any>;
@@ -40,11 +42,13 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
     getVerifiedAuth,
     getCachedStoreSummary,
     isStoreOwnerOrAdmin,
+    isStoreManagerOrAdmin,
     isStoreAdminSuspended,
     invalidateStoreLookupCache,
     fetchFullStoreBySlug,
     selfPauseReason,
   } = deps;
+  const requireWebManager = isStoreManagerOrAdmin || isStoreOwnerOrAdmin;
 
   const router = express.Router();
   const serviceDeps = {
@@ -58,7 +62,7 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
     req: Request,
     res: Response,
     cleanSlug: string,
-    options: { checkSuspension?: boolean; unauthMsg?: string } = {}
+    options: { checkSuspension?: boolean; unauthMsg?: string; requireManager?: boolean } = {}
   ) {
     const [auth, store] = await Promise.all([
       getVerifiedAuth(req, res),
@@ -72,8 +76,14 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
       res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       return null;
     }
-    if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-      res.status(403).json({ success: false, error: 'Acceso denegado' });
+    const checkFn = options.requireManager ? requireWebManager : isStoreOwnerOrAdmin;
+    if (!checkFn(auth, store.userId, store.id)) {
+      res.status(403).json({
+        success: false,
+        error: options.requireManager
+          ? 'Acceso denegado: Solo propietarios o administradores pueden editar Mi web'
+          : 'Acceso denegado',
+      });
       return null;
     }
     if (options.checkSuspension && !auth.isAdmin && isStoreAdminSuspended(store)) {
@@ -113,8 +123,11 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
       const { config, storePatch, categories: incomingCategories } = parsed.data;
       const cleanSlug = rawCleanSlug;
       if (!store) return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
-      if (!isStoreOwnerOrAdmin(auth, store.userId)) {
-        return res.status(403).json({ success: false, error: 'Acceso denegado' });
+      if (!requireWebManager(auth, store.userId, store.id)) {
+        return res.status(403).json({
+          success: false,
+          error: 'Acceso denegado: Solo propietarios o administradores pueden publicar cambios en Mi web',
+        });
       }
       if (!auth.isAdmin && isStoreAdminSuspended(store)) {
         return res.status(403).json({ success: false, error: 'Cuenta suspendida por el administrador.' });
@@ -155,7 +168,7 @@ export function createMiWebRouter(deps: MiWebRouterDeps) {
         return res.status(400).json({ success: false, error: 'Faltan parámetros requeridos' });
       }
 
-      const ctx = await resolveAuthAndStore(req, res, cleanSlug);
+      const ctx = await resolveAuthAndStore(req, res, cleanSlug, { requireManager: true });
       if (!ctx) return;
 
       const updatedCats = await updateMiWebCategories(serviceDeps, {

@@ -51,6 +51,7 @@ interface ContactDetailsDrawerProps {
       leadTemperature?: ChatbotLeadTemperatureType | null;
     }
   ) => Promise<boolean>;
+  canManageGlobalTags?: boolean;
 }
 
 const CHANNEL_LABEL: Record<string, string> = {
@@ -80,6 +81,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
   onToggleTag,
   onCreateAndAttachTag,
   onSaveContactFields,
+  canManageGlobalTags = true,
 }) => {
   const [nameInput, setNameInput] = useState('');
   const [emailInput, setEmailInput] = useState('');
@@ -166,6 +168,7 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
 
   const handleAddTag = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageGlobalTags) return;
     const clean = newTagInput.trim();
     if (!clean) return;
     setNewTagInput('');
@@ -277,43 +280,47 @@ export const ContactDetailsDrawer: React.FC<ContactDetailsDrawerProps> = ({
               </div>
             )}
 
-            {/* Mobile "+ Etiqueta" pill trigger vs inline input */}
-            {!showMobileTagInput && (
-              <div className="md:hidden">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowMobileTagInput(true)}
-                  className="rounded-full hover:bg-[#f0fdf4]"
-                >
-                  <IoAddOutline className="w-3.5 h-3.5" />
-                  <span>Etiqueta</span>
-                </Button>
-              </div>
-            )}
+            {canManageGlobalTags && (
+              <>
+                {/* Mobile "+ Etiqueta" pill trigger vs inline input */}
+                {!showMobileTagInput && (
+                  <div className="md:hidden">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowMobileTagInput(true)}
+                      className="rounded-full hover:bg-[#f0fdf4]"
+                    >
+                      <IoAddOutline className="w-3.5 h-3.5" />
+                      <span>Etiqueta</span>
+                    </Button>
+                  </div>
+                )}
 
-            <form
-              onSubmit={handleAddTag}
-              className={`${showMobileTagInput ? 'flex' : 'hidden md:flex'} items-center gap-2`}
-            >
-              <Input
-                type="text"
-                value={newTagInput}
-                onChange={(e) => setNewTagInput(e.target.value)}
-                placeholder="Nueva etiqueta"
-                maxLength={40}
-                className="flex-1 min-w-0 h-10 text-xs sm:text-sm"
-              />
-              <Button
-                type="submit"
-                variant="outline"
-                disabled={!newTagInput.trim()}
-                className="h-10 px-4 hover:bg-[#f0fdf4] hover:border-emerald-300 hover:text-[#164e43] shrink-0"
-              >
-                Agregar
-              </Button>
-            </form>
+                <form
+                  onSubmit={handleAddTag}
+                  className={`${showMobileTagInput ? 'flex' : 'hidden md:flex'} items-center gap-2`}
+                >
+                  <Input
+                    type="text"
+                    value={newTagInput}
+                    onChange={(e) => setNewTagInput(e.target.value)}
+                    placeholder="Nueva etiqueta"
+                    maxLength={40}
+                    className="flex-1 min-w-0 h-10 text-xs sm:text-sm"
+                  />
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    disabled={!newTagInput.trim()}
+                    className="h-10 px-4 hover:bg-[#f0fdf4] hover:border-emerald-300 hover:text-[#164e43] shrink-0"
+                  >
+                    Agregar
+                  </Button>
+                </form>
+              </>
+            )}
 
             {allTags.length > 0 && (
               <div className="flex flex-wrap gap-1.5 pt-0.5">

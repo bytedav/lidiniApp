@@ -17,6 +17,7 @@ export interface ReportsRouterDeps {
     user: { id: string; email?: string; role?: string } | null;
     dbUser?: { id: string } | null;
     isAdmin: boolean;
+    memberStoreRoles?: Record<string, 'Admin' | 'Usuario'>;
   }>;
   getCachedStoreSummary?: (slugOrId: string) => Promise<{
     id: string;
@@ -26,7 +27,7 @@ export interface ReportsRouterDeps {
     disabledReason: string | null;
     suspensionReason?: string | null;
   } | null>;
-  isStoreOwnerOrAdmin: (auth: any, storeUserId: string) => boolean;
+  isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
   enforceIpRateLimit: (
     limiter: any,
     req: Request,
@@ -119,7 +120,7 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
       if (
         auth &&
         auth.authenticated &&
-        (auth.user?.id === targetStore.userId || auth.dbUser?.id === targetStore.userId)
+        isStoreOwnerOrAdmin(auth, targetStore.userId, targetStore.id)
       ) {
         return res.json({ success: true, recorded: false, reason: 'owner' });
       }
@@ -195,16 +196,25 @@ export function createReportsRouter(deps: ReportsRouterDeps) {
         return res.status(401).json({ success: false, error: 'No autenticado' });
       }
 
-      const targetStore = explicitKey
+      let targetStore = explicitKey
         ? prefetchedStore
         : await resolveProtectedVisitsStore(prisma, {
             ownerId: auth.dbUser?.id || auth.user.id,
           });
+      if (!targetStore && !explicitKey) {
+        const firstMemberStoreId = Object.keys(auth.memberStoreRoles || {}).find(Boolean);
+        if (firstMemberStoreId) {
+          targetStore = await resolveProtectedVisitsStore(prisma, {
+            storeId: firstMemberStoreId,
+            ownerId: '',
+          });
+        }
+      }
 
       if (!targetStore) {
         return res.status(404).json({ success: false, error: 'Tienda no encontrada' });
       }
-      if (!isStoreOwnerOrAdmin(auth, targetStore.userId)) {
+      if (!isStoreOwnerOrAdmin(auth, targetStore.userId, targetStore.id)) {
         return res.status(403).json({ success: false, error: 'Acceso denegado' });
       }
 

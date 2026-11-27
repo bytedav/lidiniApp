@@ -48,6 +48,8 @@ interface WhatsAppChannelViewProps {
   onOpenDisconnectGuide: () => void;
   onOpenChatbotGuide: () => void;
   onOpenTerms?: () => void;
+  canManageWhatsappChannel?: boolean;
+  canConfigureSellerAgent?: boolean;
 }
 
 const ChannelReadyIllustration: React.FC = () => (
@@ -193,6 +195,8 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
   onOpenDisconnectGuide,
   onOpenChatbotGuide,
   onOpenTerms,
+  canManageWhatsappChannel = true,
+  canConfigureSellerAgent = true,
 }) => {
   const [isSoonModalOpen, setIsSoonModalOpen] = useState(false);
   const [isDisconnectConfirmOpen, setIsDisconnectConfirmOpen] = useState(false);
@@ -205,7 +209,7 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
     : null;
 
   const handleConfirmDisconnect = async () => {
-    if (disconnectingNow) return;
+    if (!canManageWhatsappChannel || disconnectingNow) return;
     setDisconnectingNow(true);
     try {
       await onDisconnectWhatsapp();
@@ -314,20 +318,28 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="pl-[54px] sm:pl-0 shrink-0">
-                <Button
-                  type="button"
-                  variant={sellerActive ? 'outline' : 'soft'}
-                  onClick={onToggleSellerActive}
-                  className={
-                    sellerActive
-                      ? 'border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800'
-                      : ''
-                  }
-                >
-                  {sellerActive ? 'Pausar vendedor' : 'Activar vendedor'}
-                </Button>
-              </div>
+              {canConfigureSellerAgent ? (
+                <div className="pl-[54px] sm:pl-0 shrink-0">
+                  <Button
+                    type="button"
+                    variant={sellerActive ? 'outline' : 'soft'}
+                    onClick={onToggleSellerActive}
+                    className={
+                      sellerActive
+                        ? 'border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800'
+                        : ''
+                    }
+                  >
+                    {sellerActive ? 'Pausar vendedor' : 'Activar vendedor'}
+                  </Button>
+                </div>
+              ) : (
+                <div className="pl-[54px] sm:pl-0 shrink-0">
+                  <Badge variant="secondary" appearance="light" size="sm">
+                    Solo Admin
+                  </Badge>
+                </div>
+              )}
             </div>
 
             {/* Fila 3: Horario de atención */}
@@ -345,11 +357,13 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="pl-[54px] sm:pl-0 shrink-0">
-                <Button type="button" variant="outline" onClick={() => setIsSoonModalOpen(true)}>
-                  Configurar
-                </Button>
-              </div>
+              {canConfigureSellerAgent && (
+                <div className="pl-[54px] sm:pl-0 shrink-0">
+                  <Button type="button" variant="outline" onClick={() => setIsSoonModalOpen(true)}>
+                    Configurar
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Fila 4: Cobertura de respuesta */}
@@ -367,38 +381,69 @@ export const WhatsAppChannelView: React.FC<WhatsAppChannelViewProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="pl-[54px] sm:pl-0 shrink-0">
-                <Button type="button" variant="outline" onClick={() => setIsSoonModalOpen(true)}>
-                  Configurar
-                </Button>
-              </div>
+              {canConfigureSellerAgent && (
+                <div className="pl-[54px] sm:pl-0 shrink-0">
+                  <Button type="button" variant="outline" onClick={() => setIsSoonModalOpen(true)}>
+                    Configurar
+                  </Button>
+                </div>
+              )}
             </div>
 
             {/* Fila 5: Desconectar WhatsApp */}
-            <div className="px-4 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-5">
-              <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
-                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
-                  <UnplugGlyphIcon className="w-5 h-5" />
+            {canManageWhatsappChannel && (
+              <div className="px-4 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-5">
+                <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
+                  <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <UnplugGlyphIcon className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 leading-snug">
+                      Desconectar WhatsApp
+                    </h2>
+                    <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5 leading-relaxed">
+                      Se eliminará la conexión con tu número de WhatsApp. Deberás volver a conectarlo para que el vendedor pueda responder mensajes.
+                    </p>
+                  </div>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-sm sm:text-[15px] font-bold text-slate-900 leading-snug">
+                <div className="pl-[54px] sm:pl-0 shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsDisconnectConfirmOpen(true)}
+                    className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                  >
                     Desconectar WhatsApp
-                  </h2>
-                  <p className="text-xs sm:text-[13px] text-slate-500 mt-0.5 leading-relaxed">
-                    Se eliminará la conexión con tu número de WhatsApp. Deberás volver a conectarlo para que el vendedor pueda responder mensajes.
-                  </p>
+                  </Button>
                 </div>
               </div>
-              <div className="pl-[54px] sm:pl-0 shrink-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setIsDisconnectConfirmOpen(true)}
-                  className="border-rose-200 text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                >
-                  Desconectar WhatsApp
-                </Button>
-              </div>
+            )}
+          </Card>
+        </div>
+      ) : !canManageWhatsappChannel ? (
+        <div className="flex-1 flex flex-col items-center justify-center w-full">
+          <Card className="w-full max-w-[480px] mx-auto p-6 sm:p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
+              <IoPhonePortraitOutline className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5">
+              <Badge variant="secondary" appearance="light" size="sm">
+                Solo lectura · Rol Usuario
+              </Badge>
+              <h2 className="text-lg sm:text-xl font-bold text-slate-950 tracking-tight">
+                Canal de WhatsApp pendiente de conexión
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+                Solo el propietario o un administrador del negocio pueden vincular o desconectar el número de WhatsApp.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <Button type="button" onClick={onOpenConversations}>
+                Ver conversaciones
+              </Button>
+              <Button type="button" variant="outline" onClick={onOpenChatbotGuide}>
+                ¿Cómo funciona?
+              </Button>
             </div>
           </Card>
         </div>

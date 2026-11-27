@@ -25,6 +25,7 @@ import {
 } from '../../types';
 import { notifyAction } from '../../components/ActionToast';
 import { SaveSyncStatus, SellerPageHeader } from './SellerPageHeader';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 import { Button } from '../../components/ui/button';
 import {
   Collapsible,
@@ -158,6 +159,9 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
   onNavigateSubTab,
   markDirty,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canEdit = perms.canEditStoreSettings;
+
   const [socialOpen, setSocialOpen] = useState<boolean>(
     Boolean(websiteUrl || instagramUser || tiktokUser || facebookPage || twitterUser)
   );
@@ -170,6 +174,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
     dayName: DaySchedule['day'],
     updater: (d: DaySchedule) => DaySchedule
   ) => {
+    if (!canEdit) return;
     setBusinessHoursSchedule((prev) =>
       prev.map((item) => (item.day === dayName ? updater(item) : item))
     );
@@ -177,6 +182,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
   };
 
   const copyMondayToWeekdays = () => {
+    if (!canEdit) return;
     const monday = businessHoursSchedule.find((d) => d.day === 'Lunes');
     if (!monday) return;
     const targetDays = new Set(['Martes', 'Miércoles', 'Jueves', 'Viernes']);
@@ -245,12 +251,14 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
             <Input
               type="text"
               value={businessName}
+              disabled={!canEdit}
               onChange={(e) => {
+                if (!canEdit) return;
                 setBusinessName(e.target.value);
                 markDirty();
               }}
               placeholder="Ej: Mi Tienda Perú"
-              className="h-auto rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15"
+              className="h-auto rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 disabled:opacity-65"
             />
           </Field>
 
@@ -282,14 +290,16 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
             </div>
             <Textarea
               value={description}
+              disabled={!canEdit}
               onChange={(e) => {
+                if (!canEdit) return;
                 setDescription(e.target.value.slice(0, 1500));
                 markDirty();
               }}
               maxLength={1500}
               rows={4}
               placeholder="Ej: Venta de zapatillas urbanas para hombres y mujeres con envíos a todo el Perú."
-              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[104px]"
+              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[104px] disabled:opacity-65"
             />
           </Field>
 
@@ -303,14 +313,16 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
             </div>
             <Textarea
               value={targetAudience}
+              disabled={!canEdit}
               onChange={(e) => {
+                if (!canEdit) return;
                 setTargetAudience(e.target.value.slice(0, 400));
                 markDirty();
               }}
               maxLength={400}
               rows={3}
               placeholder="Ej: Hombres y mujeres jóvenes en Lima y provincias."
-              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[88px]"
+              className="rounded-xl border-slate-200/90 bg-slate-50/50 focus:bg-white px-3.5 py-2.5 text-[14px] text-slate-900 placeholder:text-slate-400 focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y min-h-[88px] disabled:opacity-65"
             />
           </Field>
 
@@ -326,12 +338,14 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
               <InputGroupInput
                 type="text"
                 value={address}
+                disabled={!canEdit}
                 onChange={(e) => {
+                  if (!canEdit) return;
                   setAddress(e.target.value);
                   markDirty();
                 }}
                 placeholder="Ej: Av. Javier Prado Este 2450, San Borja, Lima"
-                className="h-auto py-2.5 pr-3.5 text-[14px] text-slate-900 placeholder:text-slate-400"
+                className="h-auto py-2.5 pr-3.5 text-[14px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
               />
             </InputGroup>
           </Field>
@@ -368,12 +382,14 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                       <InputGroupInput
                         type="text"
                         value={websiteUrl}
+                        disabled={!canEdit}
                         onChange={(e) => {
+                          if (!canEdit) return;
                           setWebsiteUrl(e.target.value);
                           markDirty();
                         }}
                         placeholder="https://misitioweb.com"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
@@ -392,12 +408,14 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                       <InputGroupInput
                         type="text"
                         value={instagramUser}
+                        disabled={!canEdit}
                         onChange={(e) => {
+                          if (!canEdit) return;
                           setInstagramUser(e.target.value);
                           markDirty();
                         }}
                         placeholder="@minegocio"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
@@ -416,12 +434,14 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                       <InputGroupInput
                         type="text"
                         value={tiktokUser}
+                        disabled={!canEdit}
                         onChange={(e) => {
+                          if (!canEdit) return;
                           setTiktokUser(e.target.value);
                           markDirty();
                         }}
                         placeholder="@minegocio"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
@@ -440,12 +460,14 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                       <InputGroupInput
                         type="text"
                         value={facebookPage}
+                        disabled={!canEdit}
                         onChange={(e) => {
+                          if (!canEdit) return;
                           setFacebookPage(e.target.value);
                           markDirty();
                         }}
                         placeholder="https://facebook.com/minegocio"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
@@ -464,12 +486,14 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                       <InputGroupInput
                         type="text"
                         value={twitterUser}
+                        disabled={!canEdit}
                         onChange={(e) => {
+                          if (!canEdit) return;
                           setTwitterUser(e.target.value);
                           markDirty();
                         }}
                         placeholder="@minegocio"
-                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400"
+                        className="h-auto py-2.5 pr-3.5 text-[13.5px] text-slate-900 placeholder:text-slate-400 disabled:opacity-65"
                       />
                     </InputGroup>
                   </div>
@@ -499,8 +523,10 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
             </div>
             <Switch
               checked={hasBusinessHours}
+              disabled={!canEdit}
               aria-label="Mi tienda tiene horario de atención"
               onCheckedChange={(checked) => {
+                if (!canEdit) return;
                 setHasBusinessHours(Boolean(checked));
                 markDirty();
               }}
@@ -520,12 +546,14 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                 </FieldLabel>
                 <Select
                   value={businessHoursTimezone}
+                  disabled={!canEdit}
                   onValueChange={(val) => {
+                    if (!canEdit) return;
                     setBusinessHoursTimezone(val);
                     markDirty();
                   }}
                 >
-                  <SelectTrigger className="h-10 rounded-xl border-slate-200/90 bg-slate-50/50 text-[13.5px] font-normal text-slate-900">
+                  <SelectTrigger className="h-10 rounded-xl border-slate-200/90 bg-slate-50/50 text-[13.5px] font-normal text-slate-900 disabled:opacity-65">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -563,15 +591,17 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                     <p className="text-[12.5px] font-medium text-slate-500">
                       Ajusta cada día o replica el lunes a toda la semana laboral.
                     </p>
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="xs"
-                      onClick={copyMondayToWeekdays}
-                      className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43] shrink-0"
-                    >
-                      Copiar lunes a Lun-Vie
-                    </Button>
+                    {canEdit && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        onClick={copyMondayToWeekdays}
+                        className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43] shrink-0"
+                      >
+                        Copiar lunes a Lun-Vie
+                      </Button>
+                    )}
                   </div>
 
                   <div className="space-y-2.5">
@@ -586,6 +616,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                       </span>
                       <Select
                         value={dayRow.mode}
+                        disabled={!canEdit}
                         onValueChange={(val) => {
                           const nextMode = val as DayScheduleMode;
                           updateDaySchedule(dayRow.day, (curr) => ({
@@ -604,7 +635,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                           }));
                         }}
                       >
-                        <SelectTrigger className="w-auto min-w-[140px] h-8 rounded-xl border-slate-200 bg-white text-[12.5px] font-semibold text-slate-700">
+                        <SelectTrigger className="w-auto min-w-[140px] h-8 rounded-xl border-slate-200 bg-white text-[12.5px] font-semibold text-slate-700 disabled:opacity-65">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -622,6 +653,7 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                             <Input
                               type="time"
                               value={range.open}
+                              disabled={!canEdit}
                               onChange={(e) =>
                                 updateDaySchedule(dayRow.day, (curr) => ({
                                   ...curr,
@@ -630,12 +662,13 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                                   ),
                                 }))
                               }
-                              className="flex-1 min-w-0 h-8 px-2.5 py-1.5 rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-800"
+                              className="flex-1 min-w-0 h-8 px-2.5 py-1.5 rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-800 disabled:opacity-65"
                             />
                             <span className="text-[12px] text-slate-400">a</span>
                             <Input
                               type="time"
                               value={range.close}
+                              disabled={!canEdit}
                               onChange={(e) =>
                                 updateDaySchedule(dayRow.day, (curr) => ({
                                   ...curr,
@@ -644,9 +677,9 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                                   ),
                                 }))
                               }
-                              className="flex-1 min-w-0 h-8 px-2.5 py-1.5 rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-800"
+                              className="flex-1 min-w-0 h-8 px-2.5 py-1.5 rounded-xl border-slate-200 bg-white text-[12.5px] text-slate-800 disabled:opacity-65"
                             />
-                            {dayRow.ranges.length > 1 && (
+                            {canEdit && dayRow.ranges.length > 1 && (
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -666,28 +699,30 @@ export const TuNegocioView: React.FC<TuNegocioViewProps> = ({
                           </div>
                         ))}
 
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="xs"
-                          onClick={() =>
-                            updateDaySchedule(dayRow.day, (curr) => ({
-                              ...curr,
-                              ranges: [
-                                ...curr.ranges,
-                                {
-                                  id: `r-${dayRow.day.toLowerCase()}-${Date.now()}`,
-                                  open: '14:00',
-                                  close: '20:00',
-                                },
-                              ],
-                            }))
-                          }
-                          className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43]"
-                        >
-                          <IoAddOutline className="w-3.5 h-3.5" />
-                          <span>Agregar franja</span>
-                        </Button>
+                        {canEdit && (
+                          <Button
+                            type="button"
+                            variant="link"
+                            size="xs"
+                            onClick={() =>
+                              updateDaySchedule(dayRow.day, (curr) => ({
+                                ...curr,
+                                ranges: [
+                                  ...curr.ranges,
+                                  {
+                                    id: `r-${dayRow.day.toLowerCase()}-${Date.now()}`,
+                                    open: '14:00',
+                                    close: '20:00',
+                                  },
+                                ],
+                              }))
+                            }
+                            className="h-auto p-0 text-[12.5px] font-semibold text-[#164e43]"
+                          >
+                            <IoAddOutline className="w-3.5 h-3.5" />
+                            <span>Agregar franja</span>
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>

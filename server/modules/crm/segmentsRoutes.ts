@@ -10,7 +10,7 @@ export function createCrmSegmentsRoutes(shared: CrmRouteSharedContext) {
   // POST /api/contacts/segments
   router.post('/segments', async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const parsed = createSegmentRequestSchema.safeParse(req.body || {});
       const bodyData = parsed.success ? parsed.data : req.body || {};
@@ -31,7 +31,7 @@ export function createCrmSegmentsRoutes(shared: CrmRouteSharedContext) {
   // DELETE /api/contacts/segments/:segId
   router.delete('/segments/:segId', async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
 
       const result = await deleteCrmSegment(prisma, ctx.store.id, req.params.segId);

@@ -18,6 +18,7 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
 import { ConfiguracionSubTab, StoreSettings } from '../../types';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 
 export type SaveSyncStatus = 'synced' | 'saving' | 'saved-now' | 'unsaved';
 
@@ -67,6 +68,9 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
   onNavigateSubTab,
   extraMenuItems = [],
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canEdit = perms.canEditStoreSettings;
+
   const renderStatusBadge = () => {
     if (saveStatus === 'saving') {
       return (
@@ -156,7 +160,7 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
           </>
         )}
 
-        {extraMenuItems.length > 0 && (
+        {canEdit && extraMenuItems.length > 0 && (
           <>
             <DropdownMenuSeparator />
             {extraMenuItems.map((item, idx) => (
@@ -214,21 +218,32 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
         {/* Desktop actions (>= md) */}
         <div className="hidden md:flex flex-col items-start lg:items-end gap-1.5 shrink-0">
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-            {renderStatusBadge()}
+            {canEdit ? (
+              <>
+                {renderStatusBadge()}
 
-            <Button
-              type="button"
-              onClick={() => void onPublish()}
-              disabled={saveStatus === 'saving'}
-              className={`px-4 py-2 min-h-[38px] rounded-xl text-[13px] font-semibold gap-1.5 ${
-                hasPendingChanges || saveStatus === 'saved-now'
-                  ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
-                  : 'bg-[#164e43] hover:bg-[#123e35] text-white opacity-85 hover:opacity-100'
-              }`}
-            >
-              <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
-              <span>Publicar</span>
-            </Button>
+                <Button
+                  type="button"
+                  onClick={() => void onPublish()}
+                  disabled={saveStatus === 'saving'}
+                  className={`px-4 py-2 min-h-[38px] rounded-xl text-[13px] font-semibold gap-1.5 ${
+                    hasPendingChanges || saveStatus === 'saved-now'
+                      ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
+                      : 'bg-[#164e43] hover:bg-[#123e35] text-white opacity-85 hover:opacity-100'
+                  }`}
+                >
+                  <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
+                  <span>Publicar</span>
+                </Button>
+              </>
+            ) : (
+              <Badge
+                variant="outline"
+                className="inline-flex items-center px-3 py-1 min-h-[30px] rounded-full bg-amber-50 text-amber-800 border-amber-200 text-[12px] font-medium"
+              >
+                Solo lectura · Rol Usuario
+              </Badge>
+            )}
 
             {renderOptionsMenu(
               <Button
@@ -249,22 +264,30 @@ export const SellerPageHeader: React.FC<SellerPageHeaderProps> = ({
         </div>
       </div>
 
+      {!canEdit && (
+        <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[12.5px] text-amber-900">
+          Tienes rol <strong>Usuario</strong>. Puedes revisar esta configuración en modo solo lectura; solo propietarios o administradores pueden editar o publicar cambios.
+        </div>
+      )}
+
       {/* Mobile Sticky Bottom Publish Bar (< md) */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200/80 px-4 py-3">
-        <Button
-          type="button"
-          onClick={() => void onPublish()}
-          disabled={saveStatus === 'saving'}
-          className={`w-full py-3 h-auto rounded-xl text-[14px] font-semibold gap-2 ${
-            hasPendingChanges || saveStatus === 'saved-now'
-              ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
-              : 'bg-[#164e43]/85 hover:bg-[#164e43] text-white'
-          }`}
-        >
-          <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
-          <span>Publicar</span>
-        </Button>
-      </div>
+      {canEdit && (
+        <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200/80 px-4 py-3">
+          <Button
+            type="button"
+            onClick={() => void onPublish()}
+            disabled={saveStatus === 'saving'}
+            className={`w-full py-3 h-auto rounded-xl text-[14px] font-semibold gap-2 ${
+              hasPendingChanges || saveStatus === 'saved-now'
+                ? 'bg-[#164e43] hover:bg-[#123e35] text-white shadow-xs'
+                : 'bg-[#164e43]/85 hover:bg-[#164e43] text-white'
+            }`}
+          >
+            <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
+            <span>Publicar</span>
+          </Button>
+        </div>
+      )}
     </>
   );
 };

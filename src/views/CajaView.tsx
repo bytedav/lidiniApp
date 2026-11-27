@@ -18,6 +18,7 @@ import {
   getOrderDisplayNumber,
 } from './orders/orderHelpers';
 import { notifyAction } from '../components/ActionToast';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import { Card } from '../components/ui/card';
@@ -322,6 +323,7 @@ export const CajaView: React.FC<CajaViewProps> = ({
   onNewsSeen,
 }) => {
   const storeKey = settings.username || settings.id || 'default';
+  const { canEditStoreSettings, canManageBilling } = resolveStorePermissions(settings);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [cartItems, setCartItems] = useState<CajaCartItem[]>([]);
@@ -373,6 +375,10 @@ export const CajaView: React.FC<CajaViewProps> = ({
   }, [settings.cajaAskName, settings.cajaAskEmail, settings.cajaAskNote]);
 
   const updateFieldsConfig = async (patch: Partial<CajaOrderFieldsConfig>) => {
+    if (!canEditStoreSettings) {
+      notifyAction('Tu rol Usuario no puede modificar la configuración de Caja.', 'error');
+      return;
+    }
     const prev = fieldsConfig;
     const next: CajaOrderFieldsConfig = {
       ...prev,
@@ -1634,17 +1640,19 @@ export const CajaView: React.FC<CajaViewProps> = ({
             >
               <IoHelpCircleOutline className="w-[21px] h-[21px]" />
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={() => setShowFieldsModal(true)}
-              aria-label="Campos del pedido"
-              title="Campos del pedido"
-              className="text-slate-500 hover:text-slate-900"
-            >
-              <IoSettingsOutline className="w-[20px] h-[20px]" />
-            </Button>
+            {canEditStoreSettings && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => setShowFieldsModal(true)}
+                aria-label="Campos del pedido"
+                title="Campos del pedido"
+                className="text-slate-500 hover:text-slate-900"
+              >
+                <IoSettingsOutline className="w-[20px] h-[20px]" />
+              </Button>
+            )}
           </div>
         </header>
 
@@ -2491,18 +2499,20 @@ export const CajaView: React.FC<CajaViewProps> = ({
                 )}
               </div>
 
-              <div className="mt-2 pt-2.5 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActivePopover(null);
-                    onEditPaymentMethods();
-                  }}
-                  className="text-[13.5px] font-semibold text-[#164e43] hover:text-[#123e35] cursor-pointer"
-                >
-                  Editar mis métodos de pago
-                </button>
-              </div>
+              {canEditStoreSettings && (
+                <div className="mt-2 pt-2.5 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActivePopover(null);
+                      onEditPaymentMethods();
+                    }}
+                    className="text-[13.5px] font-semibold text-[#164e43] hover:text-[#123e35] cursor-pointer"
+                  >
+                    Editar mis métodos de pago
+                  </button>
+                </div>
+              )}
             </Card>
           )}
 
@@ -2791,7 +2801,16 @@ export const CajaView: React.FC<CajaViewProps> = ({
       </Dialog>
 
       {/* MODAL 2: Campos del pedido */}
-      <Dialog open={showFieldsModal} onOpenChange={setShowFieldsModal}>
+      <Dialog
+        open={canEditStoreSettings && showFieldsModal}
+        onOpenChange={(open) => {
+          if (!canEditStoreSettings) {
+            setShowFieldsModal(false);
+            return;
+          }
+          setShowFieldsModal(open);
+        }}
+      >
         <DialogContent className="max-w-[440px] max-h-[90dvh] overflow-y-auto p-6 rounded-2xl">
           <DialogHeader>
             <DialogTitle className="text-[17px] font-bold text-slate-950">
@@ -3226,17 +3245,19 @@ export const CajaView: React.FC<CajaViewProps> = ({
           </SheetHeader>
 
           <div className="rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
-            <button
-              type="button"
-              onClick={() => {
-                setShowMobileMoreMenu(false);
-                setShowFieldsModal(true);
-              }}
-              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
-            >
-              <IoSettingsOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
-              <span>Configurar campos del pedido</span>
-            </button>
+            {canEditStoreSettings && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreMenu(false);
+                  setShowFieldsModal(true);
+                }}
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              >
+                <IoSettingsOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <span>Configurar campos del pedido</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -3268,21 +3289,23 @@ export const CajaView: React.FC<CajaViewProps> = ({
               <span>Maya</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowMobileMoreMenu(false);
-                if (onOpenPlans) {
-                  onOpenPlans();
-                } else {
-                  onClose();
-                }
-              }}
-              className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
-            >
-              <IoCardOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
-              <span>Planes y precios</span>
-            </button>
+            {canManageBilling && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileMoreMenu(false);
+                  if (onOpenPlans) {
+                    onOpenPlans();
+                  } else {
+                    onClose();
+                  }
+                }}
+                className="w-full px-4 py-3.5 flex items-center gap-3 text-left text-[14px] font-medium text-slate-900 hover:bg-slate-50 cursor-pointer"
+              >
+                <IoCardOutline className="w-[18px] h-[18px] text-slate-500 shrink-0" />
+                <span>Planes y precios</span>
+              </button>
+            )}
 
             <button
               type="button"

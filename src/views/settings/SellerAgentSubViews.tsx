@@ -101,6 +101,7 @@ import {
   isCheckoutNode,
   isEdgeMissingCondition,
 } from './flowHelpers';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 import {
   IoAddOutline,
   IoArrowBackOutline,
@@ -149,6 +150,8 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   products = [],
   onNavigateSubTab,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canEdit = perms.canConfigureSellerAgent;
   const [config, setConfig] = useState<SellerPersonalityConfig>(
     () =>
       loadWorkspaceConfig(settings.username, {
@@ -189,6 +192,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
 
   const patchConfig = (patch: Partial<SellerPersonalityConfig>) => {
+    if (!canEdit) return;
     {
       const next = { ...configRef.current, ...patch };
       configRef.current = next;
@@ -201,6 +205,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   const handlePublish = async () => {
+    if (!canEdit) return;
     setSaveStatus('saving');
     const stamp = new Date().toISOString();
     {
@@ -290,6 +295,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
             </Label>
             <Input
               type="text"
+              disabled={!canEdit}
               value={config.sellerName}
               onChange={(e) => patchConfig({ sellerName: e.target.value })}
               placeholder="Ej: Maya"
@@ -299,6 +305,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
           <div>
             <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">Género</Label>
             <Select
+              disabled={!canEdit}
               value={config.gender}
               onValueChange={(val) =>
                 patchConfig({ gender: val as SellerPersonalityConfig['gender'] })
@@ -343,12 +350,13 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
               <button
                 key={item.id}
                 type="button"
+                disabled={!canEdit}
                 onClick={() => patchConfig({ tone: item.id })}
-                className={`text-left rounded-xl p-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                className={`text-left rounded-xl p-4 border transition-all flex items-start justify-between gap-3 disabled:opacity-75 disabled:cursor-not-allowed ${
                   selected
                     ? 'border-[#164e43] bg-[#ecfdf5]/50'
                     : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
+                } ${canEdit ? 'cursor-pointer' : ''}`}
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2">
@@ -390,12 +398,13 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
               <button
                 key={item.id}
                 type="button"
+                disabled={!canEdit}
                 onClick={() => patchConfig({ responseLength: item.id })}
-                className={`text-left rounded-xl p-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                className={`text-left rounded-xl p-4 border transition-all flex items-start justify-between gap-3 disabled:opacity-75 disabled:cursor-not-allowed ${
                   selected
                     ? 'border-[#164e43] bg-[#ecfdf5]/50'
                     : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
+                } ${canEdit ? 'cursor-pointer' : ''}`}
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
@@ -436,12 +445,13 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
                 <button
                   key={item.id}
                   type="button"
+                  disabled={!canEdit}
                   onClick={() => patchConfig({ emojiUsage: item.id })}
-                  className={`text-left rounded-xl p-4 border transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                  className={`text-left rounded-xl p-4 border transition-all flex items-start justify-between gap-3 disabled:opacity-75 disabled:cursor-not-allowed ${
                     selected
                       ? 'border-[#164e43] bg-[#ecfdf5]/50'
                       : 'border-slate-200 bg-white hover:border-slate-300'
-                  }`}
+                  } ${canEdit ? 'cursor-pointer' : ''}`}
                 >
                   <div className="space-y-1">
                     <span
@@ -473,6 +483,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
               </Label>
               <Switch
                 id="switch-use-customer-name"
+                disabled={!canEdit}
                 checked={config.useCustomerName}
                 onCheckedChange={(checked) => patchConfig({ useCustomerName: checked })}
                 className="data-[state=checked]:bg-[#164e43]"
@@ -486,6 +497,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
               </Label>
               <Switch
                 id="switch-avoid-robot-phrases"
+                disabled={!canEdit}
                 checked={config.avoidRobotPhrases}
                 onCheckedChange={(checked) => patchConfig({ avoidRobotPhrases: checked })}
                 className="data-[state=checked]:bg-[#164e43]"
@@ -514,19 +526,22 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
               </button>
             </CollapsibleTrigger>
             <CollapsibleContent className="px-4 pb-4 pt-2 border-t border-slate-200/70 space-y-2.5 bg-white">
-              <div className="flex items-center justify-end">
-                <button
-                  type="button"
-                  onClick={() =>
-                    patchConfig({ generalInstructions: DEFAULT_GENERAL_SELLER_INSTRUCTIONS })
-                  }
-                  className="text-[11.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-                >
-                  Restaurar predeterminadas
-                </button>
-              </div>
+              {canEdit && (
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchConfig({ generalInstructions: DEFAULT_GENERAL_SELLER_INSTRUCTIONS })
+                    }
+                    className="text-[11.5px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+                  >
+                    Restaurar predeterminadas
+                  </button>
+                </div>
+              )}
               <Textarea
                 rows={5}
+                disabled={!canEdit}
                 value={config.generalInstructions ?? DEFAULT_GENERAL_SELLER_INSTRUCTIONS}
                 onChange={(e) => patchConfig({ generalInstructions: e.target.value })}
                 placeholder="Ej: Habla natural, no envíes todo el catálogo si el cliente no lo pidió, muestra un producto por mensaje y no vuelvas a preguntar datos que ya dio."
@@ -541,6 +556,7 @@ export const AgentePersonalidadView: React.FC<SharedSellerSubViewProps> = ({
             </Label>
             <Textarea
               rows={3}
+              disabled={!canEdit}
               value={config.customInstructions}
               onChange={(e) => patchConfig({ customInstructions: e.target.value })}
               placeholder="Ej: Tutear siempre al cliente, usar modismos locales suaves y ofrecer envíos en el primer contacto."
@@ -713,6 +729,8 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   settings,
   onNavigateSubTab,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canEdit = perms.canConfigureSellerAgent;
   const [config, setConfig] = useState<SellerMessagesConfig>(
     () =>
       loadWorkspaceConfig(settings.username, {
@@ -749,6 +767,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   }, [settings.username, settings.businessName, settings.email, settings.whatsappNumber, settings.country]);
 
   const patchConfig = (patch: Partial<SellerMessagesConfig>) => {
+    if (!canEdit) return;
     {
       const next = { ...configRef.current, ...patch };
       configRef.current = next;
@@ -761,6 +780,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   const handlePublish = async () => {
+    if (!canEdit) return;
     setSaveStatus('saving');
     const stamp = new Date().toISOString();
     {
@@ -782,6 +802,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   const toggleSituation = (label: string) => {
+    if (!canEdit) return;
     const exists = config.handoffSituations.includes(label);
     const next = exists
       ? config.handoffSituations.filter((item) => item !== label)
@@ -790,6 +811,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   const addCustomSituation = () => {
+    if (!canEdit) return;
     const val = customSituationInput.trim();
     if (!val) return;
     if (!config.handoffSituations.includes(val)) {
@@ -869,45 +891,51 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#164e43] border border-[#bbf7d0] text-[12px] font-medium"
                 >
                   <span>{chip}</span>
-                  <button
-                    type="button"
-                    onClick={() => toggleSituation(chip)}
-                    className="hover:text-[#062019] cursor-pointer"
-                    aria-label={`Quitar ${chip}`}
-                  >
-                    <IoCloseOutline className="w-3.5 h-3.5" />
-                  </button>
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => toggleSituation(chip)}
+                      className="hover:text-[#062019] cursor-pointer"
+                      aria-label={`Quitar ${chip}`}
+                    >
+                      <IoCloseOutline className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </span>
               ))}
-              <Input
-                type="text"
-                value={customSituationInput}
-                onChange={(e) => setCustomSituationInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addCustomSituation();
-                  }
-                }}
-                placeholder="Agregar otra situación y presiona Enter..."
-                className="flex-1 min-w-[180px] h-auto border-0 shadow-none text-[12.5px] text-slate-800 py-0.5 px-1 bg-transparent focus-visible:ring-0"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {SUGGESTED_HANDOFF_SITUATIONS.filter((s) => !config.handoffSituations.includes(s)).map(
-                (sug) => (
-                  <button
-                    key={sug}
-                    type="button"
-                    onClick={() => toggleSituation(sug)}
-                    className="px-3 py-1 rounded-full border border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-[12px] font-medium text-slate-700 transition-colors cursor-pointer"
-                  >
-                    {sug}
-                  </button>
-                )
+              {canEdit && (
+                <Input
+                  type="text"
+                  value={customSituationInput}
+                  onChange={(e) => setCustomSituationInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addCustomSituation();
+                    }
+                  }}
+                  placeholder="Agregar otra situación y presiona Enter..."
+                  className="flex-1 min-w-[180px] h-auto border-0 shadow-none text-[12.5px] text-slate-800 py-0.5 px-1 bg-transparent focus-visible:ring-0"
+                />
               )}
             </div>
+
+            {canEdit && (
+              <div className="flex flex-wrap items-center gap-2">
+                {SUGGESTED_HANDOFF_SITUATIONS.filter((s) => !config.handoffSituations.includes(s)).map(
+                  (sug) => (
+                    <button
+                      key={sug}
+                      type="button"
+                      onClick={() => toggleSituation(sug)}
+                      className="px-3 py-1 rounded-full border border-slate-200 bg-white hover:border-[#164e43] hover:text-[#164e43] text-[12px] font-medium text-slate-700 transition-colors cursor-pointer"
+                    >
+                      {sug}
+                    </button>
+                  )
+                )}
+              </div>
+            )}
           </div>
 
           {/* Pausar al transferir */}
@@ -934,6 +962,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
 
             <Switch
               id="switch-pause-transfer"
+              disabled={!canEdit}
               checked={config.pauseOnTransfer}
               onCheckedChange={(checked) => patchConfig({ pauseOnTransfer: checked })}
               className="data-[state=checked]:bg-[#164e43]"
@@ -947,6 +976,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
             </Label>
             <Textarea
               rows={2}
+              disabled={!canEdit}
               value={config.transferMessage}
               onChange={(e) => patchConfig({ transferMessage: e.target.value })}
               className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13.5px] text-slate-900 shadow-none focus-visible:border-[#164e43] focus-visible:ring-[#164e43]/15 resize-y"
@@ -966,6 +996,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
           </div>
           <Switch
             aria-label="Activar horario fuera de atención"
+            disabled={!canEdit}
             checked={config.offlineEnabled}
             onCheckedChange={(checked) => patchConfig({ offlineEnabled: checked })}
             className="data-[state=checked]:bg-[#164e43]"
@@ -987,7 +1018,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               onClick={() => setScheduleModalOpen(true)}
               className="rounded-xl border-slate-200 bg-white hover:border-[#164e43] text-[12.5px] font-semibold text-[#164e43] hover:text-[#164e43]"
             >
-              Días y horario
+              {canEdit ? 'Días y horario' : 'Ver horario'}
             </Button>
           </div>
 
@@ -998,6 +1029,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               </Label>
               <Textarea
                 rows={2}
+                disabled={!canEdit}
                 value={config.offlineMessage}
                 onChange={(e) => patchConfig({ offlineMessage: e.target.value })}
                 className="px-3.5 py-2.5 rounded-xl border-slate-200 bg-white text-[13px] text-slate-900 shadow-none focus-visible:border-[#164e43]"
@@ -1029,21 +1061,24 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
           </button>
         </CollapsibleTrigger>
         <CollapsibleContent className="border-t border-slate-100 p-5 space-y-4">
-          <div className="flex items-center justify-end">
-            <button
-              type="button"
-              onClick={() => patchConfig({ mediaInstructions: { ...DEFAULT_MEDIA_INSTRUCTIONS } })}
-              className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
-            >
-              Restaurar predeterminadas
-            </button>
-          </div>
+          {canEdit && (
+            <div className="flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => patchConfig({ mediaInstructions: { ...DEFAULT_MEDIA_INSTRUCTIONS } })}
+                className="text-[12px] font-semibold text-[#164e43] hover:underline cursor-pointer"
+              >
+                Restaurar predeterminadas
+              </button>
+            </div>
+          )}
           <div>
             <Label className="block text-[12.5px] font-medium text-slate-700 mb-1.5">
               Instrucción para imágenes y videos
             </Label>
             <Textarea
               rows={3}
+              disabled={!canEdit}
               value={
                 config.mediaInstructions?.imageAndVideoInstruction ??
                 DEFAULT_MEDIA_INSTRUCTIONS.imageAndVideoInstruction
@@ -1065,6 +1100,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
             </Label>
             <Textarea
               rows={2}
+              disabled={!canEdit}
               value={
                 config.mediaInstructions?.stickerInstruction ??
                 DEFAULT_MEDIA_INSTRUCTIONS.stickerInstruction
@@ -1087,6 +1123,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               </Label>
               <Textarea
                 rows={2}
+                disabled={!canEdit}
                 value={
                   config.mediaInstructions?.audioInstruction ??
                   DEFAULT_MEDIA_INSTRUCTIONS.audioInstruction
@@ -1108,6 +1145,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               </Label>
               <Input
                 type="text"
+                disabled={!canEdit}
                 value={
                   config.mediaInstructions?.audioSilenceToken ??
                   DEFAULT_MEDIA_INSTRUCTIONS.audioSilenceToken
@@ -1145,6 +1183,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               >
                 <Label className="flex items-center gap-2.5 min-w-[120px] cursor-pointer">
                   <Checkbox
+                    disabled={!canEdit}
                     checked={row.enabled}
                     onCheckedChange={(checked) => {
                       const next = config.offlineSchedule.map((r, i) =>
@@ -1161,6 +1200,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                   <div className="flex items-center gap-2 text-[12.5px]">
                     <Input
                       type="time"
+                      disabled={!canEdit}
                       value={row.from}
                       onChange={(e) => {
                         const next = config.offlineSchedule.map((r, i) =>
@@ -1173,6 +1213,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
                     <span className="text-slate-400">a</span>
                     <Input
                       type="time"
+                      disabled={!canEdit}
                       value={row.to}
                       onChange={(e) => {
                         const next = config.offlineSchedule.map((r, i) =>
@@ -1196,7 +1237,7 @@ export const AgenteMensajesView: React.FC<SharedSellerSubViewProps> = ({
               onClick={() => setScheduleModalOpen(false)}
               className="rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13px] font-semibold"
             >
-              Guardar horario
+              {canEdit ? 'Guardar horario' : 'Cerrar'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1214,6 +1255,7 @@ interface FlowCanvasInnerProps {
   uiMode?: FlowCanvasMode;
   settings: StoreSettings;
   isMobile?: boolean;
+  readOnly?: boolean;
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
   selectedOrderCreationParentId: string | null;
@@ -1253,6 +1295,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   uiMode,
   settings,
   isMobile = false,
+  readOnly = false,
   selectedNodeId,
   selectedEdgeId,
   selectedOrderCreationParentId,
@@ -1334,15 +1377,16 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   }, [runAutoFit]);
 
   useEffect(() => {
+    const isLockedCanvas = isMobile || readOnly;
     const baseRfNodes: Node[] = config.nodes.map((node) => {
-      const isAddOpen = !isMobile && addMenuNodeId === node.id;
+      const isAddOpen = !isLockedCanvas && addMenuNodeId === node.id;
       return node.kind === 'start'
         ? {
             id: node.id,
             type: 'startNode',
             position: { x: node.x, y: node.y },
             data: { label: node.title },
-            draggable: !isMobile,
+            draggable: !isLockedCanvas,
           }
         : {
             id: node.id,
@@ -1355,7 +1399,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
               isSelected: selectedNodeId === node.id,
               isHighlighted: highlightedNodeId === node.id,
               isAddMenuOpen: isAddOpen,
-              isReadOnly: isMobile,
+              isReadOnly: isLockedCanvas,
               hasMissingEdgeFromHere: config.edges.some(
                 (ed) => ed.from === node.id && isEdgeMissingCondition(ed)
               ),
@@ -1365,7 +1409,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
               onCreatePrearmadoChild,
               onCreateCustomChild,
             },
-            draggable: !isMobile,
+            draggable: !isLockedCanvas,
           };
     });
 
@@ -1383,7 +1427,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
         isSelected: selectedOrderCreationParentId === cn.id,
         onSelectOrderCreation,
       },
-      draggable: !isMobile,
+      draggable: !isLockedCanvas,
     }));
 
     const hasEndTarget = config.edges.some((e) => e.to === '__end__');
@@ -1418,6 +1462,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
     config.edges,
     settings,
     isMobile,
+    readOnly,
     selectedNodeId,
     selectedOrderCreationParentId,
     highlightedNodeId,
@@ -1432,6 +1477,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
   ]);
 
   useEffect(() => {
+    const isLockedCanvas = isMobile || readOnly;
     const standardEdges: Edge[] = config.edges.map((edge) => ({
       id: edge.id,
       source: edge.from,
@@ -1440,7 +1486,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
       data: {
         edge,
         isSelected: selectedEdgeId === edge.id,
-        isReadOnly: isMobile,
+        isReadOnly: isLockedCanvas,
         onEdit: onEditEdge,
         onInsertMiddle: onInsertMiddleNode,
         onDelete: onDeleteEdge,
@@ -1464,6 +1510,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
     config.edges,
     config.nodes,
     isMobile,
+    readOnly,
     selectedEdgeId,
     onEditEdge,
     onInsertMiddleNode,
@@ -1515,8 +1562,8 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
         nodeTypes={FLOW_NODE_TYPES}
         edgeTypes={FLOW_EDGE_TYPES}
         connectionLineComponent={CustomDashedConnectionLine}
-        nodesDraggable={!isMobile}
-        nodesConnectable={!isMobile}
+        nodesDraggable={!isMobile && !readOnly}
+        nodesConnectable={!isMobile && !readOnly}
         onNodesChange={onNodesChange}
         onNodeDragStop={onNodeDragStop}
         onEdgesChange={onEdgesChange}
@@ -1535,7 +1582,7 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
 
         <Panel position="top-left" className="!m-3 flex flex-col gap-2">
           <div className="inline-flex items-center gap-0.5 rounded-2xl bg-white border border-slate-200/90 shadow-md px-2 py-1.5 text-[12.5px]">
-            {!isMobile && (
+            {!isMobile && !readOnly && (
               <>
                 <button
                   type="button"
@@ -1563,18 +1610,20 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
                 </button>
 
                 <div className="w-px h-4 bg-slate-200 mx-1" />
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    zoomOut();
-                    setZoomPct((z) => Math.max(45, z - 10));
-                  }}
-                  className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
-                >
-                  −
-                </button>
               </>
+            )}
+
+            {!isMobile && (
+              <button
+                type="button"
+                onClick={() => {
+                  zoomOut();
+                  setZoomPct((z) => Math.max(45, z - 10));
+                }}
+                className="px-2 py-1 rounded-lg hover:bg-slate-100 text-slate-700 font-bold cursor-pointer"
+              >
+                −
+              </button>
             )}
 
             <span className="px-2 text-[12.5px] font-semibold text-slate-800 tabular-nums min-w-[42px] text-center">
@@ -1610,25 +1659,27 @@ const FlowCanvasInner: React.FC<FlowCanvasInnerProps> = ({
               </svg>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                userAdjustedViewportRef.current = false;
-                onAutoLayout();
-                window.setTimeout(() => runAutoFit(250), 60);
-              }}
-              title="Organizar jerarquía"
-              className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
-            >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="9" y="3" width="6" height="4" rx="1" />
-                <rect x="3" y="17" width="6" height="4" rx="1" />
-                <rect x="15" y="17" width="6" height="4" rx="1" />
-                <path d="M12 7v5M6 17v-3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" />
-              </svg>
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => {
+                  userAdjustedViewportRef.current = false;
+                  onAutoLayout();
+                  window.setTimeout(() => runAutoFit(250), 60);
+                }}
+                title="Organizar jerarquía"
+                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="9" y="3" width="6" height="4" rx="1" />
+                  <rect x="3" y="17" width="6" height="4" rx="1" />
+                  <rect x="15" y="17" width="6" height="4" rx="1" />
+                  <path d="M12 7v5M6 17v-3a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3" />
+                </svg>
+              </button>
+            )}
 
-            {!isMobile && (
+            {!isMobile && !readOnly && (
               <>
                 <div className="w-px h-4 bg-slate-200 mx-1" />
 
@@ -1712,6 +1763,8 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   products = [],
   onNavigateSubTab,
 }) => {
+  const perms = resolveStorePermissions(settings);
+  const canEdit = perms.canConfigureSellerAgent;
   const [config, setConfig] = useState<SellerFlowsConfig>(
     () =>
       loadWorkspaceConfig(settings.username, {
@@ -1723,7 +1776,9 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   );
   const configRef = useRef(config);
   configRef.current = config;
-  const [workspacePane, setWorkspacePane] = useState<FlowCanvasMode>('copiloto');
+  const [workspacePane, setWorkspacePane] = useState<FlowCanvasMode>(() =>
+    canEdit ? 'copiloto' : 'chat'
+  );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [selectedOrderCreationParentId, setSelectedOrderCreationParentId] = useState<string | null>(
@@ -1774,6 +1829,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   }, []);
 
   useEffect(() => {
+    if (!canEdit) return;
     if (config.copilotAutoApply && config.copilotAutoApplyExpiresAt) {
       const expMs = new Date(config.copilotAutoApplyExpiresAt).getTime();
       if (Number.isFinite(expMs) && expMs <= Date.now()) {
@@ -1914,6 +1970,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
 
   const updateFlows = useCallback(
     (updater: (prev: SellerFlowsConfig) => SellerFlowsConfig, pushUndo = true) => {
+      if (!canEdit) return;
       setConfig((prev) => {
         if (pushUndo) {
           setUndoStack((h) => [...h.slice(-14), prev]);
@@ -1930,7 +1987,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         setRelativeSaveLabel('Guardado ahora');
       }
     },
-    [settings.username]
+    [settings.username, canEdit]
   );
 
   const selectedNode = useMemo(
@@ -1985,6 +2042,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     : plainTextRules;
 
   const handlePublish = async () => {
+    if (!canEdit) return;
     const stamp = new Date().toISOString();
     updateFlows((prev) => ({ ...prev, lastPublishedAt: stamp }), false);
     const ok = await publishAgentSnapshot(settings.username, stamp, settings.id);
@@ -2001,6 +2059,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   const handleUndo = () => {
+    if (!canEdit) return;
     setUndoStack((h) => {
       if (h.length === 0) return h;
       const last = h[h.length - 1];
@@ -2012,6 +2071,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   const handleRedo = () => {
+    if (!canEdit) return;
     setRedoStack((r) => {
       if (r.length === 0) return r;
       const next = r[r.length - 1];
@@ -2023,6 +2083,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   const handleAutoLayout = () => {
+    if (!canEdit) return;
     updateFlows((prev) => {
       const startNodes = prev.nodes.filter((n) => n.kind === 'start');
       const greetingNodes = prev.nodes.filter((n) => n.kind === 'greeting');
@@ -2265,6 +2326,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   }, [selectedNodeId, selectedEdgeId, updateFlows, handleDeleteEdge]);
 
   const handleConfirmClearCanvas = useCallback(() => {
+    if (!canEdit) return;
     const startNode =
       config.nodes.find((n) => n.kind === 'start') || DEFAULT_FLOW_NODES[0];
     const saludoNode =
@@ -2285,9 +2347,10 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
     }));
     clearOtherDrawers();
     notifyAction('Canvas reiniciado al paso Saludo', 'info');
-  }, [config.nodes, updateFlows]);
+  }, [config.nodes, updateFlows, canEdit]);
 
   const handleDiscardToLastPublished = () => {
+    if (!canEdit) return;
     setTopMenuOpen(false);
     const bundle = loadWorkspaceConfig(settings.username, {
       storeName: settings.businessName,
@@ -2699,6 +2762,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   const handleNewCopilotConversation = async () => {
+    if (!canEdit) return;
     const tempId = `local-${Date.now()}`;
     setCopilotSessions((prev) => [
       { id: tempId, title: 'Nueva conversación', messages: [] },
@@ -2721,6 +2785,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
   };
 
   const sendCopilotPrompt = async (rawPrompt: string) => {
+    if (!canEdit) return;
     const prompt = rawPrompt.trim();
     if (!prompt || isCopilotTyping) return;
 
@@ -2917,14 +2982,20 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1.5 relative shrink-0">
-          <button
-            type="button"
-            onClick={handlePublish}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-2xs cursor-pointer"
-          >
-            <IoCloudUploadOutline className="w-3.5 h-3.5" />
-            <span>Publicar</span>
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={handlePublish}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-2xs cursor-pointer"
+            >
+              <IoCloudUploadOutline className="w-3.5 h-3.5" />
+              <span>Publicar</span>
+            </button>
+          ) : (
+            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold">
+              Solo lectura
+            </span>
+          )}
 
           <button
             type="button"
@@ -2978,14 +3049,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               >
                 Tus reglas en texto
               </button>
-              <button
-                type="button"
-                onClick={handleDiscardToLastPublished}
-                className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer"
-              >
-                <p className="text-[12.5px] font-semibold text-rose-700">Descartar cambios</p>
-                <p className="text-[11px] text-slate-400">Vuelve a la última publicación</p>
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={handleDiscardToLastPublished}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer"
+                >
+                  <p className="text-[12.5px] font-semibold text-rose-700">Descartar cambios</p>
+                  <p className="text-[11px] text-slate-400">Vuelve a la última publicación</p>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -3005,9 +3078,9 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
           <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 border border-slate-200/60">
             {(
               [
-                ['copiloto', 'Copiloto'],
-                ['chat', 'Chat'],
-                ['flujo', 'Flujo'],
+                ...(canEdit ? [['copiloto', 'Copiloto'] as [FlowCanvasMode, string]] : []),
+                ['chat', 'Chat'] as [FlowCanvasMode, string],
+                ['flujo', 'Flujo'] as [FlowCanvasMode, string],
               ] as Array<[FlowCanvasMode, string]>
             ).map(([mId, label]) => {
               const active = workspacePane === mId;
@@ -3041,6 +3114,11 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 relative">
+          {!canEdit && (
+            <span className="px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[12px] font-semibold">
+              Solo lectura · Rol Usuario
+            </span>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -3052,15 +3130,19 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             {diagnostics.length} {diagnostics.length === 1 ? 'aviso' : 'avisos'}
           </button>
 
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] text-[12px] font-medium">
-            <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
-            <span>{relativeSaveLabel}</span>
-          </span>
+          {canEdit && (
+            <>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] text-[12px] font-medium">
+                <IoCheckmarkCircleOutline className="w-3.5 h-3.5 shrink-0" />
+                <span>{relativeSaveLabel}</span>
+              </span>
 
-          <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-500 px-1.5">
-            <span className={`w-2 h-2 rounded-full ${hasUnsaved ? 'bg-amber-500' : 'bg-emerald-500'}`} />
-            <span>{hasUnsaved ? 'Cambios sin publicar' : 'Publicado'}</span>
-          </span>
+              <span className="inline-flex items-center gap-1.5 text-[12px] text-slate-500 px-1.5">
+                <span className={`w-2 h-2 rounded-full ${hasUnsaved ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                <span>{hasUnsaved ? 'Cambios sin publicar' : 'Publicado'}</span>
+              </span>
+            </>
+          )}
 
           <button
             type="button"
@@ -3074,14 +3156,16 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
             <span>Analizar</span>
           </button>
 
-          <button
-            type="button"
-            onClick={handlePublish}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-2xs cursor-pointer"
-          >
-            <IoCloudUploadOutline className="w-3.5 h-3.5" />
-            <span>Publicar</span>
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={handlePublish}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[12.5px] font-semibold shadow-2xs cursor-pointer"
+            >
+              <IoCloudUploadOutline className="w-3.5 h-3.5" />
+              <span>Publicar</span>
+            </button>
+          )}
 
           <div className="relative">
             <button
@@ -3102,16 +3186,20 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
                   className="w-full text-left px-3 py-2 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
                 >
                   <p className="text-[12.5px] font-semibold text-slate-900">Tus reglas en texto</p>
-                  <p className="text-[11px] text-slate-400">Ver, copiar o editar en texto</p>
+                  <p className="text-[11px] text-slate-400">
+                    {canEdit ? 'Ver, copiar o editar en texto' : 'Ver o copiar reglas en texto'}
+                  </p>
                 </button>
-                <button
-                  type="button"
-                  onClick={handleDiscardToLastPublished}
-                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer"
-                >
-                  <p className="text-[12.5px] font-semibold text-slate-900">Descartar cambios</p>
-                  <p className="text-[11px] text-slate-400">Vuelve a la última publicación</p>
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    onClick={handleDiscardToLastPublished}
+                    className="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-50/70 transition-colors cursor-pointer"
+                  >
+                    <p className="text-[12.5px] font-semibold text-slate-900">Descartar cambios</p>
+                    <p className="text-[11px] text-slate-400">Vuelve a la última publicación</p>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -3121,7 +3209,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
       {/* Main Split Workspace */}
       <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative">
         {/* Left Split Pane for Copiloto (Maya BETA) */}
-        {workspacePane === 'copiloto' && (
+        {canEdit && workspacePane === 'copiloto' && (
           <div className="w-full lg:w-[40%] xl:w-[38%] flex-1 lg:flex-none lg:h-full lg:border-r border-slate-200/90 bg-white flex flex-col min-h-0 overflow-hidden shrink-0">
             <div className="px-3 sm:px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 text-[12px] relative shrink-0">
               <div className="flex items-center gap-1.5 shrink-0">
@@ -3783,6 +3871,7 @@ export const AgenteFlujosView: React.FC<SharedSellerSubViewProps> = ({
               uiMode={workspacePane}
               settings={settings}
               isMobile={isMobileView}
+              readOnly={!canEdit}
               selectedNodeId={selectedNodeId}
               selectedEdgeId={selectedEdgeId}
               selectedOrderCreationParentId={selectedOrderCreationParentId}

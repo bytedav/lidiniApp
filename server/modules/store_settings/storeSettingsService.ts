@@ -1058,6 +1058,7 @@ export interface UpdateStoreSettingsParams {
   originClientId?: string | null;
   isStoreOwnerOrAdmin: (auth: any, storeUserId: string, storeId?: string) => boolean;
   isStoreManagerOrAdmin?: (auth: any, storeUserId: string, storeId?: string) => boolean;
+  isStoreOwnerOnly?: (auth: any, storeUserId: string) => boolean;
   isStoreAdminSuspended: (store: any) => boolean;
   selfPauseReason: string;
   deleteUnreferencedMediaUrls: (urls: string[]) => Promise<any>;
@@ -1066,18 +1067,19 @@ export interface UpdateStoreSettingsParams {
 export async function updateStoreSettings(
   params: UpdateStoreSettingsParams
 ): Promise<{ status: number; body: Record<string, any> }> {
-  const {
-    prisma,
-    cleanSlug,
-    store,
-    auth,
-    updatedSettings,
-    originClientId,
-    isStoreOwnerOrAdmin,
-    isStoreManagerOrAdmin,
-    isStoreAdminSuspended,
-    deleteUnreferencedMediaUrls,
-  } = params;
+    const {
+      prisma,
+      cleanSlug,
+      store,
+      auth,
+      updatedSettings,
+      originClientId,
+      isStoreOwnerOrAdmin,
+      isStoreManagerOrAdmin,
+      isStoreOwnerOnly,
+      isStoreAdminSuspended,
+      deleteUnreferencedMediaUrls,
+    } = params;
 
   const timer = new StepTimer('updateStoreSettings');
 
@@ -1115,6 +1117,12 @@ export async function updateStoreSettings(
       };
     }
 
+    const isOwnerOrPlatformAdmin = isStoreOwnerOnly
+      ? isStoreOwnerOnly(auth, store.userId)
+      : Boolean(
+          auth.isAdmin || store.userId === auth.user?.id || store.userId === (auth as any).dbUser?.id
+        );
+
     let targetUsername = store.username;
     if (updatedSettings.username !== undefined && String(updatedSettings.username).trim() !== '') {
       const cleanNew = String(updatedSettings.username)
@@ -1122,6 +1130,15 @@ export async function updateStoreSettings(
         .trim()
         .replace(/[^a-z0-9_-]/g, '');
       if (cleanNew && cleanNew !== store.username) {
+        if (!isOwnerOrPlatformAdmin) {
+          return {
+            status: 403,
+            body: {
+              success: false,
+              error: 'Solo el propietario puede modificar el enlace o usuario de la tienda.',
+            },
+          };
+        }
         targetUsername = cleanNew;
       }
     }
@@ -1141,8 +1158,23 @@ export async function updateStoreSettings(
       storeUpdateData.isPersonalPhoneVerified = updatedSettings.isPersonalPhoneVerified;
     if (updatedSettings.country !== undefined) storeUpdateData.country = updatedSettings.country;
     if (updatedSettings.email !== undefined) {
-      storeUpdateData.email = updatedSettings.email;
-      storeUpdateData.emailNormalized = String(updatedSettings.email || '').trim().toLowerCase();
+      const incomingEmailNorm = String(updatedSettings.email || '').trim().toLowerCase();
+      if (!isOwnerOrPlatformAdmin) {
+        const currentProfile = await findStoreProfileSummaryById(prisma, store.id).catch(() => null);
+        const currentEmailNorm = String(currentProfile?.email || '').trim().toLowerCase();
+        if (incomingEmailNorm !== currentEmailNorm) {
+          return {
+            status: 403,
+            body: {
+              success: false,
+              error: 'Solo el propietario puede modificar el correo de acceso de la tienda.',
+            },
+          };
+        }
+      } else {
+        storeUpdateData.email = updatedSettings.email;
+        storeUpdateData.emailNormalized = incomingEmailNorm;
+      }
     }
     if (updatedSettings.address !== undefined) storeUpdateData.address = updatedSettings.address;
     if (updatedSettings.highlightMessage !== undefined)
@@ -1221,7 +1253,28 @@ export async function updateStoreSettings(
     }
 
     if (touchesSuspensionFields) {
-      if (updatedSettings.isDisabled !== undefined) {
+      const disabledChanged =
+        updatedSettings.isDisabled !== undefined &&
+        Boolean(updatedSettings.isDisabled) !== Boolean(store.isDisabled);
+      const reasonChanged =
+        updatedSettings.disabledReason !== undefined &&
+        String(updatedSettings.disabledReason || '').trim() !==
+          String(store.disabledReason || '').trim();
+      const suspensionReasonChanged =
+        updatedSettings.suspensionReason !== undefined &&
+        requestedSuspensionReason !== String(store.suspensionReason || '').trim();
+
+      if (!isOwnerOrPlatformAdmin && (disabledChanged || reasonChanged || suspensionReasonChanged)) {
+        return {
+          status: 403,
+          body: {
+            success: false,
+            error: 'Solo el propietario puede pausar o reactivar la tienda.',
+          },
+        };
+      }
+
+      if (isOwnerOrPlatformAdmin && updatedSettings.isDisabled !== undefined) {
         const nextDisabled = Boolean(updatedSettings.isDisabled);
         storeUpdateData.isDisabled = nextDisabled;
         const incomingReason =
@@ -1247,7 +1300,7 @@ export async function updateStoreSettings(
           storeUpdateData.disabledReason = null;
           storeUpdateData.suspensionReason = null;
         }
-      } else if (updatedSettings.disabledReason !== undefined) {
+      } else if (isOwnerOrPlatformAdmin && updatedSettings.disabledReason !== undefined) {
         const cleanReason = String(updatedSettings.disabledReason || '').trim();
         if (auth.isAdmin || !isStoreAdminSuspended(store)) {
           storeUpdateData.disabledReason = cleanReason || null;

@@ -508,8 +508,10 @@ export async function deleteOrderAtomicSqlInRepo(
     authUserId: string;
     selfPauseReasonLower: string;
     resolvedDbUserId: string;
+    authUserEmail?: string;
   }
 ) {
+  const cleanEmail = String(params.authUserEmail || '').trim().toLowerCase();
   const rows = await prisma.$queryRawUnsafe<any[]>(
     `WITH target AS (
        SELECT o.id, o."storeId", o."workflowStage", s."userId", s."isDisabled", s."disabledReason", s."suspensionReason"::text AS "suspensionReason"
@@ -522,7 +524,22 @@ export async function deleteOrderAtomicSqlInRepo(
        USING target t
        WHERE o.id = t.id
          AND t."workflowStage" <> 'finalizado'
-         AND ($2::boolean OR t."userId" = $3 OR t."userId" = $5)
+         AND (
+           $2::boolean
+           OR t."userId" = $3
+           OR t."userId" = $5
+           OR EXISTS (
+             SELECT 1 FROM "store_members" sm
+             WHERE sm."storeId" = t."storeId"
+               AND LOWER(COALESCE(sm.status, 'active')) = 'active'
+               AND LOWER(COALESCE(sm.role, '')) = 'admin'
+               AND (
+                 sm."userId" = $3
+                 OR sm."userId" = $5
+                 OR ($6 <> '' AND LOWER(sm.email) = $6)
+               )
+           )
+         )
          AND (
            $2::boolean
            OR NOT (
@@ -548,7 +565,8 @@ export async function deleteOrderAtomicSqlInRepo(
     params.isAdmin,
     params.authUserId,
     params.selfPauseReasonLower,
-    params.resolvedDbUserId
+    params.resolvedDbUserId,
+    cleanEmail
   );
   return rows?.[0] || null;
 }

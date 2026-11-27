@@ -85,6 +85,7 @@ interface DesktopThreadMoreMenuProps {
   onOpenContactDrawer: () => void;
   onToggleNeverReply: () => void;
   onToggleComplete: () => void;
+  canConfigureSellerAgent?: boolean;
 }
 
 export const DesktopThreadMoreMenu: React.FC<DesktopThreadMoreMenuProps> = ({
@@ -101,6 +102,7 @@ export const DesktopThreadMoreMenu: React.FC<DesktopThreadMoreMenuProps> = ({
   onOpenContactDrawer,
   onToggleNeverReply,
   onToggleComplete,
+  canConfigureSellerAgent = true,
 }) => {
   const [view, setView] = useState<'main' | 'tags'>('main');
   const fallbackAnchorRef = useRef<HTMLElement | null>(anchorEl ?? null);
@@ -179,17 +181,19 @@ export const DesktopThreadMoreMenu: React.FC<DesktopThreadMoreMenuProps> = ({
               >
                 Ver ficha del contacto
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  onClose();
-                  onToggleNeverReply();
-                }}
-                className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
-              >
-                {isExcluded ? 'Permitir respuestas de IA' : 'Nunca responderle'}
-              </Button>
+              {canConfigureSellerAgent && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    onClose();
+                    onToggleNeverReply();
+                  }}
+                  className="w-full h-auto justify-start rounded-none px-3.5 py-2.5 text-left text-[13px] font-medium text-slate-800 hover:bg-slate-50"
+                >
+                  {isExcluded ? 'Permitir respuestas de IA' : 'Nunca responderle'}
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
@@ -264,6 +268,7 @@ interface MobileThreadMoreSheetProps {
   onAnalyzeWithMaya: () => void;
   onOpenContactDrawer: () => void;
   onToggleComplete: () => void;
+  canConfigureSellerAgent?: boolean;
 }
 
 export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
@@ -283,6 +288,7 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
   onAnalyzeWithMaya,
   onOpenContactDrawer,
   onToggleComplete,
+  canConfigureSellerAgent = true,
 }) => {
   const [view, setView] = useState<'main' | 'tags'>('main');
   const [showNeverReplyInfo, setShowNeverReplyInfo] = useState(false);
@@ -348,33 +354,37 @@ export const MobileThreadMoreSheet: React.FC<MobileThreadMoreSheetProps> = ({
                 <span>Marcar como no atendido</span>
               </button>
 
-              <div className="px-3.5 py-3 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onToggleNeverReply();
-                  }}
-                  className="flex-1 text-left text-sm font-medium text-slate-800 flex items-center gap-3 cursor-pointer"
-                >
-                  <IoBanOutline className="w-5 h-5 text-slate-600 shrink-0" />
-                  <span>{isExcluded ? 'Permitir respuestas de IA' : 'Nunca responderle'}</span>
-                </button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon-xs"
-                  onClick={() => setShowNeverReplyInfo((v) => !v)}
-                  aria-label="Información sobre Nunca responderle"
-                  className="w-6 h-6 rounded-full text-xs font-bold"
-                >
-                  i
-                </Button>
-              </div>
-              {showNeverReplyInfo && (
-                <p className="px-3.5 py-2 text-xs text-slate-500 bg-slate-50">
-                  Agrega este contacto a la lista de números sin bot para que la IA nunca le responda automáticamente.
-                </p>
+              {canConfigureSellerAgent && (
+                <>
+                  <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onToggleNeverReply();
+                      }}
+                      className="flex-1 text-left text-sm font-medium text-slate-800 flex items-center gap-3 cursor-pointer"
+                    >
+                      <IoBanOutline className="w-5 h-5 text-slate-600 shrink-0" />
+                      <span>{isExcluded ? 'Permitir respuestas de IA' : 'Nunca responderle'}</span>
+                    </button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon-xs"
+                      onClick={() => setShowNeverReplyInfo((v) => !v)}
+                      aria-label="Información sobre Nunca responderle"
+                      className="w-6 h-6 rounded-full text-xs font-bold"
+                    >
+                      i
+                    </Button>
+                  </div>
+                  {showNeverReplyInfo && (
+                    <p className="px-3.5 py-2 text-xs text-slate-500 bg-slate-50">
+                      Agrega este contacto a la lista de números sin bot para que la IA nunca le responda automáticamente.
+                    </p>
+                  )}
+                </>
               )}
 
               <button

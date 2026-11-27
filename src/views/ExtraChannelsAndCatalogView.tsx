@@ -37,6 +37,7 @@ import {
   VisualCatalogItemType,
 } from '../services/workspaceConfigService';
 import { uploadImageToR2 } from '../services/r2Service';
+import { resolveStorePermissions } from '../utils/rolePermissions';
 
 interface CatalogoVisualViewProps {
   products: Product[];
@@ -61,6 +62,8 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   settings,
 }) => {
   const slug = settings.username;
+  const perms = resolveStorePermissions(settings);
+  const canEditVisualCatalog = perms.canManageCatalog || perms.canConfigureSellerAgent;
   const [catalogConfig, setCatalogConfig] = useState(() => loadWorkspaceConfig(slug).visualCatalog);
   const [items, setItems] = useState<VisualCatalogItem[]>(() => catalogConfig.draftItems);
   const [isHowItWorksOpen, setIsHowItWorksOpen] = useState(false);
@@ -86,6 +89,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
     JSON.stringify(items) !== JSON.stringify(catalogConfig.publishedItems);
 
   const persistDraftItems = (nextItems: VisualCatalogItem[], nextPublished?: VisualCatalogItem[]) => {
+    if (!canEditVisualCatalog) return;
     setSaveState('saving');
     const publishedList = nextPublished ?? catalogConfig.publishedItems;
     const nextCfg = {
@@ -103,6 +107,10 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   };
 
   const handlePublish = async () => {
+    if (!canEditVisualCatalog) {
+      notifyAction('Solo administradores o propietarios pueden publicar el catálogo visual.', 'error');
+      return;
+    }
     const prevPublished = catalogConfig.publishedItems;
     persistDraftItems(items, items);
     markSellerDraftDirty(slug, false);
@@ -118,16 +126,19 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   };
 
   const handleDescriptionChange = (id: string, description: string) => {
+    if (!canEditVisualCatalog) return;
     const next = items.map((item) => (item.id === id ? { ...item, description } : item));
     persistDraftItems(next);
   };
 
   const handleDeleteItem = (id: string) => {
+    if (!canEditVisualCatalog) return;
     const next = items.filter((item) => item.id !== id);
     persistDraftItems(next);
   };
 
   const handleMoveItem = (index: number, direction: -1 | 1) => {
+    if (!canEditVisualCatalog) return;
     const target = index + direction;
     if (target < 0 || target >= items.length) return;
     const next = [...items];
@@ -137,7 +148,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   };
 
   const handleDropSort = (targetId: string) => {
-    if (!draggedId || draggedId === targetId) {
+    if (!canEditVisualCatalog || !draggedId || draggedId === targetId) {
       setDraggedId(null);
       setDragOverId(null);
       return;
@@ -160,6 +171,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
   };
 
   const handleFilesAdded = async (files: FileList | File[] | null, expectedType: 'pdf' | 'image') => {
+    if (!canEditVisualCatalog) return;
     if (!files || files.length === 0) return;
     const created: VisualCatalogItem[] = [];
 
@@ -224,6 +236,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
 
   const handleAddLink = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canEditVisualCatalog) return;
     const raw = linkInput.trim();
     if (!raw) return;
     const normalizedUrl = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
@@ -313,21 +326,29 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
         </div>
 
         <div className="flex items-center gap-3 self-start sm:self-center shrink-0">
-          <span className="text-[12.5px] font-medium text-slate-500">
-            {saveState === 'saving'
-              ? 'Guardando...'
-              : hasUnpublishedChanges
-                ? 'Cambios sin publicar'
-                : 'Guardado'}
-          </span>
-          <Button
-            type="button"
-            onClick={handlePublish}
-            className="px-4 py-2 h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs"
-          >
-            <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
-            <span>Publicar</span>
-          </Button>
+          {canEditVisualCatalog ? (
+            <>
+              <span className="text-[12.5px] font-medium text-slate-500">
+                {saveState === 'saving'
+                  ? 'Guardando...'
+                  : hasUnpublishedChanges
+                    ? 'Cambios sin publicar'
+                    : 'Guardado'}
+              </span>
+              <Button
+                type="button"
+                onClick={handlePublish}
+                className="px-4 py-2 h-9 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs"
+              >
+                <IoCloudUploadOutline className="w-4 h-4 shrink-0" />
+                <span>Publicar</span>
+              </Button>
+            </>
+          ) : (
+            <Badge variant="outline" className="rounded-full bg-slate-50 text-slate-600 px-3 py-1 text-xs">
+              Solo lectura · Rol Usuario
+            </Badge>
+          )}
         </div>
       </div>
 
@@ -359,13 +380,15 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                 return (
                   <div
                     key={item.id}
-                    draggable
-                    onDragStart={() => setDraggedId(item.id)}
+                    draggable={canEditVisualCatalog}
+                    onDragStart={() => canEditVisualCatalog && setDraggedId(item.id)}
                     onDragOver={(e) => {
+                      if (!canEditVisualCatalog) return;
                       e.preventDefault();
                       if (dragOverId !== item.id) setDragOverId(item.id);
                     }}
                     onDrop={(e) => {
+                      if (!canEditVisualCatalog) return;
                       e.preventDefault();
                       handleDropSort(item.id);
                     }}
@@ -380,12 +403,14 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                     } ${isDragged ? 'opacity-50 scale-[0.99]' : ''}`}
                   >
                     {/* Drag Grip */}
-                    <div
-                      title="Arrastrar para reordenar"
-                      className="text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing shrink-0 p-1"
-                    >
-                      <GripSixDotsIcon className="w-4 h-4" />
-                    </div>
+                    {canEditVisualCatalog && (
+                      <div
+                        title="Arrastrar para reordenar"
+                        className="text-slate-400 hover:text-slate-600 cursor-grab active:cursor-grabbing shrink-0 p-1"
+                      >
+                        <GripSixDotsIcon className="w-4 h-4" />
+                      </div>
+                    )}
 
                     {/* Preview Thumbnail */}
                     <div className="w-11 h-11 rounded-lg bg-slate-100 border border-slate-200/70 flex items-center justify-center shrink-0 overflow-hidden">
@@ -417,50 +442,53 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                       <Input
                         type="text"
                         value={item.description}
+                        disabled={!canEditVisualCatalog}
                         onChange={(e) => handleDescriptionChange(item.id, e.target.value)}
-                        placeholder="Describe este archivo"
+                        placeholder={canEditVisualCatalog ? 'Describe este archivo' : 'Sin descripción'}
                         className="h-8 px-3 rounded-lg bg-slate-50 border-slate-200/75 focus-visible:bg-white text-[13px] text-slate-800 placeholder:text-slate-400"
                       />
                     </div>
 
                     {/* Up / Down Arrows & Delete */}
-                    <div className="flex items-center gap-1.5 shrink-0 pl-1">
-                      <div className="flex flex-col items-center">
+                    {canEditVisualCatalog && (
+                      <div className="flex items-center gap-1.5 shrink-0 pl-1">
+                        <div className="flex flex-col items-center">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => handleMoveItem(idx, -1)}
+                            disabled={idx === 0}
+                            aria-label="Subir"
+                            className="h-5 w-5 text-slate-400 hover:text-slate-800"
+                          >
+                            <IoChevronUpOutline className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => handleMoveItem(idx, 1)}
+                            disabled={idx === items.length - 1}
+                            aria-label="Bajar"
+                            className="h-5 w-5 text-slate-400 hover:text-slate-800"
+                          >
+                            <IoChevronDownOutline className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-xs"
-                          onClick={() => handleMoveItem(idx, -1)}
-                          disabled={idx === 0}
-                          aria-label="Subir"
-                          className="h-5 w-5 text-slate-400 hover:text-slate-800"
+                          onClick={() => handleDeleteItem(item.id)}
+                          aria-label="Eliminar archivo"
+                          className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                         >
-                          <IoChevronUpOutline className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={() => handleMoveItem(idx, 1)}
-                          disabled={idx === items.length - 1}
-                          aria-label="Bajar"
-                          className="h-5 w-5 text-slate-400 hover:text-slate-800"
-                        >
-                          <IoChevronDownOutline className="w-3.5 h-3.5" />
+                          <IoTrashOutline className="w-4 h-4" />
                         </Button>
                       </div>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={() => handleDeleteItem(item.id)}
-                        aria-label="Eliminar archivo"
-                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      >
-                        <IoTrashOutline className="w-4 h-4" />
-                      </Button>
-                    </div>
+                    )}
                   </div>
                 );
               })}
@@ -468,6 +496,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
           )}
 
           {/* Add File Collapsible Box */}
+          {canEditVisualCatalog && (
           <Collapsible
             open={isAddSectionOpen}
             onOpenChange={setIsAddSectionOpen}
@@ -577,6 +606,7 @@ export const CatalogoVisualView: React.FC<CatalogoVisualViewProps> = ({
                 </div>
               </CollapsibleContent>
             </Collapsible>
+          )}
         </div>
       </Card>
     </div>

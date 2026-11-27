@@ -88,6 +88,7 @@ import { uploadImageToR2 } from '../../services/r2Service';
 import { getCurrencySymbol } from '../orders/orderHelpers';
 import { notifyAction } from '../../components/ActionToast';
 import { IoSchoolOutline } from '../../components/Icons';
+import { resolveStorePermissions } from '../../utils/rolePermissions';
 
 interface SellerFaqViewProps {
   settings: StoreSettings;
@@ -265,6 +266,8 @@ const StatusBadge = React.forwardRef<HTMLButtonElement, StatusBadgeProps>(
 StatusBadge.displayName = 'StatusBadge';
 
 export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNavigateSubTab }) => {
+  const perms = resolveStorePermissions(settings);
+  const canEdit = perms.canConfigureSellerAgent;
   const [faqs, setFaqs] = useState<CustomFaqItem[]>(
     () =>
       loadWorkspaceConfig(settings.username, {
@@ -419,6 +422,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   }, [customCategories, faqs]);
 
   const persistFaqs = (next: CustomFaqItem[]) => {
+    if (!canEdit) return;
     setFaqs(next);
     saveWorkspaceConfigSection(settings.username, 'faqs', next);
     markSellerDraftDirty(settings.username, true);
@@ -426,7 +430,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   };
 
   const handlePublishFaqs = async () => {
-    if (isPublishingFaqs) return;
+    if (!canEdit || isPublishingFaqs) return;
     setIsPublishingFaqs(true);
     try {
       const stamp = new Date().toISOString();
@@ -630,6 +634,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   };
 
   const openAddModal = () => {
+    if (!canEdit) return;
     stopActiveRecorderStream(true);
     setEditingModalFaq(null);
     setFormCategory('');
@@ -672,6 +677,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   };
 
   const handleDuplicateFaq = (item: CustomFaqItem) => {
+    if (!canEdit) return;
     const duplicate: CustomFaqItem = {
       ...item,
       id: `faq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -686,12 +692,14 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   };
 
   const handleDeleteFaq = (id: string) => {
+    if (!canEdit) return;
     persistFaqs(faqs.filter((f) => f.id !== id));
     setSelectedIds((prev) => prev.filter((item) => item !== id));
     notifyAction('Instrucción eliminada', 'success');
   };
 
   const handleUpdateFaqStatus = (id: string, nextStatus: FaqStatus) => {
+    if (!canEdit) return;
     persistFaqs(
       faqs.map((f) =>
         f.id === id
@@ -707,7 +715,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   };
 
   const handleBulkStatus = (nextStatus: FaqStatus) => {
-    if (selectedIds.length === 0) return;
+    if (!canEdit || selectedIds.length === 0) return;
     const selectedSet = new Set(selectedIds);
     persistFaqs(
       faqs.map((f) =>
@@ -726,7 +734,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
   };
 
   const handleBulkDelete = () => {
-    if (selectedIds.length === 0) return;
+    if (!canEdit || selectedIds.length === 0) return;
     const selectedSet = new Set(selectedIds);
     persistFaqs(faqs.filter((f) => !selectedSet.has(f.id)));
     setSelectedIds([]);
@@ -868,7 +876,7 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
 
   const handleSaveFaq = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canSaveFaq) return;
+    if (!canEdit || !canSaveFaq) return;
 
     const cleanCategory = formCategory.trim();
     const cleanQuestion = formQuestion.trim();
@@ -946,25 +954,33 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {hasPendingFaqChanges && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={isPublishingFaqs}
-              onClick={handlePublishFaqs}
-              className="h-auto px-4 py-2.5 rounded-xl border-[#164e43]/30 bg-[#ecfdf5] hover:bg-[#d1fae5]/70 text-[#164e43] text-[13.5px] font-semibold cursor-pointer"
-            >
-              <span>{isPublishingFaqs ? 'Publicando...' : 'Publicar cambios'}</span>
-            </Button>
+          {!canEdit ? (
+            <span className="inline-flex items-center px-3 py-1.5 rounded-full border border-slate-200 bg-slate-100 text-[12px] font-semibold text-slate-600">
+              Solo lectura · Rol Usuario
+            </span>
+          ) : (
+            <>
+              {hasPendingFaqChanges && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isPublishingFaqs}
+                  onClick={handlePublishFaqs}
+                  className="h-auto px-4 py-2.5 rounded-xl border-[#164e43]/30 bg-[#ecfdf5] hover:bg-[#d1fae5]/70 text-[#164e43] text-[13.5px] font-semibold cursor-pointer"
+                >
+                  <span>{isPublishingFaqs ? 'Publicando...' : 'Publicar cambios'}</span>
+                </Button>
+              )}
+              <Button
+                type="button"
+                onClick={openAddModal}
+                className="h-auto px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4" strokeWidth={2.2} />
+                <span>Agregar instrucción</span>
+              </Button>
+            </>
           )}
-          <Button
-            type="button"
-            onClick={openAddModal}
-            className="h-auto px-4 py-2.5 rounded-xl bg-[#164e43] hover:bg-[#123e35] text-white text-[13.5px] font-semibold shadow-2xs cursor-pointer"
-          >
-            <Plus className="w-4 h-4" strokeWidth={2.2} />
-            <span>Agregar instrucción</span>
-          </Button>
         </div>
       </div>
 
@@ -1150,12 +1166,14 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
           <TableHeader>
             <TableRow className="border-b border-slate-200/80 bg-slate-50/70 hover:bg-slate-50/70 text-[12.5px] font-semibold text-slate-800">
               <TableHead className="py-3 pl-4 pr-2 w-12">
-                <Checkbox
-                  checked={allVisibleSelected}
-                  onCheckedChange={toggleSelectAllVisible}
-                  aria-label="Seleccionar todas las instrucciones"
-                  className="border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
-                />
+                {canEdit && (
+                  <Checkbox
+                    checked={allVisibleSelected}
+                    onCheckedChange={toggleSelectAllVisible}
+                    aria-label="Seleccionar todas las instrucciones"
+                    className="border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
+                  />
+                )}
               </TableHead>
               <TableHead className="py-3 px-3 text-slate-800 font-semibold">
                 Preguntas frecuentes
@@ -1205,17 +1223,21 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                       className="hover:bg-slate-50/60 transition-colors group border-slate-100"
                     >
                       <TableCell className="py-3.5 pl-4 pr-2 align-middle">
-                        <Checkbox
-                          checked={checked}
-                          onCheckedChange={() => toggleSelectRow(faq.id)}
-                          aria-label={`Seleccionar ${faq.question}`}
-                          className="border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
-                        />
+                        {canEdit && (
+                          <Checkbox
+                            checked={checked}
+                            onCheckedChange={() => toggleSelectRow(faq.id)}
+                            aria-label={`Seleccionar ${faq.question}`}
+                            className="border-slate-300 data-[state=checked]:bg-[#164e43] data-[state=checked]:border-[#164e43]"
+                          />
+                        )}
                       </TableCell>
 
                       <TableCell
-                        className="py-3.5 px-3 cursor-pointer"
-                        onClick={() => openEditModal(faq)}
+                        className={`py-3.5 px-3 ${canEdit ? 'cursor-pointer' : ''}`}
+                        onClick={() => {
+                          if (canEdit) openEditModal(faq);
+                        }}
                       >
                         <p className="font-semibold text-[13.5px] text-slate-900 whitespace-normal">
                           {faq.question}
@@ -1264,79 +1286,85 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
                       </TableCell>
 
                       <TableCell className="py-3.5 px-3">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <StatusBadge status={rowStatus} interactive />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            align="start"
-                            className="w-36 rounded-xl border-slate-200 bg-white shadow-xl p-1"
-                          >
-                            {(
-                              [
-                                ['activo', 'Activo'],
-                                ['pausado', 'Pausado'],
-                                ['borrador', 'Borrador'],
-                              ] as const
-                            ).map(([stKey, stLabel]) => (
-                              <DropdownMenuItem
-                                key={stKey}
-                                onSelect={() => handleUpdateFaqStatus(faq.id, stKey)}
-                                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] cursor-pointer ${
-                                  rowStatus === stKey
-                                    ? 'bg-[#ecfdf5] text-[#164e43] font-semibold focus:bg-[#ecfdf5] focus:text-[#164e43]'
-                                    : 'text-slate-700'
-                                }`}
-                              >
-                                <span>{stLabel}</span>
-                                {rowStatus === stKey && <Check className="w-3.5 h-3.5 text-[#164e43]" />}
-                              </DropdownMenuItem>
-                            ))}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                        {canEdit ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <StatusBadge status={rowStatus} interactive />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              align="start"
+                              className="w-36 rounded-xl border-slate-200 bg-white shadow-xl p-1"
+                            >
+                              {(
+                                [
+                                  ['activo', 'Activo'],
+                                  ['pausado', 'Pausado'],
+                                  ['borrador', 'Borrador'],
+                                ] as const
+                              ).map(([stKey, stLabel]) => (
+                                <DropdownMenuItem
+                                  key={stKey}
+                                  onSelect={() => handleUpdateFaqStatus(faq.id, stKey)}
+                                  className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[12.5px] cursor-pointer ${
+                                    rowStatus === stKey
+                                      ? 'bg-[#ecfdf5] text-[#164e43] font-semibold focus:bg-[#ecfdf5] focus:text-[#164e43]'
+                                      : 'text-slate-700'
+                                  }`}
+                                >
+                                  <span>{stLabel}</span>
+                                  {rowStatus === stKey && <Check className="w-3.5 h-3.5 text-[#164e43]" />}
+                                </DropdownMenuItem>
+                              ))}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : (
+                          <StatusBadge status={rowStatus} />
+                        )}
                       </TableCell>
 
                       <TableCell className="py-3.5 pr-4 pl-2 text-right">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Acciones"
-                              className="h-8 w-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                        {canEdit && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label="Acciones"
+                                className="h-8 w-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 cursor-pointer"
+                              >
+                                <MoreHorizontal className="w-4 h-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              align="end"
+                              className="w-44 rounded-2xl border-slate-200 bg-white shadow-xl p-1.5"
                             >
-                              <MoreHorizontal className="w-4 h-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            align="end"
-                            className="w-44 rounded-2xl border-slate-200 bg-white shadow-xl p-1.5"
-                          >
-                            <DropdownMenuItem
-                              onSelect={() => openEditModal(faq)}
-                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 cursor-pointer"
-                            >
-                              <Pencil className="w-4 h-4 text-slate-500" />
-                              <span>Editar</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onSelect={() => handleDuplicateFaq(faq)}
-                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 cursor-pointer"
-                            >
-                              <Copy className="w-4 h-4 text-slate-500" />
-                              <span>Duplicar</span>
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator className="my-1 bg-slate-100" />
-                            <DropdownMenuItem
-                              onSelect={() => handleDeleteFaq(faq.id)}
-                              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                              <span>Eliminar</span>
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
+                              <DropdownMenuItem
+                                onSelect={() => openEditModal(faq)}
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 cursor-pointer"
+                              >
+                                <Pencil className="w-4 h-4 text-slate-500" />
+                                <span>Editar</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => handleDuplicateFaq(faq)}
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-slate-700 cursor-pointer"
+                              >
+                                <Copy className="w-4 h-4 text-slate-500" />
+                                <span>Duplicar</span>
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator className="my-1 bg-slate-100" />
+                              <DropdownMenuItem
+                                onSelect={() => handleDeleteFaq(faq.id)}
+                                className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                                <span>Eliminar</span>
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                       </TableCell>
                     </TableRow>
                   );
@@ -1503,7 +1531,9 @@ export const SellerFaqView: React.FC<SellerFaqViewProps> = ({ settings, onNaviga
             {
               title: 'Buenas prácticas de instrucciones',
               desc: 'Redacta respuestas directas sobre garantía, devoluciones y tallas.',
-              action: openAddModal,
+              action: () => {
+                if (canEdit) openAddModal();
+              },
             },
             {
               title: 'Prueba tu flujo en vivo',

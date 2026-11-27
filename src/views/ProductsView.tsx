@@ -9,6 +9,7 @@ import { notifyAction } from '../components/ActionToast';
 import { ProductsTableSkeleton } from '../components/Skeleton';
 import { useUnsavedGuard } from '../hooks/useUnsavedChanges';
 import { generateProductsPlanillaXlsx, parseProductsPlanillaXlsx } from '../utils/planillaExcel';
+import { resolveStorePermissions, type StoreAccessRole } from '../utils/rolePermissions';
 import {
   lidiniSortableTableFeatures,
   type LidiniSortableColumnDef,
@@ -257,6 +258,7 @@ interface ProductsViewProps {
   moduleMayoristas?: boolean;
   currency?: string;
   catalogReady?: boolean;
+  accessRole?: StoreAccessRole;
 }
 
 export const ProductsView: React.FC<ProductsViewProps> = ({
@@ -275,7 +277,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   moduleMayoristas = false,
   currency = 'PEN',
   catalogReady = true,
+  accessRole,
 }) => {
+  const { canManageCatalog, canManageBilling } = resolveStorePermissions(
+    accessRole ? { currentUserAccessRole: accessRole } : null
+  );
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [duplicatingProduct, setDuplicatingProduct] = useState<Product | null>(null);
@@ -404,6 +410,15 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       // ignore storage errors
     }
   }, [sortBy, sortStorageKey]);
+
+  useEffect(() => {
+    if (!canManageCatalog && sortBy === 'manual') {
+      setSortBy('recent');
+    }
+    if (!canManageCatalog) {
+      setSelectedIds((prev) => (prev.size > 0 ? new Set() : prev));
+    }
+  }, [canManageCatalog, sortBy]);
   const [showFiltersRow, setShowFiltersRow] = useState(false);
   const [activeFilterMenu, setActiveFilterMenu] = useState<
     'categories' | 'price' | 'stock' | 'availability' | 'more' | null
@@ -851,6 +866,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   }, [activeDrag]);
 
   const startCategoryDrag = (e: React.PointerEvent, cat: string, catCount: number) => {
+    if (!canManageCatalog) return;
     e.preventDefault();
     e.stopPropagation();
     const headerEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-cat-header]');
@@ -890,6 +906,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const startProductDrag = (e: React.PointerEvent, prod: Product, cat: string) => {
+    if (!canManageCatalog) return;
     e.preventDefault();
     e.stopPropagation();
     const rowEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-prod-row]');
@@ -994,6 +1011,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Sort alphabetically
   const handleSortAlphabetically = () => {
+    if (!canManageCatalog) return;
     const sorted = [...displayedProducts]
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((p, idx) => ({ ...p, sortOrder: idx }));
@@ -1254,6 +1272,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const handleDuplicateProduct = (prod: Product) => {
+    if (!canManageCatalog) return;
     if (prod.isArchived) {
       setLockedArchivedProduct(prod);
       return;
@@ -1303,6 +1322,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const openWholesaleModal = (prod: Product) => {
+    if (!canManageCatalog) return;
     if (prod.isArchived) {
       setLockedArchivedProduct(prod);
       return;
@@ -1421,6 +1441,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
     prod: Product,
     nextType: 'Disponible:' | 'Sin stock:' | 'Oculto:' | 'Promocional:' | 'A consultar:'
   ) => {
+    if (!canManageCatalog) return;
     setStatusPopoverKey(null);
     setStatusPopoverMode('list');
     if (prod.isArchived) {
@@ -1449,6 +1470,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const openPromoPriceConfigurator = (prod: Product) => {
+    if (!canManageCatalog) return;
     const orig =
       typeof prod.previousPrice === 'number' && prod.previousPrice > prod.price
         ? String(prod.previousPrice)
@@ -1524,7 +1546,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const handleConfirmBulkDelete = async () => {
-    if (selectedIds.size === 0 || isBulkProcessing) return;
+    if (!canManageCatalog || selectedIds.size === 0 || isBulkProcessing) return;
     const ids = Array.from(selectedIds);
     setIsBulkProcessing(true);
     try {
@@ -1544,7 +1566,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Handle Save Mass Prices
   const handleSaveMassPrices = async () => {
-    if (!onUpdateProducts || !priceAmount || isSavingMassPrices) return;
+    if (!canManageCatalog || !onUpdateProducts || !priceAmount || isSavingMassPrices) return;
     if (priceTarget === 'categoria' && !priceSelectedCat) return;
     const num = parseFloat(priceAmount) || 0;
     if (num <= 0) return;
@@ -1578,7 +1600,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Handle Save Mass Dimensions
   const handleSaveMassDimensions = async () => {
-    if (!onUpdateProducts || isSavingMassDimensions) return;
+    if (!canManageCatalog || !onUpdateProducts || isSavingMassDimensions) return;
     if (dimTarget === 'categoria' && !dimSelectedCat) return;
     const updated = products.map((prod) => {
       if (dimTarget === 'categoria' && prod.category !== dimSelectedCat) {
@@ -1604,6 +1626,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Stock Mass Update Handlers (image_f042a759.png)
   const handleOpenStockModal = () => {
+    if (!canManageCatalog) return;
     const initialItems: Record<string, {
       productType: string;
       manageStock: boolean;
@@ -1654,7 +1677,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const handleSaveStockChanges = async () => {
-    if (!onUpdateProducts || isSavingMassStock) return;
+    if (!canManageCatalog || !onUpdateProducts || isSavingMassStock) return;
     const updated = products.map((prod) => {
       const edited = stockEditItems[prod.id];
       if (!edited) return prod;
@@ -1695,7 +1718,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // Handle Category Rename
   const handleConfirmCategoryRename = async () => {
-    if (!renameCategoryTarget || !newCategoryName.trim() || !onUpdateProducts) return;
+    if (!canManageCatalog || !renameCategoryTarget || !newCategoryName.trim() || !onUpdateProducts) return;
     const cleanNewName = newCategoryName.trim();
     const updated = products.map((p) => {
       if (p.category === renameCategoryTarget) {
@@ -1859,7 +1882,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   // 2. Cargar planilla editada (.xlsx o .csv) y detectar cambios contra productos existentes
   const handlePlanillaFileSelect = async (file: File) => {
-    if (!file) return;
+    if (!canManageCatalog || !file) return;
 
     setPlanillaError(null);
     setPlanillaSummary(null);
@@ -2016,7 +2039,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const handleConfirmPlanillaChanges = async () => {
-    if (!pendingPlanillaProducts || !onUpdateProducts || isSavingPlanilla) {
+    if (!canManageCatalog || !pendingPlanillaProducts || !onUpdateProducts || isSavingPlanilla) {
       setShowPlanillaModal(false);
       return;
     }
@@ -2107,7 +2130,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const handleImportCatalogFile = (file: File) => {
-    if (isImportingCatalog) return;
+    if (!canManageCatalog || isImportingCatalog) return;
     setImportCatalogError(null);
 
     const reader = new FileReader();
@@ -2280,7 +2303,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   };
 
   const handleDimensionsFileSelect = (file: File) => {
-    if (!file) return;
+    if (!canManageCatalog || !file) return;
 
     const reader = new FileReader();
     reader.onload = async (event) => {
@@ -2502,42 +2525,46 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
 
   const productColumns = useMemo<LidiniSortableColumnDef<Product>[]>(
     () => [
-      {
-        id: 'select',
-        enableSorting: false,
-        header: () => {
-          const selectable = desktopPageProductsRef.current.filter((p) => !p.isArchived);
-          const allSelected =
-            selectable.length > 0 && selectable.every((p) => selectedIds.has(p.id));
-          return (
-            <Checkbox
-              checked={allSelected}
-              onCheckedChange={() => {
-                setSelectedIds((prev) => {
-                  const next = new Set(prev);
-                  if (allSelected) {
-                    selectable.forEach((p) => next.delete(p.id));
-                  } else {
-                    selectable.forEach((p) => next.add(p.id));
-                  }
-                  return next;
-                });
-              }}
-              aria-label="Seleccionar todos los productos de la página"
-            />
-          );
-        },
-        cell: ({ row }) => {
-          const prod = row.original;
-          return (
-            <Checkbox
-              checked={selectedIds.has(prod.id)}
-              onCheckedChange={() => toggleSelectProduct(prod)}
-              aria-label={`Seleccionar ${prod.name}`}
-            />
-          );
-        },
-      },
+      ...(canManageCatalog
+        ? [
+            {
+              id: 'select',
+              enableSorting: false,
+              header: () => {
+                const selectable = desktopPageProductsRef.current.filter((p) => !p.isArchived);
+                const allSelected =
+                  selectable.length > 0 && selectable.every((p) => selectedIds.has(p.id));
+                return (
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={() => {
+                      setSelectedIds((prev) => {
+                        const next = new Set(prev);
+                        if (allSelected) {
+                          selectable.forEach((p) => next.delete(p.id));
+                        } else {
+                          selectable.forEach((p) => next.add(p.id));
+                        }
+                        return next;
+                      });
+                    }}
+                    aria-label="Seleccionar todos los productos de la página"
+                  />
+                );
+              },
+              cell: ({ row }) => {
+                const prod = row.original;
+                return (
+                  <Checkbox
+                    checked={selectedIds.has(prod.id)}
+                    onCheckedChange={() => toggleSelectProduct(prod)}
+                    aria-label={`Seleccionar ${prod.name}`}
+                  />
+                );
+              },
+            } as LidiniSortableColumnDef<Product>,
+          ]
+        : []),
       {
         id: 'product',
         accessorFn: (row) => (row.name || '').toLowerCase(),
@@ -2607,17 +2634,21 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     />
                   )}
                   {isArchived && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (onOpenPlanModal) onOpenPlanModal();
-                        else setLockedArchivedProduct(prod);
-                      }}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer shrink-0"
-                    >
-                      <IoLockClosedOutline className="w-3 h-3" />
-                      <span>Mejorar Plan</span>
-                    </button>
+                    canManageBilling && onOpenPlanModal ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenPlanModal()}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 cursor-pointer shrink-0"
+                      >
+                        <IoLockClosedOutline className="w-3 h-3" />
+                        <span>Mejorar Plan</span>
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
+                        <IoLockClosedOutline className="w-3 h-3" />
+                        <span>Archivado</span>
+                      </span>
+                    )
                   )}
                 </div>
                 {(variantCount > 0 || prod.sku) && (
@@ -2700,6 +2731,9 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 const minQty = Math.max(1, prod.wholesaleMinQuantity ?? 1);
                 const hasConfig = tiers.length > 0 || minQty > 1;
                 if (!hasConfig) {
+                  if (!canManageCatalog) {
+                    return <span className="text-xs text-slate-400">—</span>;
+                  }
                   return (
                     <button
                       type="button"
@@ -2720,6 +2754,26 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     ? `${tiers.length} tramo${tiers.length > 1 ? 's' : ''}`
                     : '',
                 ].filter(Boolean);
+                if (!canManageCatalog) {
+                  return (
+                    <div className="flex flex-col text-left">
+                      {lowestPrice !== null ? (
+                        <span className="text-xs font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                          Desde {currencySymbol} {lowestPrice.toFixed(2)}
+                        </span>
+                      ) : (
+                        <span className="text-xs font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                          Mín. {minQty} uds
+                        </span>
+                      )}
+                      {metaParts.length > 0 && (
+                        <span className="text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                          {lowestPrice !== null ? metaParts.join(' · ') : 'Sin tramos de precio'}
+                        </span>
+                      )}
+                    </div>
+                  );
+                }
                 return (
                   <button
                     type="button"
@@ -2777,6 +2831,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           const isArchived = Boolean(prod.isArchived);
           const statusInfo = getProductStatusInfo(prod);
           const desktopPopoverKey = `d-${prod.id}`;
+          if (!canManageCatalog) {
+            return (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold whitespace-nowrap ${statusInfo.pillClass}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
+                <span>{statusInfo.label}</span>
+              </span>
+            );
+          }
           return (
             <Popover
               open={statusPopoverKey === desktopPopoverKey}
@@ -2842,7 +2906,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 }}
                 className="h-7 text-xs font-semibold text-[#164e43] hover:text-[#123e35] px-1.5"
               >
-                Editar
+                {canManageCatalog ? 'Editar' : 'Ver'}
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -2864,36 +2928,40 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     <IoLinkOutline className="w-4 h-4 text-slate-400" />
                     <span>Copiar enlace</span>
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onSelect={() => handleDuplicateProduct(prod)}
-                    className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
-                  >
-                    <IoCopyOutline className="w-4 h-4 text-slate-400" />
-                    <span>Duplicar</span>
-                  </DropdownMenuItem>
-                  {moduleMayoristas && (
-                    <DropdownMenuItem
-                      onSelect={() => openWholesaleModal(prod)}
-                      className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
-                    >
-                      <IoPricetagOutline className="w-4 h-4 text-slate-400" />
-                      <span>Precios al por mayor</span>
-                    </DropdownMenuItem>
+                  {canManageCatalog && (
+                    <>
+                      <DropdownMenuItem
+                        onSelect={() => handleDuplicateProduct(prod)}
+                        className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                      >
+                        <IoCopyOutline className="w-4 h-4 text-slate-400" />
+                        <span>Duplicar</span>
+                      </DropdownMenuItem>
+                      {moduleMayoristas && (
+                        <DropdownMenuItem
+                          onSelect={() => openWholesaleModal(prod)}
+                          className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                        >
+                          <IoPricetagOutline className="w-4 h-4 text-slate-400" />
+                          <span>Precios al por mayor</span>
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuSeparator className="my-1" />
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          if (prod.isArchived) {
+                            setLockedArchivedProduct(prod);
+                            return;
+                          }
+                          setProductToDelete(prod);
+                        }}
+                        className="rounded-xl px-3 py-2 text-sm font-medium text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
+                      >
+                        <IoTrashOutline className="w-4 h-4" />
+                        <span>Eliminar</span>
+                      </DropdownMenuItem>
+                    </>
                   )}
-                  <DropdownMenuSeparator className="my-1" />
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      if (prod.isArchived) {
-                        setLockedArchivedProduct(prod);
-                        return;
-                      }
-                      setProductToDelete(prod);
-                    }}
-                    className="rounded-xl px-3 py-2 text-sm font-medium text-rose-600 focus:text-rose-600 focus:bg-rose-50 cursor-pointer"
-                  >
-                    <IoTrashOutline className="w-4 h-4" />
-                    <span>Eliminar</span>
-                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -2901,7 +2969,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         },
       },
     ],
-    [selectedIds, statusPopoverKey, statusPopoverMode, onOpenPlanModal, moduleMayoristas, currencySymbol]
+    [selectedIds, statusPopoverKey, statusPopoverMode, onOpenPlanModal, moduleMayoristas, currencySymbol, canManageCatalog, canManageBilling]
   );
 
   const productsTable = useTable({
@@ -2972,36 +3040,45 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                 >
                   <MoreDotsIcon className="w-4 h-4" />
                 </Button>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    if (isLimitReached) {
-                      setShowLimitModal(true);
-                    } else {
-                      setEditingProduct(null);
-                      setDuplicatingProduct(null);
-                      setIsDrawerOpen(true);
-                    }
-                  }}
-                  className={isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'}
-                >
-                  <BoldPlusIcon className="w-3.5 h-3.5 text-white shrink-0" />
-                  <span>Nuevo</span>
-                </Button>
+                {canManageCatalog && (
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      if (isLimitReached) {
+                        setShowLimitModal(true);
+                      } else {
+                        setEditingProduct(null);
+                        setDuplicatingProduct(null);
+                        setIsDrawerOpen(true);
+                      }
+                    }}
+                    className={isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'}
+                  >
+                    <BoldPlusIcon className="w-3.5 h-3.5 text-white shrink-0" />
+                    <span>Nuevo</span>
+                  </Button>
+                )}
               </div>
             </div>
 
             {/* Desktop Header */}
             <div className="hidden md:flex items-start justify-between gap-4 flex-wrap">
               <div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 flex-wrap">
                   <h1 className="text-2xl font-bold tracking-tight text-slate-900">Productos</h1>
                   <Badge variant="secondary" appearance="light" size="sm" className="bg-[#ecfdf5] text-[#164e43] border-transparent tabular-nums">
                     {products.length}
                   </Badge>
+                  {!canManageCatalog && (
+                    <Badge variant="outline" size="xs" className="border-amber-200 bg-amber-50 text-amber-800">
+                      Solo lectura · Rol Usuario
+                    </Badge>
+                  )}
                 </div>
                 <p className="text-sm text-slate-500 mt-1">
-                  Añade, edita, ordena o importa tus productos.
+                  {canManageCatalog
+                    ? 'Añade, edita, ordena o importa tus productos.'
+                    : 'Consulta el catálogo, precios y disponibilidad de la tienda.'}
                 </p>
               </div>
 
@@ -3027,107 +3104,111 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <span>Ver mi catálogo</span>
                 </Button>
 
-                {/* Overflow (...) menu */}
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
+                {canManageCatalog && (
+                  <>
+                    {/* Overflow (...) menu */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Más acciones"
+                          title="Más acciones"
+                          className="bg-white text-slate-700 shadow-2xs"
+                        >
+                          <MoreDotsIcon className="w-4 h-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-60 rounded-2xl p-1.5 z-[130]">
+                        <DropdownMenuLabel className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          Importar y edición masiva
+                        </DropdownMenuLabel>
+                        <DropdownMenuItem onSelect={() => setShowImportCatalogModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
+                          <TrayUploadIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>Importar desde CSV</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setShowPlanillaModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
+                          <IoDocumentTextOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>Editar por planilla (Excel)</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setShowPriceModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
+                          <IoPencilOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>Editar precios</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={handleOpenStockModal} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
+                          <IoCubeOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>Editar stocks</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setShowDimensionsModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
+                          <SquarePenIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>Carga de dimensiones</span>
+                        </DropdownMenuItem>
+                        {moduleMayoristas && (
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setWholesaleTableSearch('');
+                              setShowWholesaleTableModal(true);
+                            }}
+                            className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                          >
+                            <IoTableRowsOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span>Tabla mayorista</span>
+                          </DropdownMenuItem>
+                        )}
+
+                        <DropdownMenuSeparator className="my-1" />
+                        <DropdownMenuLabel className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          Catálogo
+                        </DropdownMenuLabel>
+                        {onAddCategory && (
+                          <DropdownMenuItem
+                            onSelect={() => {
+                              setNewCategoryInput('');
+                              setShowAddCategoryModal(true);
+                            }}
+                            className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                          >
+                            <IoAddOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                            <span>Nueva categoría</span>
+                          </DropdownMenuItem>
+                        )}
+                        <DropdownMenuItem onSelect={handleSortAlphabetically} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
+                          <SortDescendingIcon className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>Ordenar alfabéticamente</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'))}
+                          className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
+                        >
+                          <IoReorderTwoOutline className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span>{sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+
+                    {/* Primary CTA */}
                     <Button
                       type="button"
-                      variant="outline"
-                      size="icon"
-                      aria-label="Más acciones"
-                      title="Más acciones"
-                      className="bg-white text-slate-700 shadow-2xs"
+                      onClick={() => {
+                        if (isLimitReached) {
+                          setShowLimitModal(true);
+                        } else {
+                          setEditingProduct(null);
+                          setDuplicatingProduct(null);
+                          setIsDrawerOpen(true);
+                        }
+                      }}
+                      className={`whitespace-nowrap shadow-2xs ${
+                        isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'
+                      }`}
+                      title={isLimitReached ? 'Límite de productos alcanzado' : 'Nuevo producto'}
                     >
-                      <MoreDotsIcon className="w-4 h-4" />
+                      <BoldPlusIcon className="w-3.5 h-3.5 text-white shrink-0" />
+                      <span>Nuevo producto</span>
                     </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-60 rounded-2xl p-1.5 z-[130]">
-                    <DropdownMenuLabel className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Importar y edición masiva
-                    </DropdownMenuLabel>
-                    <DropdownMenuItem onSelect={() => setShowImportCatalogModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
-                      <TrayUploadIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Importar desde CSV</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setShowPlanillaModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
-                      <IoDocumentTextOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Editar por planilla (Excel)</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setShowPriceModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
-                      <IoPencilOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Editar precios</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={handleOpenStockModal} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
-                      <IoCubeOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Editar stocks</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setShowDimensionsModal(true)} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
-                      <SquarePenIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Carga de dimensiones</span>
-                    </DropdownMenuItem>
-                    {moduleMayoristas && (
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          setWholesaleTableSearch('');
-                          setShowWholesaleTableModal(true);
-                        }}
-                        className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
-                      >
-                        <IoTableRowsOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span>Tabla mayorista</span>
-                      </DropdownMenuItem>
-                    )}
-
-                    <DropdownMenuSeparator className="my-1" />
-                    <DropdownMenuLabel className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                      Catálogo
-                    </DropdownMenuLabel>
-                    {onAddCategory && (
-                      <DropdownMenuItem
-                        onSelect={() => {
-                          setNewCategoryInput('');
-                          setShowAddCategoryModal(true);
-                        }}
-                        className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
-                      >
-                        <IoAddOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                        <span>Nueva categoría</span>
-                      </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem onSelect={handleSortAlphabetically} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer">
-                      <SortDescendingIcon className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>Ordenar alfabéticamente</span>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'))}
-                      className="rounded-xl px-3 py-2 text-sm font-medium text-slate-700 cursor-pointer"
-                    >
-                      <IoReorderTwoOutline className="w-4 h-4 text-slate-400 shrink-0" />
-                      <span>{sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}</span>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-
-                {/* Primary CTA */}
-                <Button
-                  type="button"
-                  onClick={() => {
-                    if (isLimitReached) {
-                      setShowLimitModal(true);
-                    } else {
-                      setEditingProduct(null);
-                      setDuplicatingProduct(null);
-                      setIsDrawerOpen(true);
-                    }
-                  }}
-                  className={`whitespace-nowrap shadow-2xs ${
-                    isLimitReached ? 'bg-amber-700 hover:bg-amber-800 text-white' : 'bg-[#1b4d3e] hover:bg-[#153e32] text-white'
-                  }`}
-                  title={isLimitReached ? 'Límite de productos alcanzado' : 'Nuevo producto'}
-                >
-                  <BoldPlusIcon className="w-3.5 h-3.5 text-white shrink-0" />
-                  <span>Nuevo producto</span>
-                </Button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -3209,24 +3290,28 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <span>{sortLabels[option]}</span>
                     </DropdownMenuItem>
                   ))}
-                  <DropdownMenuSeparator className="my-1" />
-                  <DropdownMenuItem
-                    onSelect={() => setSortBy('manual')}
-                    className={`rounded-xl px-3 py-2 text-sm cursor-pointer ${
-                      sortBy === 'manual'
-                        ? 'bg-[#ecfdf5] text-[#164e43] font-semibold focus:bg-[#ecfdf5] focus:text-[#164e43]'
-                        : 'text-slate-700 font-medium'
-                    }`}
-                  >
-                    <span className="w-4 h-4 flex items-center justify-center shrink-0">
-                      {sortBy === 'manual' ? (
-                        <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />
-                      ) : (
-                        <IoReorderTwoOutline className="w-4 h-4 text-slate-400" />
-                      )}
-                    </span>
-                    <span>Orden manual por categorías</span>
-                  </DropdownMenuItem>
+                  {canManageCatalog && (
+                    <>
+                      <DropdownMenuSeparator className="my-1" />
+                      <DropdownMenuItem
+                        onSelect={() => setSortBy('manual')}
+                        className={`rounded-xl px-3 py-2 text-sm cursor-pointer ${
+                          sortBy === 'manual'
+                            ? 'bg-[#ecfdf5] text-[#164e43] font-semibold focus:bg-[#ecfdf5] focus:text-[#164e43]'
+                            : 'text-slate-700 font-medium'
+                        }`}
+                      >
+                        <span className="w-4 h-4 flex items-center justify-center shrink-0">
+                          {sortBy === 'manual' ? (
+                            <IoCheckmarkOutline className="w-4 h-4 text-[#1b4d3e]" />
+                          ) : (
+                            <IoReorderTwoOutline className="w-4 h-4 text-slate-400" />
+                          )}
+                        </span>
+                        <span>Orden manual por categorías</span>
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
 
@@ -3653,7 +3738,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             )}
 
             {/* Mobile Sticky Bulk Selection Bar (remains pinned below search when products are selected) */}
-            {selectedIds.size > 0 && sortBy !== 'manual' && filteredAndSortedProducts.length > 0 && (
+            {canManageCatalog && selectedIds.size > 0 && sortBy !== 'manual' && filteredAndSortedProducts.length > 0 && (
               <div className="flex md:hidden items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/85 px-3 py-1.5 text-slate-700 animate-fade-in">
                 <span className="text-xs font-medium text-slate-700 truncate">
                   <strong className="font-semibold text-slate-900">{selectedIds.size}</strong> seleccionado(s)
@@ -3749,39 +3834,43 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   <IoCubeOutline className="size-8 text-[#1b4d3e]" />
                 </EmptyMedia>
                 <EmptyTitle className="text-base font-bold text-slate-900">
-                  Publica tu primer producto
+                  {canManageCatalog ? 'Publica tu primer producto' : 'Aún no hay productos'}
                 </EmptyTitle>
                 <EmptyDescription className="text-xs sm:text-sm text-slate-600">
-                  para comenzar a vender desde tu catálogo y recibir pedidos.
+                  {canManageCatalog
+                    ? 'para comenzar a vender desde tu catálogo y recibir pedidos.'
+                    : 'Un administrador o propietario puede agregar productos al catálogo.'}
                 </EmptyDescription>
               </EmptyHeader>
-              <EmptyContent className="flex-row justify-center gap-2.5">
-                <Button
-                  type="button"
-                  onClick={() => {
-                    if (isLimitReached) {
-                      setShowLimitModal(true);
-                    } else {
-                      setEditingProduct(null);
-                      setDuplicatingProduct(null);
-                      setIsDrawerOpen(true);
-                    }
-                  }}
-                  className="bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs sm:text-sm font-semibold rounded-xl"
-                >
-                  <IoAddOutline className="w-4 h-4" />
-                  <span>Nuevo producto</span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowImportCatalogModal(true)}
-                  className="bg-white border-slate-200 text-slate-700 text-xs sm:text-sm font-medium rounded-xl"
-                >
-                  <TrayUploadIcon className="w-4 h-4" />
-                  <span>Importar CSV</span>
-                </Button>
-              </EmptyContent>
+              {canManageCatalog && (
+                <EmptyContent className="flex-row justify-center gap-2.5">
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      if (isLimitReached) {
+                        setShowLimitModal(true);
+                      } else {
+                        setEditingProduct(null);
+                        setDuplicatingProduct(null);
+                        setIsDrawerOpen(true);
+                      }
+                    }}
+                    className="bg-[#1b4d3e] hover:bg-[#153e32] text-white text-xs sm:text-sm font-semibold rounded-xl"
+                  >
+                    <IoAddOutline className="w-4 h-4" />
+                    <span>Nuevo producto</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowImportCatalogModal(true)}
+                    className="bg-white border-slate-200 text-slate-700 text-xs sm:text-sm font-medium rounded-xl"
+                  >
+                    <TrayUploadIcon className="w-4 h-4" />
+                    <span>Importar CSV</span>
+                  </Button>
+                </EmptyContent>
+              )}
             </Empty>
           ) : sortBy === 'manual' ? (
             /* Manual Category Drag & Drop Mode */
@@ -4111,7 +4200,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           ) : (
             <div className="flex-1 min-h-0 flex flex-col gap-2 md:gap-3 md:overflow-hidden">
               {/* Desktop Bulk Selection Action Bar */}
-              {selectedIds.size > 0 && (
+              {canManageCatalog && selectedIds.size > 0 && (
                 <div className="hidden md:flex shrink-0 items-center justify-between gap-2 rounded-xl border border-rose-200/80 bg-rose-50/60 px-3 py-1.5 text-slate-700 animate-fade-in">
                   <span className="text-xs sm:text-sm font-medium text-slate-700 truncate">
                     <strong className="font-semibold text-slate-900">{selectedIds.size}</strong> seleccionado(s)
@@ -4323,13 +4412,19 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               {/* MOBILE PRODUCT CARDS (full natural page scroll with top bar) */}
               <div className="md:hidden flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2 px-1 py-0.5">
-                  <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                    <Checkbox
-                      checked={allMobileSelected}
-                      onCheckedChange={toggleSelectAllMobile}
-                    />
-                    <span className="text-sm font-medium text-slate-800">Seleccionar todos</span>
-                  </label>
+                  {canManageCatalog ? (
+                    <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                      <Checkbox
+                        checked={allMobileSelected}
+                        onCheckedChange={toggleSelectAllMobile}
+                      />
+                      <span className="text-sm font-medium text-slate-800">Seleccionar todos</span>
+                    </label>
+                  ) : (
+                    <span className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                      Solo lectura
+                    </span>
+                  )}
                   <span className="text-xs text-slate-500 tabular-nums">
                     Total de <strong className="font-semibold text-slate-800">{filteredAndSortedProducts.length}</strong> productos
                   </span>
@@ -4392,12 +4487,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           }`}
                         >
                           <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                            <Checkbox
-                              checked={isChecked}
-                              onCheckedChange={() => toggleSelectProduct(prod)}
-                              aria-label={`Seleccionar ${prod.name}`}
-                              className="mt-3 shrink-0"
-                            />
+                            {canManageCatalog && (
+                              <Checkbox
+                                checked={isChecked}
+                                onCheckedChange={() => toggleSelectProduct(prod)}
+                                aria-label={`Seleccionar ${prod.name}`}
+                                className="mt-3 shrink-0"
+                              />
+                            )}
 
                             <div
                               onClick={() => {
@@ -4447,41 +4544,50 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                               </button>
 
                               <div className="flex items-center flex-wrap gap-2">
-                                <Popover
-                                  open={statusPopoverKey === mobilePopoverKey}
-                                  onOpenChange={(open) => {
-                                    if (!open) {
-                                      setStatusPopoverKey(null);
+                                {canManageCatalog ? (
+                                  <Popover
+                                    open={statusPopoverKey === mobilePopoverKey}
+                                    onOpenChange={(open) => {
+                                      if (!open) {
+                                        setStatusPopoverKey(null);
+                                        setStatusPopoverMode('list');
+                                        setPromoError(null);
+                                        return;
+                                      }
+                                      if (isArchived) {
+                                        setLockedArchivedProduct(prod);
+                                        return;
+                                      }
                                       setStatusPopoverMode('list');
                                       setPromoError(null);
-                                      return;
-                                    }
-                                    if (isArchived) {
-                                      setLockedArchivedProduct(prod);
-                                      return;
-                                    }
-                                    setStatusPopoverMode('list');
-                                    setPromoError(null);
-                                    setStatusPopoverKey(mobilePopoverKey);
-                                  }}
-                                >
-                                  <PopoverTrigger asChild>
-                                    <button
-                                      type="button"
-                                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold cursor-pointer ${statusInfo.pillClass}`}
-                                    >
-                                      <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
-                                      <span>{statusInfo.label}</span>
-                                      <IoChevronDownOutline className="w-3 h-3 opacity-70" />
-                                    </button>
-                                  </PopoverTrigger>
-                                  <PopoverContent
-                                    align="start"
-                                    className="w-44 rounded-2xl p-1.5 z-[135]"
+                                      setStatusPopoverKey(mobilePopoverKey);
+                                    }}
                                   >
-                                    {renderStatusPopoverBody(prod)}
-                                  </PopoverContent>
-                                </Popover>
+                                    <PopoverTrigger asChild>
+                                      <button
+                                        type="button"
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold cursor-pointer ${statusInfo.pillClass}`}
+                                      >
+                                        <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
+                                        <span>{statusInfo.label}</span>
+                                        <IoChevronDownOutline className="w-3 h-3 opacity-70" />
+                                      </button>
+                                    </PopoverTrigger>
+                                    <PopoverContent
+                                      align="start"
+                                      className="w-44 rounded-2xl p-1.5 z-[135]"
+                                    >
+                                      {renderStatusPopoverBody(prod)}
+                                    </PopoverContent>
+                                  </Popover>
+                                ) : (
+                                  <span
+                                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${statusInfo.pillClass}`}
+                                  >
+                                    <span className={`w-1.5 h-1.5 rounded-full ${statusInfo.dotClass}`} />
+                                    <span>{statusInfo.label}</span>
+                                  </span>
+                                )}
 
                                 {prod.productType === 'A consultar:' ? (
                                   <span className="text-sm font-semibold text-sky-700">A consultar</span>
@@ -4519,18 +4625,27 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                     : '',
                                   lowest !== null ? `Desde ${currencySymbol} ${lowest.toFixed(2)}` : '',
                                 ].filter(Boolean);
+                                if (!canManageCatalog && summaryParts.length === 0) {
+                                  return null;
+                                }
                                 return (
                                   <p className="text-xs text-slate-500 tabular-nums">
                                     {summaryParts.length > 0 ? (
                                       <>
                                         <span>Mayorista: </span>
-                                        <button
-                                          type="button"
-                                          onClick={() => openWholesaleModal(prod)}
-                                          className="font-medium text-[#164e43] hover:underline cursor-pointer"
-                                        >
-                                          {summaryParts.join(' · ')}
-                                        </button>
+                                        {canManageCatalog ? (
+                                          <button
+                                            type="button"
+                                            onClick={() => openWholesaleModal(prod)}
+                                            className="font-medium text-[#164e43] hover:underline cursor-pointer"
+                                          >
+                                            {summaryParts.join(' · ')}
+                                          </button>
+                                        ) : (
+                                          <span className="font-medium text-[#164e43]">
+                                            {summaryParts.join(' · ')}
+                                          </span>
+                                        )}
                                       </>
                                     ) : (
                                       <button
@@ -4547,7 +4662,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                             </div>
                           </div>
 
-                          {/* Right Vertical Icon Stack: Edit, Duplicate, Delete */}
+                          {/* Right Vertical Icon Stack: Edit/View, Duplicate, Delete */}
                           <div className="flex flex-col items-center gap-1 shrink-0 text-slate-400">
                             <Button
                               type="button"
@@ -4562,37 +4677,45 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                                 setEditingProduct(prod);
                                 setIsDrawerOpen(true);
                               }}
-                              aria-label="Editar producto"
+                              aria-label={canManageCatalog ? 'Editar producto' : 'Ver producto'}
                               className="hover:text-[#1b4d3e]"
                             >
-                              <IoPencilOutline className="w-4 h-4" />
+                              {canManageCatalog ? (
+                                <IoPencilOutline className="w-4 h-4" />
+                              ) : (
+                                <IoChevronForwardOutline className="w-4 h-4" />
+                              )}
                             </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() => handleDuplicateProduct(prod)}
-                              aria-label="Duplicar producto"
-                              className="hover:text-slate-700"
-                            >
-                              <IoCopyOutline className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() => {
-                                if (isArchived) {
-                                  setLockedArchivedProduct(prod);
-                                  return;
-                                }
-                                setProductToDelete(prod);
-                              }}
-                              aria-label="Eliminar producto"
-                              className="hover:bg-rose-50 hover:text-rose-600"
-                            >
-                              <IoTrashOutline className="w-4 h-4" />
-                            </Button>
+                            {canManageCatalog && (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  onClick={() => handleDuplicateProduct(prod)}
+                                  aria-label="Duplicar producto"
+                                  className="hover:text-slate-700"
+                                >
+                                  <IoCopyOutline className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  onClick={() => {
+                                    if (isArchived) {
+                                      setLockedArchivedProduct(prod);
+                                      return;
+                                    }
+                                    setProductToDelete(prod);
+                                  }}
+                                  aria-label="Eliminar producto"
+                                  className="hover:bg-rose-50 hover:text-rose-600"
+                                >
+                                  <IoTrashOutline className="w-4 h-4" />
+                                </Button>
+                              </>
+                            )}
                           </div>
                         </div>
                       );
@@ -5671,16 +5794,18 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </DialogHeader>
 
           <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-1">
-            <Button
-              type="button"
-              onClick={() => {
-                setShowLimitModal(false);
-                if (onOpenPlanModal) onOpenPlanModal();
-              }}
-              className="w-full sm:flex-1 h-10 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold"
-            >
-              Mejorar mi Plan
-            </Button>
+            {canManageBilling && onOpenPlanModal && (
+              <Button
+                type="button"
+                onClick={() => {
+                  setShowLimitModal(false);
+                  onOpenPlanModal();
+                }}
+                className="w-full sm:flex-1 h-10 bg-[#1b4d3e] hover:bg-[#153e32] text-white rounded-xl text-xs font-bold"
+              >
+                Mejorar mi Plan
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -5715,7 +5840,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </DialogHeader>
 
           <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-3 border-t border-slate-100">
-            {onOpenPlanModal && (
+            {canManageBilling && onOpenPlanModal && (
               <Button
                 type="button"
                 onClick={() => {
@@ -5823,157 +5948,161 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
           </SheetHeader>
 
           <div className="divide-y divide-slate-100">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setShowMobileActionsSheet(false);
-                setShowImportCatalogModal(true);
-              }}
-              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-            >
-              <span className="flex items-center gap-3">
-                <TrayUploadIcon className="w-4 h-4 text-slate-500" />
-                <span>Importar desde CSV</span>
-              </span>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-            </Button>
+            {canManageCatalog && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    setShowImportCatalogModal(true);
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <TrayUploadIcon className="w-4 h-4 text-slate-500" />
+                    <span>Importar desde CSV</span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
 
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setShowMobileActionsSheet(false);
-                setShowPlanillaModal(true);
-              }}
-              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-            >
-              <span className="flex items-center gap-3">
-                <IoDocumentTextOutline className="w-4 h-4 text-slate-500" />
-                <span>Editar por planilla (Excel)</span>
-              </span>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-            </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    setShowPlanillaModal(true);
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <IoDocumentTextOutline className="w-4 h-4 text-slate-500" />
+                    <span>Editar por planilla (Excel)</span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
 
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setShowMobileActionsSheet(false);
-                setShowPriceModal(true);
-              }}
-              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-            >
-              <span className="flex items-center gap-3">
-                <IoPencilOutline className="w-4 h-4 text-slate-500" />
-                <span>Editar precios masivamente</span>
-              </span>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-            </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    setShowPriceModal(true);
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <IoPencilOutline className="w-4 h-4 text-slate-500" />
+                    <span>Editar precios masivamente</span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
 
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setShowMobileActionsSheet(false);
-                handleOpenStockModal();
-              }}
-              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-            >
-              <span className="flex items-center gap-3">
-                <IoCubeOutline className="w-4 h-4 text-slate-500" />
-                <span>Editar stocks masivamente</span>
-              </span>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-            </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    handleOpenStockModal();
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <IoCubeOutline className="w-4 h-4 text-slate-500" />
+                    <span>Editar stocks masivamente</span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
 
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setShowMobileActionsSheet(false);
-                setShowDimensionsModal(true);
-              }}
-              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-            >
-              <span className="flex items-center gap-3">
-                <SquarePenIcon className="w-4 h-4 text-slate-500" />
-                <span>Carga de dimensiones</span>
-              </span>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-            </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    setShowDimensionsModal(true);
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <SquarePenIcon className="w-4 h-4 text-slate-500" />
+                    <span>Carga de dimensiones</span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
 
-            {moduleMayoristas && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setShowMobileActionsSheet(false);
-                  setWholesaleTableSearch('');
-                  setShowWholesaleTableModal(true);
-                }}
-                className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-              >
-                <span className="flex items-center gap-3">
-                  <IoTableRowsOutline className="w-4 h-4 text-slate-500" />
-                  <span>Tabla mayorista</span>
-                </span>
-                <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </Button>
+                {moduleMayoristas && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setShowMobileActionsSheet(false);
+                      setWholesaleTableSearch('');
+                      setShowWholesaleTableModal(true);
+                    }}
+                    className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                  >
+                    <span className="flex items-center gap-3">
+                      <IoTableRowsOutline className="w-4 h-4 text-slate-500" />
+                      <span>Tabla mayorista</span>
+                    </span>
+                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                  </Button>
+                )}
+
+                {onAddCategory && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setShowMobileActionsSheet(false);
+                      setNewCategoryInput('');
+                      setShowAddCategoryModal(true);
+                    }}
+                    className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                  >
+                    <span className="flex items-center gap-3">
+                      <IoAddOutline className="w-4 h-4 text-slate-500" />
+                      <span>Nueva categoría</span>
+                    </span>
+                    <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                  </Button>
+                )}
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    handleSortAlphabetically();
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <SortDescendingIcon className="w-4 h-4 text-slate-500" />
+                    <span>Ordenar alfabéticamente</span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setShowMobileActionsSheet(false);
+                    setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'));
+                  }}
+                  className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
+                >
+                  <span className="flex items-center gap-3">
+                    <IoReorderTwoOutline className="w-4 h-4 text-slate-500" />
+                    <span>
+                      {sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}
+                    </span>
+                  </span>
+                  <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
+                </Button>
+              </>
             )}
-
-            {onAddCategory && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setShowMobileActionsSheet(false);
-                  setNewCategoryInput('');
-                  setShowAddCategoryModal(true);
-                }}
-                className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-              >
-                <span className="flex items-center gap-3">
-                  <IoAddOutline className="w-4 h-4 text-slate-500" />
-                  <span>Nueva categoría</span>
-                </span>
-                <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-              </Button>
-            )}
-
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setShowMobileActionsSheet(false);
-                handleSortAlphabetically();
-              }}
-              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-            >
-              <span className="flex items-center gap-3">
-                <SortDescendingIcon className="w-4 h-4 text-slate-500" />
-                <span>Ordenar alfabéticamente</span>
-              </span>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-            </Button>
-
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => {
-                setShowMobileActionsSheet(false);
-                setSortBy((prev) => (prev === 'manual' ? 'recent' : 'manual'));
-              }}
-              className="w-full h-auto rounded-none px-0 py-3 justify-between text-left text-sm font-medium text-slate-800 hover:bg-transparent hover:text-[#1b4d3e]"
-            >
-              <span className="flex items-center gap-3">
-                <IoReorderTwoOutline className="w-4 h-4 text-slate-500" />
-                <span>
-                  {sortBy === 'manual' ? 'Ver tabla estándar' : 'Orden manual por categorías'}
-                </span>
-              </span>
-              <IoChevronForwardOutline className="w-4 h-4 text-slate-400" />
-            </Button>
 
             <Button
               type="button"
@@ -6855,6 +6984,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
         effectiveLimit={effectiveProductLimit}
         moduleMayoristas={moduleMayoristas}
         currency={currency}
+        readOnly={!canManageCatalog}
       />
     </div>
   );

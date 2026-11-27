@@ -24,7 +24,7 @@ export interface CrmRouteSharedContext {
   resolveStoreAndAuth: (
     req: Request,
     res: Response,
-    options?: { checkSuspension?: boolean }
+    options?: { checkSuspension?: boolean; requireManager?: boolean }
   ) => Promise<{ store: { id: string }; auth: any } | null>;
   publishStoreEvent?: (event: any) => void;
 }
@@ -81,7 +81,7 @@ export function createCrmContactsRoutes(shared: CrmRouteSharedContext) {
   // POST /api/contacts/import
   router.post('/import', async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
       const parsed = importContactsRequestSchema.safeParse(req.body || {});
       const rows = parsed.success && Array.isArray(parsed.data.rows) ? parsed.data.rows : [];
@@ -108,7 +108,12 @@ export function createCrmContactsRoutes(shared: CrmRouteSharedContext) {
   // POST /api/contacts/bulk
   router.post('/bulk', async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const rawAction = String(req.body?.action || '').trim().toLowerCase();
+      const isDestructiveBulk = rawAction === 'delete' || rawAction === 'unsubscribe';
+      const ctx = await resolveStoreAndAuth(req, res, {
+        checkSuspension: true,
+        requireManager: isDestructiveBulk,
+      });
       if (!ctx) return;
       const parsed = bulkContactsRequestSchema.safeParse(req.body || {});
       const bodyData = parsed.success ? parsed.data : req.body || {};
@@ -160,7 +165,7 @@ export function createCrmContactsRoutes(shared: CrmRouteSharedContext) {
   // DELETE /api/contacts/:id
   router.delete('/:id', async (req, res) => {
     try {
-      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true });
+      const ctx = await resolveStoreAndAuth(req, res, { checkSuspension: true, requireManager: true });
       if (!ctx) return;
 
       const result = await deleteCrmContact(prisma, ctx.store.id, req.params.id);

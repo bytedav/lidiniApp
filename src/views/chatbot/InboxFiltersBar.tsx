@@ -139,6 +139,7 @@ interface InboxFiltersBarProps {
   onOpenSellerConfig: () => void;
   onToggleListCompact?: () => void;
   isCompactHeader?: boolean;
+  canManageGlobalTags?: boolean;
 }
 
 const MONTH_NAMES_ES = [
@@ -238,6 +239,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   onResetAllFilters,
   onOpenSellerConfig,
   onToggleListCompact,
+  canManageGlobalTags = true,
 }) => {
   const [openPopover, setOpenPopover] = useState<'tags' | 'calendar' | 'filters' | null>(null);
   const [mobileSheet, setMobileSheet] = useState<'filters' | 'tags' | null>(null);
@@ -335,6 +337,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   }, [appliedDateRange]);
 
   const openCreateTagView = () => {
+    if (!canManageGlobalTags) return;
     setTagEditorMode('create');
     setEditingTagId(null);
     setTagNameInput('');
@@ -342,6 +345,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
   };
 
   const openEditTagView = (tag: InboxTagItem) => {
+    if (!canManageGlobalTags) return;
     const matched = TAG_COLOR_SWATCHES.find(
       (s) => s.hex.toLowerCase() === String(tag.color || '').trim().toLowerCase()
     );
@@ -353,6 +357,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
 
   const handleSubmitTagForm = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageGlobalTags) return;
     const clean = tagNameInput.trim();
     if (!clean) return;
     if (tagEditorMode === 'edit' && editingTagId) {
@@ -474,7 +479,7 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
 
   // Reusable Etiquetas Panel Body (shared cleanly between Desktop Popover & Mobile Bottom Sheet)
   const renderTagsPanelContent = (isMobileVariant: boolean) => {
-    if (tagEditorMode !== null) {
+    if (canManageGlobalTags && tagEditorMode !== null) {
       const isEditing = tagEditorMode === 'edit';
       return (
         <form onSubmit={handleSubmitTagForm} className="space-y-4">
@@ -577,15 +582,17 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
               )}
             </div>
 
-            <Button
-              type="button"
-              size={isMobileVariant ? 'icon' : 'icon-xs'}
-              onClick={openCreateTagView}
-              aria-label="Crear etiqueta"
-              title="Nueva etiqueta"
-            >
-              <IoAddOutline className="w-4 h-4" />
-            </Button>
+            {canManageGlobalTags && (
+              <Button
+                type="button"
+                size={isMobileVariant ? 'icon' : 'icon-xs'}
+                onClick={openCreateTagView}
+                aria-label="Crear etiqueta"
+                title="Nueva etiqueta"
+              >
+                <IoAddOutline className="w-4 h-4" />
+              </Button>
+            )}
           </div>
         </div>
 
@@ -632,30 +639,32 @@ export const InboxFiltersBar: React.FC<InboxFiltersBarProps> = ({
                       </span>
                     </label>
 
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size={isMobileVariant ? 'icon' : 'icon-xs'}
-                        onClick={() => openEditTagView(tag)}
-                        aria-label={`Editar etiqueta ${tag.label}`}
-                        title="Editar etiqueta"
-                        className="text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5]"
-                      >
-                        <IoPencilOutline className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size={isMobileVariant ? 'icon' : 'icon-xs'}
-                        onClick={() => onDeleteTag(tag.id)}
-                        aria-label={`Eliminar etiqueta ${tag.label}`}
-                        title="Eliminar etiqueta"
-                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                      >
-                        <IoTrashOutline className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
+                    {canManageGlobalTags && (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size={isMobileVariant ? 'icon' : 'icon-xs'}
+                          onClick={() => openEditTagView(tag)}
+                          aria-label={`Editar etiqueta ${tag.label}`}
+                          title="Editar etiqueta"
+                          className="text-slate-500 hover:text-[#164e43] hover:bg-[#ecfdf5]"
+                        >
+                          <IoPencilOutline className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size={isMobileVariant ? 'icon' : 'icon-xs'}
+                          onClick={() => onDeleteTag(tag.id)}
+                          aria-label={`Eliminar etiqueta ${tag.label}`}
+                          title="Eliminar etiqueta"
+                          className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        >
+                          <IoTrashOutline className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
