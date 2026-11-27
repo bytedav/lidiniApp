@@ -315,6 +315,15 @@ export function createDomainsRouter(deps: DomainsRouterDeps): express.Router {
         });
       }
 
+      if (resolved.kind !== 'store_subdomain' && resolved.kind !== 'custom_domain') {
+        return res.status(404).json({
+          success: false,
+          kind: resolved.kind,
+          host: resolved.host,
+          error: 'Tienda no encontrada para este dominio.',
+        });
+      }
+
       if (!resolved.found || !resolved.storeSlug) {
         return res.status(404).json({
           success: false,
